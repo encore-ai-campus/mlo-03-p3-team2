@@ -12,8 +12,6 @@ on:
     types: [submitted]
   pull_request_review_comment:
     types: [created]
-  commit_comment:
-    types: [created]
 
 permissions: {}
 
@@ -133,14 +131,6 @@ jobs:
               details = f"{path}{f':{line}' if line else ''}\n{(comment.get('body') or '').strip()[:400]}".strip()
               target_url = comment.get("html_url") or pr.get("html_url", "")
 
-          elif event_name == "commit_comment":
-              comment = event.get("comment") or {}
-              actor = ((comment.get("user") or {}).get("login")) or actor
-              title = "커밋 댓글"
-              target_title = (event.get("commit_id") or "")[:12]
-              details = (comment.get("body") or "").strip()[:500]
-              target_url = comment.get("html_url", "")
-
           content = f"🔔 **{repository} · {title}**\n"
           if target_title:
               content += f"{target_title}\n"
@@ -152,12 +142,15 @@ jobs:
           content = content[:1850]
 
           request = urllib.request.Request(
-              webhook_url,
+              webhook_url + ("&" if "?" in webhook_url else "?") + "wait=true",
               data=json.dumps({
                   "content": content,
                   "allowed_mentions": {"parse": []},
               }).encode("utf-8"),
-              headers={"Content-Type": "application/json"},
+              headers={
+                  "Content-Type": "application/json",
+                  "User-Agent": "DiscordBot (https://github.com/encore-ai-campus/mlo-03-p3-team2, 1.0)",
+              },
               method="POST",
           )
           try:

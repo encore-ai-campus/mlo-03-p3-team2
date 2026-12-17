@@ -1,0 +1,11 @@
+# Python 3.11+
+
+# HTTP API and live chat over WebSockets
+fastapi==0.168.1
+uvicorn[standard]==0.58.0
+
+# Environment settings and direct SQL execution
+pydantic-settings==2.16.4
+SQLAlchemy[asyncio]==2.0.59
+
+# Add the database driver once PostgreSQL or MariaDB is selected.

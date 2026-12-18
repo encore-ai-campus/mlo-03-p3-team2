@@ -8,4 +8,8 @@ uvicorn[standard]==0.58.0
 pydantic-settings==2.16.4
 SQLAlchemy[asyncio]==2.0.59
 
-# Add the database driver once PostgreSQL or MariaDB is selected.
+# MySQL/MariaDB SQL 실행 및 인증
+PyMySQL[rsa]==1.2.4
+pwdlib[argon2]==0.4.2
+PyJWT==2.15.1
+email-validator==2.4.0

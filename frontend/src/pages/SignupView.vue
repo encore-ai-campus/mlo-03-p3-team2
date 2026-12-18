@@ -1,12 +1,17 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AuthLayout from '../shared/components/AuthLayout.vue'
+import { products } from '../features/live/data/liveShop'
 
+const route = useRoute()
 const form = reactive({ userId: '', email: '', password: '', passwordConfirm: '' })
 const attempted = ref(false)
 const showPassword = ref(false)
 const showPasswordConfirm = ref(false)
 const feedback = ref('')
+const purchaseProduct = computed(() => products[route.query.product]?.name ?? '')
+const switchTo = computed(() => ({ path: '/login', query: route.query }))
 
 const errors = computed(() => {
   const idPattern = /^[a-zA-Z0-9_-]{4,20}$/
@@ -52,7 +57,8 @@ function submitSignup() {
     description="가입하고 라이브 상품과 냉장고 맞춤 추천을 만나보세요."
     switch-text="이미 계정이 있으신가요?"
     switch-label="로그인"
-    switch-to="/login"
+    :switch-to="switchTo"
+    :purchase-product="purchaseProduct"
   >
     <form class="auth-form signup-form" novalidate @submit.prevent="submitSignup">
       <label class="field-label" for="signup-id">아이디</label>

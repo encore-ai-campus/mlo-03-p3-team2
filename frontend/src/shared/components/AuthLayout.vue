@@ -5,7 +5,8 @@ defineProps({
   description: { type: String, required: true },
   switchText: { type: String, required: true },
   switchLabel: { type: String, required: true },
-  switchTo: { type: String, required: true },
+  switchTo: { type: [String, Object], required: true },
+  purchaseProduct: { type: String, default: '' },
 })
 </script>
 
@@ -75,6 +76,12 @@ defineProps({
           <h1>{{ title }}</h1>
           <p class="form-description">{{ description }}</p>
         </header>
+
+        <aside v-if="purchaseProduct" class="purchase-context" aria-label="구매하려는 상품">
+          <span>선택한 상품</span>
+          <strong>{{ purchaseProduct }}</strong>
+          <p>상품 구매 화면 시연을 위해 로그인 또는 회원가입을 안내하고 있어요.</p>
+        </aside>
 
         <slot />
 

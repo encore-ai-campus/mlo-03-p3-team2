@@ -11,31 +11,22 @@ pipeline {
     }
 
     triggers {
-        GenericTrigger(
-            genericVariables: [
-                [key: 'HOOK_REPO', value: '$.repository.full_name'],
-                [key: 'HOOK_ACTION', value: '$.action'],
-                [key: 'HOOK_BASE', value: '$.pull_request.base.ref'],
-                [key: 'HOOK_MERGED', value: '$.pull_request.merged'],
-                [key: 'HOOK_SHA', value: '$.pull_request.merge_commit_sha'],
-                [key: 'HOOK_PR', value: '$.number'],
-                [key: 'HOOK_LABELS', value: '$.pull_request.labels[?(@.name == "backend")].name']
-            ],
-            tokenCredentialId: 'github-production-deploy-trigger',
-            printContributedVariables: false,
-            printPostContent: false,
-            shouldNotFlatten: true,
-            regexpFilterText: '$HOOK_REPO:$HOOK_ACTION:$HOOK_BASE:$HOOK_MERGED:$HOOK_LABELS',
-            regexpFilterExpression: '^encore-ai-campus/mlo-03-p3-team2:closed:main:true:\\["backend"\\]$'
-        )
+        githubPush()
+    }
+
+    parameters {
+        string(name: 'CHECK_PR', defaultValue: '', trim: true,
+            description: '배포 없이 머지 당시 라벨을 확인할 PR 번호')
     }
 
     stages {
-        stage('머지 이벤트 확인') {
+        stage('머지된 PR 라벨 확인') {
             steps {
                 script {
-                    productionDeploy.trackedStage('머지 이벤트 확인') {
-                        productionDeploy.verifyMerge('backend')
+                    productionDeploy.trackedStage('머지된 PR 라벨 확인') {
+                        deleteDir()
+                        checkout scm
+                        productionDeploy.selectRelease('backend', params.CHECK_PR)
                     }
                 }
             }
@@ -46,8 +37,6 @@ pipeline {
             steps {
                 script {
                     productionDeploy.trackedStage('배포 커밋 준비') {
-                        deleteDir()
-                        checkout scm
                         productionDeploy.prepareRelease()
                     }
                 }
@@ -71,6 +60,11 @@ git archive --format=tar "$RELEASE_SHA:backend" > .deploy-work/release.tar
     }
 
     post {
+        success {
+            script {
+                productionDeploy.recordScan()
+            }
+        }
         failure {
             script {
                 productionDeploy.notifyFailure()

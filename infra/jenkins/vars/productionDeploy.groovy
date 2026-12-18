@@ -30,24 +30,56 @@ tar -cf - -C "$WORKSPACE/scripts" deploy.sh -C "$WORKSPACE/.deploy-work" release
     }
 }
 
-def verifyMerge(String domain) {
+def selectRelease(String domain, String checkPr) {
     env.DEPLOY_SELECTED = 'false'
-    if (!env.HOOK_ACTION) {
-        echo '머지 웹훅이 없는 실행입니다. 운영 배포를 건너뜁니다.'
+    def previous = currentBuild.previousSuccessfulBuild?.description ?: ''
+    def cursor = previous.tokenize(' ')
+    def hasCursor = cursor.size() >= 2 && cursor[0] == 'main-scan' &&
+        (cursor[1] ==~ /[0-9a-f]{40}/)
+    def lastCommit = hasCursor ? cursor[1] : ''
+    checkPr = checkPr?.trim() ?: ''
+    if (checkPr && !(checkPr ==~ /[1-9][0-9]{0,9}/)) {
+        error('CHECK_PR에는 PR 번호만 입력하세요.')
+    }
+    def result
+    withEnv(["DEPLOY_DOMAIN=${domain}", "LAST_SCANNED=${lastCommit}", "CHECK_PR_NUMBER=${checkPr}"]) {
+        result = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -euo pipefail
+if [[ -n "$CHECK_PR_NUMBER" ]]; then
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --check-pr "$CHECK_PR_NUMBER"
+else
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "$LAST_SCANNED"
+fi
+''').trim()
+    }
+    def selection = new groovy.json.JsonSlurperClassic().parseText(result)
+    if (checkPr) {
+        env.SCAN_THROUGH = lastCommit
+        def action = selection.would_deploy ? '배포 대상' : '배포 제외'
+        echo "PR #${checkPr} ${domain}: ${action} (검증 모드), 라벨 ${selection.labels}"
         return
     }
-    if (env.HOOK_REPO != 'encore-ai-campus/mlo-03-p3-team2' ||
-        env.HOOK_ACTION != 'closed' || env.HOOK_BASE != 'main' || env.HOOK_MERGED != 'true' ||
-        !(env.HOOK_SHA ==~ /[0-9a-f]{40}/) || !(env.HOOK_PR ==~ /[1-9][0-9]*/)) {
-        error('운영 배포 대상 머지 이벤트를 확인할 수 없습니다.')
+    if (!(selection.head ==~ /[0-9a-f]{40}/) ||
+        (selection.sha && !(selection.sha ==~ /[0-9a-f]{40}/))) {
+        error('GitHub PR 확인 결과의 커밋 형식이 올바르지 않습니다.')
     }
-    def labels = new groovy.json.JsonSlurperClassic().parseText(env.HOOK_LABELS ?: '[]')
-    if (!(labels instanceof List) || !labels.contains(domain)) {
-        error("PR에서 배포 라벨을 확인할 수 없습니다. ($domain)")
+    env.SCAN_THROUGH = selection.head
+    if (!selection.sha) {
+        echo lastCommit ? "${domain} 배포 대상으로 새로 머지된 PR이 없습니다." :
+            '첫 실행 기준 커밋을 기록합니다. 기존 커밋은 배포하지 않습니다.'
+        return
     }
+    env.RELEASE_SHA = selection.sha
     env.DEPLOY_SELECTED = 'true'
-    env.RELEASE_SHA = env.HOOK_SHA
-    currentBuild.description = "PR #${env.HOOK_PR}"
+    env.RELEASE_PR = selection.number.toString()
+    echo "PR #${env.RELEASE_PR} ${domain} 배포 대상: ${env.RELEASE_SHA}"
+}
+
+def recordScan() {
+    if (env.SCAN_THROUGH) {
+        currentBuild.description = "main-scan ${env.SCAN_THROUGH}" +
+            (env.RELEASE_PR ? " PR #${env.RELEASE_PR}" : '')
+    }
 }
 
 def prepareRelease() {

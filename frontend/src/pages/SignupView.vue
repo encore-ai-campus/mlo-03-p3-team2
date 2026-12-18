@@ -1,6 +1,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import { signup } from '../features/auth/api/signup.js'
 import AuthLayout from '../shared/components/AuthLayout.vue'
 import { products } from '../features/live/data/liveShop'
 
@@ -12,6 +13,7 @@ const showPasswordConfirm = ref(false)
 const feedback = ref('')
 const purchaseProduct = computed(() => products[route.query.product]?.name ?? '')
 const switchTo = computed(() => ({ path: '/login', query: route.query }))
+const isSubmitting = ref(false)
 
 const errors = computed(() => {
   const idPattern = /^[a-zA-Z0-9_-]{4,20}$/
@@ -41,12 +43,28 @@ const errors = computed(() => {
   }
 })
 
-function submitSignup() {
+async function submitSignup() {
+  if (isSubmitting.value) return
   attempted.value = true
   feedback.value = ''
   if (Object.values(errors.value).some(Boolean)) return
 
-  feedback.value = '입력 확인이 끝났어요. 실제 회원가입을 위해서는 계정 API 연결이 필요합니다.'
+  isSubmitting.value = true
+  try {
+    await signup({
+      login_id: form.userId.trim(),
+      email: form.email.trim(),
+      password: form.password,
+    })
+    form.password = ''
+    form.passwordConfirm = ''
+    attempted.value = false
+    feedback.value = '회원가입이 완료되었습니다.'
+  } catch (error) {
+    feedback.value = error.message
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -65,6 +83,7 @@ function submitSignup() {
       <input
         id="signup-id"
         v-model="form.userId"
+        :disabled="isSubmitting"
         class="text-input"
         :class="{ invalid: attempted && errors.userId }"
         type="text"
@@ -82,6 +101,7 @@ function submitSignup() {
       <input
         id="signup-email"
         v-model="form.email"
+        :disabled="isSubmitting"
         class="text-input"
         :class="{ invalid: attempted && errors.email }"
         type="email"
@@ -99,6 +119,7 @@ function submitSignup() {
         <input
           id="signup-password"
           v-model="form.password"
+          :disabled="isSubmitting"
           class="text-input"
           :class="{ invalid: attempted && errors.password }"
           :type="showPassword ? 'text' : 'password'"
@@ -121,6 +142,7 @@ function submitSignup() {
         <input
           id="signup-password-confirm"
           v-model="form.passwordConfirm"
+          :disabled="isSubmitting"
           class="text-input"
           :class="{ invalid: attempted && errors.passwordConfirm }"
           :type="showPasswordConfirm ? 'text' : 'password'"
@@ -138,8 +160,13 @@ function submitSignup() {
       </div>
       <p v-if="attempted && errors.passwordConfirm" class="field-error">{{ errors.passwordConfirm }}</p>
 
-      <button class="primary-button" type="submit">
-        회원가입
+      <button
+        class="primary-button"
+        type="submit"
+        :disabled="isSubmitting"
+        :aria-busy="isSubmitting"
+      >
+        {{ isSubmitting ? '가입 중…' : '회원가입' }}
         <span aria-hidden="true">→</span>
       </button>
       <p v-if="feedback" class="form-feedback" role="status">{{ feedback }}</p>

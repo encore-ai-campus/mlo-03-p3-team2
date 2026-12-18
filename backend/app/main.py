@@ -11,6 +11,7 @@ from app.auth.router import router as auth_router
 from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
+from app.live.router import router as live_router
 
 
 class HealthResponse(BaseModel):
@@ -50,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(auth_router, prefix="/api")
     app.include_router(auth_router, include_in_schema=False)
+    app.include_router(live_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { broadcasts } from '../data/broadcasts'
+import ProductSearch from './ProductSearch.vue'
 import ShopShell from './ShopShell.vue'
 import '../styles/live-shop.css'
 
@@ -55,6 +56,7 @@ function openLive() {
       </section>
 
       <section id="broadcasts" class="catalog-section" aria-labelledby="catalog-title">
+        <ProductSearch />
         <div class="catalog-heading">
           <div>
             <h2 id="catalog-title">방송 둘러보기</h2>

@@ -13,7 +13,7 @@ class HealthResponse(BaseModel):
 
 class JenkinsTestResponse(BaseModel):
     status: Literal["ok"] = "ok"
-    message: str = "젠킨스 배포 테스트 성공"
+    message: str = "젠킨스 SCM 자동 배포 테스트 성공"
     deployment_color: DeploymentColor
 
 

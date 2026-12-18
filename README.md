@@ -30,9 +30,6 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 - 라이브 방송 화면: 실시간 영상, 채팅, 좋아요, 시청자 수, 상품 목록·상세, 추천 상품
 - 실시간 영상은 WebRTC, 채팅은 WebSocket으로 구현합니다.
 
-**👤 회원**
-
-- 아이디·이메일·비밀번호로 간단한 회원가입, 로그인(JWT)
 
 ### 🛠️ 관리자
 
@@ -68,10 +65,8 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 | --- | --- |
 | Frontend | Vue 3, Vue Router, Vite |
 | Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic |
-| 인증 | JWT(PyJWT), Argon2 비밀번호 해시 |
 | 실시간 | WebSocket(채팅), WebRTC(영상) |
-| Database | MariaDB, Redis |
-| ML | 채팅 반응 분석, 판매 예측 모델 |
+| Database | MariaDB |
 | Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
 | 협업 | GitHub, Discord 알림 |
 
@@ -102,33 +97,7 @@ mlo-03-p3-team2/
 
 <br>
 
-## 실행 방법
 
-### Backend
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env        # DB 접속 정보와 AUTH_SECRET_KEY 설정
-uvicorn app.main:app --reload
-```
-
-자세한 DB 설정은 [인증 API 문서](backend/docs/auth.md),
-[상품 검색 문서](backend/docs/product-search.md)를 참고하세요.
-
-### Frontend
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-백엔드를 `http://127.0.0.1:8000`에서 실행하면 Vite가 `/api` 요청을 전달합니다.
-
-<br>
 
 ## 팀원
 

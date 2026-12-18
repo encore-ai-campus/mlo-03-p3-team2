@@ -1,7 +1,7 @@
 @Library('enshora-deploy') _
 
 pipeline {
-    agent { label 'linux-deploy' }
+    agent { label 'built-in' }
 
     options {
         disableConcurrentBuilds()

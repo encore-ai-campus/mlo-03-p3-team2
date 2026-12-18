@@ -92,7 +92,7 @@ defineProps({
 
         <div class="privacy-note">
           <span class="lock-icon" aria-hidden="true">▣</span>
-          <span>화면 시연용입니다. 입력한 계정 정보는 저장하거나 전송하지 않아요.</span>
+          <span>입력한 정보는 회원가입·로그인 처리를 위해 서버로 전송됩니다.</span>
         </div>
       </div>
 

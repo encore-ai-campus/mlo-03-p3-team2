@@ -1,11 +1,20 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import { login } from '../features/auth/api/login.js'
+import {
+  getRememberedLoginId,
+  rememberLoginId,
+  startSession,
+} from '../features/auth/state/session.js'
 import AuthLayout from '../shared/components/AuthLayout.vue'
 import { products } from '../features/live/data/liveShop'
 
 const route = useRoute()
-const form = reactive({ userId: '', password: '' })
+const router = useRouter()
+const form = reactive({ userId: getRememberedLoginId(), password: '' })
+const rememberId = ref(Boolean(form.userId))
+const isSubmitting = ref(false)
 const attempted = ref(false)
 const showPassword = ref(false)
 const feedback = ref('')
@@ -17,12 +26,24 @@ const errors = computed(() => ({
   password: form.password ? '' : '비밀번호를 입력해 주세요.',
 }))
 
-function submitLogin() {
+async function submitLogin() {
+  if (isSubmitting.value) return
   attempted.value = true
   feedback.value = ''
   if (errors.value.userId || errors.value.password) return
 
-  feedback.value = '입력 확인이 끝났어요. 실제 로그인을 위해서는 인증 API 연결이 필요합니다.'
+  isSubmitting.value = true
+  try {
+    const auth = await login({ login_id: form.userId.trim(), password: form.password })
+    startSession(auth)
+    rememberLoginId(rememberId.value ? form.userId.trim() : '')
+    form.password = ''
+    await router.replace({ name: 'shows' })
+  } catch (error) {
+    feedback.value = error instanceof Error ? error.message : '로그인에 실패했습니다.'
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -41,12 +62,13 @@ function submitLogin() {
       <input
         id="login-id"
         v-model="form.userId"
+        :disabled="isSubmitting"
         class="text-input"
         :class="{ invalid: attempted && errors.userId }"
         type="text"
         name="userId"
         autocomplete="username"
-        maxlength="20"
+        maxlength="50"
         placeholder="아이디를 입력해 주세요"
         required
         @input="feedback = ''"
@@ -61,6 +83,7 @@ function submitLogin() {
         <input
           id="login-password"
           v-model="form.password"
+          :disabled="isSubmitting"
           class="text-input"
           :class="{ invalid: attempted && errors.password }"
           :type="showPassword ? 'text' : 'password'"
@@ -78,19 +101,28 @@ function submitLogin() {
       <p v-if="attempted && errors.password" class="field-error">{{ errors.password }}</p>
 
       <label class="remember-row">
-        <input type="checkbox" />
+        <input
+          v-model="rememberId"
+          type="checkbox"
+          :disabled="isSubmitting"
+          @change="!rememberId && rememberLoginId('')"
+        />
         <span class="custom-check" aria-hidden="true"></span>
         <span>아이디 기억하기</span>
       </label>
 
-      <button class="primary-button" type="submit">
-        로그인
+      <button
+        class="primary-button"
+        type="submit"
+        :disabled="isSubmitting"
+        :aria-busy="isSubmitting"
+      >
+        {{ isSubmitting ? '로그인 중…' : '로그인' }}
         <span aria-hidden="true">→</span>
       </button>
       <p v-if="feedback" class="form-feedback" role="status">{{ feedback }}</p>
     </form>
 
     <div class="auth-divider"><span>간편 로그인은 준비 중이에요</span></div>
-    <p class="demo-caption">회원가입과 로그인 화면 흐름을 확인하는 프런트엔드 목업입니다.</p>
   </AuthLayout>
 </template>

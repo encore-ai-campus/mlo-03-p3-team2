@@ -1,3 +1,7 @@
+<script setup>
+import AccountMenu from '../../auth/components/AccountMenu.vue'
+</script>
+
 <template>
   <div class="shop-page">
     <svg class="icon-bank" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -33,8 +37,7 @@
           <span class="header-location">라이브 쇼핑</span>
         </div>
         <nav class="header-auth" aria-label="계정 메뉴">
-          <RouterLink class="header-login" to="/login">로그인</RouterLink>
-          <RouterLink class="button button--coral" to="/signup">회원가입</RouterLink>
+          <AccountMenu />
         </nav>
       </div>
     </header>

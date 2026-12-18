@@ -501,6 +501,19 @@ a {
   font-size: 13px;
   line-height: 1.65;
 }
+.purchase-context {
+  display: grid;
+  gap: 4px;
+  margin-block-end: 20px;
+  padding: 14px 16px;
+  border: 1px solid #d7dfd0;
+  border-radius: 12px;
+  background: #eef3e9;
+  color: #24322a;
+}
+.purchase-context > span { color: #59665c; font-size: .8125rem; font-weight: 700; }
+.purchase-context > strong { font-size: 1rem; }
+.purchase-context > p { margin: 0; color: #59665c; font-size: .8125rem; }
 
 .auth-form {
   display: flex;

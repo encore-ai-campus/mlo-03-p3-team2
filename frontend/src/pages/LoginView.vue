@@ -1,11 +1,16 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import AuthLayout from '../shared/components/AuthLayout.vue'
+import { products } from '../features/live/data/liveShop'
 
+const route = useRoute()
 const form = reactive({ userId: '', password: '' })
 const attempted = ref(false)
 const showPassword = ref(false)
 const feedback = ref('')
+const purchaseProduct = computed(() => products[route.query.product]?.name ?? '')
+const switchTo = computed(() => ({ path: '/signup', query: route.query }))
 
 const errors = computed(() => ({
   userId: form.userId.trim() ? '' : '아이디를 입력해 주세요.',
@@ -28,7 +33,8 @@ function submitLogin() {
     description="로그인하고 라이브와 우리 집 냉장고를 연결해 보세요."
     switch-text="아직 Enshora 회원이 아니신가요?"
     switch-label="회원가입"
-    switch-to="/signup"
+    :switch-to="switchTo"
+    :purchase-product="purchaseProduct"
   >
     <form class="auth-form" novalidate @submit.prevent="submitLogin">
       <label class="field-label" for="login-id">아이디</label>

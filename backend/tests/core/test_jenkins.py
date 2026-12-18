@@ -33,7 +33,7 @@ async def test_jenkins_endpoint(
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "message": "젠킨스 배포 테스트 성공",
+        "message": "젠킨스 SCM 자동 배포 테스트 성공",
         "deployment_color": configured_color or "local",
     }
     assert response.headers["cache-control"] == "no-store"

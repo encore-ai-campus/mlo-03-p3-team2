@@ -7,6 +7,7 @@ uvicorn[standard]==0.58.0
 # Environment settings and direct SQL execution
 pydantic-settings==2.16.4
 SQLAlchemy[asyncio]==2.0.59
+alembic==1.20.1
 
 # MySQL/MariaDB SQL 실행 및 인증
 PyMySQL[rsa]==1.2.4

@@ -43,6 +43,16 @@ async function openShop(opener, productId = null) {
   shopHeading.value?.focus({ preventScroll: true })
 }
 
+watch(
+  [() => route.params.id, () => route.query.product],
+  ([, productId]) => {
+    if (typeof productId === 'string' && currentShow.value?.products.includes(productId)) {
+      openShop(null, productId)
+    }
+  },
+  { immediate: true, flush: 'post' },
+)
+
 async function closeShop(restoreFocus = true) {
   const opener = shopOpener.value
   shopOpen.value = false

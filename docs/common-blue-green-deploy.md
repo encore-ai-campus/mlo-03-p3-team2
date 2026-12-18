@@ -4,10 +4,13 @@
 |---|---|
 | `infra/jenkins/frontend/Jenkinsfile` | `frontend` 라벨 머지, 앱 검사·빌드, 정적 파일 패키징 |
 | `infra/jenkins/backend/Jenkinsfile` | `backend` 라벨 머지, 백엔드 소스 패키징 |
-| `infra/jenkins/vars/productionDeploy.groovy` | 머지 이벤트와 커밋 검증, SSH 배포, Discord 실패 알림 |
+| `infra/jenkins/vars/productionDeploy.groovy` | 잡별 조회 기준 기록, 커밋 검증, SSH 배포, Discord 실패 알림 |
+| `infra/jenkins/select_release.py` | main 커밋과 GitHub PR 타임라인을 대조해 머지 당시 라벨 확인 |
 | `scripts/deploy.sh` | HAProxy 호스트에서 실행하는 5단계 배포와 대상 노드의 릴리스 설치·정리 |
 
-라벨은 머지 웹훅에 담긴 당시 값을 사용합니다. 두 라벨이 모두 있으면 기존 Jenkins 잡 두 개가 독립적으로 실행됩니다. 각 잡은 아티팩트 준비를 마친 뒤 HAProxy 공용 잠금을 최대 20분 기다립니다. 먼저 잠금을 잡은 잡이 배포하고, 다음 잡은 잠금을 얻은 뒤 활성 슬롯을 새로 확인합니다. 영역별 마지막 처리 순번은 main의 첫 번째 부모 이력에서 계산하므로 main 이력을 재작성하지 않습니다. 이 순번으로 중복 전송과 같은 영역의 오래된 이벤트를 건너뜁니다.
+기존 GitHub push 트리거는 main 변경을 확인하면 두 Jenkins 잡을 시작할 수 있습니다. 각 잡은 마지막 성공 빌드의 `main-scan`과 현재 main 사이에서 해당 라벨로 머지된 최신 PR을 찾습니다. 라벨은 GitHub PR 타임라인의 머지 시점 값입니다. 해당 PR이 없으면 빌드와 배포 단계를 건너뜁니다. 성공한 경우에만 조회 범위를 기록하므로 오류가 나면 같은 범위를 다시 확인할 수 있습니다. 첫 실행은 현재 main을 기준으로 기록합니다.
+
+두 영역이 모두 배포 대상이면 각 잡은 아티팩트 준비 후 HAProxy 공용 잠금을 최대 20분 기다립니다. 먼저 잠금을 잡은 잡이 배포하고, 다음 잡은 잠금을 얻은 뒤 활성 슬롯을 새로 확인합니다. HAProxy 배포 순번은 main의 첫 번째 부모 이력에서 계산하므로 main 이력을 재작성하지 않습니다.
 
 HAProxy에서 직접 실행할 때는 선택한 영역의 `release.tar`와 `deploy.sh`를 같은 작업 디렉터리에 둡니다. Jenkins와 동일하게 main 머지 커밋 SHA와 그 커밋의 first-parent 순번을 환경변수로 전달합니다.
 
@@ -101,8 +104,8 @@ Runtime API 전환 뒤 공개 HTTPS를 검증하고, 성공한 색상을 맵 파
 - [ ] **서비스 노드** — 백엔드 호스트명은 첨부본의 `fastapi-01`, `fastapi-02`를 사용합니다. 프론트는 `nginx-01`, `nginx-02`로 가정했으므로 실제 `hostname -s`와 대조합니다. `/srv/fastapi/releases` 또는 `/var/www/enshora/releases`와 각 루트에 배포 계정의 쓰기 권한을 설정합니다. 첫 전환 전 기존 서비스도 해당 루트의 `releases/` 아래로 이관해 `current` 심볼릭 링크로 기동합니다. 기존 수동 Uvicorn 프로세스 이관은 최초 운영 설정 작업으로 수행합니다.
 - [ ] **FastAPI** — Python 3.14와 venv, 의존성 설치 경로를 준비합니다. `/srv/fastapi/.env`는 앱 서비스 계정에게 읽기 권한을 주고 서비스 노드에 보관합니다. HAProxy에서 8000번 포트에 연결할 수 있게 합니다. 아래 systemd 유닛을 관리자 소유로 설치·활성화하고 슬롯별 색상을 설정합니다. `systemctl` 경로는 실제 경로와 sudoers 양쪽에서 일치시킵니다.
 - [ ] **NGINX** — 포트 80에서 `server_name enshora.kro.kr`, `root /var/www/enshora/current;`를 설정합니다. SPA가 필요하면 `location / { try_files $uri $uri/ /index.html; }`를 구성합니다. 해시 기반 정적 파일의 경로가 빌드 간 바뀌는 앱은 HTML 전환 이후에도 이전 파일 요청을 처리하도록 공유 자산 저장소 또는 CDN에서 이전 해시 파일을 유지합니다. 현재 테스트 HTML은 단일 파일입니다.
-- [ ] **Jenkins 에이전트** — `linux-deploy` 에이전트에 Bash, Git, OpenSSH, curl, GNU tar와 프로젝트에 맞는 Node.js/npm을 설치합니다. 첨부본 빌드는 Node.js 24를 사용했습니다. 앱 프로젝트를 도입하면 npm lockfile을 함께 커밋합니다. Git, Declarative Pipeline, Pipeline: Groovy Libraries, Generic Webhook Trigger, Credentials Binding, Timestamper 플러그인이 필요합니다.
-- [ ] **Jenkins 자격증명** — `github-production-deploy-trigger`(Secret text), `production-haproxy-ssh`(SSH Username with private key, 사용자 `deploy`), `production-deploy-discord`(Secret text)를 등록합니다. 새 Jenkins용 Discord 자격증명은 이 파이프라인에서만 사용합니다. 알림은 마지막 15줄을 포함하며 Discord `content` 2,000자 이내에서 로그의 뒤쪽을 보존합니다. [Discord Webhook 문서](https://docs.discord.com/developers/resources/webhook#execute-webhook)
+- [ ] **Jenkins 에이전트** — `linux-deploy` 라벨의 에이전트에 Bash, Git, Python 3.10 이상, OpenSSH, curl, GNU tar와 프로젝트에 맞는 Node.js/npm을 설치합니다. GitHub 공개 API로 HTTPS 요청이 가능해야 합니다. Git, GitHub, Declarative Pipeline, Pipeline: Groovy Libraries, Credentials Binding, Timestamper 플러그인을 사용합니다.
+- [ ] **Jenkins 자격증명** — `production-haproxy-ssh`(SSH Username with private key, 사용자 `deploy`), `production-deploy-discord`(Secret text)를 등록합니다. 새 Jenkins용 Discord 자격증명은 이 파이프라인에서만 사용합니다. 알림은 마지막 15줄을 포함하며 Discord `content` 2,000자 이내에서 로그의 뒤쪽을 보존합니다. [Discord Webhook 문서](https://docs.discord.com/developers/resources/webhook#execute-webhook)
 - [ ] **콘솔 로그 접근** — Jenkins 관리자가 신뢰된 운영 파이프라인에서 `RunWrapper.getRawBuild`와 `Run.getLog(int)`의 사용을 검토합니다. 샌드박스 승인 범위가 넓으면 해당 로그 읽기를 신뢰된 공유 라이브러리로 옮깁니다. 로그 권한이 없으면 단계와 실패 원인만 전송합니다.
 
 ## 기존 Jenkins 잡 연결
@@ -115,9 +118,9 @@ Runtime API 전환 뒤 공개 HTTPS를 검증하고, 성공한 색상을 맵 파
    | Frontend | `infra/jenkins/frontend/Jenkinsfile` |
    | Backend | `infra/jenkins/backend/Jenkinsfile` |
 
-3. 기존 배포용 GitHub push, SCM polling, cron 트리거를 잡 설정에서 제거하고 각 잡을 **Build Now**로 한 번 실행해 Generic Webhook Trigger를 등록합니다. 이 수동 실행에서는 머지 이벤트가 없어 운영 배포를 건너뜁니다.
-4. GitHub에서는 `Pull requests` 이벤트, JSON payload, webhook secret을 설정합니다. 앞단에서 GitHub 서명과 `X-GitHub-Event: pull_request`를 검증한 뒤 원본 JSON을 Jenkins의 `/generic-webhook-trigger/invoke`로 전달하고 공용 트리거 토큰을 `token` 헤더에 주입합니다. 두 잡은 같은 토큰을 쓰며, 각 Jenkinsfile의 JSONPath와 정규식이 해당 라벨이 붙은 main 머지에서만 잡을 시작합니다. Jenkins의 트리거 경로는 서명을 검증하는 수신 경로에서 접근하도록 제한합니다. [Generic Webhook Trigger 플러그인](https://plugins.jenkins.io/generic-webhook-trigger/)
-5. 스테이징에서 `gwt-dry-run: true` 헤더로 두 잡의 매칭을 확인합니다. `frontend`만 있으면 Frontend, `backend`만 있으면 Backend, 둘 다 있으면 두 잡, 둘 다 없으면 실행할 잡이 없어야 합니다. `frontend-test` 같은 유사 라벨과 머지 없이 닫힌 PR도 확인합니다. [Generic Webhook Trigger dry run](https://plugins.jenkins.io/generic-webhook-trigger/#dry-run)
+3. **GitHub hook trigger for GITScm polling**을 두 잡에 유지하고, 이전 cron 및 주기 polling은 끕니다. GitHub에 이미 연결된 **Push events** 웹훅의 /github-webhook/ 수신 경로를 사용합니다. 두 잡을 각 한 번 실행해 현재 main의 커밋을 main-scan으로 기록합니다. 첫 실행은 기존 릴리스를 배포하지 않습니다. 새 PR 머지를 받기 전에 두 잡의 첫 실행과 기준 커밋 기록을 확인합니다. [Jenkins GitHub 플러그인](https://plugins.jenkins.io/github/#github-hook-trigger-for-gitscm-polling)
+4. 두 잡에서 **Build with Parameters → CHECK_PR**에 이미 머지된 번호를 넣어 검증합니다. PR #18은 프론트만, PR #16은 백엔드만, PR #20은 두 영역이 배포 대상으로 표시돼야 합니다. 이 모드는 SSH를 실행하지 않고 main-scan을 유지합니다. 실제 GitHub push로는 두 잡이 실행될 수 있으며 배포 대상인 쪽만 배포를 진행합니다.
+5. API 오류나 배포 실패 시 원인을 해결하고 CHECK_PR을 비운 상태로 잡을 다시 실행합니다. GitHub 공개 API의 요청 한도를 초과한 경우 한도가 초기화된 후 재실행합니다.
 
 ### FastAPI systemd 유닛 예시
 

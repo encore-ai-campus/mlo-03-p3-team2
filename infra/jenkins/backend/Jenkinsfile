@@ -1,0 +1,80 @@
+@Library('enshora-deploy') _
+
+pipeline {
+    agent { label 'linux-deploy' }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 60, unit: 'MINUTES')
+        timestamps()
+    }
+
+    triggers {
+        GenericTrigger(
+            genericVariables: [
+                [key: 'HOOK_REPO', value: '$.repository.full_name'],
+                [key: 'HOOK_ACTION', value: '$.action'],
+                [key: 'HOOK_BASE', value: '$.pull_request.base.ref'],
+                [key: 'HOOK_MERGED', value: '$.pull_request.merged'],
+                [key: 'HOOK_SHA', value: '$.pull_request.merge_commit_sha'],
+                [key: 'HOOK_PR', value: '$.number'],
+                [key: 'HOOK_LABELS', value: '$.pull_request.labels[?(@.name == "backend")].name']
+            ],
+            tokenCredentialId: 'github-production-deploy-trigger',
+            printContributedVariables: false,
+            printPostContent: false,
+            shouldNotFlatten: true,
+            regexpFilterText: '$HOOK_REPO:$HOOK_ACTION:$HOOK_BASE:$HOOK_MERGED:$HOOK_LABELS',
+            regexpFilterExpression: '^encore-ai-campus/mlo-03-p3-team2:closed:main:true:\\["backend"\\]$'
+        )
+    }
+
+    stages {
+        stage('머지 이벤트 확인') {
+            steps {
+                script {
+                    productionDeploy.trackedStage('머지 이벤트 확인') {
+                        productionDeploy.verifyMerge('backend')
+                    }
+                }
+            }
+        }
+
+        stage('배포 커밋 준비') {
+            when { expression { env.DEPLOY_SELECTED == 'true' } }
+            steps {
+                script {
+                    productionDeploy.trackedStage('배포 커밋 준비') {
+                        deleteDir()
+                        checkout scm
+                        productionDeploy.prepareRelease()
+                    }
+                }
+            }
+        }
+
+        stage('백엔드 배포') {
+            when { expression { env.DEPLOY_SELECTED == 'true' } }
+            steps {
+                script {
+                    productionDeploy.trackedStage('백엔드 배포') {
+                        sh(label: '백엔드 소스 패키징', script: '''#!/usr/bin/env bash
+set -euo pipefail
+git archive --format=tar "$RELEASE_SHA:backend" > .deploy-work/release.tar
+''')
+                        productionDeploy.deployDomain('backend')
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                productionDeploy.notifyFailure()
+            }
+        }
+    }
+}

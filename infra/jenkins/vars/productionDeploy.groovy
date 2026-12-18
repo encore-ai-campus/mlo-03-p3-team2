@@ -1,0 +1,119 @@
+def trackedStage(String name, Closure body) {
+    env.FAILED_STAGE = name
+    try {
+        body()
+        env.FAILED_STAGE = ''
+    } catch (err) {
+        env.FAILURE_REASON = err.toString().take(350)
+        throw err
+    }
+}
+
+def deployDomain(String domain) {
+    withEnv(["DEPLOY_DOMAIN=${domain}"]) {
+        withCredentials([sshUserPrivateKey(credentialsId: 'production-haproxy-ssh',
+            keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
+            sh(label: "HAProxy에서 ${domain} 배포", script: '''#!/usr/bin/env bash
+set +x
+set -euo pipefail
+[[ "$DEPLOY_USER" == deploy && "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ &&
+   "$RELEASE_SEQUENCE" =~ ^[1-9][0-9]{0,8}$ ]]
+tar -cf - -C "$WORKSPACE/scripts" deploy.sh -C "$WORKSPACE/.deploy-work" release.tar |
+    ssh -i "$DEPLOY_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \\
+        -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$DEPLOY_USER@192.168.0.164" \\
+        'set -eu; work=$(mktemp -d); cd "$work";
+        cleanup() { rm -f -- deploy.sh release.tar; cd /; rmdir -- "$work"; };
+        trap cleanup EXIT; tar -xf -;
+        RELEASE_SHA='"$RELEASE_SHA"' RELEASE_SEQUENCE='"$RELEASE_SEQUENCE"' bash deploy.sh '"$DEPLOY_DOMAIN"
+''')
+        }
+    }
+}
+
+def verifyMerge(String domain) {
+    env.DEPLOY_SELECTED = 'false'
+    if (!env.HOOK_ACTION) {
+        echo '머지 웹훅이 없는 실행입니다. 운영 배포를 건너뜁니다.'
+        return
+    }
+    if (env.HOOK_REPO != 'encore-ai-campus/mlo-03-p3-team2' ||
+        env.HOOK_ACTION != 'closed' || env.HOOK_BASE != 'main' || env.HOOK_MERGED != 'true' ||
+        !(env.HOOK_SHA ==~ /[0-9a-f]{40}/) || !(env.HOOK_PR ==~ /[1-9][0-9]*/)) {
+        error('운영 배포 대상 머지 이벤트를 확인할 수 없습니다.')
+    }
+    def labels = new groovy.json.JsonSlurperClassic().parseText(env.HOOK_LABELS ?: '[]')
+    if (!(labels instanceof List) || !labels.contains(domain)) {
+        error("PR에서 배포 라벨을 확인할 수 없습니다. ($domain)")
+    }
+    env.DEPLOY_SELECTED = 'true'
+    env.RELEASE_SHA = env.HOOK_SHA
+    currentBuild.description = "PR #${env.HOOK_PR}"
+}
+
+def prepareRelease() {
+    env.RELEASE_SEQUENCE = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -euo pipefail
+[[ $(git rev-parse --is-shallow-repository) == false ]]
+if ! git rev-list --first-parent origin/main | grep -Fx "$RELEASE_SHA" >/dev/null; then
+    echo '머지 커밋을 origin/main의 first-parent 이력에서 확인할 수 없습니다.' >&2
+    exit 1
+fi
+git checkout --detach "$RELEASE_SHA" >&2
+mkdir -p .deploy-work
+git rev-list --count --first-parent "$RELEASE_SHA"
+''').trim()
+}
+
+def notifyFailure() {
+    def tail = []
+    try {
+        tail = currentBuild.rawBuild.getLog(15)
+    } catch (err) {
+        echo '콘솔 로그 권한을 확인하세요. 단계와 실패 원인으로 알림을 보냅니다.'
+    }
+    def header = "운영 배포 실패 | ${env.JOB_NAME} #${env.BUILD_NUMBER}\n" +
+        "FAILED_STAGE: ${env.FAILED_STAGE ?: '파이프라인 초기화'}\n" +
+        "원인: ${env.FAILURE_REASON ?: 'Jenkins 콘솔 확인'}\n" +
+        "${env.BUILD_URL ?: ''}"
+    // 끝부분을 보존하고 UTF-16 기준으로 Discord content를 제한한다.
+    def redact = { value ->
+        value.replaceAll(/(?i)https?:\/\/[^\s]+\/api(?:\/v[0-9]+)?\/webhooks\/[^\s]+/,
+            '[웹훅 URL 숨김]')
+    }
+    header = redact(header).take(900).replaceFirst(/[\uD800-\uDBFF]$/, '')
+    def logs = redact(tail.join('\n'))
+    def separator = '\n콘솔 마지막 15줄\n'
+    def budget = 2000 - header.length() - separator.length()
+    if (logs.length() > budget) {
+        def start = logs.length() - budget + 2
+        logs = '…\n' + logs.substring(start).replaceFirst(/^[\uDC00-\uDFFF]/, '')
+    }
+    try {
+        writeFile file: '.discord-failure.json', encoding: 'UTF-8',
+            text: groovy.json.JsonOutput.toJson([
+                content: header + separator + logs,
+                allowed_mentions: [parse: []]
+            ])
+        withCredentials([string(credentialsId: 'production-deploy-discord',
+            variable: 'DISCORD_WEBHOOK_URL')]) {
+            def result = sh(label: 'Discord 실패 알림', returnStatus: true,
+                script: '''#!/usr/bin/env bash
+set +x
+set -euo pipefail
+trap 'rm -f -- .discord-failure.json' EXIT
+[[ "$DISCORD_WEBHOOK_URL" =~ ^https://discord\\.com/api(/v[0-9]+)?/webhooks/[0-9]+/[a-zA-Z0-9_-]+$ ]]
+printf 'url = "%s"\\n' "$DISCORD_WEBHOOK_URL" |
+    curl --config - --fail --silent --connect-timeout 5 --max-time 15 \\
+        --output /dev/null --header 'Content-Type: application/json' \\
+        --data-binary @.discord-failure.json
+''')
+            if (result != 0) {
+                echo "Discord 알림 전송 실패 (종료 코드 ${result})"
+            }
+        }
+    } catch (err) {
+        echo 'Discord 알림 설정과 Jenkins 작업 공간을 확인하세요.'
+    } finally {
+        sh(returnStatus: true, script: 'rm -f -- .discord-failure.json')
+    }
+}

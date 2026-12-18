@@ -1,0 +1,154 @@
+# 공통 운영 배포
+
+| 파일 | 역할 |
+|---|---|
+| `infra/jenkins/frontend/Jenkinsfile` | `frontend` 라벨 머지, 앱 검사·빌드, 정적 파일 패키징 |
+| `infra/jenkins/backend/Jenkinsfile` | `backend` 라벨 머지, 백엔드 소스 패키징 |
+| `infra/jenkins/vars/productionDeploy.groovy` | 머지 이벤트와 커밋 검증, SSH 배포, Discord 실패 알림 |
+| `scripts/deploy.sh` | HAProxy 호스트에서 실행하는 5단계 배포와 대상 노드의 릴리스 설치·정리 |
+
+라벨은 머지 웹훅에 담긴 당시 값을 사용합니다. 두 라벨이 모두 있으면 기존 Jenkins 잡 두 개가 독립적으로 실행됩니다. 각 잡은 아티팩트 준비를 마친 뒤 HAProxy 공용 잠금을 최대 20분 기다립니다. 먼저 잠금을 잡은 잡이 배포하고, 다음 잡은 잠금을 얻은 뒤 활성 슬롯을 새로 확인합니다. 영역별 마지막 처리 순번은 main의 첫 번째 부모 이력에서 계산하므로 main 이력을 재작성하지 않습니다. 이 순번으로 중복 전송과 같은 영역의 오래된 이벤트를 건너뜁니다.
+
+HAProxy에서 직접 실행할 때는 선택한 영역의 `release.tar`와 `deploy.sh`를 같은 작업 디렉터리에 둡니다. Jenkins와 동일하게 main 머지 커밋 SHA와 그 커밋의 first-parent 순번을 환경변수로 전달합니다.
+
+```bash
+RELEASE_SHA="$merge_sha" RELEASE_SEQUENCE="$merge_sequence" ./deploy.sh backend
+# 프론트엔드 빌드 아티팩트로 실행하는 경우
+RELEASE_SHA="$merge_sha" RELEASE_SEQUENCE="$merge_sequence" ./deploy.sh frontend
+```
+
+로컬 모의 테스트는 Bash와 GNU 도구가 있는 환경에서 저장소 루트에서 `python -m pytest tests/infra/test_deploy.py -q`로 실행합니다.
+
+## HAProxy 설정 스니펫
+
+운영 TLS 프런트엔드와 기존 타임아웃, ACL, 리다이렉트 설정을 보존하면서 아래 설정을 병합합니다. 이 예시는 `/api`와 `/api/` 하위 요청의 경로를 유지해 FastAPI로 직접 보냅니다. 프론트와 API 맵은 서로 독립입니다. IP는 첨부본 기준입니다.
+
+```haproxy
+# 기존 global 블록 안에 추가
+stats socket /run/haproxy/admin.sock user root group haproxy-deploy mode 660 level admin
+
+# 기존 HTTPS frontend 안의 TLS bind 뒤에 병합
+acl is_api path -i /api
+acl is_api path_beg -i /api/
+use_backend backend_blue if is_api { str(active),map(/etc/haproxy/deploy-maps/backend.map) -m str blue }
+use_backend backend_green if is_api { str(active),map(/etc/haproxy/deploy-maps/backend.map) -m str green }
+use_backend frontend_blue if !is_api { str(active),map(/etc/haproxy/deploy-maps/frontend.map) -m str blue }
+use_backend frontend_green if !is_api { str(active),map(/etc/haproxy/deploy-maps/frontend.map) -m str green }
+use_backend frontend_blue_only if !is_api { str(active),map(/etc/haproxy/deploy-maps/frontend.map) -m str blue_only }
+use_backend frontend_green_only if !is_api { str(active),map(/etc/haproxy/deploy-maps/frontend.map) -m str green_only }
+default_backend deploy_route_unavailable
+
+backend backend_blue
+    mode http
+    option httpchk GET /api/health
+    http-check expect status 200
+    server blue 192.168.0.167:8000 check inter 2s fall 2 rise 2
+
+backend backend_green
+    mode http
+    option httpchk GET /api/health
+    http-check expect status 200
+    server green 192.168.0.168:8000 check inter 2s fall 2 rise 2
+
+backend frontend_blue
+    mode http
+    http-response set-header X-Deployment-Color %[srv_name]
+    server blue 192.168.0.165:80 track frontend_blue_only/blue
+    server green 192.168.0.166:80 backup track frontend_green_only/green
+
+backend frontend_green
+    mode http
+    http-response set-header X-Deployment-Color %[srv_name]
+    server green 192.168.0.166:80 track frontend_green_only/green
+    server blue 192.168.0.165:80 backup track frontend_blue_only/blue
+
+backend frontend_blue_only
+    mode http
+    option httpchk
+    http-check send meth GET uri / ver HTTP/1.1 hdr Host enshora.kro.kr
+    http-check expect status 200
+    http-response set-header X-Deployment-Color blue
+    server blue 192.168.0.165:80 check inter 2s fall 2 rise 2
+
+backend frontend_green_only
+    mode http
+    option httpchk
+    http-check send meth GET uri / ver HTTP/1.1 hdr Host enshora.kro.kr
+    http-check expect status 200
+    http-response set-header X-Deployment-Color green
+    server green 192.168.0.166:80 check inter 2s fall 2 rise 2
+
+backend deploy_route_unavailable
+    mode http
+    http-request deny deny_status 503
+```
+
+두 맵 파일을 각각 실제 활성 색상으로 초기화합니다. 아래는 활성 Blue이고 배포 기록이 없는 경우입니다. 이미 배포한 커밋을 확정할 수 있다면 해당 SHA와 `git rev-list --count --first-parent SHA` 결과로 초기화합니다. 프론트 두 슬롯의 버전이 다르면 `active blue_only`로 시작하고 공통 배포로 버전을 맞춥니다.
+
+```text
+active blue
+# 0 0000000000000000000000000000000000000000
+```
+
+Runtime API 전환 뒤 공개 HTTPS를 검증하고, 성공한 색상을 맵 파일에 원자적으로 기록합니다. 공개 검증이 실패하면 직전 색상으로 되돌립니다. 프로세스 강제 종료 직후 런타임과 파일이 다르면 다음 배포가 중단됩니다. 이 경우 담당자가 두 슬롯의 공개·직접 상태를 확인하고 `show map`과 맵 파일을 일치시킵니다. 수동 reload와 라우팅 변경도 배포와 같은 잠금 파일 `/var/lib/enshora-deploy/deploy.lock`을 사용합니다. [HAProxy Runtime API](https://www.haproxy.com/documentation/haproxy-runtime-api/)
+
+프론트 맵의 `blue`와 `green`은 해당 색상을 주 서버로 지정하며, 반대쪽은 `backup` 서버로 연결합니다. HAProxy가 주 서버의 장애를 감지하면 신규 요청을 대기 서버로 보내고, 주 서버가 복구되면 이후 신규 요청을 다시 주 서버로 보냅니다. 맵에는 설정된 주 서버가 남고 `X-Deployment-Color`에는 실제 응답한 슬롯이 표시됩니다. `blue_only`와 `green_only`는 릴리스 교체 중 해당 슬롯만 라우팅합니다. 두 프론트 백엔드에 서버 고정 쿠키나 강제 지속성을 추가하면 이 동작에 영향을 줍니다. [HAProxy 설정 매뉴얼](https://docs.haproxy.org/2.8/configuration.html#5.2-backup)
+
+## 사전 권한과 설정 체크리스트
+
+- [ ] **HAProxy** — `deploy` 전용 SSH 계정을 생성하고 `haproxy-deploy` 그룹에 추가합니다. 해당 계정이 Unix 소켓을 읽고 쓸 수 있도록 소켓 상위 디렉터리 접근 권한을 확인합니다. `/etc/haproxy/deploy-maps/`는 맵 파일의 원자 교체가 가능하도록 배포 계정에 쓰기 권한을 주고, HAProxy가 맵을 읽을 수 있게 합니다. `/var/lib/enshora-deploy/`는 배포 계정 쓰기 전용으로 준비합니다. 메인 설정과 인증서 수정 권한은 관리자가 소유합니다. 소켓은 관리자 권한이므로 소속 계정을 제한합니다.
+- [ ] **HAProxy → 서비스 SSH** — HAProxy의 `deploy` 계정에 서비스 노드 전용 SSH 키를 설정합니다. Jenkins 에이전트→HAProxy와 HAProxy→서비스 노드 양쪽 `known_hosts`에 확인된 호스트 키를 등록합니다. 대상 노드에는 Bash, GNU coreutils/findutils/tar, util-linux `flock`이 필요합니다. HAProxy에는 추가로 `socat`, `curl`, Python 3가 필요합니다.
+- [ ] **서비스 노드** — 백엔드 호스트명은 첨부본의 `fastapi-01`, `fastapi-02`를 사용합니다. 프론트는 `nginx-01`, `nginx-02`로 가정했으므로 실제 `hostname -s`와 대조합니다. `/srv/fastapi/releases` 또는 `/var/www/enshora/releases`와 각 루트에 배포 계정의 쓰기 권한을 설정합니다. 첫 전환 전 기존 서비스도 해당 루트의 `releases/` 아래로 이관해 `current` 심볼릭 링크로 기동합니다. 기존 수동 Uvicorn 프로세스 이관은 최초 운영 설정 작업으로 수행합니다.
+- [ ] **FastAPI** — Python 3.14와 venv, 의존성 설치 경로를 준비합니다. `/srv/fastapi/.env`는 앱 서비스 계정에게 읽기 권한을 주고 서비스 노드에 보관합니다. HAProxy에서 8000번 포트에 연결할 수 있게 합니다. 아래 systemd 유닛을 관리자 소유로 설치·활성화하고 슬롯별 색상을 설정합니다. `systemctl` 경로는 실제 경로와 sudoers 양쪽에서 일치시킵니다.
+- [ ] **NGINX** — 포트 80에서 `server_name enshora.kro.kr`, `root /var/www/enshora/current;`를 설정합니다. SPA가 필요하면 `location / { try_files $uri $uri/ /index.html; }`를 구성합니다. 해시 기반 정적 파일의 경로가 빌드 간 바뀌는 앱은 HTML 전환 이후에도 이전 파일 요청을 처리하도록 공유 자산 저장소 또는 CDN에서 이전 해시 파일을 유지합니다. 현재 테스트 HTML은 단일 파일입니다.
+- [ ] **Jenkins 에이전트** — `linux-deploy` 에이전트에 Bash, Git, OpenSSH, curl, GNU tar와 프로젝트에 맞는 Node.js/npm을 설치합니다. 첨부본 빌드는 Node.js 24를 사용했습니다. 앱 프로젝트를 도입하면 npm lockfile을 함께 커밋합니다. Git, Declarative Pipeline, Pipeline: Groovy Libraries, Generic Webhook Trigger, Credentials Binding, Timestamper 플러그인이 필요합니다.
+- [ ] **Jenkins 자격증명** — `github-production-deploy-trigger`(Secret text), `production-haproxy-ssh`(SSH Username with private key, 사용자 `deploy`), `production-deploy-discord`(Secret text)를 등록합니다. 새 Jenkins용 Discord 자격증명은 이 파이프라인에서만 사용합니다. 알림은 마지막 15줄을 포함하며 Discord `content` 2,000자 이내에서 로그의 뒤쪽을 보존합니다. [Discord Webhook 문서](https://docs.discord.com/developers/resources/webhook#execute-webhook)
+- [ ] **콘솔 로그 접근** — Jenkins 관리자가 신뢰된 운영 파이프라인에서 `RunWrapper.getRawBuild`와 `Run.getLog(int)`의 사용을 검토합니다. 샌드박스 승인 범위가 넓으면 해당 로그 읽기를 신뢰된 공유 라이브러리로 옮깁니다. 로그 권한이 없으면 단계와 실패 원인만 전송합니다.
+
+## 기존 Jenkins 잡 연결
+
+1. 배포 파일이 `main`에 반영된 후 Jenkins에서 양쪽 잡이 볼 수 있는 **Global Untrusted Pipeline Libraries** 또는 공통 상위 폴더의 **Pipeline Libraries**에 라이브러리를 등록합니다. 이름은 `enshora-deploy`, Default version은 `main`, Retrieval method는 **Modern SCM → Git**, 저장소는 이 프로젝트입니다. **Library Path**는 `infra/jenkins`입니다. 필요한 경우 두 잡의 범위에 Git 읽기 자격증명을 지정합니다. 라이브러리는 두 Jenkinsfile의 `@Library` 선언으로 불러옵니다. [Jenkins Shared Libraries](https://www.jenkins.io/doc/book/pipeline/shared-libraries/)
+2. 기존 Frontend와 Backend 폴더 안의 실제 **Pipeline 잡**에서 **Configure → Pipeline → Definition → Pipeline script from SCM**을 선택합니다. SCM은 Git, 저장소는 이 프로젝트, Branch Specifier는 `*/main`, Remote name은 `origin`을 사용합니다. 전체 커밋 이력이 필요하므로 Shallow clone을 끕니다. 두 잡에 아래 Script Path를 각각 지정합니다. [Jenkins Pipeline SCM 설정](https://www.jenkins.io/doc/book/pipeline/getting-started/#in-scm)
+
+   | 기존 잡 | Script Path |
+   |---|---|
+   | Frontend | `infra/jenkins/frontend/Jenkinsfile` |
+   | Backend | `infra/jenkins/backend/Jenkinsfile` |
+
+3. 기존 배포용 GitHub push, SCM polling, cron 트리거를 잡 설정에서 제거하고 각 잡을 **Build Now**로 한 번 실행해 Generic Webhook Trigger를 등록합니다. 이 수동 실행에서는 머지 이벤트가 없어 운영 배포를 건너뜁니다.
+4. GitHub에서는 `Pull requests` 이벤트, JSON payload, webhook secret을 설정합니다. 앞단에서 GitHub 서명과 `X-GitHub-Event: pull_request`를 검증한 뒤 원본 JSON을 Jenkins의 `/generic-webhook-trigger/invoke`로 전달하고 공용 트리거 토큰을 `token` 헤더에 주입합니다. 두 잡은 같은 토큰을 쓰며, 각 Jenkinsfile의 JSONPath와 정규식이 해당 라벨이 붙은 main 머지에서만 잡을 시작합니다. Jenkins의 트리거 경로는 서명을 검증하는 수신 경로에서 접근하도록 제한합니다. [Generic Webhook Trigger 플러그인](https://plugins.jenkins.io/generic-webhook-trigger/)
+5. 스테이징에서 `gwt-dry-run: true` 헤더로 두 잡의 매칭을 확인합니다. `frontend`만 있으면 Frontend, `backend`만 있으면 Backend, 둘 다 있으면 두 잡, 둘 다 없으면 실행할 잡이 없어야 합니다. `frontend-test` 같은 유사 라벨과 머지 없이 닫힌 PR도 확인합니다. [Generic Webhook Trigger dry run](https://plugins.jenkins.io/generic-webhook-trigger/#dry-run)
+
+### FastAPI systemd 유닛 예시
+
+```ini
+[Unit]
+Description=Enshora FastAPI
+After=network.target
+
+[Service]
+User=enshora-app
+Group=enshora-app
+WorkingDirectory=/srv/fastapi/current
+Environment=DEPLOYMENT_COLOR=blue
+ExecStart=/srv/fastapi/current/.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Green 노드에서는 `DEPLOYMENT_COLOR=green`을 설정합니다. 아래 sudoers 규칙은 FastAPI 노드에만 적용합니다. 일상 배포에서 HAProxy reload나 NGINX 재시작은 필요하지 않습니다.
+
+```sudoers
+deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart enshora-backend.service
+```
+
+## 전환과 복구
+
+1. 스테이징에서 `haproxy -c -f /etc/haproxy/haproxy.cfg`와 `nginx -t`를 실행합니다. 양쪽 슬롯의 직접 응답과 공개 HTTPS를 확인한 뒤 기존 잡 두 개를 새 Script Path로 전환합니다.
+2. 두 라벨을 붙인 스테이징 PR에서 두 잡이 같은 머지 SHA를 사용하고, 두 번째 잡이 HAProxy 잠금 획득 로그를 찍은 뒤 STEP 1을 시작하는지 확인합니다. HTTP 503을 주는 대기 슬롯으로 실패를 재현해 10회 시도, 활성 맵 유지, Jenkins 실패 단계와 Discord 알림을 확인합니다.
+3. 프론트는 STEP 2에서 대기 슬롯을 장애조치 대상에서 빼고, STEP 4에서 새 슬롯으로 단독 전환합니다. STEP 5에서 이전 슬롯의 요청과 연결이 끝나면 같은 아티팩트를 설치합니다. 이전 슬롯의 HTTP 200과 HTML 해시, 양쪽 HAProxy 상태를 확인한 뒤에만 자동 장애조치를 켭니다. 동기화 도중 실패하면 새 슬롯의 단독 운영을 유지합니다. 동일 커밋 웹훅을 재전송하면 STEP 5부터 다시 실행합니다.
+4. 스테이징에서 프론트 배포 후 주 NGINX의 장애를 재현합니다. 공개 요청이 대기 슬롯의 색상 헤더와 동일 HTML을 반환하는지 확인합니다. 주 NGINX를 복구해 신규 요청이 원래 주 슬롯으로 돌아오는지도 확인합니다. 자동 장애조치가 이미 동작 중인 상태에서 배포를 시작하면, 설정상 주 슬롯과 공개 응답 슬롯이 달라 배포가 중단됩니다.
+5. 백엔드는 새 슬롯으로 전환 후 이전 슬롯을 직전 릴리스로 보존합니다. 두 영역 모두 이전 슬롯에서 현재 링크가 가리키는 릴리스를 제외한 7일 초과 릴리스를 정리합니다. 백엔드 수동 롤백은 담당자가 잠금을 잡고 이전 슬롯 응답을 확인한 뒤 `set map <맵 경로> active <이전 색상>`으로 전환합니다. 공개 HTTPS를 검증하고 디스크 맵의 색상도 원자적으로 갱신합니다. 맵 주석의 마지막 처리 순번과 SHA는 유지합니다.

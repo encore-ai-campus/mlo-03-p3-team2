@@ -1,0 +1,2 @@
+/infra/jenkins/** text eol=lf
+/scripts/deploy.sh text eol=lf

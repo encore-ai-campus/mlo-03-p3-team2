@@ -1,0 +1,97 @@
+@Library('enshora-deploy') _
+
+pipeline {
+    agent { label 'linux-deploy' }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 60, unit: 'MINUTES')
+        timestamps()
+    }
+
+    triggers {
+        GenericTrigger(
+            genericVariables: [
+                [key: 'HOOK_REPO', value: '$.repository.full_name'],
+                [key: 'HOOK_ACTION', value: '$.action'],
+                [key: 'HOOK_BASE', value: '$.pull_request.base.ref'],
+                [key: 'HOOK_MERGED', value: '$.pull_request.merged'],
+                [key: 'HOOK_SHA', value: '$.pull_request.merge_commit_sha'],
+                [key: 'HOOK_PR', value: '$.number'],
+                [key: 'HOOK_LABELS', value: '$.pull_request.labels[?(@.name == "frontend")].name']
+            ],
+            tokenCredentialId: 'github-production-deploy-trigger',
+            printContributedVariables: false,
+            printPostContent: false,
+            shouldNotFlatten: true,
+            regexpFilterText: '$HOOK_REPO:$HOOK_ACTION:$HOOK_BASE:$HOOK_MERGED:$HOOK_LABELS',
+            regexpFilterExpression: '^encore-ai-campus/mlo-03-p3-team2:closed:main:true:\\["frontend"\\]$'
+        )
+    }
+
+    stages {
+        stage('머지 이벤트 확인') {
+            steps {
+                script {
+                    productionDeploy.trackedStage('머지 이벤트 확인') {
+                        productionDeploy.verifyMerge('frontend')
+                    }
+                }
+            }
+        }
+
+        stage('배포 커밋 준비') {
+            when { expression { env.DEPLOY_SELECTED == 'true' } }
+            steps {
+                script {
+                    productionDeploy.trackedStage('배포 커밋 준비') {
+                        deleteDir()
+                        checkout scm
+                        productionDeploy.prepareRelease()
+                    }
+                }
+            }
+        }
+
+        stage('프론트엔드 빌드 및 배포') {
+            when { expression { env.DEPLOY_SELECTED == 'true' } }
+            steps {
+                script {
+                    productionDeploy.trackedStage('프론트엔드 빌드 및 배포') {
+                        sh(label: '프론트엔드 빌드 및 패키징', script: '''#!/usr/bin/env bash
+set -euo pipefail
+export CI=true
+cd frontend
+if [[ -s package.json ]]; then
+    npm ci --include=dev --engine-strict
+    npm run --if-present lint
+    npm run --if-present typecheck
+    npm run --if-present test
+    npm run build
+    output=dist
+else
+    # 현재 저장소의 빈 package.json과 테스트 페이지를 지원한다.
+    output=../.deploy-work/static
+    mkdir -p "$output"
+    cp -- src/pages/test_index.html "$output/index.html"
+fi
+test -s "$output/index.html"
+test -z "$(find "$output" ! -type f ! -type d -print -quit)"
+tar -C "$output" -cf ../.deploy-work/release.tar .
+''')
+                        productionDeploy.deployDomain('frontend')
+                    }
+                }
+            }
+        }
+    }
+
+    post {
+        failure {
+            script {
+                productionDeploy.notifyFailure()
+            }
+        }
+    }
+}

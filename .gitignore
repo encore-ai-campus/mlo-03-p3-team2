@@ -310,6 +310,9 @@ sketch
 [Ll]ib64
 [Ll]ocal
 [Ss]cripts
+!/scripts/
+/scripts/*
+!/scripts/deploy.sh
 pyvenv.cfg
 pip-selfcheck.json
 

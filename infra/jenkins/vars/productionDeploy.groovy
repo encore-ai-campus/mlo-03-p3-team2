@@ -43,35 +43,44 @@ def selectRelease(String domain, String checkPr) {
     }
     def result
     withEnv(["DEPLOY_DOMAIN=${domain}", "LAST_SCANNED=${lastCommit}", "CHECK_PR_NUMBER=${checkPr}"]) {
-        result = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+        result = sh(returnStdout: true, encoding: 'UTF-8', script: '''#!/usr/bin/env bash
 set -euo pipefail
-if [[ -n "$CHECK_PR_NUMBER" ]]; then
-    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --check-pr "$CHECK_PR_NUMBER"
+export PYTHONIOENCODING=utf-8
+if [[ -n "${CHECK_PR_NUMBER:-}" ]]; then
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --check-pr "$CHECK_PR_NUMBER" |
+        python3 -c 'import json, sys
+result = json.load(sys.stdin)
+print("배포 대상" if result["would_deploy"] else "배포 제외")
+print(json.dumps(result["labels"], ensure_ascii=False))'
 else
-    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "$LAST_SCANNED"
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "${LAST_SCANNED:-}" |
+        python3 -c 'import json, sys
+result = json.load(sys.stdin)
+print(result["head"])
+print(result["sha"] or "-")
+print(result["number"] or "-")'
 fi
 ''').trim()
     }
-    def selection = new groovy.json.JsonSlurperClassic().parseText(result)
+    def fields = result.readLines()
     if (checkPr) {
         env.SCAN_THROUGH = lastCommit
-        def action = selection.would_deploy ? '배포 대상' : '배포 제외'
-        echo "PR #${checkPr} ${domain}: ${action} (검증 모드), 라벨 ${selection.labels}"
+        echo "PR #${checkPr} ${domain}: ${fields[0]} (검증 모드), 라벨 ${fields[1]}"
         return
     }
-    if (!(selection.head ==~ /[0-9a-f]{40}/) ||
-        (selection.sha && !(selection.sha ==~ /[0-9a-f]{40}/))) {
+    if (fields.size() != 3 || !(fields[0] ==~ /[0-9a-f]{40}/) ||
+        !(fields[1] ==~ /-|[0-9a-f]{40}/) || !(fields[2] ==~ /-|[1-9][0-9]*/)) {
         error('GitHub PR 확인 결과의 커밋 형식이 올바르지 않습니다.')
     }
-    env.SCAN_THROUGH = selection.head
-    if (!selection.sha) {
+    env.SCAN_THROUGH = fields[0]
+    if (fields[1] == '-') {
         echo lastCommit ? "${domain} 배포 대상으로 새로 머지된 PR이 없습니다." :
             '첫 실행 기준 커밋을 기록합니다. 기존 커밋은 배포하지 않습니다.'
         return
     }
-    env.RELEASE_SHA = selection.sha
+    env.RELEASE_SHA = fields[1]
     env.DEPLOY_SELECTED = 'true'
-    env.RELEASE_PR = selection.number.toString()
+    env.RELEASE_PR = fields[2]
     echo "PR #${env.RELEASE_PR} ${domain} 배포 대상: ${env.RELEASE_SHA}"
 }
 

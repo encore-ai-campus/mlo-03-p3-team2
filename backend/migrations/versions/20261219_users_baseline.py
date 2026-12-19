@@ -1,12 +1,18 @@
--- 대상: enshora DB, MySQL 8.0.16 이상 또는 MariaDB 10.2.1 이상
--- 계정 데이터나 비밀번호 원문을 포함하지 않는 테이블 생성 SQL입니다.
--- 기존 users 테이블이 있으면 오류로 중단하여 잘못된 중복 적용을 알립니다.
--- 시간은 UTC 기준입니다. 이후 애플리케이션의 DB 연결도 UTC로 설정해야 합니다.
+"""기존 수동 users 스키마를 Alembic 기준 리비전으로 등록합니다."""
 
-USE enshora;
-SET NAMES utf8mb4;
-SET SESSION time_zone = '+00:00';
+import sqlalchemy as sa
+from alembic import context, op
 
+revision = "20261219_users_baseline"
+down_revision = None
+branch_labels = None
+depends_on = None
+
+
+def upgrade() -> None:
+    # 수동 생성 DB에서는 스키마 대조 후 이 리비전을 stamp로 등록합니다.
+    op.execute(
+        """
 CREATE TABLE users (
     id BIGINT NOT NULL AUTO_INCREMENT COMMENT '내부 회원 번호',
     login_id VARCHAR(50) NOT NULL COMMENT '로그인 아이디',
@@ -25,7 +31,16 @@ CREATE TABLE users (
 ) ENGINE = InnoDB
   DEFAULT CHARACTER SET = utf8mb4
   COLLATE = utf8mb4_unicode_ci
-  COMMENT = '사용자 및 관리자 계정';
+  COMMENT = '사용자 및 관리자 계정'
+        """
+    )
 
--- 아이디·이메일은 대소문자를 구분하지 않고 중복을 검사합니다.
--- 관리자 계정은 별도로 생성합니다. 공개 회원가입에서는 role을 user로 지정해야 합니다.
+
+def downgrade() -> None:
+    if context.is_offline_mode():
+        raise RuntimeError(
+            "users 삭제 전 데이터 확인이 필요하므로 온라인에서만 가능합니다."
+        )
+    if op.get_bind().scalar(sa.text("SELECT 1 FROM users LIMIT 1")) is not None:
+        raise RuntimeError("회원이 있는 users 테이블은 삭제할 수 없습니다.")
+    op.drop_table("users")

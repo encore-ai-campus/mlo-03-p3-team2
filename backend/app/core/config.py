@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    live_product_image_dir: Path | None = None
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)
     db_name: str | None = None

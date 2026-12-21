@@ -91,9 +91,9 @@ function closePurchaseDialog() {
 
 <template>
   <ShopShell>
-    <RouterLink class="button back-button" :to="{ name: 'shows' }">
+    <RouterLink class="button back-button" :to="{ name: 'home' }">
       <svg class="od-icon" aria-hidden="true"><use href="#i-left" /></svg>
-      방송 목록
+      엔쇼라 홈
     </RouterLink>
 
     <template v-if="currentShow">

@@ -23,7 +23,7 @@ const router = createRouter({
         const broadcast = broadcasts.find((entry) => entry.id === params.key)
         return broadcast
           ? { name: 'live', params: { id: broadcast.routeId }, query, hash }
-          : { name: 'shows' }
+          : { name: 'home' }
       },
     },
     {
@@ -37,7 +37,7 @@ const router = createRouter({
     }] : []),
     { path: '/login', name: 'login', component: LoginView },
     { path: '/signup', name: 'signup', component: SignupView },
-    { path: '/:pathMatch(.*)*', redirect: '/shows' },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 

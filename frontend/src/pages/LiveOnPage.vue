@@ -30,6 +30,8 @@ function syncAccount() {
   if (!button) return
   button.textContent = currentUser.value?.login_id ?? '로그인'
   button.dataset.action = currentUser.value ? 'logout' : 'login'
+  const signupLink = button.parentElement?.querySelector('a.btn-login[href="/signup"]')
+  if (signupLink) signupLink.hidden = Boolean(currentUser.value)
 }
 
 function syncHomeHash() {
@@ -66,7 +68,7 @@ onBeforeUnmount(() => {
     :key="broadcastId"
     class="liveon-page"
     :src="broadcastId ? `/liveon/index.html?broadcast=${broadcastId}` : homePath"
-    :title="broadcastId ? '라이브온 방송' : '라이브온 홈'"
+    :title="broadcastId ? '엔쇼라 방송' : '엔쇼라 홈'"
     @load="handleFrameLoad"
   />
 </template>

@@ -69,8 +69,8 @@ async function submitSignup() {
 
 <template>
   <AuthLayout
-    kicker="JOIN LIVEON"
-    title="라이브온 시작하기"
+    kicker="JOIN ENSHORA"
+    title="엔쇼라 시작하기"
     description="계정을 만들고 라이브 쇼핑을 즐겨보세요."
     switch-text="이미 계정이 있으신가요?"
     switch-label="로그인"

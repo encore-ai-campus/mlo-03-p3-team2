@@ -16,9 +16,9 @@ defineProps({
   <div class="lo-auth">
     <header class="lo-auth-header">
       <div class="lo-auth-header-inner">
-        <RouterLink to="/" class="lo-auth-logo" aria-label="라이브온 홈">
+        <RouterLink to="/" class="lo-auth-logo" aria-label="엔쇼라 홈">
           <span class="lo-auth-logo-mark"><i></i>ON</span>
-          <span class="lo-auth-logo-text">라이브온</span>
+          <span class="lo-auth-logo-text">엔쇼라</span>
         </RouterLink>
         <RouterLink class="lo-auth-home" to="/">홈으로</RouterLink>
       </div>

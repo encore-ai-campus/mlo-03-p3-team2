@@ -68,7 +68,7 @@ onBeforeUnmount(() => {
     :key="broadcastId"
     class="liveon-page"
     :src="broadcastId ? `/liveon/index.html?broadcast=${broadcastId}` : homePath"
-    :title="broadcastId ? '라이브온 방송' : '라이브온 홈'"
+    :title="broadcastId ? '엔쇼라 방송' : '엔쇼라 홈'"
     @load="handleFrameLoad"
   />
 </template>

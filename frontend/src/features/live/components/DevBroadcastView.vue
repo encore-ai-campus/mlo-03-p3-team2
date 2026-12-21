@@ -127,7 +127,7 @@ onUnmounted(() => {
 
 <template>
   <main class="broadcast-studio" :class="{ 'studio-portrait': studio }">
-    <h1>{{ studio ? '라이브온 스튜디오' : '개발용 라이브 송출' }}</h1>
+    <h1>{{ studio ? '엔쇼라 스튜디오' : '개발용 라이브 송출' }}</h1>
     <p v-if="studio">103번 · 롱패딩 시즌오프</p>
     <video :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
     <p role="status">{{ status }}<span v-if="isPublishing"> · 시청 연결 {{ viewerCount }}개</span></p>

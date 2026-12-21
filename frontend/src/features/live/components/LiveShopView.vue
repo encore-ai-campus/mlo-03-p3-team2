@@ -93,7 +93,7 @@ function closePurchaseDialog() {
   <ShopShell>
     <RouterLink class="button back-button" :to="{ name: 'home' }">
       <svg class="od-icon" aria-hidden="true"><use href="#i-left" /></svg>
-      라이브온 홈
+      엔쇼라 홈
     </RouterLink>
 
     <template v-if="currentShow">

@@ -1,5 +1,5 @@
 /* =========================================================
- * 라이브온 – 라이브 커머스 클론 (Vanilla JS, 빌드 도구 없음)
+ * 엔쇼라 – 라이브 커머스 클론 (Vanilla JS, 빌드 도구 없음)
  *
  * 화면   : 홈 / 라이브 / 숏클립 / 예고 / 혜택 / 검색 (해시 라우팅)
  * 기능   : 히어로 캐러셀, 카테고리 필터, 세로형 라이브 플레이어
@@ -692,13 +692,13 @@
     const it = D.BROADCASTS.get(routeId);
     if (!it) {
       app.innerHTML = `<div class="container page"><h1>방송을 찾을 수 없어요</h1>
-        <a href="/" target="_top">라이브온 홈으로</a></div>`;
+        <a href="/" target="_top">엔쇼라 홈으로</a></div>`;
       return;
     }
 
     app.hidden = true;
     player.hidden = false;
-    document.title = `${it.title} | 라이브온`;
+    document.title = `${it.title} | 엔쇼라`;
     P.list = [...ITEMS.values()].filter(item => item.type === it.type).map(item => item.id);
     P.idx = P.list.indexOf(it.id);
     load(it);

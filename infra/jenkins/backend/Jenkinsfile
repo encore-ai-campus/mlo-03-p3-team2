@@ -1,73 +1,183 @@
-@Library('enshora-deploy') _
-
 pipeline {
     agent { label 'built-in' }
 
     options {
         disableConcurrentBuilds()
         skipDefaultCheckout(true)
-        timeout(time: 60, unit: 'MINUTES')
+        timeout(time: 30, unit: 'MINUTES')
         timestamps()
     }
 
-    triggers {
-        githubPush()
-    }
+    triggers { githubPush() }
 
-    parameters {
-        string(name: 'CHECK_PR', defaultValue: '', trim: true,
-            description: '배포 없이 머지 당시 라벨을 확인할 PR 번호')
+    environment {
+        PUBLIC_HOST = 'enshora.kro.kr'
+        PROXY_IP = '192.168.0.164'
+        HAPROXY_SSH = 'mlo-02-haproxy'
+        BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
+        BACKEND_ENV_CRED = 'enshora-backend-env'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
+        APP_ROOT = '/srv/fastapi'
+        SERVICE_NAME = 'enshora-backend.service'
+        PYTHON_BIN = '/usr/bin/python3.14'
+        LOCAL_HEALTH_URL = 'http://127.0.0.1:8000/health'
     }
 
     stages {
-        stage('머지된 PR 라벨 확인') {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+            }
+        }
+
+        stage('Check Label') {
             steps {
                 script {
-                    productionDeploy.trackedStage('머지된 PR 라벨 확인') {
-                        deleteDir()
-                        checkout scm
-                        productionDeploy.selectRelease('backend', params.CHECK_PR)
+                    def tags = sh(returnStdout: true, script: '''
+                        set +x
+                        for attempt in $(seq 1 15); do
+                            if [ "$attempt" -gt 1 ]; then
+                                sleep 4
+                                git fetch --tags --force origin
+                            fi
+                            tags=$(git tag --points-at HEAD --list 'jenkins/merge/*/*')
+                            if [ -n "$tags" ]; then
+                                echo "$tags"
+                                break
+                            fi
+                        done
+                    ''').trim()
+                    env.SHOULD_DEPLOY = tags.readLines().any {
+                        it ==~ 'jenkins/merge/[0-9]+/(backend|backend-frontend)'
+                    } ? 'true' : 'false'
+                    if (!tags) {
+                        echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
+                    } else if (env.SHOULD_DEPLOY == 'false') {
+                        echo "backend 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
                     }
                 }
             }
         }
 
-        stage('배포 커밋 준비') {
-            when { expression { env.DEPLOY_SELECTED == 'true' } }
+        stage('Package') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                sh 'git archive --format=tar HEAD:backend > release.tar'
+            }
+        }
+
+        stage('Select Target') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
                 script {
-                    productionDeploy.trackedStage('배포 커밋 준비') {
-                        productionDeploy.prepareRelease()
+                    def color = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -eo pipefail
+curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' \\
+    "https://$PUBLIC_HOST/api/health" |
+    python3 -c 'import json, sys; print(json.load(sys.stdin)["deployment_color"])'
+''').trim()
+                    if (!(color in ['blue', 'green'])) {
+                        error('현재 배포 색상을 확인할 수 없습니다.')
+                    }
+                    env.TARGET = color == 'blue' ? 'green' : 'blue'
+                }
+            }
+        }
+
+        stage('Deploy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                script {
+                    try {
+                        withCredentials([file(
+                            credentialsId: env.BACKEND_ENV_CRED, variable: 'BACKEND_ENV_FILE'
+                        )]) {
+                            sh '''
+set +x
+test -s "$BACKEND_ENV_FILE"
+python3 - "$BACKEND_ENV_FILE" <<'PY'
+import os
+import sys
+
+required = os.environ["REQUIRED_ENV_KEYS"]
+values = {}
+with open(sys.argv[1], encoding="utf-8-sig") as source:
+    for raw in source:
+        key, sep, value = raw.strip().removeprefix("export ").partition("=")
+        if sep:
+            values[key.strip()] = value.strip()
+missing = [key for key in required.split() if values.get(key, "") in ("", "''", '""')]
+if missing:
+    sys.exit(", ".join(missing))
+PY
+umask 077
+tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
+'''
+                        }
+                        sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
+                            configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
+                            transfers: [sshTransfer(
+                                sourceFiles: 'release.tar,.env',
+                                remoteDirectory: "backend-${env.BUILD_NUMBER}",
+                                flatten: true,
+                                execTimeout: 1200000,
+                                execCommand: """set -eu
+cd
+cd "backend-${env.BUILD_NUMBER}"
+trap 'rm -f -- release.tar .env; cd; rmdir -- "backend-${env.BUILD_NUMBER}"' EXIT
+release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
+chmod 755 "\$release"
+tar -xf release.tar -C "\$release" --no-same-owner
+
+umask 077
+sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/.env"
+printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/.env"
+umask 022
+
+user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
+test -n "\$user"
+test "\$(id -u "\$user")" != 0
+chown "\$user" "\$release/.env"
+install -d -o "\$user" -m 0755 "\$release/.venv"
+(
+    cd "\$release"
+    runuser -u "\$user" -- ${env.PYTHON_BIN} -m venv .venv
+    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r requirements.txt
+    chown -hR root:root .venv
+)
+
+ln -s "\$release" "\$release.next"
+mv -Tf "\$release.next" ${env.APP_ROOT}/current
+systemctl restart ${env.SERVICE_NAME}
+curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL}
+"""
+                            )]
+                        )])
+                    } finally {
+                        sh(returnStatus: true, script: 'rm -f -- .env release.tar')
                     }
                 }
             }
         }
 
-        stage('백엔드 배포') {
-            when { expression { env.DEPLOY_SELECTED == 'true' } }
+        stage('Switch HAProxy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
-                script {
-                    productionDeploy.trackedStage('백엔드 배포') {
-                        sh(label: '백엔드 소스 패키징', script: '''#!/usr/bin/env bash
-set -euo pipefail
-git archive --format=tar "$RELEASE_SHA:backend" > .deploy-work/release.tar
-''')
-                        productionDeploy.deployDomain('backend')
-                    }
-                }
-            }
-        }
-    }
-
-    post {
-        success {
-            script {
-                productionDeploy.recordScan()
-            }
-        }
-        failure {
-            script {
-                productionDeploy.notifyFailure()
+                sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
+                    configName: env.HAPROXY_SSH,
+                    transfers: [sshTransfer(
+                        sourceFiles: 'infra/jenkins/switch.sh',
+                        remoteDirectory: "backend-${env.BUILD_NUMBER}",
+                        flatten: true,
+                        execCommand: """set -eu
+cd
+cd "backend-${env.BUILD_NUMBER}"
+trap 'rm -f -- switch.sh; cd; rmdir -- "backend-${env.BUILD_NUMBER}"' EXIT
+bash switch.sh backend ${env.TARGET}
+"""
+                    )]
+                )])
             }
         }
     }

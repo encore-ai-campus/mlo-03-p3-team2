@@ -1,14 +1,14 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { formatPrice, formatTime, products, shows } from '../data/liveShop'
 import LiveVideoPlayer from './LiveVideoPlayer.vue'
 import ShopShell from './ShopShell.vue'
 import '../styles/live-shop.css'
 
+const props = defineProps({ broadcastKey: { type: String, required: true } })
 const route = useRoute()
-const router = useRouter()
-const currentShow = computed(() => shows.find((show) => show.id === route.params.id))
+const currentShow = computed(() => shows.find((show) => show.id === props.broadcastKey))
 const liked = ref(false)
 const shopOpen = ref(false)
 const selectedProductId = ref(null)
@@ -24,16 +24,13 @@ const pinnedProduct = computed(() => activeProducts.value[0] ?? null)
 const selectedProduct = computed(() => products[selectedProductId.value] ?? null)
 const authQuery = computed(() => ({
   product: selectedProductId.value ?? pinnedProduct.value?.id,
-  returnTo: currentShow.value ? `/live/${currentShow.value.id}` : '/shows',
+  returnTo: route.path,
 }))
 
-watch(() => route.params.id, async (id) => {
+watch(() => route.params.id, () => {
   shopOpen.value = false
   selectedProductId.value = null
   liked.value = false
-  if (!shows.some((show) => show.id === id)) {
-    await router.replace({ name: 'shows' })
-  }
 }, { immediate: true })
 
 async function openShop(opener, productId = null) {

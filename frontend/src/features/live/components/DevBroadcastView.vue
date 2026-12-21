@@ -128,7 +128,7 @@ onUnmounted(() => stopBroadcast())
     <button v-if="isStarting || isPublishing" type="button" @click="stopBroadcast()">
       송출 종료
     </button>
-    <p><RouterLink to="/live/market" target="_blank">시청 화면 열기</RouterLink></p>
+    <p><RouterLink to="/live/1" target="_blank">시청 화면 열기</RouterLink></p>
   </main>
 </template>
 

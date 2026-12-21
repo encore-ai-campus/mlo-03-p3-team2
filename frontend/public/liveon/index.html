@@ -65,9 +65,11 @@
   </footer>
 
   <!-- ================= Live Player ================= -->
-  <div class="player" id="player" role="dialog" aria-modal="true" aria-label="라이브 플레이어" aria-hidden="true">
+  <main class="player" id="player" aria-label="라이브 플레이어" hidden>
     <div class="player__bg" id="playerBg"></div>
-    <button class="player__close" data-action="close-player" aria-label="플레이어 닫기"><i data-icon="close"></i></button>
+    <a class="player__close" href="/" target="_top" aria-label="라이브온 홈으로">
+      <i data-icon="close"></i>
+    </a>
 
     <div class="player__layout">
       <div class="player__nav">
@@ -132,7 +134,7 @@
         <div class="panel__body" id="panelBody"></div>
       </aside>
     </div>
-  </div>
+  </main>
 
   <!-- ================= Cart Drawer ================= -->
   <div class="drawer" id="cart" aria-hidden="true">

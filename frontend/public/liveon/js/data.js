@@ -229,5 +229,18 @@ window.LO_DATA = (() => {
     '네 맞아요! 라이브 중에만 이 가격이에요', '반품·교환은 수령 후 7일 이내 가능해요',
   ];
 
-  return { CATEGORIES, CHANNELS, LIVES, SCHEDULE, CLIPS, REPLAYS, COUPONS, KEYWORDS, NICKS, CHAT_POOL, HOST_TALK, HOST_REPLY };
+  // 저장된 알림과 장바구니에서 쓰는 기존 키를 유지하고 주소에는 숫자 ID를 사용합니다.
+  const BROADCASTS = new Map();
+  const groups = [[100, LIVES], [200, SCHEDULE], [300, CLIPS], [400, REPLAYS]];
+  for (const [base, items] of groups) {
+    for (const item of items) {
+      item.routeId = base + Number(item.id.slice(1));
+      BROADCASTS.set(String(item.routeId), item);
+    }
+  }
+
+  return {
+    CATEGORIES, CHANNELS, LIVES, SCHEDULE, CLIPS, REPLAYS, BROADCASTS,
+    COUPONS, KEYWORDS, NICKS, CHAT_POOL, HOST_TALK, HOST_REPLY,
+  };
 })();

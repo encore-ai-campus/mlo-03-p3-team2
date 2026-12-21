@@ -19,8 +19,9 @@ npm run dev
   후 `/api/signup`으로 전송하고 DB 저장 성공 응답을 받으면 완료 표시
 - 방송 목록과 인증 화면은 데스크톱·모바일 화면 크기에 맞춰 반응형으로 표시
 - `/shows` 상품명 검색과 상품 상세 목업 이동. [로컬 DB 및 API 실행 안내](../backend/docs/product-search.md)
-- `/live/:id`: 방송 화면, 채팅, 하단 상품 패널과 상품 상세 목업
-- `/live/market`: [WebRTC 라이브 시청과 개발용 송출 테스트](../backend/docs/live-webrtc.md)
+- `/live/:id`: 숫자 ID를 사용하는 방송 상세 주소. 홈 데모의 방송은 기존 세로형
+  플레이어 전용 페이지에서 열립니다. 감귤 방송은 `/live/102`에서 직접 열 수 있습니다.
+- `/live/1`: [WebRTC 라이브 시청과 개발용 송출 테스트](../backend/docs/live-webrtc.md)
 
 회원가입·로그인은 백엔드 API에 연결되어 있습니다. 중복 가입·인증 실패·입력 오류·DB 연결
 실패는 서버의 오류 메시지를 표시하고, 요청 중에는 중복 제출을 막습니다.

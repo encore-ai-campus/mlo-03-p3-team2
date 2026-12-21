@@ -21,7 +21,7 @@ const visibleBroadcasts = computed(() => (
 ))
 
 function openLive() {
-  router.push({ name: 'live', params: { id: 'market' } })
+  router.push({ name: 'live', params: { id: broadcasts[0].routeId } })
 }
 </script>
 
@@ -102,7 +102,7 @@ function openLive() {
             <div class="card-body">
               <p class="entry-category">{{ broadcast.category }}</p>
               <h3>
-                <RouterLink class="card-link" :to="{ name: 'live', params: { id: broadcast.id } }">
+                <RouterLink class="card-link" :to="{ name: 'live', params: { id: broadcast.routeId } }">
                   {{ broadcast.title }}
                 </RouterLink>
               </h3>

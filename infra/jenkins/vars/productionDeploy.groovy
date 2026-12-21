@@ -40,7 +40,8 @@ def publish(String server, String script, String args, String id) {
             sourceFiles: files, flatten: true, remoteDirectory: id,
             execCommand: """set -eu
 cd
-cd "${id}"
+cd "${id}" || { echo "SSH 전송 경로 확인 실패: ${id}" >&2; exit 1; }
+test -s "${script}" || { echo "SSH 전송 파일 확인 실패: ${script}" >&2; exit 1; }
 trap 'rm -f -- ${script} release.tar; cd; rmdir -- "${id}"' EXIT
 bash ${script} ${args}
 """, execTimeout: 1200000
@@ -147,9 +148,9 @@ if ! git rev-list --first-parent origin/main | grep -Fx "$RELEASE_SHA" >/dev/nul
 fi
 git checkout --detach "$RELEASE_SHA" >&2
 mkdir -p .deploy-work
-for script in node.sh proxy.sh; do
-    git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/$script" > ".deploy-work/$script"
-done
+git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/node.sh" > .deploy-work/node.sh
+git show origin/main:infra/jenkins/runtime.sh > .deploy-work/proxy.sh
+git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/proxy.sh" >> .deploy-work/proxy.sh
 ''')
 }
 

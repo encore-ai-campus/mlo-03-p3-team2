@@ -1,17 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 action=$1 active_color=$2 target_color=$3
-socket=/run/haproxy/admin.sock
 host=enshora.kro.kr proxy=192.168.0.164 public_path=/api/health
 backend=fastapi-server
-
-runtime() { printf '%s\n' "$1" | nc -w 5 -U "$socket"; }
 
 # 기존 HAProxy 설정의 서버 이름을 IP로 확인한다.
 pair=$(runtime 'show servers state' | awk -v backend="$backend" '
     $2 == backend && ($5 == "192.168.0.165" || $5 == "192.168.0.167") { blue=$4; b++; bi=$5 }
     $2 == backend && ($5 == "192.168.0.166" || $5 == "192.168.0.168") { green=$4; g++; gi=$5 }
-    END { if (b != 1 || g != 1) exit 1; print blue, green, bi, gi }')
+    END {
+        if (b != 1 || g != 1) {
+            print "HAProxy " backend " 서버 매칭 실패: blue=" b+0 ", green=" g+0 > "/dev/stderr"
+            exit 1
+        }
+        print blue, green, bi, gi
+    }')
 read -r blue green blue_ip green_ip <<< "$pair"
 case "$active_color:$target_color" in
     blue:green) active=$blue target=$green ip=$green_ip ;;

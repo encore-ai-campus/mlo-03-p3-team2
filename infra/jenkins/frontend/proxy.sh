@@ -7,7 +7,6 @@ target=$3
 url=https://enshora.kro.kr
 expected_hash=$4
 release_id=$5
-socket=/run/haproxy/admin.sock
 map=/etc/haproxy/maps/frontend.map
 
 case "$active:$target" in
@@ -21,10 +20,6 @@ next_protected="frontend_$target"_only
 work=$(mktemp -d)
 map_tmp=
 rollback_mode=
-
-runtime() {
-    printf '%s\n' "$1" | nc -w 5 -U "$socket"
-}
 
 runtime_mode() {
     local entries

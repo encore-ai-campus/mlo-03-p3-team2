@@ -1,8 +1,8 @@
 from pathlib import Path
 from unittest.mock import Mock
 
-from app.live import import_oasis as oasis
-from app.live.import_kurly import save_products
+from crawlers import import_oasis as oasis
+from crawlers.storage import save_products
 
 
 def test_oasis_parses_list_price_and_validates_identity() -> None:

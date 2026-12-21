@@ -1,11 +1,11 @@
 # 컬리 카테고리 상품 적재
 
-`backend/`에서 기존 백엔드 가상환경을 활성화하고 Playwright를 설치합니다.
+저장소 루트에서 기존 백엔드 가상환경을 활성화하고 Playwright를 설치합니다.
 수집 명령은 설치된 Google Chrome을 사용합니다.
 
 ```powershell
 python -m pip install playwright==1.66.1
-python -m app.live.import_kurly --dry-run
+python -m crawlers.import_kurly --dry-run
 ```
 
 기본 수집 범위는 16개 카테고리의 첫 페이지이며, 페이지당 최대 96개를 신제품순으로
@@ -15,7 +15,7 @@ python -m app.live.import_kurly --dry-run
 `--pages 3`은 2페이지부터 총 3페이지를 뜻합니다.
 
 ```powershell
-python -m app.live.import_kurly --start-page 2 --pages 3 --continue-past-existing
+python -m crawlers.import_kurly --start-page 2 --pages 3 --continue-past-existing
 ```
 
 `--continue-past-existing`을 사용하면 기존 상품을 건너뛰고 지정한 범위를 계속 읽습니다.
@@ -30,7 +30,7 @@ python -m app.live.import_kurly --start-page 2 --pages 3 --continue-past-existin
 
 ```powershell
 $env:LIVE_PRODUCT_IMAGE_DIR = 'C:\Users\Playdata\Desktop\image'
-python -m app.live.import_kurly
+python -m crawlers.import_kurly
 ```
 
 예를 들어 DB에서 찾은 방송 ID가 6이면 `06_912_mealkit_salad.png`와 같은 이름을 찾습니다.

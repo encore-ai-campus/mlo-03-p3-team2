@@ -10,13 +10,13 @@ from typing import TYPE_CHECKING
 from urllib.robotparser import RobotFileParser
 
 import httpx
+from app.core.errors import AppError
+from app.db.connection import Database
 from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.db.connection import Database
-from app.live.import_kurly import Product, save_products
+from crawlers.config import load_settings
+from crawlers.storage import Product, save_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -197,7 +197,7 @@ def main() -> int:
             )
             return 0
         if count:
-            settings = Settings()
+            settings = load_settings()
             if settings.live_product_image_dir is None:
                 raise ValueError(
                     "LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정해 주세요."

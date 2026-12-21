@@ -6,22 +6,21 @@ import argparse
 import logging
 import re
 import time
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
+from app.core.errors import AppError
+from app.db.connection import Database
 from pydantic import ValidationError
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.db.connection import Database
-from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
-from app.live.product_import_copies import save_test_copies
+from crawlers.config import load_settings
+from crawlers.storage import Product
+from crawlers.storage import save_products as save_category_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -68,13 +67,6 @@ CARD_DATA = """cards => cards.map(card => {
         prices: [...new Set(prices.map(span => span.innerText.trim()))],
     };
 })"""
-
-
-@dataclass(frozen=True)
-class Product:
-    source_id: str
-    name: str
-    price: int
 
 
 def parse_card(path: str, name: str, prices: list[str]) -> Product | None:
@@ -255,58 +247,14 @@ def save_products(
     image_dir: Path,
     *,
     copies: int | None = None,
-    category_keys: dict[str, str] | None = None,
-    source: str = "kurly",
 ) -> None:
-    rows: list[dict[str, str | int]] = []
-    for code, category_products in products.items():
-        if not category_products:
-            continue
-        broadcast_key = (CATEGORY_KEYS if category_keys is None else category_keys)[
-            code
-        ]
-        broadcast_id = connection.execute(
-            text(
-                "SELECT id FROM live_broadcasts WHERE broadcast_key = :key FOR UPDATE"
-            ),
-            {"key": broadcast_key},
-        ).scalar_one_or_none()
-        if broadcast_id is None:
-            raise ValueError(f"방송 키 {broadcast_key}를 찾지 못했습니다.")
-        find_broadcast_image(image_dir, broadcast_id)
-        image_url = "/api/products" + IMAGE_ROUTE.format(broadcast_id=broadcast_id)
-        for product in category_products:
-            rows.append(
-                {
-                    "product_key": f"{source}:{broadcast_id}:{product.source_id}",
-                    "broadcast_id": broadcast_id,
-                    "broadcast_key": broadcast_key,
-                    "name": product.name,
-                    "price": product.price,
-                    "image_url": image_url,
-                }
-            )
-    if not rows:
-        return
-    if copies is not None and rows:
-        run_id = save_test_copies(connection, rows, copies)
-        LOGGER.info("테스트 실행 ID %s", run_id)
-        return
-    connection.execute(
-        text(
-            """
-            INSERT INTO live_products
-                (product_key, broadcast_id, broadcast_key, name, price, image_url)
-            VALUES (:product_key, :broadcast_id, :broadcast_key, :name, :price, :image_url)
-            ON DUPLICATE KEY UPDATE
-                broadcast_key = VALUES(broadcast_key),
-                name = VALUES(name),
-                price = VALUES(price),
-                image_url = VALUES(image_url),
-                updated_at = CURRENT_TIMESTAMP
-            """
-        ),
-        rows,
+    save_category_products(
+        connection,
+        products,
+        image_dir,
+        copies=copies,
+        category_keys=CATEGORY_KEYS,
+        source="kurly",
     )
 
 
@@ -359,7 +307,7 @@ def main() -> int:
                 for product in items[:2]:
                     LOGGER.info("%s | %s | %s원", code, product.name, product.price)
         else:
-            settings = Settings()
+            settings = load_settings()
             if settings.live_product_image_dir is None:
                 raise ValueError("LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정하세요.")
             database = Database(settings)

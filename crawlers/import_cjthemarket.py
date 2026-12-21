@@ -6,21 +6,20 @@ import argparse
 import logging
 import re
 import time
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
+from app.core.errors import AppError
+from app.db.connection import Database
+from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.db.connection import Database
-from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
-from app.live.product_import_copies import save_test_copies
+from crawlers.config import load_settings
+from crawlers.storage import Product, write_rows
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,13 +60,6 @@ CARD_DATA = """cards => cards.map(card => [
     card.querySelector(".product__price--info .discount__price--number")?.textContent ?? "",
 ])"""
 LOGGER = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class Product:
-    source_id: str
-    name: str
-    price: int
 
 
 def parse_card(source_id: str, name: str, sale_price: str) -> Product | None:
@@ -205,28 +197,7 @@ def save_products(
             }
             for product in products
         )
-    if copies is not None and rows:
-        run_id = save_test_copies(connection, rows, copies)
-        LOGGER.info("테스트 실행 ID %s", run_id)
-        return len(rows) * copies
-    if rows:
-        connection.execute(
-            text(
-                """
-                INSERT INTO live_products
-                    (product_key, broadcast_id, broadcast_key, name, price, image_url)
-                VALUES (:product_key, :broadcast_id, :broadcast_key, :name, :price, :image_url)
-                ON DUPLICATE KEY UPDATE
-                    broadcast_key = VALUES(broadcast_key),
-                    name = VALUES(name),
-                    price = VALUES(price),
-                    image_url = VALUES(image_url),
-                    updated_at = CURRENT_TIMESTAMP
-                """
-            ),
-            rows,
-        )
-    return len(rows)
+    return write_rows(connection, rows, copies)
 
 
 def main() -> int:
@@ -268,7 +239,7 @@ def main() -> int:
                     )
             return 0
 
-        settings = Settings()
+        settings = load_settings()
         if settings.live_product_image_dir is None:
             raise ValueError("LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정해 주세요.")
         database = Database(settings)

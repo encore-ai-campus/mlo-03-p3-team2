@@ -3,12 +3,12 @@ from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
+from app.core.config import Settings
+from app.main import create_app
 from httpx import ASGITransport, AsyncClient
 
-from app.core.config import Settings
-from app.live import import_kurly
-from app.live.import_kurly import Product, parse_card, save_products
-from app.main import create_app
+from crawlers import import_kurly
+from crawlers.import_kurly import Product, parse_card, save_products
 
 
 def test_parses_fixed_and_starting_sale_prices() -> None:

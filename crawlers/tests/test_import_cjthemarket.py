@@ -1,7 +1,7 @@
 from pathlib import Path
 from unittest.mock import Mock
 
-from app.live.import_cjthemarket import Product, parse_card, save_products
+from crawlers.import_cjthemarket import Product, parse_card, save_products
 
 
 def test_parses_displayed_sale_price() -> None:

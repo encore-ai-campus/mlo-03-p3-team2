@@ -4,7 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.live import import_cjthemarket, import_kurly
+from crawlers import import_cjthemarket, import_kurly
 
 
 @pytest.mark.parametrize(

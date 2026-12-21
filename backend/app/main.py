@@ -8,6 +8,8 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from app.auth.router import router as auth_router
+from app.chat.router import router as chat_router
+from app.chat.service import ChatService
 from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
@@ -43,6 +45,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
+    app.state.chat = ChatService()
     app.state.market_signaling = MarketSignaling()
     app.state.studio_signaling = MarketSignaling()
     app.add_middleware(
@@ -57,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, include_in_schema=False)
     app.include_router(live_router, prefix="/api")
     app.include_router(signaling_router, prefix="/api")
+    app.include_router(chat_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

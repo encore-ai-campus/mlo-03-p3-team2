@@ -1,3 +1,5 @@
+import { connectChat } from './chat-api.js';
+
 /* =========================================================
  * 엔쇼라 – 라이브 커머스 클론 (Vanilla JS, 빌드 도구 없음)
  *
@@ -672,6 +674,9 @@
   const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0 };
   const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
 
+  const chatButton = $('#chatForm button[type="submit"]');
+  let chat;
+
   function stopTimers() {
     Object.values(P.t).forEach(id => { clearTimeout(id); clearInterval(id); });
     P.t = {};
@@ -752,10 +757,11 @@
     chatList.innerHTML = '';
     hearts.innerHTML = '';
     chatInput.value = '';
-    chatInput.disabled = it.type !== 'live';
-    chatInput.placeholder = PLACEHOLDER[it.type];
+    setChatStatus(PLACEHOLDER[it.type], false);
+    chat?.close();
+    chat = undefined;
 
-    if (it.type === 'live' || it.type === 'replay') startChat();
+    if (it.type === 'live') startChat(it.routeId);
     if (it.type === 'live') startHearts();
     if (it.type === 'replay' || it.type === 'clip') startProgress();
     if (it.type === 'upcoming') startCountdown();
@@ -775,33 +781,33 @@
   }
 
   /* 채팅 */
-  function randomChat() {
-    const it = P.item, r = Math.random();
-    if (r < 0.07) return { kind: 'event', text: `${pick(D.NICKS)}님이 ${pick(it.products).name}을(를) 구매했어요 🛍️` };
-    if (r < 0.13 && it.type === 'live') return { kind: 'host', nick: ch(it).name, text: pick(D.HOST_TALK) };
-    return { nick: pick(D.NICKS), text: pick(D.CHAT_POOL) };
+  function setChatStatus(text, canSend) {
+    chatInput.placeholder = text;
+    chatInput.disabled = chatButton.disabled = !canSend;
   }
-  function addChat(m, instant = false) {
-    const el = document.createElement('p');
-    el.className = `chat${m.kind ? ` chat--${m.kind}` : ''}${instant ? ' no-anim' : ''}`;
-    if (m.kind === 'event') el.textContent = m.text;
-    else el.innerHTML = `${m.kind === 'host' ? '<i>호스트</i>' : ''}<b>${esc(m.nick)}</b>${esc(m.text)}`;
-    chatList.appendChild(el);
+
+  function addChat(message) {
+    const line = document.createElement('p');
+    line.className = 'chat';
+    const author = document.createElement('b');
+    author.textContent = message.login_id;
+    line.append(author, message.body);
+    chatList.appendChild(line);
     while (chatList.children.length > 60) chatList.firstElementChild.remove();
     chatList.scrollTop = chatList.scrollHeight;
   }
-  function startChat() {
-    for (let i = 0; i < 8; i++) addChat(randomChat(), true);
-    const loop = () => { addChat(randomChat()); P.t.chat = setTimeout(loop, rand(600, 1900)); };
-    P.t.chat = setTimeout(loop, 700);
+
+  function startChat(broadcastKey) {
+    chat = connectChat(broadcastKey, {
+      onStatus: setChatStatus,
+      onMessage: addChat,
+    });
   }
-  function sendChat(text) {
-    const it = P.item;
-    addChat({ kind: 'me', nick: '나', text });
-    setTimeout(() => {
-      if (P.item === it) addChat({ kind: 'host', nick: ch(it).name, text: pick(D.HOST_REPLY) });
-    }, rand(1200, 2400));
-  }
+
+  window.addEventListener('pagehide', () => chat?.close());
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && P.item?.type === 'live') startChat(P.item.routeId);
+  });
 
   /* 하트 */
   function spawnHeart(mine) {
@@ -957,9 +963,7 @@
   $('#chatForm').addEventListener('submit', e => {
     e.preventDefault();
     const text = chatInput.value.trim();
-    if (!text || !P.item || P.item.type !== 'live') return;
-    chatInput.value = '';
-    sendChat(text);
+    if (text && chat?.send(text)) chatInput.value = '';
   });
 
   $('#stProgress').addEventListener('click', e => {

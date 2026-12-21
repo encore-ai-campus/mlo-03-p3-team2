@@ -119,8 +119,8 @@
         <div class="stage__bottom">
           <button class="product-pill" id="stPill" data-action="toggle-panel"></button>
           <form class="chat-form" id="chatForm">
-            <input id="chatInput" maxlength="60" placeholder="채팅을 입력해주세요" aria-label="채팅 입력" />
-            <button type="submit">전송</button>
+            <input id="chatInput" maxlength="60" disabled placeholder="채팅을 입력해주세요" aria-label="채팅 입력" />
+            <button type="submit" disabled>전송</button>
           </form>
         </div>
       </section>
@@ -154,7 +154,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/liveon/js/data.js"></script>
-  <script src="/liveon/js/app.js"></script>
+  <script type="module" src="/liveon/js/app.js"></script>
 </body>
 </html>
 

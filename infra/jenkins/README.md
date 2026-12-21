@@ -20,6 +20,7 @@ infra/jenkins/
 2. **Check Label**: `.github/workflows/merge-labels.yml`이 같은 저장소의 `main` 머지 커밋에 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `backend-frontend`, `none`) 태그를 `HEAD`에서 확인합니다.
    - 태그가 늦게 도착할 수 있어 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
    - 백엔드는 `backend` 또는 `backend-frontend`, 프론트엔드는 `frontend` 또는 `backend-frontend` 태그가 있을 때만 이후 단계를 실행합니다.
+   - 배포 대상 태그가 `HEAD` 커밋의 PR 번호·제목과 일치하면 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`으로 설정합니다.
 3. **Build / Package**: 배포 아티팩트(`release.tar`)를 만듭니다.
 4. **Select Target**: 현재 공개 응답의 운영 색상을 조회해 반대 슬롯(`blue` ↔ `green`)을 `env.TARGET`으로 정합니다.
 5. **Deploy**: Publish Over SSH로 비활성 슬롯에 배포합니다.

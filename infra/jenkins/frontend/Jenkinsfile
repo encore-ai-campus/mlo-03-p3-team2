@@ -43,13 +43,31 @@ pipeline {
                             fi
                         done
                     ''').trim()
-                    env.SHOULD_DEPLOY = tags.readLines().any {
+                    def deployTags = tags.readLines().findAll {
                         it ==~ 'jenkins/merge/[0-9]+/(frontend|backend-frontend)'
-                    } ? 'true' : 'false'
+                    }
+                    env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
                     if (!tags) {
                         echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
-                    } else if (env.SHOULD_DEPLOY == 'false') {
+                    } else if (!deployTags) {
                         echo "frontend 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
+                    } else {
+                        def message = sh(
+                            returnStdout: true, script: 'git log -1 --format=%s%n%b HEAD'
+                        ).trim().readLines()
+                        def subject = message[0] ?: ''
+                        def isMerge = subject.startsWith('Merge pull request #')
+                        def pr = deployTags.collect { it.split('/')[2] }.find { number ->
+                            isMerge ? subject.startsWith("Merge pull request #${number} from ") :
+                                subject.endsWith(" (#${number})")
+                        }
+                        if (pr) {
+                            def title = isMerge ? message.drop(1).find { it.trim() } :
+                                subject.substring(0, subject.lastIndexOf(' (#'))
+                            if (title) {
+                                currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}"
+                            }
+                        }
                     }
                 }
             }

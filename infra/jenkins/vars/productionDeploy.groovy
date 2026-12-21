@@ -106,7 +106,9 @@ def selectRelease(String domain, String checkPr) {
     }
     def result
     withEnv(["DEPLOY_DOMAIN=${domain}", "LAST_SCANNED=${lastCommit}", "CHECK_PR_NUMBER=${checkPr}"]) {
-        result = sh(returnStdout: true, encoding: 'UTF-8', script: '''#!/usr/bin/env bash
+        withCredentials([string(credentialsId: 'mlo-02-github-token',
+            variable: 'DEPLOY_GITHUB_TOKEN')]) {
+            result = sh(returnStdout: true, encoding: 'UTF-8', script: '''#!/usr/bin/env bash
 set -euo pipefail
 export PYTHONIOENCODING=utf-8
 if [[ -n "${CHECK_PR_NUMBER:-}" ]]; then
@@ -115,6 +117,7 @@ else
     python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "${LAST_SCANNED:-}"
 fi
 ''').trim()
+        }
     }
     def fields = result.readLines()
     if (checkPr) {

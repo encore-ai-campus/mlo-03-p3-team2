@@ -1,15 +1,16 @@
-from pathlib import Path
+"""실제 HAProxy 소켓과 운영 서버 대신 임시 파일과 모의 명령을 사용한다."""
+
+import hashlib
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
-import tarfile
 
 import pytest
 
-
-DEPLOY_SCRIPT = Path(__file__).resolve().parents[2] / "scripts/deploy.sh"
-
+ROOT = Path(__file__).resolve().parents[2] / "infra/jenkins"
+BASH = shutil.which("bash")
 STAT_ROWS = """\
 # pxname,svname,status,qcur,scur
 backend_blue,BACKEND,UP,0,0
@@ -27,7 +28,9 @@ frontend_green_only,BACKEND,UP,0,0
 RUNTIME = r"""
 read -r command
 case "$command" in
-    'show map '*) printf '0xab active %s\n' "$(cat live)" ;;
+    'show map '*)
+        if [[ "$SCENARIO" == missing_map ]]; then echo 'Unknown map'; exit 0; fi
+        printf '0xab active %s\n' "$(cat live)" ;;
     'show stat') cat stats ;;
     'set map '*)
         color=$(awk '{print $NF}' <<< "$command")
@@ -56,6 +59,7 @@ case "$1" in
         ;;
     *)
         color=green
+        if [[ "$1" == http://192.168.0.167:* ]]; then color=blue; fi
         if [[ "$SCENARIO" == unhealthy ]]; then status=503; fi
         if [[ "$1" == http://192.168.0.165:* ]]; then
             color=blue
@@ -73,124 +77,124 @@ printf '%s' "$status"
 """
 
 
-@pytest.mark.parametrize(
-    ("domain", "scenario", "exit_code", "final_route", "switches"),
-    [
-        ("backend", "normal", 0, "green", ["green"]),
-        ("frontend", "normal", 0, "green", ["blue_only", "green_only", "green"]),
-        ("backend", "unhealthy", 1, "blue", []),
-        ("frontend", "rollback", 1, "blue_only", ["blue_only", "green_only", "blue_only"]),
-        ("frontend", "sync_failure", 1, "green_only", ["blue_only", "green_only"]),
-        ("frontend", "backup_down", 1, "green_only", ["blue_only", "green_only"]),
-        ("frontend", "resume", 0, "green", ["green"]),
-        ("frontend", "failover", 1, "blue", []),
-        ("backend", "lock_timeout", 1, "blue", []),
-        ("backend", "stale", 0, "blue", []),
-        ("backend", "mismatch", 1, "blue", []),
-    ],
-)
-def test_deploy_routing(
-    tmp_path: Path,
-    domain: str,
-    scenario: str,
-    exit_code: int,
-    final_route: str,
-    switches: list[str],
-) -> None:
-    bash = shutil.which("bash")
-    assert bash, "Run this test with Bash and GNU coreutils on PATH."
-    mocks = tmp_path / "bin"
-    mocks.mkdir()
-    stubs = {
-        "curl": HTTP,
-        "socat": RUNTIME,
-        "ssh": r"""cat >/dev/null
-command=$(tr '\n' ' ' <<< "$*")
-printf '%s %s\n' "$(cat live)" "$command" >> ssh.log
-""",
-        "flock": r"""[[ "$*" == "-w 1200 9" ]]
-[[ "$SCENARIO" != lock_timeout ]]
-""",
-        "sleep": "exit 0",
-    }
-    if os.name == "nt":
-        stubs["python3"] = 'exec "$DEPLOY_TEST_PYTHON" "$@"'
+@pytest.mark.parametrize("script", sorted(ROOT.rglob("*.sh")))
+def test_shell_syntax(script):
+    subprocess.run([BASH, "-n", script.name], cwd=script.parent, check=True)
+
+
+def package(path, domain, mock=True):
+    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
+    if mock:
+        common = common[:common.index("runtime() {")] + 'runtime() { echo "$1" | runtime-test; }\n'
+    script = common + (ROOT / "proxy.sh").read_text(encoding="utf8")
+    script = script.replace("/run/haproxy/", "./").replace("/etc/haproxy/deploy-maps/", "./")
+    (path / "proxy.sh").write_bytes(script.encode())
+    stubs = {"runtime-test": RUNTIME, "curl": HTTP, "sleep": "exit 0", "flock": "exit 0",
+             "python3": 'exec "$PYTHON" "$@"'}
     for name, body in stubs.items():
-        stub = mocks / name
+        stub = path / name
         stub.write_bytes(f"#!/usr/bin/env bash\nset -eu\n{body}\n".encode())
         stub.chmod(0o755)
 
-    # 실제 운영 경로는 격리된 파일로 대체하고 배포 제어 흐름을 그대로 실행한다.
-    script = DEPLOY_SCRIPT.read_text(encoding="utf-8")
-    script = script.replace("/etc/haproxy/deploy-maps/$domain.map", "$PWD/$domain.map")
-    script = script.replace("/var/lib/enshora-deploy/deploy.lock", "$PWD/deploy.lock")
-    (tmp_path / "deploy.sh").write_bytes(script.encode())
-    start_route = "green_only" if scenario == "resume" else "blue"
-    (tmp_path / "live").write_bytes(f"{start_route}\n".encode())
-    stats = STAT_ROWS
-    if scenario == "backup_down":
-        stats = stats.replace("frontend_green,blue,UP", "frontend_green,blue,DOWN")
-    (tmp_path / "stats").write_bytes(stats.encode())
-    (tmp_path / "switches").touch()
-    (tmp_path / "ssh.log").touch()
-    initial_route = "green" if scenario == "mismatch" else start_route
-    sequence = {"stale": 3, "resume": 2}.get(scenario, 0)
-    deployed_sha = ("a" if scenario == "resume" else "0") * 40
-    map_file = tmp_path / f"{domain}.map"
-    map_file.write_bytes(f"active {initial_route}\n# {sequence} {deployed_sha}\n".encode())
-    index = tmp_path / "index.html"
-    index.write_bytes(b"<h1>test</h1>\n")
-    with tarfile.open(tmp_path / "release.tar", "w") as archive:
-        archive.add(index, "./index.html")
 
-    result = subprocess.run(
-        [bash, "-c", 'export PATH="$PWD/bin:$PATH"; bash deploy.sh "$DOMAIN"'],
-        cwd=tmp_path,
-        env=os.environ | {
-            "DEPLOY_TEST_PYTHON": Path(sys.executable).as_posix(),
-            "DOMAIN": domain,
-            "SCENARIO": scenario,
-            "RELEASE_SHA": "a" * 40,
-            "RELEASE_SEQUENCE": "2",
-        },
-        capture_output=True,
-        encoding="utf-8",
-        timeout=45,
-        check=False,
-    )
+@pytest.mark.parametrize("domain", ["backend", "frontend"])
+@pytest.mark.parametrize("scenario", ["normal", "reverse", "rollback", "mismatch", "missing_map",
+                                      "unhealthy", "socket_error"])
+def test_proxy(tmp_path, domain, scenario):
+    package(tmp_path, domain, mock=scenario != "socket_error")
+    active, target = ("green", "blue") if scenario == "reverse" else ("blue", "green")
+    (tmp_path / "stats").write_bytes(STAT_ROWS.encode())
+    (tmp_path / "live").write_bytes((active + "\n").encode())
+    disk = target if scenario == "mismatch" else active
+    mapping = tmp_path / f"{domain}.map"
+    mapping.write_bytes(f"active {disk}\n# keep\n".encode())
+    digest = hashlib.sha256(b"<h1>test</h1>\n").hexdigest()
 
-    assert result.returncode == exit_code, result.stdout + result.stderr
-    assert "HAProxy 공용 잠금 대기" in result.stdout
-    if scenario == "lock_timeout":
-        assert "HAProxy 공용 잠금 획득" not in result.stdout
-        assert "[STEP 1]" not in result.stdout
-    else:
-        assert result.stdout.index("HAProxy 공용 잠금 획득") < result.stdout.index("[STEP 1]")
-    assert (tmp_path / "live").read_text().strip() == final_route
-    assert (tmp_path / "switches").read_text().splitlines() == switches
-    disk_route = initial_route if scenario == "mismatch" else final_route
-    assert map_file.read_text().splitlines()[0] == f"active {disk_route}"
-    ssh_log = (tmp_path / "ssh.log").read_text()
-    if scenario == "normal":
-        assert "[STEP 5]" in result.stdout and " prune " in ssh_log
+    def phase(action, source, dest):
+        result = subprocess.run(
+            [BASH, "-c", 'PATH="$PWD:$PATH" bash proxy.sh "$@"', "_",
+             action, source, dest, digest, "test", domain],
+            cwd=tmp_path, timeout=60, capture_output=True, encoding="utf8",
+            env=os.environ | {"SCENARIO": scenario, "DOMAIN": domain,
+                              "PYTHON": Path(sys.executable).as_posix(), "PYTHONUTF8": "1"},
+        )
+        assert "unbound variable" not in result.stderr
+        if scenario == "missing_map":
+            assert f"{domain}.map" in result.stderr
+        if scenario == "socket_error":
+            assert "HAProxy ./admin.sock [show" in result.stderr
+        return result.returncode == 0
+
+    if scenario in ("missing_map", "mismatch", "socket_error"):
+        assert not phase("prepare", active, target)
+        assert not (tmp_path / "switches").exists()
+        return
+    assert phase("prepare", active, target)
+    success = scenario in ("normal", "reverse")
+    assert phase("switch", active, target) == success
+    if success:
+        assert phase("prepare", target, active)
         if domain == "frontend":
-            install_rows = [row for row in ssh_log.splitlines() if " install " in row]
-            assert len(install_rows) == 2
-            assert install_rows[0].startswith("blue_only ") and " install green " in install_rows[0]
-            assert install_rows[1].startswith("green_only ") and " install blue " in install_rows[1]
-            assert ssh_log.splitlines()[-1].startswith("green ")
-    if scenario == "sync_failure":
-        assert result.stdout.count("HTTP 503") == 10 and "[STEP 5]" in result.stdout
-        assert " prune " not in ssh_log
-        assert map_file.read_text().splitlines()[1] == f"# 2 {'a' * 40}"
-    if scenario == "backup_down":
-        assert "DOWN" in result.stderr and " prune " not in ssh_log
-    if scenario == "resume":
-        assert "[STEP 2]" not in result.stdout
-        assert " install blue " in ssh_log and " install green " not in ssh_log
-    if scenario in ("unhealthy", "rollback"):
-        assert result.stdout.count("HTTP 503") == 10 and "[STEP 5]" not in result.stdout
-    if scenario == "unhealthy":
-        assert "[STEP 4]" not in result.stdout
-    if scenario in ("stale", "mismatch", "failover", "lock_timeout"):
-        assert not ssh_log
+            assert phase("finish", target, active)
+    expected = target if success else active + ("_only" if domain == "frontend" else "")
+    assert (tmp_path / "live").read_text().strip() == expected
+    assert mapping.read_text().splitlines() == [f"active {expected}", "# keep"]
+
+
+def _extract_env_validator() -> str:
+    groovy = (ROOT / "vars/productionDeploy.groovy").read_text(encoding="utf8")
+    marker = "python3 - \"$BACKEND_ENV_FILE\" <<'PY'\n"
+    start = groovy.index(marker) + len(marker)
+    end = groovy.index("\nPY\n", start)
+    return groovy[start:end]
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_missing"),
+    [
+        (
+            "DEPLOYMENT_COLOR=blue\r\n"
+            "DB_HOST=db.internal\r\n"
+            "DB_PORT=3306\r\n"
+            "DB_NAME=enshora\r\n"
+            "DB_USER=app\r\n"
+            "DB_PASSWORD='fake-password'\r\n"
+            'AUTH_SECRET_KEY="fake-auth-key"\r\n'
+            "export ADMIN_SIGNUP_KEY=fake-admin-key\r\n",
+            [],
+        ),
+        (
+            "DEPLOYMENT_COLOR=\nDB_HOST=db.internal\nDB_PORT=3306\n"
+            "DB_NAME=enshora\nDB_USER=app\nDB_PASSWORD=\nAUTH_SECRET_KEY=fake\n",
+            ["DB_PASSWORD", "ADMIN_SIGNUP_KEY"],
+        ),
+    ],
+)
+def test_backend_env_validation(tmp_path, content, expected_missing):
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(content.encode("utf8"))
+    validator = _extract_env_validator()
+    result = subprocess.run(
+        [sys.executable, "-c", validator, str(env_file)],
+        capture_output=True,
+        encoding="utf8",
+    )
+    if not expected_missing:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0
+        for key in expected_missing:
+            assert key in result.stderr
+        assert "fake" not in result.stderr
+
+
+def test_backend_node_script_requires_env_and_rewrites_color(tmp_path):
+    node_script = (ROOT / "backend/node.sh").read_text(encoding="utf8")
+    assert "[[ -s .env ]]" in node_script
+    assert "DEPLOYMENT_COLOR=%s" in node_script
+    assert "source_env=" not in node_script
+
+    groovy = (ROOT / "vars/productionDeploy.groovy").read_text(encoding="utf8")
+    assert "credentialsId: 'enshora-backend-env'" in groovy
+    assert "rm -f -- .deploy-work/.env" in groovy
+    assert "rm -f -- ${script} release.tar .env;" in groovy

@@ -29,6 +29,7 @@ class Settings(BaseSettings):
     auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"
+    live_publisher_key: SecretStr | None = Field(default=None, min_length=32)
 
     def get_database_url(self) -> URL:
         if self.database_url is not None:

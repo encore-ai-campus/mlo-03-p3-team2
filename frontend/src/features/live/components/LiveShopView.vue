@@ -1,13 +1,14 @@
 <script setup>
 import { computed, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import { formatPrice, formatTime, products, shows } from '../data/liveShop'
+import LiveVideoPlayer from './LiveVideoPlayer.vue'
 import ShopShell from './ShopShell.vue'
 import '../styles/live-shop.css'
 
+const props = defineProps({ broadcastKey: { type: String, required: true } })
 const route = useRoute()
-const router = useRouter()
-const currentShow = computed(() => shows.find((show) => show.id === route.params.id))
+const currentShow = computed(() => shows.find((show) => show.id === props.broadcastKey))
 const liked = ref(false)
 const shopOpen = ref(false)
 const selectedProductId = ref(null)
@@ -23,16 +24,13 @@ const pinnedProduct = computed(() => activeProducts.value[0] ?? null)
 const selectedProduct = computed(() => products[selectedProductId.value] ?? null)
 const authQuery = computed(() => ({
   product: selectedProductId.value ?? pinnedProduct.value?.id,
-  returnTo: currentShow.value ? `/live/${currentShow.value.id}` : '/shows',
+  returnTo: route.path,
 }))
 
-watch(() => route.params.id, async (id) => {
+watch(() => route.params.id, () => {
   shopOpen.value = false
   selectedProductId.value = null
   liked.value = false
-  if (!shows.some((show) => show.id === id)) {
-    await router.replace({ name: 'shows' })
-  }
 }, { immediate: true })
 
 async function openShop(opener, productId = null) {
@@ -119,30 +117,33 @@ function closePurchaseDialog() {
 
       <div class="watch-grid">
         <section class="player inverse" aria-label="방송 화면과 상품">
-          <div class="player-stage">
-            <img class="player-still" :src="currentShow.photo" :alt="currentShow.photoAlt" />
-            <div class="player-meta">
-              <span class="status" :class="{ 'status--live': currentShow.live, 'status--past': currentShow.id === 'kitchen' }">
-                {{ currentShow.status }}
+          <LiveVideoPlayer v-if="currentShow.id === 'market'" :poster="currentShow.photo" />
+          <template v-else>
+            <div class="player-stage">
+              <img class="player-still" :src="currentShow.photo" :alt="currentShow.photoAlt" />
+              <div class="player-meta">
+                <span class="status" :class="{ 'status--live': currentShow.live, 'status--past': currentShow.id === 'kitchen' }">
+                  {{ currentShow.status }}
+                </span>
+                <span v-if="currentShow.live" class="player-audience od-nowrap">
+                  <svg class="od-icon" aria-hidden="true"><use href="#i-eye" /></svg>
+                  예시 시청 {{ currentShow.viewers.toLocaleString('ko-KR') }}명
+                </span>
+              </div>
+              <span class="player-placeholder" aria-hidden="true">
+                <svg class="od-icon"><use href="#i-play" /></svg>
               </span>
-              <span v-if="currentShow.live" class="player-audience od-nowrap">
-                <svg class="od-icon" aria-hidden="true"><use href="#i-eye" /></svg>
-                예시 시청 {{ currentShow.viewers.toLocaleString('ko-KR') }}명
-              </span>
+              <p class="media-notice">화면 목업 · 영상 연결은 후속 작업 예정</p>
             </div>
-            <span class="player-placeholder" aria-hidden="true">
-              <svg class="od-icon"><use href="#i-play" /></svg>
-            </span>
-            <p class="media-notice">화면 목업 · 영상 연결은 후속 작업 예정</p>
-          </div>
 
-          <div class="transport" aria-label="영상 재생 컨트롤 목업">
-            <button class="icon-button" type="button" aria-label="영상 연결 예정" disabled>
-              <svg class="od-icon" aria-hidden="true"><use href="#i-play" /></svg>
-            </button>
-            <span class="media-note">{{ currentShow.live ? '실시간 영상 연결 예정' : `다시보기 · ${formatTime(0)}부터` }}</span>
-            <span v-if="!currentShow.live" class="replay-label">하이라이트는 화면 예시입니다</span>
-          </div>
+            <div class="transport" aria-label="영상 재생 컨트롤 목업">
+              <button class="icon-button" type="button" aria-label="영상 연결 예정" disabled>
+                <svg class="od-icon" aria-hidden="true"><use href="#i-play" /></svg>
+              </button>
+              <span class="media-note">{{ currentShow.live ? '실시간 영상 연결 예정' : `다시보기 · ${formatTime(0)}부터` }}</span>
+              <span v-if="!currentShow.live" class="replay-label">하이라이트는 화면 예시입니다</span>
+            </div>
+          </template>
 
           <div class="shop-dock" :inert="shopOpen">
             <button

@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, ref } from 'vue'
 import { searchProducts } from '../api/products'
+import { broadcasts } from '../data/broadcasts'
 import { formatPrice } from '../data/liveShop'
 
 const input = ref('')
@@ -56,6 +57,13 @@ function clearSearch() {
   submitSearch()
 }
 
+function productRoute(item) {
+  const broadcast = broadcasts.find((entry) => entry.id === item.broadcast_key)
+  return broadcast
+    ? { name: 'live', params: { id: broadcast.routeId }, query: { product: item.product_key } }
+    : { name: 'shows' }
+}
+
 onBeforeUnmount(() => activeRequest?.abort())
 </script>
 
@@ -83,13 +91,7 @@ onBeforeUnmount(() => activeRequest?.abort())
 
     <ul v-if="items.length" class="product-search-results">
       <li v-for="item in items" :key="item.id">
-        <RouterLink
-          :to="{
-            name: 'live',
-            params: { id: item.broadcast_key },
-            query: { product: item.product_key },
-          }"
-        >
+        <RouterLink :to="productRoute(item)">
           <strong>{{ item.name }}</strong>
           <span>{{ formatPrice(item.price) }}</span>
         </RouterLink>

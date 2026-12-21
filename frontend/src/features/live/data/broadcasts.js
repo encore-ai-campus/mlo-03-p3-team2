@@ -3,6 +3,7 @@ const image = (name) => `/enshora/assets/stock/${name}`
 export const broadcasts = [
   {
     id: 'market',
+    routeId: '1',
     kind: 'live',
     status: 'LIVE',
     category: '시장 한 바퀴',
@@ -14,6 +15,7 @@ export const broadcasts = [
   },
   {
     id: 'pasta',
+    routeId: '2',
     kind: 'replay',
     status: '다시보기',
     category: '오늘의 밀키트',
@@ -25,6 +27,7 @@ export const broadcasts = [
   },
   {
     id: 'kitchen',
+    routeId: '3',
     kind: 'replay',
     status: '종료 · 다시보기',
     category: '우리 집 주방',

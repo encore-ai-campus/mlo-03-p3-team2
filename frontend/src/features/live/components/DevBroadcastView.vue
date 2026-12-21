@@ -1,13 +1,15 @@
 <script setup>
-import { onUnmounted, ref, shallowRef } from 'vue'
-import { connectMarketSignaling } from '../api/signaling'
+import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { connectSignaling } from '../api/signaling'
 import { createLivePeer } from '../webrtc/livePeer'
 
+const props = defineProps({ studio: Boolean })
 const publisherKey = ref('')
 const stream = shallowRef(null)
 const status = ref('송출 대기 중')
 const isStarting = ref(false)
 const isPublishing = ref(false)
+const isMuted = ref(false)
 const viewerCount = ref(0)
 const peers = new Map()
 let signaling
@@ -26,6 +28,7 @@ function stopBroadcast(message = '송출을 종료했습니다.') {
   for (const id of peers.keys()) removeViewer(id)
   for (const track of stream.value?.getTracks() ?? []) track.stop()
   stream.value = null
+  isMuted.value = false
   isStarting.value = false
   isPublishing.value = false
   status.value = message
@@ -65,7 +68,7 @@ function handleMessage(message) {
 }
 
 async function startBroadcast() {
-  if (isStarting.value || isPublishing.value || !publisherKey.value) return
+  if (isStarting.value || isPublishing.value || (!props.studio && !publisherKey.value)) return
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
     status.value = '카메라를 사용할 수 있는 localhost 또는 HTTPS 주소에서 열어 주세요.'
     return
@@ -93,7 +96,8 @@ async function startBroadcast() {
 
   status.value = '시그널링 서버에 연결 중입니다.'
   try {
-    signaling = connectMarketSignaling({
+    signaling = connectSignaling({
+      broadcastKey: props.studio ? '103' : 'market',
       role: 'publisher',
       publisherKey: publisherKey.value,
       onMessage: handleMessage,
@@ -105,17 +109,32 @@ async function startBroadcast() {
   }
 }
 
-onUnmounted(() => stopBroadcast())
+function toggleMute() {
+  isMuted.value = !isMuted.value
+  stream.value?.getAudioTracks().forEach((track) => { track.enabled = !isMuted.value })
+}
+
+function handlePageHide() {
+  if (isStarting.value || isPublishing.value) stopBroadcast()
+}
+
+onMounted(() => window.addEventListener('pagehide', handlePageHide))
+onUnmounted(() => {
+  window.removeEventListener('pagehide', handlePageHide)
+  handlePageHide()
+})
 </script>
 
 <template>
-  <main class="broadcast-studio">
-    <h1>개발용 라이브 송출</h1>
+  <main class="broadcast-studio" :class="{ 'studio-portrait': studio }">
+    <h1>{{ studio ? '라이브온 스튜디오' : '개발용 라이브 송출' }}</h1>
+    <p v-if="studio">103번 · 롱패딩 시즌오프</p>
     <video :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
     <p role="status">{{ status }}<span v-if="isPublishing"> · 시청 연결 {{ viewerCount }}개</span></p>
     <form v-if="!isPublishing" @submit.prevent="startBroadcast">
-      <label for="publisher-key">송출 키</label>
+      <label v-if="!studio" for="publisher-key">송출 키</label>
       <input
+        v-if="!studio"
         id="publisher-key"
         v-model="publisherKey"
         type="password"
@@ -123,12 +142,15 @@ onUnmounted(() => stopBroadcast())
         :disabled="isStarting"
         required
       />
-      <button type="submit" :disabled="isStarting || !publisherKey">송출 시작</button>
+      <button type="submit" :disabled="isStarting || (!studio && !publisherKey)">송출 시작</button>
     </form>
     <button v-if="isStarting || isPublishing" type="button" @click="stopBroadcast()">
       송출 종료
     </button>
-    <p><RouterLink to="/live/1" target="_blank">시청 화면 열기</RouterLink></p>
+    <button v-if="studio && isPublishing" type="button" @click="toggleMute">
+      {{ isMuted ? '마이크 켜기' : '마이크 끄기' }}
+    </button>
+    <p><RouterLink :to="studio ? '/live/103' : '/live/1'" target="_blank">시청 화면 열기</RouterLink></p>
   </main>
 </template>
 
@@ -144,6 +166,13 @@ video {
   width: 100%;
   aspect-ratio: 16 / 9;
   background: #171d19;
+}
+
+.studio-portrait video {
+  width: min(100%, 17rem);
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  object-position: center;
 }
 
 form {

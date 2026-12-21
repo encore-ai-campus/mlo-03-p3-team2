@@ -1,6 +1,6 @@
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue'
-import { connectMarketSignaling } from '../api/signaling'
+import { connectSignaling } from '../api/signaling'
 import { createLivePeer } from '../webrtc/livePeer'
 
 defineProps({
@@ -57,7 +57,7 @@ function startWatching() {
   status.value = '시그널링 서버에 연결 중입니다.'
 
   try {
-    signaling = connectMarketSignaling({
+    signaling = connectSignaling({
       role: 'viewer',
       onMessage(message) {
         if (message.type === 'waiting' || message.type === 'broadcast_ended') {

@@ -4,7 +4,7 @@ from typing import cast
 
 from anyio import CancelScope
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, SecretStr
 
 from app.core.config import Settings
 from app.live.signaling_service import MarketSignaling, Participant, Role, Signal
@@ -50,9 +50,29 @@ async def market_signaling(websocket: WebSocket) -> None:
     if key is None or origin not in settings.cors_allowed_origins:
         await websocket.close(code=1008)
         return
-
-    await websocket.accept()
     room = cast(MarketSignaling, websocket.app.state.market_signaling)
+    await relay_signaling(websocket, room, key)
+
+
+@router.websocket("/live/broadcasts/103/signaling")
+async def studio_signaling(websocket: WebSocket) -> None:
+    settings = cast(Settings, websocket.app.state.settings)
+    origin = websocket.headers.get("origin")
+    # TLS가 앞단 프록시에서 종료되어도 공개 HTTPS 페이지와 같은 Origin을 허용합니다.
+    if (
+        origin != f"https://{websocket.url.netloc}"
+        and origin not in settings.cors_allowed_origins
+    ):
+        await websocket.close(code=1008)
+        return
+    room = cast(MarketSignaling, websocket.app.state.studio_signaling)
+    await relay_signaling(websocket, room)
+
+
+async def relay_signaling(
+    websocket: WebSocket, room: MarketSignaling, key: SecretStr | None = None
+) -> None:
+    await websocket.accept()
     participant = None
     tasks = []
     has_invalid_message = False
@@ -60,8 +80,13 @@ async def market_signaling(websocket: WebSocket) -> None:
         join = Join.model_validate_json(
             await wait_for(receive_message(websocket), timeout=10)
         )
-        if join.role == "publisher" and not compare_digest(
-            join.publisher_key.encode("utf-8"), key.get_secret_value().encode("utf-8")
+        if (
+            key is not None
+            and join.role == "publisher"
+            and not compare_digest(
+                join.publisher_key.encode("utf-8"),
+                key.get_secret_value().encode("utf-8"),
+            )
         ):
             await websocket.close(code=1008, reason="송출 키를 확인해 주세요.")
             return

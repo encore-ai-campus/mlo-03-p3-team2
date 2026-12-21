@@ -11,125 +11,131 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2] / "infra/jenkins"
 BASH = shutil.which("bash")
-DIGEST = hashlib.sha256(b"index").hexdigest()
+STAT_ROWS = """\
+# pxname,svname,status,qcur,scur
+backend_blue,BACKEND,UP,0,0
+backend_green,BACKEND,UP,0,0
+frontend_blue,BACKEND,UP,0,0
+frontend_blue,blue,UP,0,0
+frontend_blue,green,UP,0,0
+frontend_green,BACKEND,UP,0,0
+frontend_green,blue,UP,0,0
+frontend_green,green,UP,0,0
+frontend_blue_only,BACKEND,UP,0,0
+frontend_green_only,BACKEND,UP,0,0
+"""
 
 RUNTIME = r"""
 read -r command
 case "$command" in
-    'show servers state')
-        echo '1 fastapi-server 1 blue 192.168.0.167'
-        echo '1 fastapi-server 2 green 192.168.0.168' ;;
-    'show stat')
-        echo '# pxname,svname,status,qcur,scur'
-        for slot in blue green; do
-            echo "fastapi-server,$slot,$(cat "$slot"),0,0"
-            echo "frontend_$slot,BACKEND,UP,0,0"
-        done ;;
-    'set server '*)
-        read -r _ _ pair _ state <<< "$command"
-        case "$state" in ready) value=UP;; drain) value=DRAIN;; maint) value=MAINT;; esac
-        echo "$value" > "${pair#*/}" ;;
-    'show map '*) echo "0x01 active $(cat live)" ;;
-    'set map '*) echo "${command##* }" > live ;;
-    *) exit 1 ;;
+    'show map '*)
+        if [[ "$SCENARIO" == missing_map ]]; then echo 'Unknown map'; exit 0; fi
+        printf '0xab active %s\n' "$(cat live)" ;;
+    'show stat') cat stats ;;
+    'set map '*)
+        color=$(awk '{print $NF}' <<< "$command")
+        printf '%s\n' "$color" > live
+        printf '%s\n' "$color" >> switches
+        ;;
+    *) exit 2 ;;
 esac
 """
 
 HTTP = r"""
-if [[ "$DOMAIN" == frontend ]]; then
-    while (( $# > 1 )); do
-        case "$1" in -D) headers=$2 ;; -o) body=$2 ;; esac
-        shift
-    done
-    mode=$(cat live)
-    color=${mode#frontend_}
-    printf 'x-deployment-color: %s\r\n' "${color%_only}" > "$headers"
-    printf index > "$body"
-    if [[ "$FAIL" == rollback ]]; then printf 503; else printf 200; fi
-else
-    color=blue
-    if [[ "${!#}" == http://* ]]; then
-        if [[ "$FAIL" != unhealthy ]]; then color=green; fi
-    elif [[ $(cat blue) != UP && "$FAIL" != rollback ]]; then
+while (( $# > 1 )); do
+    case "$1" in
+        -D) headers=$2; shift ;;
+        -o) body=$2; shift ;;
+    esac
+    shift
+done
+status=200
+case "$1" in
+    https://*)
+        route=$(cat live)
+        color=${route%_only}
+        if [[ "$SCENARIO" == rollback && "$color" == green ]]; then status=503; fi
+        if [[ "$SCENARIO" == failover && "$route" == blue ]]; then color=green; fi
+        ;;
+    *)
         color=green
-    fi
-    printf '{"status":"ok","deployment_color":"%s"}' "$color"
+        if [[ "$1" == http://192.168.0.167:* ]]; then color=blue; fi
+        if [[ "$SCENARIO" == unhealthy ]]; then status=503; fi
+        if [[ "$1" == http://192.168.0.165:* ]]; then
+            color=blue
+            if [[ "$SCENARIO" == sync_failure ]]; then status=503; fi
+        fi
+        ;;
+esac
+printf 'HTTP/1.1 %s\r\nX-Deployment-Color: %s\r\n\r\n' "$status" "$color" > "$headers"
+if [[ "$DOMAIN" == backend ]]; then
+    printf '{"status":"ok","deployment_color":"%s"}\n' "$color" > "$body"
+else
+    printf '<h1>test</h1>\n' > "$body"
 fi
+printf '%s' "$status"
 """
 
 
-@pytest.mark.parametrize("script", sorted(ROOT.glob("*/*.sh")))
+@pytest.mark.parametrize("script", sorted(ROOT.rglob("*.sh")))
 def test_shell_syntax(script):
     subprocess.run([BASH, "-n", script.name], cwd=script.parent, check=True)
 
 
-@pytest.mark.parametrize("domain", ["backend", "frontend"])
-@pytest.mark.parametrize("scenario", ["normal", "rollback", "mismatch"])
-def test_proxy(tmp_path, domain, scenario):
-    run_proxy(tmp_path, domain, scenario)
-
-
-def test_wrong_backend_health(tmp_path):
-    run_proxy(tmp_path, "backend", "unhealthy")
-
-
-def run_proxy(path, domain, scenario):
-    for name, body in {"runtime-test": RUNTIME, "curl": HTTP, "sleep": "exit 0",
-                       "python3": 'exec "$PYTHON" "$@"'}.items():
+def package(path, domain, mock=True):
+    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
+    if mock:
+        common = common[:common.index("runtime() {")] + 'runtime() { echo "$1" | runtime-test; }\n'
+    script = common + (ROOT / "proxy.sh").read_text(encoding="utf8")
+    script = script.replace("/run/haproxy/", "./").replace("/etc/haproxy/deploy-maps/", "./")
+    (path / "proxy.sh").write_bytes(script.encode())
+    stubs = {"runtime-test": RUNTIME, "curl": HTTP, "sleep": "exit 0", "flock": "exit 0",
+             "python3": 'exec "$PYTHON" "$@"'}
+    for name, body in stubs.items():
         stub = path / name
         stub.write_bytes(f"#!/usr/bin/env bash\nset -eu\n{body}\n".encode())
         stub.chmod(0o755)
-    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
-    common = common[:common.index("runtime() {")] + 'runtime() { echo "$1" | runtime-test; }\n'
-    script = common + (ROOT / domain / "proxy.sh").read_text(encoding="utf8")
-    script = script.replace("/etc/haproxy/maps/frontend.map", "$PWD/frontend.map")
-    (path / "proxy.sh").write_bytes(script.encode())
-    (path / "blue").write_bytes(b"UP\n")
-    (path / "green").write_bytes(b"MAINT\n")
-    (path / "frontend.map").write_bytes(b"active frontend_blue\n")
-    (path / "live").write_bytes(b"frontend_blue\n")
 
-    def phase(action, active, target):
+
+@pytest.mark.parametrize("domain", ["backend", "frontend"])
+@pytest.mark.parametrize("scenario", ["normal", "reverse", "rollback", "mismatch", "missing_map",
+                                      "unhealthy", "socket_error"])
+def test_proxy(tmp_path, domain, scenario):
+    package(tmp_path, domain, mock=scenario != "socket_error")
+    active, target = ("green", "blue") if scenario == "reverse" else ("blue", "green")
+    (tmp_path / "stats").write_bytes(STAT_ROWS.encode())
+    (tmp_path / "live").write_bytes((active + "\n").encode())
+    disk = target if scenario == "mismatch" else active
+    mapping = tmp_path / f"{domain}.map"
+    mapping.write_bytes(f"active {disk}\n# keep\n".encode())
+    digest = hashlib.sha256(b"<h1>test</h1>\n").hexdigest()
+
+    def phase(action, source, dest):
         result = subprocess.run(
             [BASH, "-c", 'PATH="$PWD:$PATH" bash proxy.sh "$@"', "_",
-             action, active, target, DIGEST, "test"],
-            cwd=path, timeout=60, capture_output=True, encoding="utf8",
-            env=os.environ | {"FAIL": scenario, "DOMAIN": domain, "PYTHON": Path(sys.executable).as_posix()},
+             action, source, dest, digest, "test", domain],
+            cwd=tmp_path, timeout=60, capture_output=True, encoding="utf8",
+            env=os.environ | {"SCENARIO": scenario, "DOMAIN": domain,
+                              "PYTHON": Path(sys.executable).as_posix(), "PYTHONUTF8": "1"},
         )
+        assert "unbound variable" not in result.stderr
+        if scenario == "missing_map":
+            assert f"{domain}.map" in result.stderr
+        if scenario == "socket_error":
+            assert "HAProxy ./admin.sock [show" in result.stderr
         return result.returncode == 0
 
-    if scenario == "mismatch":
-        assert not phase("prepare", "green", "blue")
+    if scenario in ("missing_map", "mismatch", "socket_error"):
+        assert not phase("prepare", active, target)
+        assert not (tmp_path / "switches").exists()
         return
-    assert phase("prepare", "blue", "green")
-    success = scenario == "normal"
-    assert phase("switch", "blue", "green") == success
+    assert phase("prepare", active, target)
+    success = scenario in ("normal", "reverse")
+    assert phase("switch", active, target) == success
     if success:
-        assert phase("prepare", "green", "blue")
+        assert phase("prepare", target, active)
         if domain == "frontend":
-            assert phase("finish", "green", "blue")
-    if domain == "frontend":
-        expected = "frontend_green" if success else "frontend_blue_only"
-        assert (path / "live").read_text().strip() == expected
-        assert (path / "frontend.map").read_text().strip() == f"active {expected}"
-    else:
-        assert (path / "blue").read_text().strip() == ("MAINT" if success else "UP")
-        assert (path / "green").read_text().strip() == ("UP" if success else "MAINT")
-
-
-@pytest.mark.parametrize("domain", ["frontend", "backend"])
-def test_packaged_proxy_stops_on_socket_error(tmp_path, domain):
-    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
-    common = common.replace("/run/haproxy/admin.sock", "./missing.sock")
-    script = common + (ROOT / domain / "proxy.sh").read_text(encoding="utf8")
-    (tmp_path / "proxy.sh").write_bytes(script.encode())
-    python = tmp_path / "python3"
-    python.write_bytes(b'#!/bin/bash\nexec "$PYTHON" "$@"\n')
-    python.chmod(0o755)
-    result = subprocess.run(
-        [BASH, "-c", 'PATH="$PWD:$PATH" bash proxy.sh prepare blue green abc test'],
-        cwd=tmp_path, capture_output=True, timeout=10,
-        env=os.environ | {"PYTHON": Path(sys.executable).as_posix(), "PYTHONUTF8": "1"},
-    )
-    assert result.returncode != 0
-    assert b"HAProxy ./missing.sock [show" in result.stderr
+            assert phase("finish", target, active)
+    expected = target if success else active + ("_only" if domain == "frontend" else "")
+    assert (tmp_path / "live").read_text().strip() == expected
+    assert mapping.read_text().splitlines() == [f"active {expected}", "# keep"]

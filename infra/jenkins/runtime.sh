@@ -1,6 +1,7 @@
 # 두 proxy.sh 앞에 붙여 Publish Over SSH로 함께 전송한다.
 set -Eeuo pipefail
-trap 'echo "HAProxy $1 실패 (proxy.sh:$LINENO, 종료 코드 $?)" >&2' ERR
+readonly deploy_phase=$1
+trap 'echo "HAProxy $deploy_phase 실패 (proxy.sh:$LINENO, 종료 코드 $?)" >&2' ERR
 socket=/run/haproxy/admin.sock
 echo "HAProxy $1: $2 -> $3, socket=$socket"
 

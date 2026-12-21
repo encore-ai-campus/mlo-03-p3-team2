@@ -139,3 +139,62 @@ def test_proxy(tmp_path, domain, scenario):
     expected = target if success else active + ("_only" if domain == "frontend" else "")
     assert (tmp_path / "live").read_text().strip() == expected
     assert mapping.read_text().splitlines() == [f"active {expected}", "# keep"]
+
+
+def _extract_env_validator() -> str:
+    groovy = (ROOT / "vars/productionDeploy.groovy").read_text(encoding="utf8")
+    marker = "python3 - \"$BACKEND_ENV_FILE\" <<'PY'\n"
+    start = groovy.index(marker) + len(marker)
+    end = groovy.index("\nPY\n", start)
+    return groovy[start:end]
+
+
+@pytest.mark.parametrize(
+    ("content", "expected_missing"),
+    [
+        (
+            "DEPLOYMENT_COLOR=blue\r\n"
+            "DB_HOST=db.internal\r\n"
+            "DB_PORT=3306\r\n"
+            "DB_NAME=enshora\r\n"
+            "DB_USER=app\r\n"
+            "DB_PASSWORD='fake-password'\r\n"
+            'AUTH_SECRET_KEY="fake-auth-key"\r\n'
+            "export ADMIN_SIGNUP_KEY=fake-admin-key\r\n",
+            [],
+        ),
+        (
+            "DEPLOYMENT_COLOR=\nDB_HOST=db.internal\nDB_PORT=3306\n"
+            "DB_NAME=enshora\nDB_USER=app\nDB_PASSWORD=\nAUTH_SECRET_KEY=fake\n",
+            ["DB_PASSWORD", "ADMIN_SIGNUP_KEY"],
+        ),
+    ],
+)
+def test_backend_env_validation(tmp_path, content, expected_missing):
+    env_file = tmp_path / ".env"
+    env_file.write_bytes(content.encode("utf8"))
+    validator = _extract_env_validator()
+    result = subprocess.run(
+        [sys.executable, "-c", validator, str(env_file)],
+        capture_output=True,
+        encoding="utf8",
+    )
+    if not expected_missing:
+        assert result.returncode == 0, result.stderr
+    else:
+        assert result.returncode != 0
+        for key in expected_missing:
+            assert key in result.stderr
+        assert "fake" not in result.stderr
+
+
+def test_backend_node_script_requires_env_and_rewrites_color(tmp_path):
+    node_script = (ROOT / "backend/node.sh").read_text(encoding="utf8")
+    assert "[[ -s .env ]]" in node_script
+    assert "DEPLOYMENT_COLOR=%s" in node_script
+    assert "source_env=" not in node_script
+
+    groovy = (ROOT / "vars/productionDeploy.groovy").read_text(encoding="utf8")
+    assert "credentialsId: 'enshora-backend-env'" in groovy
+    assert "rm -f -- .deploy-work/.env" in groovy
+    assert "rm -f -- ${script} release.tar .env;" in groovy

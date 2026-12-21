@@ -30,9 +30,10 @@ fi
     return color
 }
 
-def publish(String server, String script, String args, String id) {
+def publish(String server, String script, String args, String id, boolean includeEnv = false) {
     def files = ".deploy-work/${script}"
     if (script == 'node.sh') { files += ',.deploy-work/release.tar' }
+    if (includeEnv) { files += ',.deploy-work/.env' }
     echo "SSH ${server} / ${script} ${args}"
     sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
         configName: server, verbose: true,
@@ -42,12 +43,58 @@ def publish(String server, String script, String args, String id) {
 cd
 cd "${id}" || { echo "SSH 전송 경로 확인 실패: ${id}" >&2; exit 1; }
 test -s "${script}" || { echo "SSH 전송 파일 확인 실패: ${script}" >&2; exit 1; }
-trap 'rm -f -- ${script} release.tar; cd; rmdir -- "${id}"' EXIT
+trap 'rm -f -- ${script} release.tar .env; cd; rmdir -- "${id}"' EXIT
 bash ${script} ${args}
 """, execTimeout: 1200000
         )]
     )])
     if (currentBuild.currentResult != 'SUCCESS') { error("SSH 배포 실패 (${server})") }
+}
+
+def prepareBackendEnv() {
+    withCredentials([file(credentialsId: 'enshora-backend-env', variable: 'BACKEND_ENV_FILE')]) {
+        sh(label: '백엔드 환경변수 파일 검증 및 준비', script: '''#!/usr/bin/env bash
+set +x
+set -euo pipefail
+test -s "$BACKEND_ENV_FILE" || { echo 'enshora-backend-env 파일이 비어 있습니다.' >&2; exit 1; }
+python3 - "$BACKEND_ENV_FILE" <<'PY'
+import sys
+
+required = (
+    "DB_HOST",
+    "DB_PORT",
+    "DB_NAME",
+    "DB_USER",
+    "DB_PASSWORD",
+    "AUTH_SECRET_KEY",
+    "ADMIN_SIGNUP_KEY",
+)
+values = {}
+with open(sys.argv[1], "r", encoding="utf-8-sig") as f:
+    for raw in f:
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
+        if "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip()
+        val = val.strip()
+        if len(val) >= 2 and val[0] == val[-1] and val[0] in ("'", '"'):
+            val = val[1:-1]
+        values[key] = val
+
+missing = [k for k in required if not values.get(k)]
+if missing:
+    sys.exit("필수 환경변수 누락 또는 빈 값: " + ", ".join(missing))
+PY
+umask 077
+mkdir -p .deploy-work
+tr -d '\\r' < "$BACKEND_ENV_FILE" > .deploy-work/.env
+''')
+    }
 }
 
 def deployDomain(String domain) {
@@ -73,16 +120,24 @@ tar -xOf .deploy-work/release.tar ./index.html | sha256sum | cut -d' ' -f1
         publish('mlo-02-haproxy', 'proxy.sh', "${phase} ${from} ${to} ${digest} ${id} ${domain}", id)
     }
     def install = { color ->
-        publish("mlo-02-${service}-${color}", 'node.sh', "${color} ${digest} ${id}", id)
+        publish("mlo-02-${service}-${color}", 'node.sh', "${color} ${digest} ${id}", id, !frontend)
     }
 
-    // 대기 서버를 먼저 갱신하고, 전환을 검증한 뒤 이전 서버를 동기화한다.
-    proxy('prepare', active, target)
-    install(target)
-    proxy('switch', active, target)
-    proxy('prepare', target, active)
-    install(active)
-    if (frontend) { proxy('finish', target, active) }
+    // 백엔드 배포는 HAProxy 전환 전에 Jenkins Secret file(.env)을 먼저 검증한다.
+    try {
+        if (!frontend) { prepareBackendEnv() }
+        // 대기 서버를 먼저 갱신하고, 전환을 검증한 뒤 이전 서버를 동기화한다.
+        proxy('prepare', active, target)
+        install(target)
+        proxy('switch', active, target)
+        proxy('prepare', target, active)
+        install(active)
+        if (frontend) { proxy('finish', target, active) }
+    } finally {
+        if (!frontend) {
+            sh(returnStatus: true, script: 'rm -f -- .deploy-work/.env')
+        }
+    }
 }
 
 def selectRelease(String domain, String checkPr) {

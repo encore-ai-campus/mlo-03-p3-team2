@@ -10,23 +10,42 @@ def trackedStage(String name, Closure body) {
 }
 
 def deployDomain(String domain) {
-    withEnv(["DEPLOY_DOMAIN=${domain}"]) {
-        withCredentials([sshUserPrivateKey(credentialsId: 'production-haproxy-ssh',
-            keyFileVariable: 'DEPLOY_KEY', usernameVariable: 'DEPLOY_USER')]) {
-            sh(label: "HAProxy에서 ${domain} 배포", script: '''#!/usr/bin/env bash
-set +x
-set -euo pipefail
-[[ "$DEPLOY_USER" == deploy && "$RELEASE_SHA" =~ ^[a-f0-9]{40}$ &&
-   "$RELEASE_SEQUENCE" =~ ^[1-9][0-9]{0,8}$ ]]
-tar -cf - -C "$WORKSPACE/scripts" deploy.sh -C "$WORKSPACE/.deploy-work" release.tar |
-    ssh -i "$DEPLOY_KEY" -o IdentitiesOnly=yes -o BatchMode=yes \\
-        -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$DEPLOY_USER@192.168.0.164" \\
-        'set -eu; work=$(mktemp -d); cd "$work";
-        cleanup() { rm -f -- deploy.sh release.tar; cd /; rmdir -- "$work"; };
-        trap cleanup EXIT; tar -xf -;
-        RELEASE_SHA='"$RELEASE_SHA"' RELEASE_SEQUENCE='"$RELEASE_SEQUENCE"' bash deploy.sh '"$DEPLOY_DOMAIN"
-''')
-        }
+    def sha = env.RELEASE_SHA
+    def sequence = env.RELEASE_SEQUENCE
+    def build = env.BUILD_NUMBER
+    if (!(domain in ['frontend', 'backend']) || !(sha ==~ /[a-f0-9]{40}/) ||
+        !(sequence ==~ /[1-9][0-9]{0,8}/) || !(build ==~ /[1-9][0-9]*/)) {
+        error('배포 영역 또는 릴리스 식별자가 올바르지 않습니다.')
+    }
+    def releaseId = "${domain}-${build}-${sha}"
+    def execCommand = """set -eu
+upload=/root/${releaseId}
+cd "\$upload"
+work=\$(mktemp -d)
+cleanup() {
+    cd /
+    rm -f -- "\$work/deploy.sh" "\$work/release.tar" "\$upload/deploy.sh" "\$upload/release.tar"
+    rmdir -- "\$work" "\$upload"
+}
+trap cleanup EXIT
+install -m 0600 -o deploy -- deploy.sh release.tar "\$work/"
+chown deploy -- "\$work"
+cd "\$work"
+runuser -u deploy -- env RELEASE_SHA=${sha} RELEASE_SEQUENCE=${sequence} bash deploy.sh ${domain}
+"""
+    sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
+        configName: 'mlo-02-haproxy',
+        transfers: [sshTransfer(
+            sourceFiles: 'scripts/deploy.sh,.deploy-work/release.tar',
+            flatten: true,
+            remoteDirectory: releaseId,
+            execCommand: execCommand,
+            execTimeout: 3300000
+        )]
+    )])
+    // 퍼블리셔가 빌드 결과만 설정한 경우에도 실패 단계와 원인을 기록한다.
+    if (currentBuild.currentResult != 'SUCCESS') {
+        error('Publish Over SSH 전송 또는 원격 배포 실패. Jenkins 콘솔을 확인하세요.')
     }
 }
 

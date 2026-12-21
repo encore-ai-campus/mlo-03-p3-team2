@@ -10,15 +10,9 @@
 
 기존 GitHub push 트리거는 main 변경을 확인하면 두 Jenkins 잡을 시작할 수 있습니다. 각 잡은 마지막 성공 빌드의 `main-scan`과 현재 main 사이에서 해당 라벨로 머지된 최신 PR을 찾습니다. 라벨은 GitHub PR 타임라인의 머지 시점 값입니다. 해당 PR이 없으면 빌드와 배포 단계를 건너뜁니다. 성공한 경우에만 조회 범위를 기록하므로 오류가 나면 같은 범위를 다시 확인할 수 있습니다. 첫 실행은 현재 main을 기준으로 기록합니다.
 
-두 영역이 모두 배포 대상이면 각 잡은 아티팩트 준비 후 HAProxy 공용 잠금을 최대 20분 기다립니다. 먼저 잠금을 잡은 잡이 배포하고, 다음 잡은 잠금을 얻은 뒤 활성 슬롯을 새로 확인합니다. HAProxy 배포 순번은 main의 첫 번째 부모 이력에서 계산하므로 main 이력을 재작성하지 않습니다.
+Jenkins가 공개 HTTPS 응답의 색상을 확인하고 HAProxy에서 맵과 대조합니다. 대기 노드로 직접 전송한 후 HAProxy에서 헬스체크와 트래픽 전환을 수행합니다. 프론트는 전환 후 이전 노드도 동기화합니다. HAProxy에서 서비스 노드로 SSH 접속하지 않습니다.
 
-HAProxy에서 직접 실행할 때는 선택한 영역의 `release.tar`와 `deploy.sh`를 같은 작업 디렉터리에 둡니다. Jenkins와 동일하게 main 머지 커밋 SHA와 그 커밋의 first-parent 순번을 환경변수로 전달합니다.
-
-```bash
-RELEASE_SHA="$merge_sha" RELEASE_SEQUENCE="$merge_sequence" ./deploy.sh backend
-# 프론트엔드 빌드 아티팩트로 실행하는 경우
-RELEASE_SHA="$merge_sha" RELEASE_SEQUENCE="$merge_sequence" ./deploy.sh frontend
-```
+같은 영역은 Jenkins의 `disableConcurrentBuilds()`로 직렬화합니다. 각 HAProxy 호출마다 공용 잠금을 최대 20분 기다리고 맵을 재검증합니다. 노드 전송 중에는 잠금이 해제되므로 배포 중 수동 전환이나 별도 잡 실행을 피합니다. 순번은 main의 first-parent 이력으로 계산합니다. 오래된 순번과 완료된 순번은 설치 전에 오류로 중단합니다. 프론트 단독 운영 상태에서 동일 순번과 SHA로 재시도하면 이전 슬롯 동기화를 재개합니다.
 
 로컬 모의 테스트는 Bash와 GNU 도구가 있는 환경에서 저장소 루트에서 `python -m pytest tests/infra/test_deploy.py -q`로 실행합니다.
 
@@ -99,13 +93,12 @@ Runtime API 전환 뒤 공개 HTTPS를 검증하고, 성공한 색상을 맵 파
 
 ## 사전 권한과 설정 체크리스트
 
-- [ ] **HAProxy** — `deploy` 전용 SSH 계정을 생성하고 `haproxy-deploy` 그룹에 추가합니다. 해당 계정이 Unix 소켓을 읽고 쓸 수 있도록 소켓 상위 디렉터리 접근 권한을 확인합니다. `/etc/haproxy/deploy-maps/`는 맵 파일의 원자 교체가 가능하도록 배포 계정에 쓰기 권한을 주고, HAProxy가 맵을 읽을 수 있게 합니다. `/var/lib/enshora-deploy/`는 배포 계정 쓰기 전용으로 준비합니다. 메인 설정과 인증서 수정 권한은 관리자가 소유합니다. 소켓은 관리자 권한이므로 소속 계정을 제한합니다.
-- [ ] **HAProxy → 서비스 SSH** — HAProxy의 `deploy` 계정에 서비스 노드 전용 SSH 키를 설정하고 해당 계정의 `known_hosts`에 확인된 서비스 노드 호스트 키를 등록합니다. 대상 노드에는 Bash, GNU coreutils/findutils/tar, util-linux `flock`이 필요합니다. HAProxy에는 추가로 `runuser`, `socat`, `curl`, Python 3가 필요합니다.
+- [ ] **HAProxy** — 기존 접속 계정에 관리 소켓 접근 권한과 `/etc/haproxy/deploy-maps/`, `/var/lib/enshora-deploy/` 쓰기 권한이 필요합니다. socat, curl, Python 3와 각 노드의 Bash, GNU coreutils/findutils/tar, flock을 확인합니다.
 - [ ] **서비스 노드** — 백엔드 호스트명은 첨부본의 `fastapi-01`, `fastapi-02`를 사용합니다. 프론트는 `nginx-01`, `nginx-02`로 가정했으므로 실제 `hostname -s`와 대조합니다. `/srv/fastapi/releases` 또는 `/var/www/enshora/releases`와 각 루트에 배포 계정의 쓰기 권한을 설정합니다. 첫 전환 전 기존 서비스도 해당 루트의 `releases/` 아래로 이관해 `current` 심볼릭 링크로 기동합니다. 기존 수동 Uvicorn 프로세스 이관은 최초 운영 설정 작업으로 수행합니다.
 - [ ] **FastAPI** — Python 3.14와 venv, 의존성 설치 경로를 준비합니다. `/srv/fastapi/.env`는 앱 서비스 계정에게 읽기 권한을 주고 서비스 노드에 보관합니다. HAProxy에서 8000번 포트에 연결할 수 있게 합니다. 아래 systemd 유닛을 관리자 소유로 설치·활성화하고 슬롯별 색상을 설정합니다. `systemctl` 경로는 실제 경로와 sudoers 양쪽에서 일치시킵니다.
 - [ ] **NGINX** — 포트 80에서 `server_name enshora.kro.kr`, `root /var/www/enshora/current;`를 설정합니다. SPA가 필요하면 `location / { try_files $uri $uri/ /index.html; }`를 구성합니다. 해시 기반 정적 파일의 경로가 빌드 간 바뀌는 앱은 HTML 전환 이후에도 이전 파일 요청을 처리하도록 공유 자산 저장소 또는 CDN에서 이전 해시 파일을 유지합니다. 현재 테스트 HTML은 단일 파일입니다.
-- [ ] **Jenkins 실행 노드** — 두 잡은 현재 Jenkins에서 실행 가능한 내장 노드의 기본 `built-in` 라벨을 사용합니다. 노드에 Bash, Git, Python 3.10 이상, OpenSSH, curl, GNU tar와 프로젝트에 맞는 Node.js/npm이 필요합니다. GitHub 공개 API로 HTTPS 요청이 가능해야 합니다. Git, GitHub, Declarative Pipeline, Pipeline: Groovy Libraries, Credentials Binding, Timestamper 플러그인을 사용합니다.
-- [ ] **Jenkins Publish Over SSH** — 기존 `mlo-02-haproxy` 설정에서 원격 명령이 허용되고, 접속 사용자가 `root`이며 릴리스 디렉터리가 `/root/<release-id>`로 만들어지는지 확인합니다. 공용 배포 함수는 이 경로에 올린 파일을 임시 작업 디렉터리로 복사하고 `deploy` 계정으로 실행합니다.
+- [ ] **Jenkins 실행 노드** — 두 잡은 현재 Jenkins에서 실행 가능한 내장 노드의 기본 `built-in` 라벨을 사용합니다. 노드에 Bash, Git, Python 3.10 이상, curl, GNU tar와 프로젝트에 맞는 Node.js/npm이 필요합니다. GitHub 공개 API와 enshora.kro.kr(192.168.0.164)에 HTTPS로 연결할 수 있어야 합니다. Git, GitHub, Declarative Pipeline, Pipeline: Groovy Libraries, Credentials Binding, Timestamper 플러그인을 사용합니다.
+- [ ] **Jenkins Publish Over SSH** — 백엔드 #42와 프론트엔드 #63 성공 로그 기준으로 `mlo-02-haproxy`, `mlo-02-fastapi-blue`, `mlo-02-fastapi-green`, `mlo-02-nginx-blue`, `mlo-02-nginx-green`을 사용합니다. Remote Directory는 로그인 홈 기준이며 원격 명령을 허용합니다. 등록명이 바뀌면 공유 라이브러리의 publishStep을 갱신합니다. 별도 SSH 계정이나 서버 간 키가 필요하지 않습니다.
 - [ ] **Jenkins Discord 자격증명** — 두 잡에서 `production-deploy-discord`(Secret text)를 사용할 수 있는지 확인합니다. 알림은 마지막 15줄을 포함하며 Discord `content` 2,000자 이내에서 로그의 뒤쪽을 보존합니다. [Discord Webhook 문서](https://docs.discord.com/developers/resources/webhook#execute-webhook)
 - [ ] **콘솔 로그 접근** — Jenkins 관리자가 신뢰된 운영 파이프라인에서 `RunWrapper.getRawBuild`와 `Run.getLog(int)`의 사용을 검토합니다. 샌드박스 승인 범위가 넓으면 해당 로그 읽기를 신뢰된 공유 라이브러리로 옮깁니다. 로그 권한이 없으면 단계와 실패 원인만 전송합니다.
 
@@ -143,7 +136,7 @@ TimeoutStopSec=20
 WantedBy=multi-user.target
 ```
 
-Green 노드에서는 `DEPLOYMENT_COLOR=green`을 설정합니다. 아래 sudoers 규칙은 FastAPI 노드에만 적용합니다. 일상 배포에서 HAProxy reload나 NGINX 재시작은 필요하지 않습니다.
+Green 노드에서는 `DEPLOYMENT_COLOR=green`을 설정합니다. root로 접속하면 기존 systemd 서비스 사용자로 venv와 패키지를 설치하므로 runuser와 root 이외의 서비스 사용자가 필요합니다. 일반 계정으로 접속하면 아래 예시의 deploy를 실제 접속 계정으로 바꿔 FastAPI 노드에만 적용합니다. 일상 배포에서 HAProxy reload나 NGINX 재시작은 필요하지 않습니다.
 
 ```sudoers
 deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart enshora-backend.service

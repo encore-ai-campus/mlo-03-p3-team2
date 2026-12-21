@@ -9,44 +9,88 @@ def trackedStage(String name, Closure body) {
     }
 }
 
-def deployDomain(String domain) {
-    def sha = env.RELEASE_SHA
-    def sequence = env.RELEASE_SEQUENCE
-    def build = env.BUILD_NUMBER
-    if (!(domain in ['frontend', 'backend']) || !(sha ==~ /[a-f0-9]{40}/) ||
-        !(sequence ==~ /[1-9][0-9]{0,8}/) || !(build ==~ /[1-9][0-9]*/)) {
-        error('배포 영역 또는 릴리스 식별자가 올바르지 않습니다.')
+def publicColor(String domain) {
+    def color = withEnv(["DEPLOY_DOMAIN=${domain}"]) {
+        sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -euo pipefail
+url=https://enshora.kro.kr
+if [[ "$DEPLOY_DOMAIN" == backend ]]; then url+=/api/health; else url+=/; fi
+curl -fsS --noproxy '*' --max-time 10 --retry 2 --resolve enshora.kro.kr:443:192.168.0.164 \\
+    -H 'Cache-Control: no-cache' -D .deploy-work/headers -o .deploy-work/body "$url"
+if [[ "$DEPLOY_DOMAIN" == backend ]]; then
+    python3 -c 'import json; print(json.load(open(".deploy-work/body"))["deployment_color"])'
+else
+    awk 'tolower($1) == "x-deployment-color:" {print $2}' .deploy-work/headers
+fi
+''').trim()
     }
-    def releaseId = "${domain}-${build}-${sha}"
-    def execCommand = """set -eu
-upload=/root/${releaseId}
-cd "\$upload"
-work=\$(mktemp -d)
-cleanup() {
-    cd /
-    rm -f -- "\$work/deploy.sh" "\$work/release.tar" "\$upload/deploy.sh" "\$upload/release.tar"
-    rmdir -- "\$work" "\$upload"
+    if (!(color in ['blue', 'green'])) {
+        error('공개 응답에서 운영 슬롯을 확인할 수 없습니다.')
+    }
+    return color
 }
-trap cleanup EXIT
-install -m 0600 -o deploy -- deploy.sh release.tar "\$work/"
-chown deploy -- "\$work"
-cd "\$work"
-runuser -u deploy -- env RELEASE_SHA=${sha} RELEASE_SEQUENCE=${sequence} bash deploy.sh ${domain}
-"""
+
+def publishStep(String domain, String phase, String color, String hash = '') {
+    def nodeStep = phase in ['install', 'prune']
+    def servers = [
+        backend: [blue: 'mlo-02-fastapi-blue', green: 'mlo-02-fastapi-green'],
+        frontend: [blue: 'mlo-02-nginx-blue', green: 'mlo-02-nginx-green']
+    ]
+    def config = nodeStep ? servers[domain][color] : 'mlo-02-haproxy'
+    def id = "${domain}-${env.BUILD_NUMBER}-${env.RELEASE_SHA}-${phase}-${color}"
+    def args = nodeStep ? "${domain} ${phase} ${color} ${env.RELEASE_SHA}" :
+        "${domain} ${phase} ${color} ${hash}"
+    def files = '.deploy-work/deploy.sh'
+    if (phase == 'install') { files += ',.deploy-work/release.tar' }
+    echo "SSH ${config} / ${phase} / ${color}"
     sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
-        configName: 'mlo-02-haproxy',
+        configName: config, verbose: true,
         transfers: [sshTransfer(
-            sourceFiles: 'scripts/deploy.sh,.deploy-work/release.tar',
-            flatten: true,
-            remoteDirectory: releaseId,
-            execCommand: execCommand,
+            sourceFiles: files, flatten: true, remoteDirectory: id,
+            execCommand: """set -eu
+cd
+cd "${id}"
+trap 'rm -f -- deploy.sh release.tar; cd; rmdir -- "${id}"' EXIT
+export RELEASE_SHA=${env.RELEASE_SHA} RELEASE_SEQUENCE=${env.RELEASE_SEQUENCE}
+bash deploy.sh ${args}
+""",
             execTimeout: 3300000
         )]
     )])
-    // 퍼블리셔가 빌드 결과만 설정한 경우에도 실패 단계와 원인을 기록한다.
     if (currentBuild.currentResult != 'SUCCESS') {
-        error('Publish Over SSH 전송 또는 원격 배포 실패. Jenkins 콘솔을 확인하세요.')
+        error("SSH 배포 실패 (${config}, ${phase}, ${color})")
     }
+}
+
+def deployDomain(String domain) {
+    if (!(domain in ['frontend', 'backend']) || !(env.RELEASE_SHA ==~ /[a-f0-9]{40}/) ||
+        !(env.RELEASE_SEQUENCE ==~ /[1-9][0-9]{0,8}/) || !(env.BUILD_NUMBER ==~ /[1-9][0-9]*/)) {
+        error('배포 영역 또는 릴리스 식별자가 올바르지 않습니다.')
+    }
+    def hash = ''
+    if (domain == 'frontend') {
+        hash = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -euo pipefail
+tar -xOf .deploy-work/release.tar ./index.html | sha256sum | cut -d' ' -f1
+''').trim()
+        if (!(hash ==~ /[0-9a-f]{64}/)) { error('HTML 해시 오류') }
+    }
+    def active = publicColor(domain)
+    def target = active == 'blue' ? 'green' : 'blue'
+    publishStep(domain, 'prepare', active, hash)
+    publishStep(domain, 'install', target)
+    publishStep(domain, 'switch', active, hash)
+    if (domain == 'frontend') {
+        // 같은 커밋의 동기화 재시도에서는 기존 운영 색상이 유지된다.
+        if (publicColor(domain) == active) {
+            publishStep(domain, 'finish', active, hash)
+            publishStep(domain, 'prune', target)
+            return
+        }
+        publishStep(domain, 'install', active)
+        publishStep(domain, 'finish', target, hash)
+    }
+    publishStep(domain, 'prune', active)
 }
 
 def selectRelease(String domain, String checkPr) {
@@ -120,6 +164,7 @@ if ! git rev-list --first-parent origin/main | grep -Fx "$RELEASE_SHA" >/dev/nul
 fi
 git checkout --detach "$RELEASE_SHA" >&2
 mkdir -p .deploy-work
+git show origin/main:scripts/deploy.sh > .deploy-work/deploy.sh
 git rev-list --count --first-parent "$RELEASE_SHA"
 ''').trim()
 }

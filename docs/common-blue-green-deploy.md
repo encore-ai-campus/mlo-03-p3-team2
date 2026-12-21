@@ -5,10 +5,10 @@
 | `infra/jenkins/frontend/Jenkinsfile` | `frontend` 라벨 머지, 앱 검사·빌드, 정적 파일 패키징 |
 | `infra/jenkins/backend/Jenkinsfile` | `backend` 라벨 머지, 백엔드 소스 패키징 |
 | `infra/jenkins/vars/productionDeploy.groovy` | 잡별 조회 기준 기록, 커밋 검증, SSH 배포, Discord 실패 알림 |
-| `infra/jenkins/select_release.py` | main 커밋과 GitHub PR 타임라인을 대조해 머지 당시 라벨 확인 |
+| `infra/jenkins/select_release.py` | main 커밋과 머지 이벤트 태그를 대조해 배포 영역 확인 |
 | `scripts/deploy.sh` | HAProxy 호스트에서 실행하는 5단계 배포와 대상 노드의 릴리스 설치·정리 |
 
-기존 GitHub push 트리거는 main 변경을 확인하면 두 Jenkins 잡을 시작할 수 있습니다. 각 잡은 마지막 성공 빌드의 `main-scan`과 현재 main 사이에서 해당 라벨로 머지된 최신 PR을 찾습니다. 라벨은 GitHub PR 타임라인의 머지 시점 값입니다. 해당 PR이 없으면 빌드와 배포 단계를 건너뜁니다. 성공한 경우에만 조회 범위를 기록하므로 오류가 나면 같은 범위를 다시 확인할 수 있습니다. 첫 실행은 현재 main을 기준으로 기록합니다.
+기존 GitHub push 트리거는 main 변경을 확인하면 두 Jenkins 잡을 시작할 수 있습니다. 각 잡은 마지막 성공 빌드의 `main-scan`과 현재 main 사이에서 해당 라벨로 머지된 최신 PR을 찾습니다. GitHub Actions의 Record deployment labels가 main PR 종료 이벤트에서 머지 여부와 backend, frontend 라벨을 확인하고 해당 커밋에 경량 태그 `jenkins/merge/<PR 번호>/<backend|frontend|backend-frontend|none>`를 기록합니다. 기존 PR은 #33까지의 머지 시점 배포 라벨을 legacy_merges.json에서 읽습니다. Jenkins는 Git ls-remote로 조회합니다. 해당 PR이 없으면 빌드와 배포 단계를 건너뜁니다. 성공한 경우에만 조회 범위를 기록하므로 오류가 나면 같은 범위를 다시 확인할 수 있습니다. 첫 실행은 현재 main을 기준으로 기록합니다.
 
 Jenkins가 공개 HTTPS 응답의 색상을 확인하고 HAProxy에서 맵과 대조합니다. 대기 노드로 직접 전송한 후 HAProxy에서 헬스체크와 트래픽 전환을 수행합니다. 프론트는 전환 후 이전 노드도 동기화합니다. HAProxy에서 서비스 노드로 SSH 접속하지 않습니다.
 
@@ -114,7 +114,7 @@ Runtime API 전환 뒤 공개 HTTPS를 검증하고, 성공한 색상을 맵 파
 
 3. **GitHub hook trigger for GITScm polling**을 두 잡에 유지하고, 이전 cron 및 주기 polling은 끕니다. GitHub에 이미 연결된 **Push events** 웹훅의 /github-webhook/ 수신 경로를 사용합니다. 두 잡을 각 한 번 실행해 현재 main의 커밋을 main-scan으로 기록합니다. 첫 실행은 기존 릴리스를 배포하지 않습니다. 새 PR 머지를 받기 전에 두 잡의 첫 실행과 기준 커밋 기록을 확인합니다. [Jenkins GitHub 플러그인](https://plugins.jenkins.io/github/#github-hook-trigger-for-gitscm-polling)
 4. 두 잡에서 **Build with Parameters → CHECK_PR**에 이미 머지된 번호를 넣어 검증합니다. PR #18은 프론트만, PR #16은 백엔드만, PR #20은 두 영역이 배포 대상으로 표시돼야 합니다. 이 모드는 SSH를 실행하지 않고 main-scan을 유지합니다. 실제 GitHub push로는 두 잡이 실행될 수 있으며 배포 대상인 쪽만 배포를 진행합니다.
-5. API 오류나 배포 실패 시 원인을 해결하고 CHECK_PR을 비운 상태로 잡을 다시 실행합니다. GitHub 공개 API의 요청 한도를 초과한 경우 한도가 초기화된 후 재실행합니다.
+5. Actions의 contents 쓰기 권한과 태그 생성 권한을 확인합니다. jenkins/merge/* 태그를 임의로 수정하지 않습니다. 기본 Merge pull request 또는 번호가 붙은 squash 머지를 사용합니다. Rebase와 일반 push는 메시지만으로 구분할 수 없어 태그가 늦으면 놓칠 수 있습니다. 머지 태그가 2분 안에 없으면 잡이 실패합니다. Actions 기록 작업을 재실행한 뒤 CHECK_PR을 비우고 잡을 다시 실행합니다. CHECK_PR은 배포 라벨만 표시합니다.
 
 ### FastAPI systemd 유닛 예시
 

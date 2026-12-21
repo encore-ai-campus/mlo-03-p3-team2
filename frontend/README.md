@@ -13,6 +13,10 @@ npm run dev
 개발 서버 주소의 `/`에서 라이브온 홈이 열립니다. 제공 코드의 자체 화면 경로는 `#/home`,
 `#/live`, `#/clip`, `#/schedule`, `#/benefit`, `#/search`입니다.
 
+Enshora 사용자 쇼핑 흐름 데모는 개발 서버 주소 뒤에 `/enshora/`를 붙여 열 수 있습니다.
+HTML·CSS·JavaScript와 사진 파일은 `public/enshora/`에 있습니다. 방송 목록, 상품 상세,
+채팅 입력, 연결 상태 선택은 화면 시연용이며 실제 영상·채팅·결제 서버와 연결되지 않습니다.
+
 ## 화면·API 경로 매핑
 
 | 브라우저 주소 | 화면 동작 | API 요청 |

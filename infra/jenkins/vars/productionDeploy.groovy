@@ -70,7 +70,7 @@ tar -xOf .deploy-work/release.tar ./index.html | sha256sum | cut -d' ' -f1
     def active = publicColor(domain)
     def target = active == 'blue' ? 'green' : 'blue'
     def proxy = { phase, from, to ->
-        publish('mlo-02-haproxy', 'proxy.sh', "${phase} ${from} ${to} ${digest} ${id}", id)
+        publish('mlo-02-haproxy', 'proxy.sh', "${phase} ${from} ${to} ${digest} ${id} ${domain}", id)
     }
     def install = { color ->
         publish("mlo-02-${service}-${color}", 'node.sh', "${color} ${digest} ${id}", id)
@@ -150,7 +150,7 @@ git checkout --detach "$RELEASE_SHA" >&2
 mkdir -p .deploy-work
 git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/node.sh" > .deploy-work/node.sh
 git show origin/main:infra/jenkins/runtime.sh > .deploy-work/proxy.sh
-git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/proxy.sh" >> .deploy-work/proxy.sh
+git show "origin/main:infra/jenkins/proxy.sh" >> .deploy-work/proxy.sh
 ''')
 }
 

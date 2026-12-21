@@ -981,7 +981,7 @@
     'open-cart': openCart,
     'close-cart': closeCart,
     'checkout': () => toast('데모 버전이라 실제 결제는 진행되지 않아요 🙂'),
-    'login': () => window.top.location.assign('/login.html'),
+    'login': () => window.top.location.assign('/login'),
     'logout': () => {
       sessionStorage.removeItem('enshora.auth');
       window.top.location.reload();

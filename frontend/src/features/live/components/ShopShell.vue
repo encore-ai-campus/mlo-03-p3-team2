@@ -30,7 +30,7 @@ import AccountMenu from '../../auth/components/AccountMenu.vue'
     <header class="site-header">
       <div class="container header-inner">
         <div class="header-brand">
-          <RouterLink class="brand" to="/shows" aria-label="Enshora 방송 목록">
+          <RouterLink class="brand" to="/" aria-label="라이브온 홈">
             <svg class="brand-mark" aria-hidden="true"><use href="#mark" /></svg>
             <span>Enshora.</span>
           </RouterLink>

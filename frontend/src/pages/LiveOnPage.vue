@@ -30,6 +30,8 @@ function syncAccount() {
   if (!button) return
   button.textContent = currentUser.value?.login_id ?? '로그인'
   button.dataset.action = currentUser.value ? 'logout' : 'login'
+  const signupLink = button.parentElement?.querySelector('a.btn-login[href="/signup"]')
+  if (signupLink) signupLink.hidden = Boolean(currentUser.value)
 }
 
 function syncHomeHash() {

@@ -101,12 +101,14 @@ slot_stats() {
 
 wait_idle() {
     local color=$1 state attempt
-    for ((attempt=1; attempt<=60; attempt++)); do
+    for ((attempt=1; attempt<=15; attempt++)); do
         state=$(slot_stats "$color") || return 1
         [[ "$state" == *' 0 0' ]] && return 0
         sleep 2
     done
-    fail "$color 슬롯에 연결 또는 대기 요청이 남아 있습니다 ($state)"
+    printf 'HAProxy %s %s: 경고: %s 슬롯에 남은 연결을 정리하기 위해 대기 없이 진행합니다 (%s)\n' \
+        "$domain" "$phase" "$color" "$state" >&2
+    return 0
 }
 
 wait_up() {

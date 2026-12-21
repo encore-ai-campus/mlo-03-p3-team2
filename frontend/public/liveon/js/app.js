@@ -994,7 +994,11 @@
     'open-cart': openCart,
     'close-cart': closeCart,
     'checkout': () => toast('데모 버전이라 실제 결제는 진행되지 않아요 🙂'),
-    'login': () => toast('데모 버전에서는 로그인을 지원하지 않아요'),
+    'login': () => { window.location.href = '/login.html'; },
+    'logout': () => {
+      sessionStorage.removeItem('enshora.auth');
+      window.location.reload();
+    },
     'hero-prev': () => goHero(hero.idx - 1),
     'hero-next': () => goHero(hero.idx + 1),
     'hero-open': () => openPlayer(hero.items[hero.idx].id, hero.items.map(x => x.id)),
@@ -1005,6 +1009,19 @@
       if (h.classList.contains('is-search')) { $('#searchInput').focus(); renderSearchPanel(); } else hideSearchPanel();
     },
   };
+
+  try {
+    const session = JSON.parse(sessionStorage.getItem('enshora.auth'));
+    const loginButton = $('.btn-login');
+    if (session?.user?.login_id && session.expires_at > Date.now()) {
+      loginButton.textContent = session.user.login_id;
+      loginButton.dataset.action = 'logout';
+    } else if (session) {
+      sessionStorage.removeItem('enshora.auth');
+    }
+  } catch {
+    sessionStorage.removeItem('enshora.auth');
+  }
 
   document.addEventListener('click', e => {
     const t = e.target;

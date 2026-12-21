@@ -1,0 +1,32 @@
+name: Record deployment labels
+on:
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: 머지 이벤트의 배포 영역을 Git 태그에 기록
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git rev-list --first-parent HEAD | grep -Fx "$SHA" >/dev/null
+          scope=$(python3 -c 'import json, os
+          labels = json.loads(os.environ["LABELS"])
+          print("-".join(d for d in ("backend", "frontend") if d in labels) or "none")')
+          git push origin "$SHA:refs/tags/jenkins/merge/$PR/$scope"

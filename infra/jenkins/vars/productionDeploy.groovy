@@ -110,18 +110,9 @@ def selectRelease(String domain, String checkPr) {
 set -euo pipefail
 export PYTHONIOENCODING=utf-8
 if [[ -n "${CHECK_PR_NUMBER:-}" ]]; then
-    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --check-pr "$CHECK_PR_NUMBER" |
-        python3 -c 'import json, sys
-result = json.load(sys.stdin)
-print("배포 대상" if result["would_deploy"] else "배포 제외")
-print(json.dumps(result["labels"], ensure_ascii=False))'
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --check-pr "$CHECK_PR_NUMBER"
 else
-    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "${LAST_SCANNED:-}" |
-        python3 -c 'import json, sys
-result = json.load(sys.stdin)
-print(result["head"])
-print(result["sha"] or "-")
-print(result["number"] or "-")'
+    python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "${LAST_SCANNED:-}"
 fi
 ''').trim()
     }

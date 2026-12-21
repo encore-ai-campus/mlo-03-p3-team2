@@ -981,7 +981,11 @@
     'open-cart': openCart,
     'close-cart': closeCart,
     'checkout': () => toast('데모 버전이라 실제 결제는 진행되지 않아요 🙂'),
-    'login': () => toast('데모 버전에서는 로그인을 지원하지 않아요'),
+    'login': () => window.top.location.assign('/login.html'),
+    'logout': () => {
+      sessionStorage.removeItem('enshora.auth');
+      window.top.location.reload();
+    },
     'hero-prev': () => goHero(hero.idx - 1),
     'hero-next': () => goHero(hero.idx + 1),
     'hero-open': () => openBroadcast(hero.items[hero.idx].id),
@@ -1065,7 +1069,15 @@
   });
   const params = new URLSearchParams(location.search);
   const routeId = params.get('broadcast');
-  if (routeId === null) window.addEventListener('hashchange', route);
+  if (routeId === null) window.addEventListener('hashchange', () => {
+    route();
+    if (window.parent !== window && window.parent.location.pathname === '/') {
+      const { history, location: parentLocation } = window.parent;
+      const url = new URL(parentLocation.href);
+      url.hash = location.hash;
+      history.replaceState(history.state, '', url);
+    }
+  });
 
   /* ---------------- 실시간 갱신 (시청자 수, 예고 시간) ---------------- */
   setInterval(() => {

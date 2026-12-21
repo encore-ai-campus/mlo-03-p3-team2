@@ -9,6 +9,7 @@ case "$color:$(hostname -s)" in
     *) echo 'FastAPI 호스트와 색상이 다릅니다.' >&2; exit 1 ;;
 esac
 [[ "$sha" =~ ^[0-9a-f]{40}$ && -L "$root/current" ]]
+[[ -s .env ]] || { echo '전송된 .env 파일이 없습니다.' >&2; exit 1; }
 previous=$(readlink -e "$root/current")
 [[ "$previous" == "$root/releases/"* ]]
 exec 8>"$root/.deploy.lock"
@@ -35,11 +36,9 @@ activate() {
 release=$(mktemp -d "$root/releases/$sha.XXXXXXXX")
 chmod 755 "$release"
 tar -xf release.tar -C "$release" --no-same-owner --no-same-permissions
-# 기존 배포에서 쓰던 노드별 설정을 유지한다.
-source_env="$previous/.env"
-if [[ ! -f "$source_env" ]]; then source_env="$root/.env"; fi
+# Jenkins Secret file로 전달된 .env를 적용하고 노드 색상만 갱신한다.
 umask 077
-sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' "$source_env" > "$release/.env"
+sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env | tr -d '\r' > "$release/.env"
 printf '\nDEPLOYMENT_COLOR=%s\n' "$color" >> "$release/.env"
 umask 022
 

@@ -117,6 +117,7 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                         }
                         sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
+                            verbose: true,
                             transfers: [sshTransfer(
                                 sourceFiles: 'release.tar,.env',
                                 remoteDirectory: "backend-${env.BUILD_NUMBER}",
@@ -136,9 +137,11 @@ printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/.env"
 umask 022
 
 user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
-test -n "\$user"
-test "\$(id -u "\$user")" != 0
-chown "\$user" "\$release/.env"
+if [ -z "\$user" ] || [ "\$user" = root ] || [ "\$user" = 0 ]; then
+    user=nobody
+else
+    chown "\$user" "\$release/.env"
+fi
 install -d -o "\$user" -m 0755 "\$release/.venv"
 (
     cd "\$release"

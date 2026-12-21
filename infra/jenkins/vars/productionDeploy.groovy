@@ -30,71 +30,63 @@ fi
     return color
 }
 
-def publishStep(String domain, String phase, String color, String hash = '') {
-    def nodeStep = phase in ['install', 'prune']
-    def servers = [
-        backend: [blue: 'mlo-02-fastapi-blue', green: 'mlo-02-fastapi-green'],
-        frontend: [blue: 'mlo-02-nginx-blue', green: 'mlo-02-nginx-green']
-    ]
-    def config = nodeStep ? servers[domain][color] : 'mlo-02-haproxy'
-    def id = "${domain}-${env.BUILD_NUMBER}-${env.RELEASE_SHA}-${phase}-${color}"
-    def args = nodeStep ? "${domain} ${phase} ${color} ${env.RELEASE_SHA}" :
-        "${domain} ${phase} ${color} ${hash}"
-    def files = '.deploy-work/deploy.sh'
-    if (phase == 'install') { files += ',.deploy-work/release.tar' }
-    echo "SSH ${config} / ${phase} / ${color}"
+def publish(String server, String script, String args, String id) {
+    def files = ".deploy-work/${script}"
+    if (script == 'node.sh') { files += ',.deploy-work/release.tar' }
+    echo "SSH ${server} / ${script} ${args}"
     sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
-        configName: config, verbose: true,
+        configName: server, verbose: true,
         transfers: [sshTransfer(
             sourceFiles: files, flatten: true, remoteDirectory: id,
             execCommand: """set -eu
 cd
 cd "${id}"
-trap 'rm -f -- deploy.sh release.tar; cd; rmdir -- "${id}"' EXIT
-export RELEASE_SHA=${env.RELEASE_SHA} RELEASE_SEQUENCE=${env.RELEASE_SEQUENCE}
-bash deploy.sh ${args}
-""",
-            execTimeout: 3300000
+trap 'rm -f -- ${script} release.tar; cd; rmdir -- "${id}"' EXIT
+bash ${script} ${args}
+""", execTimeout: 1200000
         )]
     )])
-    if (currentBuild.currentResult != 'SUCCESS') {
-        error("SSH 배포 실패 (${config}, ${phase}, ${color})")
-    }
+    if (currentBuild.currentResult != 'SUCCESS') { error("SSH 배포 실패 (${server})") }
 }
 
 def deployDomain(String domain) {
-    if (!(domain in ['frontend', 'backend']) || !(env.RELEASE_SHA ==~ /[a-f0-9]{40}/) ||
-        !(env.RELEASE_SEQUENCE ==~ /[1-9][0-9]{0,8}/) || !(env.BUILD_NUMBER ==~ /[1-9][0-9]*/)) {
-        error('배포 영역 또는 릴리스 식별자가 올바르지 않습니다.')
+    def sha = env.RELEASE_SHA
+    if (!(domain in ['frontend', 'backend']) || !(sha ==~ /[a-f0-9]{40}/) ||
+            !(env.BUILD_NUMBER ==~ /[1-9][0-9]*/)) {
+        error('배포 식별자 오류')
     }
-    def hash = ''
-    if (domain == 'frontend') {
-        hash = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+    def frontend = domain == 'frontend'
+    def service = frontend ? 'nginx' : 'fastapi'
+    def id = "${domain}-${env.BUILD_NUMBER}-${sha}"
+    def digest = sha
+    if (frontend) {
+        digest = sh(returnStdout: true, script: '''#!/usr/bin/env bash
 set -euo pipefail
 tar -xOf .deploy-work/release.tar ./index.html | sha256sum | cut -d' ' -f1
 ''').trim()
-        if (!(hash ==~ /[0-9a-f]{64}/)) { error('HTML 해시 오류') }
+        if (!(digest ==~ /[0-9a-f]{64}/)) { error('HTML 해시 오류') }
     }
     def active = publicColor(domain)
     def target = active == 'blue' ? 'green' : 'blue'
-    publishStep(domain, 'prepare', active, hash)
-    publishStep(domain, 'install', target)
-    publishStep(domain, 'switch', active, hash)
-    if (domain == 'frontend') {
-        // 같은 커밋의 동기화 재시도에서는 기존 운영 색상이 유지된다.
-        if (publicColor(domain) == active) {
-            publishStep(domain, 'finish', active, hash)
-            publishStep(domain, 'prune', target)
-            return
-        }
-        publishStep(domain, 'install', active)
-        publishStep(domain, 'finish', target, hash)
+    def proxy = { phase, from, to ->
+        publish('mlo-02-haproxy', 'proxy.sh', "${phase} ${from} ${to} ${digest} ${id}", id)
     }
-    publishStep(domain, 'prune', active)
+    def install = { color ->
+        publish("mlo-02-${service}-${color}", 'node.sh', "${color} ${digest} ${id}", id)
+    }
+
+    // 대기 서버를 먼저 갱신하고, 전환을 검증한 뒤 이전 서버를 동기화한다.
+    proxy('prepare', active, target)
+    install(target)
+    proxy('switch', active, target)
+    proxy('prepare', target, active)
+    install(active)
+    if (frontend) { proxy('finish', target, active) }
 }
 
 def selectRelease(String domain, String checkPr) {
     env.DEPLOY_SELECTED = 'false'
+    env.DEPLOY_DOMAIN = domain
     def previous = currentBuild.previousSuccessfulBuild?.description ?: ''
     def cursor = previous.tokenize(' ')
     def hasCursor = cursor.size() >= 2 && cursor[0] == 'main-scan' &&
@@ -106,9 +98,7 @@ def selectRelease(String domain, String checkPr) {
     }
     def result
     withEnv(["DEPLOY_DOMAIN=${domain}", "LAST_SCANNED=${lastCommit}", "CHECK_PR_NUMBER=${checkPr}"]) {
-        withCredentials([string(credentialsId: 'mlo-02-github-token',
-            variable: 'DEPLOY_GITHUB_TOKEN')]) {
-            result = sh(returnStdout: true, encoding: 'UTF-8', script: '''#!/usr/bin/env bash
+        result = sh(returnStdout: true, encoding: 'UTF-8', script: '''#!/usr/bin/env bash
 set -euo pipefail
 export PYTHONIOENCODING=utf-8
 if [[ -n "${CHECK_PR_NUMBER:-}" ]]; then
@@ -117,7 +107,6 @@ else
     python3 infra/jenkins/select_release.py "$DEPLOY_DOMAIN" --previous "${LAST_SCANNED:-}"
 fi
 ''').trim()
-        }
     }
     def fields = result.readLines()
     if (checkPr) {
@@ -149,7 +138,7 @@ def recordScan() {
 }
 
 def prepareRelease() {
-    env.RELEASE_SEQUENCE = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+    sh(script: '''#!/usr/bin/env bash
 set -euo pipefail
 [[ $(git rev-parse --is-shallow-repository) == false ]]
 if ! git rev-list --first-parent origin/main | grep -Fx "$RELEASE_SHA" >/dev/null; then
@@ -158,39 +147,26 @@ if ! git rev-list --first-parent origin/main | grep -Fx "$RELEASE_SHA" >/dev/nul
 fi
 git checkout --detach "$RELEASE_SHA" >&2
 mkdir -p .deploy-work
-git show origin/main:scripts/deploy.sh > .deploy-work/deploy.sh
-git rev-list --count --first-parent "$RELEASE_SHA"
-''').trim()
+for script in node.sh proxy.sh; do
+    git show "origin/main:infra/jenkins/$DEPLOY_DOMAIN/$script" > ".deploy-work/$script"
+done
+''')
 }
 
 def notifyFailure() {
-    def tail = []
-    try {
-        tail = currentBuild.rawBuild.getLog(15)
-    } catch (err) {
-        echo '콘솔 로그 권한을 확인하세요. 단계와 실패 원인으로 알림을 보냅니다.'
-    }
     def header = "운영 배포 실패 | ${env.JOB_NAME} #${env.BUILD_NUMBER}\n" +
         "FAILED_STAGE: ${env.FAILED_STAGE ?: '파이프라인 초기화'}\n" +
         "원인: ${env.FAILURE_REASON ?: 'Jenkins 콘솔 확인'}\n" +
         "${env.BUILD_URL ?: ''}"
-    // 끝부분을 보존하고 UTF-16 기준으로 Discord content를 제한한다.
     def redact = { value ->
         value.replaceAll(/(?i)https?:\/\/[^\s]+\/api(?:\/v[0-9]+)?\/webhooks\/[^\s]+/,
             '[웹훅 URL 숨김]')
     }
     header = redact(header).take(900).replaceFirst(/[\uD800-\uDBFF]$/, '')
-    def logs = redact(tail.join('\n'))
-    def separator = '\n콘솔 마지막 15줄\n'
-    def budget = 2000 - header.length() - separator.length()
-    if (logs.length() > budget) {
-        def start = logs.length() - budget + 2
-        logs = '…\n' + logs.substring(start).replaceFirst(/^[\uDC00-\uDFFF]/, '')
-    }
     try {
         writeFile file: '.discord-failure.json', encoding: 'UTF-8',
             text: groovy.json.JsonOutput.toJson([
-                content: header + separator + logs,
+                content: header,
                 allowed_mentions: [parse: []]
             ])
         withCredentials([string(credentialsId: 'production-deploy-discord',

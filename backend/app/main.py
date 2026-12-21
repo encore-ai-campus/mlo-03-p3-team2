@@ -12,6 +12,8 @@ from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
 from app.live.router import router as live_router
+from app.live.signaling_router import router as signaling_router
+from app.live.signaling_service import MarketSignaling
 
 
 class HealthResponse(BaseModel):
@@ -41,6 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
+    app.state.market_signaling = MarketSignaling()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
@@ -52,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(auth_router, include_in_schema=False)
     app.include_router(live_router, prefix="/api")
+    app.include_router(signaling_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

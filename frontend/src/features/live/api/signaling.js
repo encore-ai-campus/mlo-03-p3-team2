@@ -1,7 +1,7 @@
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
-const signalingPath = '/live/broadcasts/market/signaling'
 
-export function connectMarketSignaling({ role, publisherKey, onMessage, onOpen, onClose }) {
+export function connectSignaling({ broadcastKey = 'market', role, publisherKey, onMessage, onOpen, onClose }) {
+  const signalingPath = `/live/broadcasts/${encodeURIComponent(broadcastKey)}/signaling`
   const url = new URL(apiBaseUrl + signalingPath, window.location.origin)
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
   const socket = new WebSocket(url)

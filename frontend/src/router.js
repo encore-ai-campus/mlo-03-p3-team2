@@ -26,6 +26,11 @@ const router = createRouter({
           : { name: 'shows' }
       },
     },
+    {
+      path: '/studio',
+      component: () => import('./features/live/components/DevBroadcastView.vue'),
+      props: { studio: true },
+    },
     ...(import.meta.env.DEV ? [{
       path: '/dev-broadcast',
       component: () => import('./features/live/components/DevBroadcastView.vue'),

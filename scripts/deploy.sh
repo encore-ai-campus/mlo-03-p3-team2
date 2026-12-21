@@ -19,7 +19,7 @@ atomic_link() {
 }
 
 # 각 노드에서 동일한 스크립트로 아티팩트를 설치하거나 오래된 릴리스를 정리한다.
-if [[ $# -gt 1 ]]; then
+if [[ ${2:-} == install || ${2:-} == prune ]]; then
     action=$2 color=${3:-} sha=${4:-}
     case "$domain:$color" in
         backend:blue) host=fastapi-01 ;;
@@ -30,7 +30,6 @@ if [[ $# -gt 1 ]]; then
     esac
     [[ $(hostname -s) == "$host" ]] || fail "SSH 대상 호스트 이름 불일치 (예상 $host)"
     [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || fail '커밋 SHA 형식 오류'
-    [[ $EUID -ne 0 ]] || fail '전용 배포 계정으로 실행하세요'
     if [[ "$domain" == backend ]]; then root=/srv/fastapi; else root=/var/www/enshora; fi
     [[ -d "$root/releases" && ! -L "$root/releases" && ! -L "$root" ]] ||
         fail "릴리스 디렉터리를 확인하세요 ($root/releases)"
@@ -62,12 +61,22 @@ if [[ $# -gt 1 ]]; then
     if [[ "$domain" == backend ]]; then
         [[ -f "$release/requirements.txt" && -f "$root/.env" ]] ||
             fail 'requirements.txt 또는 공용 .env 파일을 확인하세요'
-        /usr/bin/python3.14 -m venv "$release/.venv"
-        "$release/.venv/bin/python" -m pip install --disable-pip-version-check --no-input \
+        # root SSH 세션에서도 패키지 빌드는 기존 서비스 사용자로 실행한다.
+        builder=()
+        if (( EUID == 0 )); then
+            user=$(systemctl show -p User --value enshora-backend.service)
+            [[ -n "$user" && $(id -u "$user") != 0 ]] || fail '서비스 사용자 설정을 확인하세요'
+            install -d -o "$user" -m 0755 "$release/.venv"
+            builder=(runuser -u "$user" --)
+        fi
+        cd "$release"
+        "${builder[@]}" /usr/bin/python3.14 -m venv "$release/.venv"
+        "${builder[@]}" "$release/.venv/bin/python" -m pip install --disable-pip-version-check --no-input \
             -r "$release/requirements.txt"
         ln -s -- "$root/.env" "$release/.env"
         atomic_link "$root" "$release"
-        sudo -n /usr/bin/systemctl restart enshora-backend.service
+        restart=(/usr/bin/systemctl restart enshora-backend.service)
+        if (( EUID == 0 )); then "${restart[@]}"; else sudo -n "${restart[@]}"; fi
         systemctl is-active --quiet enshora-backend.service
     else
         [[ -s "$release/index.html" ]] || fail 'index.html이 비어 있습니다'
@@ -81,7 +90,13 @@ sha=${RELEASE_SHA:-}
 sequence=${RELEASE_SEQUENCE:-}
 [[ "$sha" =~ ^[a-f0-9]{40}$ && "$sequence" =~ ^[1-9][0-9]{0,8}$ ]] ||
     fail 'RELEASE_SHA와 RELEASE_SEQUENCE가 필요합니다'
-[[ -f release.tar && $EUID -ne 0 ]] || fail 'release.tar와 전용 배포 계정이 필요합니다'
+phase=${2:-}
+expected=${3:-}
+expected_hash=${4:-}
+[[ "$expected" == blue || "$expected" == green ]] || fail '예상 운영 슬롯 누락'
+if [[ "$domain" == frontend ]]; then
+    [[ "$expected_hash" =~ ^[0-9a-f]{64}$ ]] || fail 'HTML 해시 오류'
+fi
 
 socket=/run/haproxy/admin.sock
 map=/etc/haproxy/deploy-maps/$domain.map
@@ -191,23 +206,6 @@ wait_up() {
     fail "$color 슬롯의 HAProxy 상태가 UP이 아닙니다 ($state)"
 }
 
-slot_ssh() {
-    local color=$1
-    shift
-    local ip=$blue_ip
-    [[ "$color" == blue ]] || ip=$green_ip
-    ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "deploy@$ip" "$@"
-}
-
-install_slot() {
-    local color=$1
-    # 검증된 작업 인자만 SSH 명령에 전달한다. 아티팩트는 표준 입력으로 전송한다.
-    tar -cf - -C "$(dirname -- "$0")" "$(basename -- "$0")" -C "$PWD" release.tar |
-        slot_ssh "$color" 'set -eu; work=$(mktemp -d); cd "$work";
-            trap '\''rm -f -- deploy.sh release.tar; cd /; rmdir -- "$work"'\'' EXIT;
-            tar -xf -; bash deploy.sh '"$domain install $color $sha"
-}
-
 probe() {
     local color=$1 url=$2 scope=$3 expected_hash=${4:-} attempt actual
     local -a options=(-H "Host: $public_host" -H 'Cache-Control: no-cache')
@@ -261,21 +259,6 @@ commit_route() {
     disk=$(cat -- "$map")
 }
 
-finish_deploy() {
-    local primary=$1 previous=$2 previous_ip=$3
-    banner 5 '이전 슬롯 동기화 및 릴리스 정리'
-    wait_idle "$previous"
-    if [[ "$domain" == frontend ]]; then
-        install_slot "$previous"
-        probe "$previous" "http://$previous_ip:$port$health_path" direct "$expected_hash"
-        wait_up "$previous" "$primary"
-        wait_up "$primary" "$primary"
-        commit_route "$primary" "$sequence" "$sha" "$primary" "$expected_hash"
-        printf '프론트엔드 자동 장애조치 활성화: %s 운영 / %s 대기\n' "$primary" "$previous"
-    fi
-    slot_ssh "$previous" "bash -s -- $domain prune $previous $sha" < "$0"
-}
-
 banner 1 'HAProxy 활성 슬롯 확인'
 route=$(runtime_route)
 active=${route%_only}
@@ -289,46 +272,58 @@ disk_route=${BASH_REMATCH[1]} deployed_sequence=${BASH_REMATCH[4]} deployed_sha=
 if (( sequence == deployed_sequence )) && [[ "$deployed_sha" != "$sha" ]]; then
     fail '같은 배포 순번에 다른 커밋이 기록되어 있습니다'
 fi
-if (( sequence < deployed_sequence )) ||
-    { (( sequence == deployed_sequence )) && [[ "$route" == "$active" ]]; }; then
-    printf '이미 처리한 순번입니다 (%s <= %s)\n' "$sequence" "$deployed_sequence"
-    exit 0
-fi
+[[ "$active" == "$expected" ]] || fail '운영 슬롯 변경 또는 장애조치 감지'
+(( sequence >= deployed_sequence )) || fail '이전 배포 순번입니다'
 target=green target_ip=$green_ip
-active_ip=$blue_ip
-if [[ "$active" == green ]]; then target=blue; target_ip=$blue_ip; active_ip=$green_ip; fi
+if [[ "$active" == green ]]; then target=blue; target_ip=$blue_ip; fi
 public_url="https://$public_host$health_path"
-expected_hash=
-if [[ "$domain" == frontend ]]; then
-    digest=$(tar -xOf release.tar ./index.html | sha256sum)
-    expected_hash=${digest%% *}
-fi
-[[ $(slot_stats "$active") == 'UP '* ]] || fail "$active 슬롯의 HAProxy 상태가 UP이 아닙니다"
-if (( sequence == deployed_sequence )); then
-    probe "$active" "$public_url" public "$expected_hash"
-    finish_deploy "$active" "$target" "$target_ip"
-    exit 0
-fi
-probe "$active" "$public_url" public
-printf '운영=%s 대기=%s\n' "$active" "$target"
+[[ $(slot_stats "$active") == 'UP '* ]] || fail "$active 슬롯 상태 오류"
 
-banner 2 '대기 슬롯 배포 및 기동'
-next_route=$target
-if [[ "$domain" == frontend ]]; then
-    next_route=${target}_only
-    if [[ "$route" == "$active" ]]; then
-        commit_route "${active}_only" "$deployed_sequence" "$deployed_sha" "$active"
-    fi
-fi
-wait_idle "$target"
-install_slot "$target"
-
-banner 3 '대기 슬롯 HTTP 200 확인'
-probe "$target" "http://$target_ip:$port$health_path" direct "$expected_hash"
-
-banner 4 'HAProxy 트래픽 전환'
-wait_up "$target"
-commit_route "$next_route" "$sequence" "$sha" "$target" "$expected_hash"
-printf '트래픽 전환 완료: %s → %s (%s)\n' "$active" "$target" "$sha"
-
-finish_deploy "$target" "$active" "$active_ip"
+# Jenkins가 각 노드로 직접 전송하므로 매 호출에서 맵과 공개 응답을 재검증한다.
+case "$phase" in
+    prepare)
+        if (( sequence == deployed_sequence )); then
+            [[ "$domain" == frontend && "$route" == "${active}_only" ]] ||
+                fail '이미 완료한 배포입니다'
+            banner 5 '이전 슬롯 동기화 재개'
+            probe "$active" "$public_url" public "$expected_hash"
+        else
+            probe "$active" "$public_url" public
+            banner 2 '대기 슬롯 격리'
+            if [[ "$domain" == frontend && "$route" == "$active" ]]; then
+                commit_route "${active}_only" "$deployed_sequence" "$deployed_sha" "$active"
+            fi
+        fi
+        wait_idle "$target"
+        ;;
+    switch|finish)
+        if [[ "$domain" == frontend ]]; then
+            [[ "$route" == "${active}_only" ]] || fail '단독 운영 슬롯이 아닙니다'
+        fi
+        if [[ "$phase" == switch && "$sequence" == "$deployed_sequence" ]]; then
+            [[ "$domain" == frontend ]] || fail '이미 완료한 배포입니다'
+            probe "$active" "$public_url" public "$expected_hash"
+            exit 0
+        fi
+        if [[ "$phase" == finish ]]; then
+            [[ "$domain" == frontend && "$sequence" == "$deployed_sequence" ]] ||
+                fail '동기화 대상 불일치'
+            banner 5 '이전 슬롯 동기화 확인'
+            probe "$target" "http://$target_ip:$port$health_path" direct "$expected_hash"
+            wait_up "$target" "$active"
+            wait_up "$active" "$active"
+            commit_route "$active" "$sequence" "$sha" "$active" "$expected_hash"
+            exit 0
+        fi
+        banner 3 '대기 슬롯 HTTP 200 확인'
+        probe "$target" "http://$target_ip:$port$health_path" direct "$expected_hash"
+        banner 4 'HAProxy 트래픽 전환'
+        wait_up "$target"
+        next_route=$target
+        if [[ "$domain" == frontend ]]; then next_route=${target}_only; fi
+        commit_route "$next_route" "$sequence" "$sha" "$target" "$expected_hash"
+        banner 5 '이전 슬롯 연결 종료 대기'
+        wait_idle "$active"
+        ;;
+    *) fail '알 수 없는 배포 단계' ;;
+esac

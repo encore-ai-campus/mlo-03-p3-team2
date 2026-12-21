@@ -1,9 +1,9 @@
+import hashlib
 from pathlib import Path
 import os
 import shutil
 import subprocess
 import sys
-import tarfile
 
 import pytest
 
@@ -56,6 +56,7 @@ case "$1" in
         ;;
     *)
         color=green
+        if [[ "$SCENARIO" == reverse ]]; then color=blue; fi
         if [[ "$SCENARIO" == unhealthy ]]; then status=503; fi
         if [[ "$1" == http://192.168.0.165:* ]]; then
             color=blue
@@ -77,6 +78,8 @@ printf '%s' "$status"
     ("domain", "scenario", "exit_code", "final_route", "switches"),
     [
         ("backend", "normal", 0, "green", ["green"]),
+        ("backend", "reverse", 0, "blue", ["blue"]),
+        ("backend", "changed", 1, "green", []),
         ("frontend", "normal", 0, "green", ["blue_only", "green_only", "green"]),
         ("backend", "unhealthy", 1, "blue", []),
         ("frontend", "rollback", 1, "blue_only", ["blue_only", "green_only", "blue_only"]),
@@ -85,7 +88,7 @@ printf '%s' "$status"
         ("frontend", "resume", 0, "green", ["green"]),
         ("frontend", "failover", 1, "blue", []),
         ("backend", "lock_timeout", 1, "blue", []),
-        ("backend", "stale", 0, "blue", []),
+        ("backend", "stale", 1, "blue", []),
         ("backend", "mismatch", 1, "blue", []),
     ],
 )
@@ -104,10 +107,6 @@ def test_deploy_routing(
     stubs = {
         "curl": HTTP,
         "socat": RUNTIME,
-        "ssh": r"""cat >/dev/null
-command=$(tr '\n' ' ' <<< "$*")
-printf '%s %s\n' "$(cat live)" "$command" >> ssh.log
-""",
         "flock": r"""[[ "$*" == "-w 1200 9" ]]
 [[ "$SCENARIO" != lock_timeout ]]
 """,
@@ -125,7 +124,7 @@ printf '%s %s\n' "$(cat live)" "$command" >> ssh.log
     script = script.replace("/etc/haproxy/deploy-maps/$domain.map", "$PWD/$domain.map")
     script = script.replace("/var/lib/enshora-deploy/deploy.lock", "$PWD/deploy.lock")
     (tmp_path / "deploy.sh").write_bytes(script.encode())
-    start_route = "green_only" if scenario == "resume" else "blue"
+    start_route = "green_only" if scenario == "resume" else ("green" if scenario == "reverse" else "blue")
     (tmp_path / "live").write_bytes(f"{start_route}\n".encode())
     stats = STAT_ROWS
     if scenario == "backup_down":
@@ -138,17 +137,41 @@ printf '%s %s\n' "$(cat live)" "$command" >> ssh.log
     deployed_sha = ("a" if scenario == "resume" else "0") * 40
     map_file = tmp_path / f"{domain}.map"
     map_file.write_bytes(f"active {initial_route}\n# {sequence} {deployed_sha}\n".encode())
-    index = tmp_path / "index.html"
-    index.write_bytes(b"<h1>test</h1>\n")
-    with tarfile.open(tmp_path / "release.tar", "w") as archive:
-        archive.add(index, "./index.html")
-
+    digest = hashlib.sha256(b"<h1>test</h1>\n").hexdigest()
+    # Publish Over SSH calls run in separate sessions. Record node operations locally.
+    driver = r"""
+set -e
+export PATH="$PWD/bin:$PATH"
+active=blue target=green
+if [[ "$SCENARIO" == resume || "$SCENARIO" == reverse ]]; then active=green target=blue; fi
+if [[ "$SCENARIO" == failover ]]; then active=green target=blue; fi
+proxy() { bash deploy.sh "$DOMAIN" "$1" "$2" "$HASH"; }
+node() { printf '%s %s %s node\n' "$(cat live)" "$1" "$2" >> ssh.log; }
+proxy prepare "$active"
+node install "$target"
+if [[ "$SCENARIO" == changed ]]; then
+    echo green > live
+    sed -i 's/active blue/active green/' "$DOMAIN.map"
+fi
+proxy switch "$active"
+if [[ "$DOMAIN" == frontend ]]; then
+    if [[ "$(cat live)" == "${active}_only" ]]; then
+        proxy finish "$active"
+        node prune "$target"
+        exit 0
+    fi
+    node install "$active"
+    proxy finish "$target"
+fi
+node prune "$active"
+"""
     result = subprocess.run(
-        [bash, "-c", 'export PATH="$PWD/bin:$PATH"; bash deploy.sh "$DOMAIN"'],
+        [bash, "-c", driver],
         cwd=tmp_path,
         env=os.environ | {
             "DEPLOY_TEST_PYTHON": Path(sys.executable).as_posix(),
             "DOMAIN": domain,
+            "HASH": digest if domain == "frontend" else "",
             "SCENARIO": scenario,
             "RELEASE_SHA": "a" * 40,
             "RELEASE_SEQUENCE": "2",
@@ -171,6 +194,10 @@ printf '%s %s\n' "$(cat live)" "$command" >> ssh.log
     disk_route = initial_route if scenario == "mismatch" else final_route
     assert map_file.read_text().splitlines()[0] == f"active {disk_route}"
     ssh_log = (tmp_path / "ssh.log").read_text()
+    if scenario == "changed":
+        assert "운영 슬롯 변경" in result.stderr and " prune " not in ssh_log
+    if scenario == "reverse":
+        assert " install blue " in ssh_log and " prune green " in ssh_log
     if scenario == "normal":
         assert "[STEP 5]" in result.stdout and " prune " in ssh_log
         if domain == "frontend":

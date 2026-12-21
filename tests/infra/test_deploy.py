@@ -74,12 +74,14 @@ def test_wrong_backend_health(tmp_path):
 
 
 def run_proxy(path, domain, scenario):
-    for name, body in {"nc": RUNTIME, "curl": HTTP, "sleep": "exit 0",
+    for name, body in {"runtime-test": RUNTIME, "curl": HTTP, "sleep": "exit 0",
                        "python3": 'exec "$PYTHON" "$@"'}.items():
         stub = path / name
         stub.write_bytes(f"#!/usr/bin/env bash\nset -eu\n{body}\n".encode())
         stub.chmod(0o755)
-    script = (ROOT / domain / "proxy.sh").read_text(encoding="utf8")
+    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
+    common = common[:common.index("runtime() {")] + 'runtime() { echo "$1" | runtime-test; }\n'
+    script = common + (ROOT / domain / "proxy.sh").read_text(encoding="utf8")
     script = script.replace("/etc/haproxy/maps/frontend.map", "$PWD/frontend.map")
     (path / "proxy.sh").write_bytes(script.encode())
     (path / "blue").write_bytes(b"UP\n")
@@ -113,3 +115,21 @@ def run_proxy(path, domain, scenario):
     else:
         assert (path / "blue").read_text().strip() == ("MAINT" if success else "UP")
         assert (path / "green").read_text().strip() == ("UP" if success else "MAINT")
+
+
+@pytest.mark.parametrize("domain", ["frontend", "backend"])
+def test_packaged_proxy_stops_on_socket_error(tmp_path, domain):
+    common = (ROOT / "runtime.sh").read_text(encoding="utf8")
+    common = common.replace("/run/haproxy/admin.sock", "./missing.sock")
+    script = common + (ROOT / domain / "proxy.sh").read_text(encoding="utf8")
+    (tmp_path / "proxy.sh").write_bytes(script.encode())
+    python = tmp_path / "python3"
+    python.write_bytes(b'#!/bin/bash\nexec "$PYTHON" "$@"\n')
+    python.chmod(0o755)
+    result = subprocess.run(
+        [BASH, "-c", 'PATH="$PWD:$PATH" bash proxy.sh prepare blue green abc test'],
+        cwd=tmp_path, capture_output=True, timeout=10,
+        env=os.environ | {"PYTHON": Path(sys.executable).as_posix(), "PYTHONUTF8": "1"},
+    )
+    assert result.returncode != 0
+    assert b"HAProxy ./missing.sock [show" in result.stderr

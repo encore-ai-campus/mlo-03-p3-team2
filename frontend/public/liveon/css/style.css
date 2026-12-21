@@ -120,7 +120,7 @@ svg { display: block; width: 100%; height: 100%; }
   position: absolute; top: 3px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: var(--brand); color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; border: 2px solid #fff; box-sizing: content-box;
 }
-.btn-login { margin-left: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.btn-login { display: inline-flex; align-items: center; justify-content: center; margin-left: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
 .btn-login:hover { border-color: #cfd2d8; }
 
 /* =========================================================

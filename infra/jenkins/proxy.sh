@@ -106,7 +106,7 @@ wait_idle() {
         [[ "$state" == *' 0 0' ]] && return 0
         sleep 2
     done
-    fail "$color 슬롯에 연결 또는 대기 요청이 남아 있습니다"
+    fail "$color 슬롯에 연결 또는 대기 요청이 남아 있습니다 ($state)"
 }
 
 wait_up() {

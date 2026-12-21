@@ -107,13 +107,13 @@ frontend/src/
 - 프로젝트 팀원(GitHub 사용자명): `naelonambul`, `hun117`, `naturedevworks`, `gmlwjd0055`. 팀원 변경 시 이 목록을 갱신한다.
 - PR은 `.github/PULL_REQUEST_TEMPLATE.md` 양식으로 작성한다.
 - PR 생성 시 변경 영역에 맞는 라벨을 붙인다: `frontend`, `backend`, `db`, `docs`. 여러 영역을 바꾸면 해당 라벨을 모두 붙인다. 블루-그린 배포 설정이나 Jenkins 배포 파이프라인을 변경하면 추가로 `blue` 또는 `green`을 붙인다. `blue`와 `green`은 코드 영역이 아니라 배포 환경을 구분하는 라벨이므로, 실제로 해당 환경을 변경하는 PR에만 사용한다. 저장소에 해당 라벨이 없으면 만들거나 저장소 관리자에게 추가를 요청한다.
-- PR 생성 시 위 팀원 목록에서 PR 작성자를 제외한 나머지 팀원에게 리뷰(Reviewer)를 요청하고, 작업 책임자를 어사이니(Assignee)로 지정한다. 팀원 수가 많아 GitHub 제한에 걸리면 가능한 범위에서 지정하고 사유를 알린다.
-- GitHub CLI로 생성하는 경우에도 해당하는 모든 라벨, 리뷰어, 어사이니를 지정한다. 예: `gh pr create --assignee <담당자> --reviewer <리뷰어> --label backend --label docs`
+- PR 생성 시 작업 책임자를 어사이니(Assignee)로 지정한다.
+- GitHub CLI로 생성하는 경우에도 해당하는 모든 라벨과 어사이니를 지정한다. 예: `gh pr create --assignee <담당자> --label backend --label docs`
 - 커밋: `타입(범위): 한국어 설명`. 예: `feat(refrigerator): 바코드 등록 API 추가`
   - 타입: `feat` `fix` `refactor` `docs` `test` `chore`
   - 범위: `chat` `live` `refrigerator` `core` `db` `frontend` `infra`
 - push·PR은 Discord로 팀에 알림이 간다. 중간 커밋은 정리한 뒤 push한다.
-- PR 전에는 변경 범위에 맞는 검증 결과와 라벨·리뷰어·어사이니 지정을 확인한다. 환경변수가 바뀌면 `.env.example`을, API가 바뀌면 관련 문서를 갱신한다. DB 스키마가 바뀌면 Alembic 마이그레이션과 `downgrade`를 작성한다.
+- PR 전에는 변경 범위에 맞는 검증 결과와 라벨·어사이니 지정을 확인한다. 환경변수가 바뀌면 `.env.example`을, API가 바뀌면 관련 문서를 갱신한다. DB 스키마가 바뀌면 Alembic 마이그레이션과 `downgrade`를 작성한다.
 
 ## 7. 개발 환경
 

@@ -1,0 +1,52 @@
+# Jenkins 배포 스크립트 안내
+
+> 이 문서는 규범이나 기준 문서가 아니라, 현재 `infra/jenkins/` 아래 3개 파일의 동작을 읽기 쉽게 정리한 참고 메모입니다. 코드와 내용이 다르면 항상 실제 코드가 기준입니다.
+
+## 파일 구성
+
+```text
+infra/jenkins/
+├── backend/Jenkinsfile   # 백엔드 블루-그린 배포 파이프라인
+├── frontend/Jenkinsfile  # 프론트엔드 블루-그린 배포 파이프라인
+├── switch.sh             # HAProxy 런타임 맵 전환 및 파일 반영 스크립트
+└── README.md             # 이 안내 문서
+```
+
+## 1. 공통 흐름 (`backend/Jenkinsfile`, `frontend/Jenkinsfile`)
+
+두 파이프라인 모두 `built-in` 에이전트에서 `githubPush()` 트리거로 실행되며, Jenkins Shared Library 없이 단독으로 동작합니다.
+
+1. **Checkout**: 작업 공간을 비운 뒤 `checkout scm`으로 최신 커밋을 받습니다.
+2. **Check Label**: `.github/workflows/merge-labels.yml`이 같은 저장소의 `main` 머지 커밋에 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `backend-frontend`, `none`) 태그를 `HEAD`에서 확인합니다.
+   - 태그가 늦게 도착할 수 있어 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
+   - 백엔드는 `backend` 또는 `backend-frontend`, 프론트엔드는 `frontend` 또는 `backend-frontend` 태그가 있을 때만 이후 단계를 실행합니다.
+3. **Build / Package**: 배포 아티팩트(`release.tar`)를 만듭니다.
+4. **Select Target**: 현재 공개 응답의 운영 색상을 조회해 반대 슬롯(`blue` ↔ `green`)을 `env.TARGET`으로 정합니다.
+5. **Deploy**: Publish Over SSH로 비활성 슬롯에 배포합니다.
+6. **Switch HAProxy**: `mlo-02-haproxy`에 `switch.sh`를 전송해 트래픽을 `env.TARGET`으로 전환합니다.
+
+## 2. 백엔드 (`backend/Jenkinsfile`)
+
+- **패키징**: `git archive --format=tar HEAD:backend > release.tar`
+- **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
+- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 7개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다.
+- **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
+  - `/srv/fastapi/releases/deploy.XXXXXXXX`에 압축을 풀고 `.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
+  - `enshora-backend.service`의 실행 계정으로 `.venv` 생성 및 `requirements.txt` 설치 후 `/srv/fastapi/current` 심볼릭 링크를 교체하고 서비스를 재시작합니다.
+  - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`, 최초 1회 + 최대 10회 재시도)을 확인한 뒤 HAProxy 전환으로 넘어갑니다.
+  - Jenkins 작업 공간과 원격 임시 디렉터리의 `.env`, `release.tar`는 종료 시 삭제합니다.
+
+## 3. 프론트엔드 (`frontend/Jenkinsfile`)
+
+- **빌드·패키징**: `cd frontend && npm ci && npm run build && tar -C dist -cf ../release.tar .`
+- **운영 색상 확인**: `https://enshora.kro.kr/`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 헤더의 `x-deployment-color`
+- **원격 설치 (`mlo-02-nginx-${TARGET}`)**: `release.tar`를 풀어 `rsync -r --chmod=D755,F644 dist/ /var/www/html/`로 반영하고 임시 파일을 정리합니다.
+
+## 4. HAProxy 전환 (`switch.sh`)
+
+```bash
+bash switch.sh <backend|frontend> <blue|green>
+```
+
+1. Python 3 Unix 소켓으로 `/run/haproxy/admin.sock`에 `set map /etc/haproxy/deploy-maps/<domain>.map active <color>` 명령을 보내 즉시 라우팅을 바꿉니다.
+2. `sed -i`로 `/etc/haproxy/deploy-maps/<domain>.map` 파일의 `active` 항목도 같은 색상으로 갱신해 HAProxy 재시작 후에도 유지되도록 합니다.

@@ -10,6 +10,10 @@ const router = createRouter({
     { path: '/', redirect: '/shows' },
     { path: '/shows', name: 'shows', component: BroadcastCatalog },
     { path: '/live/:id', name: 'live', component: LiveShopView },
+    ...(import.meta.env.DEV ? [{
+      path: '/dev-broadcast',
+      component: () => import('./features/live/components/DevBroadcastView.vue'),
+    }] : []),
     { path: '/login', name: 'login', component: LoginView },
     { path: '/signup', name: 'signup', component: SignupView },
     { path: '/:pathMatch(.*)*', redirect: '/shows' },

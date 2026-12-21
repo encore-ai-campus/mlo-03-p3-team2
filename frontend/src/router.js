@@ -7,7 +7,12 @@ import LiveShopView from './features/live/components/LiveShopView.vue'
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
-    { path: '/', redirect: '/shows' },
+    {
+      path: '/',
+      beforeEnter: () => {
+        window.location.replace('/liveon/index.html')
+      },
+    },
     { path: '/shows', name: 'shows', component: BroadcastCatalog },
     { path: '/live/:id', name: 'live', component: LiveShopView },
     { path: '/login', name: 'login', component: LoginView },

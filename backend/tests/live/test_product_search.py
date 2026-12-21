@@ -29,7 +29,8 @@ async def client(
         "DATABASE_URL", f"sqlite:///{(tmp_path / 'products.db').as_posix()}"
     )
     config = Config(str(BACKEND_DIR / "alembic.ini"))
-    command.upgrade(config, "head")
+    # SQLite에서는 상품 검색에 필요한 기존 상품 테이블을 준비합니다.
+    command.upgrade(config, "20261218_live_products")
 
     app = create_app(Settings())
     database: Database = app.state.database

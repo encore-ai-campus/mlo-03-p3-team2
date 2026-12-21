@@ -1,3 +1,4 @@
+import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vite'
 import { fileURLToPath } from 'node:url'
 
@@ -6,6 +7,7 @@ const pages = ['index.html', 'login.html', 'signup.html'].map(page => (
 ))
 
 export default defineConfig({
+  plugins: [vue()],
   build: {
     rollupOptions: {
       input: pages,
@@ -13,7 +15,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
+      '/api': { target: 'http://127.0.0.1:8000', ws: true },
     },
   },
 })

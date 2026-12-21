@@ -312,7 +312,6 @@ sketch
 [Ss]cripts
 !/scripts/
 /scripts/*
-!/scripts/deploy.sh
 pyvenv.cfg
 pip-selfcheck.json
 

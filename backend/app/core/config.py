@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
     )
 
     database_url: SecretStr | None = None
+    live_product_image_dir: Path | None = None
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)
     db_name: str | None = None
@@ -27,6 +29,7 @@ class Settings(BaseSettings):
     auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"
+    live_publisher_key: SecretStr | None = Field(default=None, min_length=32)
 
     def get_database_url(self) -> URL:
         if self.database_url is not None:

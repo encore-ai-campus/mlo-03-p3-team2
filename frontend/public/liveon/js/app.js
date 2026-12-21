@@ -228,7 +228,7 @@
   const row = (list, kind, top) => `
     <div class="row row--${kind}" style="--arrow-top:${top}px">
       <button class="row__arrow row__arrow--prev" data-row="-1" aria-label="이전">${icon('chevL')}</button>
-      <div class="row__track" data-list="${list}" data-ctx></div>
+      <div class="row__track" data-list="${list}"></div>
       <button class="row__arrow row__arrow--next" data-row="1" aria-label="다음">${icon('chevR')}</button>
     </div>`;
 
@@ -321,7 +321,7 @@
       </section>
       <section class="section container">
         ${head('다시보기', '#/live', '', '놓친 라이브도 혜택 그대로')}
-        <div class="grid" data-list="replay" data-ctx></div>
+        <div class="grid" data-list="replay"></div>
         <div class="more-wrap"><button class="btn-more" id="replayMore" data-action="replay-more">더보기${icon('chevD')}</button></div>
       </section>`,
 
@@ -333,16 +333,16 @@
             `<button data-sort="${k}" class="${state.sort === k ? 'is-active' : ''}">${l}</button>`).join('')}</div>
         </div>
         ${chipBar()}
-        <div class="grid" data-list="live-grid" data-ctx></div>
+        <div class="grid" data-list="live-grid"></div>
         <div class="section__head section__head--sub"><div><h2>다시보기</h2><p>최근 일주일 동안 방송된 라이브</p></div></div>
-        <div class="grid" data-list="replay-all" data-ctx></div>
+        <div class="grid" data-list="replay-all"></div>
       </section>`,
 
     clip: () => `
       <section class="page container">
         <div class="page__head"><div><h1>숏클립</h1><p>1분 안에 핵심만, 보고 바로 구매하세요</p></div></div>
         ${chipBar()}
-        <div class="grid grid--clip" data-list="clip-grid" data-ctx></div>
+        <div class="grid grid--clip" data-list="clip-grid"></div>
       </section>`,
 
     schedule: () => {
@@ -355,7 +355,7 @@
           const ts = D.SCHEDULE.find(x => dayDiff(x.startAt) === k).startAt, d = new Date(ts);
           return `<button class="day-tab ${k === state.schedDay ? 'is-active' : ''}" data-sday="${k}" role="tab"><b>${k === 0 ? '오늘' : k === 1 ? '내일' : DOW[d.getDay()] + '요일'}</b><span>${d.getMonth() + 1}.${d.getDate()}</span></button>`;
         }).join('')}</div>
-        <div class="sched-list" data-list="sched-day" data-ctx></div>
+        <div class="sched-list" data-list="sched-day"></div>
       </section>`;
     },
 
@@ -369,7 +369,7 @@
         <div class="page__head"><div><h1>라이브 혜택</h1><p>쿠폰을 받고 라이브 특가 상품을 더 저렴하게 만나보세요</p></div></div>
         <div class="coupons coupons--big">${D.COUPONS.map(couponCard).join('')}</div>
         <div class="section__head section__head--sub"><div><h2>할인율 TOP 라이브 특가</h2><p>지금 방송 중이거나 곧 시작하는 라이브의 대표 특가</p></div></div>
-        <div class="deals" data-ctx>${deals.map(({ it, p }, i) => `
+        <div class="deals">${deals.map(({ it, p }, i) => `
           <article class="deal" data-open="${it.id}" tabindex="0">
             <span class="deal__rank">${i + 1}</span>
             <span class="deal__thumb" style="--c1:${it.theme[0]};--c2:${it.theme[1]}">${thumb(p, 200)}</span>
@@ -394,7 +394,7 @@
         <div class="page__head"><div><h1>‘${esc(q)}’ 검색 결과</h1><p>총 <b>${res.length}개</b>의 방송을 찾았어요</p></div></div>
         ${groups.length ? groups.map(([label, arr]) => `
           <div class="section__head section__head--sub"><div><h2>${label} <span style="color:var(--text-3);font-weight:600">${arr.length}</span></h2></div></div>
-          <div class="grid ${arr[0].type === 'clip' ? 'grid--clip' : ''}" data-ctx>${arr.map(anyCard).join('')}</div>`).join('')
+          <div class="grid ${arr[0].type === 'clip' ? 'grid--clip' : ''}">${arr.map(anyCard).join('')}</div>`).join('')
         : `<div class="empty"><div class="empty__icon">🔍</div><p>검색 결과가 없어요</p><span>다른 키워드로 검색해 보세요</span></div>`}
       </section>`;
     },
@@ -627,7 +627,7 @@
   function closeCart() {
     const c = $('#cart');
     c.classList.remove('is-open'); c.setAttribute('aria-hidden', 'true');
-    if (!$('#player').classList.contains('is-open')) document.body.classList.remove('no-scroll');
+    document.body.classList.remove('no-scroll');
   }
 
   /* ---------------- 검색 ---------------- */
@@ -669,7 +669,7 @@
   const player = $('#player'), stage = $('#stage'), stageMedia = $('#stageMedia');
   const chatList = $('#chatList'), chatInput = $('#chatInput'), hearts = $('#hearts');
   const panel = $('#panel'), sheetDim = $('.sheet-dim');
-  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0, lastFocus: null };
+  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0 };
   const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
 
   function stopTimers() {
@@ -677,45 +677,44 @@
     P.t = {};
   }
 
-  function openPlayer(id, ids) {
-    const it = ITEMS.get(id);
-    if (!it) return;
-    P.list = ids && ids.includes(id) ? ids : [id];
-    P.idx = P.list.indexOf(id);
-    P.lastFocus = document.activeElement;
-    player.classList.add('is-open');
-    player.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('no-scroll', 'player-open');
-    hideSearchPanel();
-    load(it);
-    $('.player__close').focus({ preventScroll: true });
+  function broadcastUrl(it) {
+    return `/live/${it.routeId}`;
   }
 
-  function closePlayer() {
-    stopTimers();
-    player.classList.remove('is-open');
-    player.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('no-scroll', 'player-open');
-    stageMedia.innerHTML = '';
-    hearts.innerHTML = '';
-    togglePanel(false);
-    P.item = null;
-    if (new URLSearchParams(location.search).has('watch')) history.replaceState(null, '', location.pathname + location.hash);
-    if (P.lastFocus && P.lastFocus.focus) P.lastFocus.focus({ preventScroll: true });
+  function openBroadcast(id) {
+    const it = ITEMS.get(id);
+    if (it) window.top.location.assign(broadcastUrl(it));
+  }
+
+  function renderBroadcast(routeId) {
+    $('#header').hidden = true;
+    $('.footer').hidden = true;
+    const it = D.BROADCASTS.get(routeId);
+    if (!it) {
+      app.innerHTML = `<div class="container page"><h1>방송을 찾을 수 없어요</h1>
+        <a href="/" target="_top">라이브온 홈으로</a></div>`;
+      return;
+    }
+
+    app.hidden = true;
+    player.hidden = false;
+    document.title = `${it.title} | 라이브온`;
+    P.list = [...ITEMS.values()].filter(item => item.type === it.type).map(item => item.id);
+    P.idx = P.list.indexOf(it.id);
+    load(it);
   }
 
   function go(delta) {
     const n = P.idx + delta;
     if (n < 0) return toast('첫 번째 방송이에요');
     if (n >= P.list.length) return toast('마지막 방송이에요');
-    P.idx = n;
-    load(ITEMS.get(P.list[n]), delta);
+    openBroadcast(P.list[n]);
   }
 
   const BADGE = { live: ['LIVE', 'badge-live'], replay: ['다시보기', 'badge-gray'], clip: ['숏클립', 'badge-gray'], upcoming: ['예고', 'badge-brand'] };
   const PLACEHOLDER = { live: '채팅을 입력해주세요', replay: '다시보기에서는 채팅을 할 수 없어요', clip: '숏클립에서는 채팅을 할 수 없어요', upcoming: '방송이 시작되면 채팅할 수 있어요' };
 
-  function load(it, dir = 0) {
+  function load(it) {
     stopTimers();
     P.item = it;
     const c = ch(it);
@@ -726,9 +725,6 @@
     stageMedia.innerHTML = media(it, { play: true, size: 720 });
     const v = $('video', stageMedia);
     if (v) v.play().catch(() => {});
-    if (dir && stageMedia.animate) {
-      stageMedia.animate([{ transform: `translateY(${dir * 60}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    }
 
     $('#stAvatar').innerHTML = avatar(c, 'avatar--lg');
     $('#stChannel').textContent = c.name;
@@ -929,8 +925,7 @@
   }
 
   function share() {
-    const id = P.item.id;
-    const url = `${location.href.split(/[?#]/)[0]}?watch=${id}`;
+    const url = new URL(broadcastUrl(P.item), location.origin).href;
     const done = () => toast('방송 링크를 복사했어요. 친구에게 공유해 보세요!');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => toast(url));
     else toast(url);
@@ -975,15 +970,7 @@
   });
 
   /* ---------------- 이벤트 위임 ---------------- */
-  function openFrom(el) {
-    const id = el.dataset.open;
-    const scope = el.closest('[data-ctx]');
-    const ids = scope ? [...new Set($$('[data-open]', scope).map(x => x.dataset.open))] : [id];
-    openPlayer(id, ids);
-  }
-
   const ACTIONS = {
-    'close-player': closePlayer,
     'prev-item': () => go(-1),
     'next-item': () => go(1),
     'like': like,
@@ -994,14 +981,14 @@
     'open-cart': openCart,
     'close-cart': closeCart,
     'checkout': () => toast('데모 버전이라 실제 결제는 진행되지 않아요 🙂'),
-    'login': () => { window.location.href = '/login.html'; },
+    'login': () => window.top.location.assign('/login.html'),
     'logout': () => {
       sessionStorage.removeItem('enshora.auth');
-      window.location.reload();
+      window.top.location.reload();
     },
     'hero-prev': () => goHero(hero.idx - 1),
     'hero-next': () => goHero(hero.idx + 1),
-    'hero-open': () => openPlayer(hero.items[hero.idx].id, hero.items.map(x => x.id)),
+    'hero-open': () => openBroadcast(hero.items[hero.idx].id),
     'replay-more': () => { state.replayLimit += 10; refreshLists(); },
     'search-toggle': () => {
       const h = $('#header');
@@ -1009,19 +996,6 @@
       if (h.classList.contains('is-search')) { $('#searchInput').focus(); renderSearchPanel(); } else hideSearchPanel();
     },
   };
-
-  try {
-    const session = JSON.parse(sessionStorage.getItem('enshora.auth'));
-    const loginButton = $('.btn-login');
-    if (session?.user?.login_id && session.expires_at > Date.now()) {
-      loginButton.textContent = session.user.login_id;
-      loginButton.dataset.action = 'logout';
-    } else if (session) {
-      sessionStorage.removeItem('enshora.auth');
-    }
-  } catch {
-    sessionStorage.removeItem('enshora.auth');
-  }
 
   document.addEventListener('click', e => {
     const t = e.target;
@@ -1048,15 +1022,15 @@
     }
     if ((el = t.closest('.hcard'))) {
       const i = Number(el.dataset.hidx);
-      return i === hero.idx ? ACTIONS['hero-open']() : goHero(i);
+      return openBroadcast(hero.items[i].id);
     }
     if ((el = t.closest('[data-ptab]'))) return setPanelTab(el.dataset.ptab);
     if ((el = t.closest('[data-qty]'))) return changeQty(el.dataset.qty);
     if ((el = t.closest('[data-remove]'))) return removeCart(el.dataset.remove);
     if ((el = t.closest('[data-kw]'))) return goSearch(el.dataset.kw);
-    if ((el = t.closest('[data-sres]'))) { hideSearchPanel(); return openPlayer(el.dataset.sres); }
+    if ((el = t.closest('[data-sres]'))) return openBroadcast(el.dataset.sres);
     if ((el = t.closest('[data-action]'))) { const fn = ACTIONS[el.dataset.action]; return fn && fn(el, e); }
-    if ((el = t.closest('[data-open]'))) return openFrom(el);
+    if ((el = t.closest('[data-open]'))) return openBroadcast(el.dataset.open);
   });
 
   document.addEventListener('keydown', e => {
@@ -1064,10 +1038,9 @@
     if (e.key === 'Escape') {
       if ($('#cart').classList.contains('is-open')) return closeCart();
       if (panel.classList.contains('is-open')) return togglePanel(false);
-      if (player.classList.contains('is-open')) return closePlayer();
       return hideSearchPanel();
     }
-    if (player.classList.contains('is-open') && !typing && !$('#cart').classList.contains('is-open')) {
+    if (P.item && !typing && !$('#cart').classList.contains('is-open')) {
       if (e.key === 'ArrowDown') { e.preventDefault(); return go(1); }
       if (e.key === 'ArrowUp') { e.preventDefault(); return go(-1); }
       if (e.key.toLowerCase() === 'l') return like();
@@ -1094,7 +1067,17 @@
       if (isDesktop()) { panel.classList.remove('is-open'); sheetDim.classList.remove('is-open'); }
     }, 120);
   });
-  window.addEventListener('hashchange', () => { if (player.classList.contains('is-open')) closePlayer(); route(); });
+  const params = new URLSearchParams(location.search);
+  const routeId = params.get('broadcast');
+  if (routeId === null) window.addEventListener('hashchange', () => {
+    route();
+    if (window.parent !== window && window.parent.location.pathname === '/') {
+      const { history, location: parentLocation } = window.parent;
+      const url = new URL(parentLocation.href);
+      url.hash = location.hash;
+      history.replaceState(history.state, '', url);
+    }
+  });
 
   /* ---------------- 실시간 갱신 (시청자 수, 예고 시간) ---------------- */
   setInterval(() => {
@@ -1125,7 +1108,8 @@
   /* ---------------- 시작 ---------------- */
   $$('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
   updateBadges();
-  route();
-  const watch = new URLSearchParams(location.search).get('watch');
-  if (watch && ITEMS.has(watch)) openPlayer(watch);
+  const legacyBroadcast = ITEMS.get(params.get('watch'));
+  if (routeId !== null) renderBroadcast(routeId);
+  else if (legacyBroadcast) window.top.location.replace(broadcastUrl(legacyBroadcast));
+  else route();
 })();

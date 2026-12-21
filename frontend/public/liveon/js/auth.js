@@ -48,7 +48,6 @@
       sessionStorage.setItem(sessionKey, JSON.stringify({
         access_token: result.access_token,
         expires_at: Date.now() + result.expires_in * 1000,
-        user: result.user,
       }));
       location.assign('/');
     } catch (error) {

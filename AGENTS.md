@@ -103,7 +103,7 @@ frontend/src/
 4. 주요 변경 사항, 검증 결과, 남은 문제를 간략히 보고한다. 파일 목록은 필요할 때만 포함한다.
 
 **Git**
-- CI/CD 배포 과정에서 GitHub API를 호출하지 않는다.
+- CI/CD에서 GitHub API는 Jenkins 인증을 통한 배포 대상 PR·라벨 조회에만 사용한다.
 - `main` 직접 커밋 금지. 브랜치를 만들고 PR로 합친다.
 - PR은 `.github/PULL_REQUEST_TEMPLATE.md` 양식으로 작성한다.
 - PR 라벨은 필요할 때 기존 라벨 중에서 선택한다. `blue`와 `green`은 해당 배포 환경을 변경할 때만 사용한다.

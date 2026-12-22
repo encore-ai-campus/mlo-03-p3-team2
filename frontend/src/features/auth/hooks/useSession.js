@@ -1,4 +1,5 @@
 import { readonly, ref } from 'vue'
+import { isAdminSite } from '../../../shared/site'
 import { fetchMe, login as requestLogin } from '../api/auth'
 import { clearSession, readSession, saveSession } from '../data/session'
 
@@ -20,17 +21,18 @@ function logout() {
   user.value = null
 }
 
-// 저장된 로그인을 먼저 표시하고 서버에서 유효한지 확인한다.
+// 관리자 화면은 서버가 현재 권한을 확인한 뒤에만 계정을 표시한다.
 async function syncSession() {
   const syncId = ++lastSyncId
   const session = readSession()
-  user.value = session?.user ?? null
+  user.value = isAdminSite ? null : session?.user ?? null
   if (!session) return
   try {
-    const { ok, data } = await fetchMe(session.access_token)
+    const { ok, status, data } = await fetchMe(session.access_token)
     // 확인하는 동안 화면을 옮기거나 로그아웃, 재로그인했으면 이전 응답은 버린다.
     if (syncId !== lastSyncId) return
     if (readSession()?.access_token !== session.access_token) return
+    if (isAdminSite && status >= 500) throw new Error('관리자 권한을 확인할 수 없습니다.')
     if (!ok) {
       logout()
     } else if (data?.login_id) {
@@ -38,6 +40,7 @@ async function syncSession() {
       user.value = data
     }
   } catch {
+    if (isAdminSite) throw new Error('관리자 권한을 확인할 수 없습니다.')
     // API가 잠시 끊겨도 저장된 로그인 표시를 유지하고 다음 화면에서 다시 확인한다.
   }
 }

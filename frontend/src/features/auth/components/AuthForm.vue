@@ -1,5 +1,5 @@
 <script setup>
-import { onUnmounted, ref, useTemplateRef } from 'vue'
+import { onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import AppLogo from '../../../shared/components/AppLogo.vue'
 import { validationMessage } from '../data/validation'
 
@@ -11,15 +11,21 @@ const props = defineProps({
   submitLabel: { type: String, required: true },
   pendingLabel: { type: String, required: true },
   notice: { type: String, default: '' },
+  errorNotice: { type: String, default: '' },
   submit: { type: Function, required: true },
 })
 
 const form = useTemplateRef('form')
-const message = ref(props.notice)
-const isSuccess = ref(Boolean(props.notice))
+const message = ref('')
+const isSuccess = ref(false)
 const isPending = ref(false)
 const invalidName = ref('')
 const request = new AbortController()
+
+watch(() => [props.notice, props.errorNotice], ([notice, errorNotice]) => {
+  message.value = errorNotice || notice
+  isSuccess.value = Boolean(notice && !errorNotice)
+}, { immediate: true })
 
 // 화면을 떠난 뒤 도착한 응답이 로그인 상태나 주소를 바꾸지 않게 한다.
 onUnmounted(() => request.abort())
@@ -100,7 +106,7 @@ async function handleSubmit() {
           <template v-else>{{ submitLabel }} <span aria-hidden="true">→</span></template>
         </button>
       </form>
-      <p class="auth-switch"><slot /></p>
+      <p v-if="$slots.default" class="auth-switch"><slot /></p>
     </section>
   </main>
 </template>

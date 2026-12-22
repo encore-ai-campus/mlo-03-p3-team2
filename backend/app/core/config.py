@@ -32,7 +32,6 @@ class Settings(BaseSettings):
     elasticsearch_product_name_field: str = Field(default="product_name", min_length=1)
 
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
-    admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"

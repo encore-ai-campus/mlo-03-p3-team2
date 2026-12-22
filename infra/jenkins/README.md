@@ -30,7 +30,7 @@ infra/jenkins/
 
 - **패키징**: `git archive --format=tar HEAD:backend > release.tar`
 - **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
-- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 7개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다.
+- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다.
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
   - `/srv/fastapi/releases/deploy.XXXXXXXX`에 압축을 풀고 `.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
   - `enshora-backend.service`의 실행 계정으로 `.venv` 생성 및 `requirements.txt` 설치 후 `/srv/fastapi/current` 심볼릭 링크를 교체하고 서비스를 재시작합니다.

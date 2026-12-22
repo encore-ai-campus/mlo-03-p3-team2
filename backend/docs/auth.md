@@ -19,6 +19,10 @@ python -m uvicorn app.main:app --reload
 기본값은 30분입니다. `DATABASE_URL`은 로컬 테스트 등에서 `DB_*`보다 우선합니다.
 비밀키가 없으면 토큰 발급·검증을 거부합니다.
 
+관리자 가입을 사용하려면 백엔드에 32자 이상의 무작위 `ADMIN_SIGNUP_KEY`를 설정합니다.
+JWT 서명키와 다른 값을 사용하고 가입이 허가된 사람에게만 전달합니다.
+설정하지 않으면 관리자 가입 요청을 503으로 거부합니다.
+
 DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니다.
 서버 시작 시 테이블·관리자를 자동 생성하지 않습니다. SQLAlchemy는 연결과
 파라미터 바인딩에만 사용하며 ORM 모델·Session·자동 생성 쿼리는 사용하지 않습니다.
@@ -32,7 +36,7 @@ DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니
 | 메서드 | 경로 | 인증 | 동작 |
 |---|---|---|---|
 | POST | `/api/signup` | 없음 | 일반 사용자 가입, 201 |
-| POST | `/api/admin/signup` | 관리자 Bearer 토큰 | 관리자 계정 추가, 201 |
+| POST | `/api/admin/signup` | 관리자 가입키 | 관리자 계정 생성, 201 |
 | POST | `/api/login` | 없음 | 일반 계정만 로그인, 200 |
 | POST | `/api/admin` | 없음 | 관리자 계정만 로그인, 200 |
 | GET | `/api/me` | Bearer 토큰 | 현재 로그인 계정 조회 |
@@ -67,9 +71,14 @@ DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니
 }
 ```
 
-관리자 토큰과 같은 JSON 형식으로 `POST /api/admin/signup`을 호출하면 `role=admin`인
-계정을 만듭니다. 토큰이 없거나 유효하지 않으면 401, 일반 계정 토큰을 사용하면 403을 반환합니다.
-두 가입 API의 아이디와 이메일은 같은 테이블에서 중복을 검사합니다.
+관리자 가입은 같은 JSON 형식으로 `POST /api/admin/signup`에 보내며, 가입키는
+`X-Admin-Signup-Key` 헤더로 전달합니다. 서버가 가입키를 확인하면 `role=admin`으로
+저장합니다. 키가 없거나 틀리면 403을 반환합니다. 두 가입 API의 아이디와 이메일은
+같은 테이블에서 중복을 검사합니다.
+
+웹에서는 `https://admin.enshora.kro.kr/signup` 폼에 키를 입력합니다. Swagger를 쓸 경우
+Authorize의 `AdminSignupKey`에 입력합니다. 실제 가입키는 HTTPS로 보내며
+프론트엔드 소스와 `VITE_*` 환경변수에 넣지 않습니다.
 
 로그인 요청은 `/api/login`, `/api/admin` 모두 같은 형식입니다.
 
@@ -114,8 +123,11 @@ DB·인증 설정 문제 또는 DB 요청 실패 503을 반환합니다. 요청 
 
 ## 최초 관리자 생성
 
-DB 접근 권한이 있는 운영 담당자가 마이그레이션을 적용한 뒤 `backend/`에서 실행합니다.
-프로그램은 터미널에서 관리자 비밀번호를 두 번 입력받습니다.
+가입키가 있으면 기존 관리자 계정이 없어도 웹에서 첫 관리자 계정을 만들 수 있습니다.
+가입을 마치면 `/login`에서 새 계정으로 로그인합니다.
+
+DB 접근 권한이 있는 운영 담당자는 마이그레이션 적용 후 `backend/`에서 서버 명령으로도
+계정을 생성할 수 있습니다. 프로그램은 터미널에서 관리자 비밀번호를 두 번 입력받습니다.
 
 ```powershell
 python -m app.auth.create_admin operator admin@example.com

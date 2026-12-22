@@ -19,6 +19,9 @@ def test_database_environment_and_secret_redaction(
     monkeypatch.setenv(
         "AUTH_SECRET_KEY", "test-auth-secret-at-least-32-characters-long"
     )
+    monkeypatch.setenv(
+        "ADMIN_SIGNUP_KEY", "test-admin-signup-secret-at-least-32-characters"
+    )
     settings = Settings()
     url = settings.get_database_url()
     assert url.drivername == "mysql+pymysql"
@@ -29,11 +32,13 @@ def test_database_environment_and_secret_redaction(
     assert "test@password:/%" not in repr(settings)
     assert "test@password:/%" not in str(url)
     assert "test-auth-secret-at-least-32-characters-long" not in repr(settings)
+    assert "test-admin-signup-secret-at-least-32-characters" not in repr(settings)
 
 
+@pytest.mark.parametrize("key_name", ["auth_secret_key", "admin_signup_key"])
 def test_short_authentication_key_rejected(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, key_name: str
 ) -> None:
     monkeypatch.chdir(tmp_path)
     with pytest.raises(ValidationError):
-        Settings(auth_secret_key=SecretStr("short"))
+        Settings(**{key_name: SecretStr("short")})

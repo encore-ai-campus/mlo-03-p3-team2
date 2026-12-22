@@ -42,11 +42,12 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | --- | --- | --- |
 | `https://admin.enshora.kro.kr/` | 세션과 관리자 권한을 확인하고 계정 화면 표시. 미인증 시 `/login`으로 이동 | `GET /api/admin/me` |
 | `https://admin.enshora.kro.kr/login` | 관리자 로그인 | `POST /api/admin` |
-| `https://admin.enshora.kro.kr/signup` | 로그인한 관리자가 새 관리자 계정 추가. 미인증 시 `/login`으로 이동 | `POST /api/admin/signup` |
+| `https://admin.enshora.kro.kr/signup` | 가입키로 첫 관리자 또는 추가 관리자 계정 생성. 성공하면 `/login`으로 이동 | `POST /api/admin/signup` |
 
 로컬에서 관리자 화면을 보려면 `frontend/.env.local`에 `VITE_ADMIN_HOST=localhost`를 설정하고
 Vite를 다시 시작한 다음 `http://localhost:5173/`을 엽니다.
-최초 관리자 생성은 [인증 API 문서](../backend/docs/auth.md)를 참고합니다.
+가입키는 운영 담당자에게 받아 폼에 직접 입력합니다. 서버 설정은
+[인증 API 문서](../backend/docs/auth.md)를 참고합니다.
 
 상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `src/features/live/assets/product-demo/`에 있습니다.
 

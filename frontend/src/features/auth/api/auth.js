@@ -1,6 +1,5 @@
 import { requestJson } from '../../../shared/api.js'
 import { isAdminSite } from '../../../shared/site.js'
-import { readSession } from '../data/session.js'
 
 async function post(path, payload, expectedStatus, signal, headers) {
   let result
@@ -24,13 +23,11 @@ async function post(path, payload, expectedStatus, signal, headers) {
   return result.data
 }
 
-export function signup({ login_id, email, password }, signal) {
+export function signup({ login_id, email, password, admin_signup_key }, signal) {
   const payload = { login_id: login_id.trim(), email: email.trim(), password }
   if (isAdminSite) {
-    const session = readSession()
-    if (!session) throw new Error('관리자 로그인이 필요합니다.')
     return post('/admin/signup', payload, 201, signal, {
-      Authorization: `Bearer ${session.access_token}`,
+      'X-Admin-Signup-Key': admin_signup_key,
     })
   }
   return post('/signup', payload, 201, signal)

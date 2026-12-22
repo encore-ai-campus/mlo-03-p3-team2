@@ -6,6 +6,7 @@ from app.auth.dependencies import (
     get_auth_service,
     get_current_user,
     require_admin,
+    require_admin_signup_key,
 )
 from app.auth.schemas import (
     ErrorResponse,
@@ -48,13 +49,12 @@ def signup(
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="관리자 회원가입",
-    dependencies=[Depends(require_admin)],
+    dependencies=[Depends(require_admin_signup_key)],
 )
 def admin_signup(
     payload: SignupRequest,
     response: Response,
-    # 권한 조회에 사용한 DB 연결과 가입 트랜잭션을 분리합니다.
-    service: Annotated[AuthService, Depends(get_auth_service, use_cache=False)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> UserResponse:
     response.headers["Cache-Control"] = "no-store"
     return service.signup_admin(payload)

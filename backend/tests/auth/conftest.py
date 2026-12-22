@@ -15,6 +15,7 @@ from app.main import create_app
 
 TEST_PASSWORD = "test-password-123!"
 TEST_SIGNING_KEY = "test-signing-key-for-auth-tests-only-1234567890"
+TEST_ADMIN_SIGNUP_KEY = "test-admin-signup-key-for-tests-only-1234567890"
 
 
 @pytest.fixture
@@ -34,6 +35,7 @@ def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
         "DB_USER",
         "DB_PASSWORD",
         "AUTH_SECRET_KEY",
+        "ADMIN_SIGNUP_KEY",
         "AUTH_TOKEN_EXPIRE_MINUTES",
         "AUTH_TOKEN_ISSUER",
         "AUTH_TOKEN_AUDIENCE",
@@ -42,11 +44,17 @@ def settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Settings:
     return Settings(
         database_url=SecretStr(f"sqlite:///{(tmp_path / 'auth.db').as_posix()}"),
         auth_secret_key=SecretStr(TEST_SIGNING_KEY),
+        admin_signup_key=SecretStr(TEST_ADMIN_SIGNUP_KEY),
     )
 
 
 @pytest.fixture
-def app(settings: Settings) -> Iterator[FastAPI]:
+def seed_users() -> bool:
+    return True
+
+
+@pytest.fixture
+def app(settings: Settings, seed_users: bool) -> Iterator[FastAPI]:
     app = create_app(settings)
     database = cast(Database, app.state.database)
     with database.get_engine().begin() as connection:
@@ -64,26 +72,27 @@ def app(settings: Settings) -> Iterator[FastAPI]:
                 "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
             )
         )
-        connection.execute(
-            text(
-                "INSERT INTO users (login_id, password_hash, email, role) "
-                "VALUES (:login_id, :password_hash, :email, :role)"
-            ),
-            [
-                {
-                    "login_id": "existing",
-                    "password_hash": hash_password(TEST_PASSWORD),
-                    "email": "existing@example.com",
-                    "role": "user",
-                },
-                {
-                    "login_id": "administrator",
-                    "password_hash": hash_password(TEST_PASSWORD),
-                    "email": "admin@example.com",
-                    "role": "admin",
-                },
-            ],
-        )
+        if seed_users:
+            connection.execute(
+                text(
+                    "INSERT INTO users (login_id, password_hash, email, role) "
+                    "VALUES (:login_id, :password_hash, :email, :role)"
+                ),
+                [
+                    {
+                        "login_id": "existing",
+                        "password_hash": hash_password(TEST_PASSWORD),
+                        "email": "existing@example.com",
+                        "role": "user",
+                    },
+                    {
+                        "login_id": "administrator",
+                        "password_hash": hash_password(TEST_PASSWORD),
+                        "email": "admin@example.com",
+                        "role": "admin",
+                    },
+                ],
+            )
     try:
         yield app
     finally:
@@ -96,12 +105,3 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
         transport=ASGITransport(app=app), base_url="http://testserver"
     ) as client:
         yield client
-
-
-@pytest.fixture
-async def admin_headers(client: AsyncClient) -> dict[str, str]:
-    response = await client.post(
-        "/api/admin", json={"login_id": "administrator", "password": TEST_PASSWORD}
-    )
-    assert response.status_code == 200
-    return {"Authorization": f"Bearer {response.json()['access_token']}"}

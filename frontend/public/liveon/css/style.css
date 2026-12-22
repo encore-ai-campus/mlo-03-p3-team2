@@ -1,5 +1,5 @@
 /* =========================================================
- * 엔쇼라 – 라이브 커머스 클론 스타일
+ * Enshora 라이브 커머스 화면 스타일
  * ========================================================= */
 @property --c1 { syntax: '<color>'; inherits: true; initial-value: #ffd1dc; }
 @property --c2 { syntax: '<color>'; inherits: true; initial-value: #ff7aa2; }
@@ -49,6 +49,7 @@ svg { display: block; width: 100%; height: 100%; }
 @keyframes kenburns { from { transform: scale(1.02); } to { transform: scale(1.16) translate(-2%, -1.5%); } }
 @keyframes shine { 0% { transform: translateX(-70%); } 55%, 100% { transform: translateX(70%); } }
 @keyframes timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes chatIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.25); } 100% { transform: scale(1); } }
 @keyframes fly {
@@ -120,7 +121,7 @@ svg { display: block; width: 100%; height: 100%; }
   position: absolute; top: 3px; right: 1px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
   background: var(--brand); color: #fff; font-size: 10px; font-weight: 800; line-height: 17px; text-align: center; border: 2px solid #fff; box-sizing: content-box;
 }
-.btn-login { display: inline-flex; align-items: center; justify-content: center; margin-left: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; }
+.btn-login { display: inline-flex; align-items: center; justify-content: center; margin-left: 6px; height: 36px; padding: 0 14px; border-radius: 18px; border: 1px solid var(--line); font-size: 13px; font-weight: 700; line-height: 1; white-space: nowrap; }
 .btn-login:hover { border-color: #cfd2d8; }
 
 /* =========================================================
@@ -306,7 +307,7 @@ svg { display: block; width: 100%; height: 100%; }
 .hero__count b { color: var(--text); font-weight: 800; }
 .hero__timer { width: 80px; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, .1); overflow: hidden; }
 .hero__timer i { display: block; width: 100%; height: 100%; background: var(--text); transform-origin: left; animation: timer 5s linear forwards; }
-.hero:hover .hero__timer i { animation-play-state: paused; }
+.hero:hover .hero__timer i, body.player-open .hero__timer i { animation-play-state: paused; }
 
 .hero__stage { position: relative; height: 560px; --w: 290px; clip-path: inset(-90px -100vw -90px -72px); }
 .hcard {
@@ -395,6 +396,18 @@ svg { display: block; width: 100%; height: 100%; }
 
 .coupons--big .coupon { min-height: 180px; }
 .deals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.db-product-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.db-product-card { min-width: 0; padding: 18px; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.db-product-card__media { position: relative; aspect-ratio: 4 / 3; margin: -18px -18px 14px; overflow: hidden; background: #f1f3f5; }
+.db-product-card__image { display: block; width: 100%; height: 100%; object-fit: cover; }
+.db-product-card__image-badge { position: absolute; right: 8px; bottom: 8px; padding: 4px 8px; border-radius: 999px; background: rgba(24, 28, 35, .72); color: #fff; font-size: 10px; font-weight: 700; }
+.db-product-card__label { display: inline-flex; margin-bottom: 14px; color: var(--live); font-size: 11px; font-weight: 800; }
+.db-product-card h3 { min-height: 42px; font-size: 15px; line-height: 1.4; }
+.db-product-card__price { margin-top: 10px; font-size: 18px; font-weight: 900; }
+.db-product-card__meta { margin-top: 8px; color: var(--text-3); font-size: 11px; overflow-wrap: anywhere; }
+.db-product-state { grid-column: 1 / -1; padding: 24px; border: 1px dashed var(--line); border-radius: 14px; color: var(--text-3); text-align: center; }
+.db-search-section { margin: 8px 0 34px; }
+.db-search-section .section__head--sub { margin-top: 0; }
 .deal { position: relative; display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 16px; border: 1px solid var(--line); cursor: pointer; transition: border-color .15s, box-shadow .15s; }
 .deal:hover { border-color: #d5d8de; box-shadow: 0 8px 24px rgba(0, 0, 0, .06); }
 .deal__rank { position: absolute; z-index: 1; top: 8px; left: 8px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 7px; background: var(--text); color: #fff; font-size: 12px; font-weight: 900; line-height: 22px; text-align: center; }
@@ -420,7 +433,8 @@ svg { display: block; width: 100%; height: 100%; }
 /* =========================================================
  * Player
  * ========================================================= */
-.player { position: relative; height: 100vh; height: 100dvh; color: #fff; }
+.player { position: fixed; inset: 0; z-index: 100; display: none; color: #fff; }
+.player.is-open { display: block; animation: fadeIn .25s ease; }
 .player__bg { position: absolute; inset: 0; overflow: hidden; background: #0c0c10; transition: --c1 .7s, --c2 .7s; }
 .player__bg::before {
   content: ''; position: absolute; inset: -10%; opacity: .55; filter: blur(70px);
@@ -445,10 +459,6 @@ svg { display: block; width: 100%; height: 100%; }
   border-radius: 22px; overflow: hidden; background: #000; box-shadow: 0 30px 80px rgba(0, 0, 0, .5); user-select: none; -webkit-user-select: none;
 }
 .stage__media { position: absolute; inset: 0; }
-.stage__stream {
-  position: absolute; inset: 0; width: 100%; height: 100%;
-  object-fit: cover; object-position: center; background: #000;
-}
 .stage__shade { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, .55) 0, rgba(0, 0, 0, .1) 26%, transparent 45%, rgba(0, 0, 0, .15) 62%, rgba(0, 0, 0, .7) 100%); }
 .stage__top { position: absolute; top: 0; left: 0; right: 0; padding: 16px; }
 .stage__channel { display: flex; align-items: center; gap: 10px; }
@@ -629,6 +639,7 @@ svg { display: block; width: 100%; height: 100%; }
   .grid--clip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .coupons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .deals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .db-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1023px) {
@@ -671,7 +682,7 @@ svg { display: block; width: 100%; height: 100%; }
   .search { order: 4; display: none; width: 100%; margin: 0 0 12px; }
   .header.is-search .search { display: block; }
   .icon-btn--search { display: grid; }
-  .btn-login { display: none; }
+  .btn-login { display: inline-flex; align-items: center; justify-content: center; height: 32px; padding: 0 9px; margin-left: 2px; font-size: 11px; }
 
   .hero { padding: 20px 0 32px; }
   .hero__stage { height: 400px; --w: 216px; clip-path: inset(-60px -100vw -60px -16px); }
@@ -698,6 +709,11 @@ svg { display: block; width: 100%; height: 100%; }
   .sched { width: 300px; }
   .sched--wide { width: auto; }
   .deals { grid-template-columns: 1fr; }
+  .db-product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .db-product-card { padding: 14px; }
+  .db-product-card__media { margin: -14px -14px 12px; }
+  .db-product-card h3 { font-size: 14px; }
+  .db-product-card__price { font-size: 16px; }
   .page__head { flex-direction: column; align-items: flex-start; }
   .page__head h1 { font-size: 24px; }
 

@@ -1,13 +1,8 @@
-import { connectChat } from './chat-api.js';
-
 /* =========================================================
- * 엔쇼라 – 라이브 커머스 클론 (Vanilla JS, 빌드 도구 없음)
+ * Enshora – 라이브 커머스 화면 (Vanilla JS)
  *
- * 화면   : 홈 / 라이브 / 숏클립 / 예고 / 혜택 / 검색 (해시 라우팅)
- * 기능   : 히어로 캐러셀, 카테고리 필터, 세로형 라이브 플레이어
- *          (실시간 채팅·하트·시청자 수·상품 패널·위아래 넘기기),
- *          예고 알림 신청, 쿠폰 받기, 팔로우, 장바구니, 검색, 공유 링크
- * 저장   : 알림·팔로우·쿠폰·장바구니는 localStorage에 보관
+ * 화면   : Enshora 홈 / DB 상품 검색
+ * 기능   : 홈 템플릿 캐러셀·목록, DB 상품 조회, 계정 API 연결
  * ========================================================= */
 (() => {
   'use strict';
@@ -50,6 +45,18 @@ import { connectChat } from './chat-api.js';
   const rand = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const PRODUCT_DEMO_IMAGES = Object.freeze({
+    tomatoes: '/liveon/assets/product-demo/market-produce.jpg',
+    herbs: '/liveon/assets/product-demo/market-produce.jpg',
+    pastaKit: '/liveon/assets/product-demo/meal-kit.jpg',
+    mushrooms: '/liveon/assets/product-demo/meal-kit.jpg',
+    skillet: '/liveon/assets/product-demo/kitchen-show.jpg',
+  });
+  const DEFAULT_PRODUCT_DEMO_IMAGE = PRODUCT_DEMO_IMAGES.tomatoes;
+  const productDemoImage = productKey =>
+    Object.prototype.hasOwnProperty.call(PRODUCT_DEMO_IMAGES, productKey)
+      ? PRODUCT_DEMO_IMAGES[productKey]
+      : DEFAULT_PRODUCT_DEMO_IMAGE;
   const pad = n => String(n).padStart(2, '0');
   const mmss = s => {
     s = Math.max(0, Math.floor(s));
@@ -91,12 +98,12 @@ import { connectChat } from './chat-api.js';
     category: 'all',
     sort: 'popular',
     replayLimit: 10,
-    schedDay: 0,
     alarms: new Set(store.get('lo.alarms', [])),
     follows: new Set(store.get('lo.follows', [])),
     coupons: new Set(store.get('lo.coupons', [])),
     cart: store.get('lo.cart', []), // [{ key, itemId, idx, qty }]
   };
+  let productRequestController = null;
   const persist = () => {
     store.set('lo.alarms', [...state.alarms]);
     store.set('lo.follows', [...state.follows]);
@@ -208,8 +215,6 @@ import { connectChat } from './chat-api.js';
       </div>
     </article>`;
 
-  const anyCard = it => ({ live: liveCard, replay: replayCard, clip: clipCard, upcoming: upcomingCard }[it.type](it));
-
   const couponCard = c => {
     const own = state.coupons.has(c.id);
     return `<div class="coupon ${own ? 'is-owned' : ''}" style="--c1:${c.theme[0]};--c2:${c.theme[1]}">
@@ -230,25 +235,21 @@ import { connectChat } from './chat-api.js';
   const row = (list, kind, top) => `
     <div class="row row--${kind}" style="--arrow-top:${top}px">
       <button class="row__arrow row__arrow--prev" data-row="-1" aria-label="이전">${icon('chevL')}</button>
-      <div class="row__track" data-list="${list}"></div>
+      <div class="row__track" data-list="${list}" data-ctx></div>
       <button class="row__arrow row__arrow--next" data-row="1" aria-label="다음">${icon('chevR')}</button>
     </div>`;
 
   /* ---------------- 리스트 (카테고리/정렬 변경 시 이 부분만 다시 그림) ---------------- */
   const LISTS = {
     'live-row': () => filterCat(sortedLives()).map(liveCard).join('') || empty('지금 이 카테고리의 라이브가 없어요'),
-    'live-grid': () => filterCat(sortedLives()).map(liveCard).join('') || empty('지금 이 카테고리의 라이브가 없어요'),
     'replay': () => {
       const arr = filterCat(D.REPLAYS);
       const more = $('#replayMore');
       if (more) more.hidden = arr.length <= state.replayLimit;
       return arr.slice(0, state.replayLimit).map(replayCard).join('') || empty();
     },
-    'replay-all': () => filterCat(D.REPLAYS).map(replayCard).join('') || empty(),
     'sched-row': () => D.SCHEDULE.slice(0, 8).map(x => schedCard(x)).join(''),
-    'sched-day': () => D.SCHEDULE.filter(x => dayDiff(x.startAt) === state.schedDay).map(x => schedCard(x, true)).join('') || empty('예정된 방송이 없어요'),
     'clip-row': () => D.CLIPS.map(clipCard).join(''),
-    'clip-grid': () => filterCat(D.CLIPS).map(clipCard).join('') || empty(),
   };
 
   function refreshLists() {
@@ -279,7 +280,7 @@ import { connectChat } from './chat-api.js';
             <p class="hero__ch" id="heroCh"></p>
             <div class="hero__prod" id="heroProd"></div>
           </div>
-          <button class="btn-primary" data-action="hero-open">${icon('play')}라이브 보러가기</button>
+          <button class="btn-primary" data-action="hero-open">${icon('play')}라이브 화면 준비 중</button>
           <div class="hero__ctrl">
             <button data-action="hero-prev" aria-label="이전 라이브">${icon('chevL')}</button>
             <span class="hero__count" id="heroCount"></span>
@@ -303,101 +304,43 @@ import { connectChat } from './chat-api.js';
     home: () => `
       ${heroHTML()}
       <section class="section container">
-        ${head('지금 라이브 중', '#/live', ' <span class="live-dot"></span>')}
+        ${head('Enshora 상품', null, '', '백엔드 DB에서 불러온 상품')}
+        <div id="dbHomeProducts" class="db-product-grid" aria-live="polite"><p class="db-product-state">상품을 불러오는 중이에요.</p></div>
+      </section>
+      <section class="section container">
+        ${head('지금 라이브 중', null, ' <span class="live-dot"></span>')}
         ${chipBar()}
         ${row('live-row', 'live', 202)}
       </section>
       <section class="section container">
-        ${head('라이브 혜택', '#/benefit', '', '라이브에서만 쓸 수 있는 쿠폰을 먼저 받아두세요')}
+        ${head('라이브 혜택', null, '', '라이브에서만 쓸 수 있는 쿠폰을 먼저 받아두세요')}
         <div class="coupons">${D.COUPONS.map(couponCard).join('')}</div>
       </section>
       <section class="section section--soft">
         <div class="container">
-          ${head('라이브 예고', '#/schedule', '', '알림을 신청하면 방송 시작 전에 알려드려요')}
+          ${head('라이브 예고', null, '', '알림을 신청하면 방송 시작 전에 알려드려요')}
           ${row('sched-row', 'sched', 103)}
         </div>
       </section>
       <section class="section container">
-        ${head('숏클립', '#/clip', '', '짧게 보고 바로 쇼핑하세요')}
+        ${head('숏클립', null, '', '짧게 보고 바로 쇼핑하세요')}
         ${row('clip-row', 'clip', 160)}
       </section>
       <section class="section container">
-        ${head('다시보기', '#/live', '', '놓친 라이브도 혜택 그대로')}
-        <div class="grid" data-list="replay"></div>
+        ${head('다시보기', null, '', '놓친 라이브도 혜택 그대로')}
+        <div class="grid" data-list="replay" data-ctx></div>
         <div class="more-wrap"><button class="btn-more" id="replayMore" data-action="replay-more">더보기${icon('chevD')}</button></div>
       </section>`,
 
-    live: () => `
-      <section class="page container">
-        <div class="page__head">
-          <div><h1>라이브 <span class="live-dot"></span></h1><p>지금 <b>${D.LIVES.length}개</b>의 라이브가 방송 중이에요</p></div>
-          <div class="seg">${[['popular', '시청자순'], ['latest', '최신순']].map(([k, l]) =>
-            `<button data-sort="${k}" class="${state.sort === k ? 'is-active' : ''}">${l}</button>`).join('')}</div>
-        </div>
-        ${chipBar()}
-        <div class="grid" data-list="live-grid"></div>
-        <div class="section__head section__head--sub"><div><h2>다시보기</h2><p>최근 일주일 동안 방송된 라이브</p></div></div>
-        <div class="grid" data-list="replay-all"></div>
-      </section>`,
-
-    clip: () => `
-      <section class="page container">
-        <div class="page__head"><div><h1>숏클립</h1><p>1분 안에 핵심만, 보고 바로 구매하세요</p></div></div>
-        ${chipBar()}
-        <div class="grid grid--clip" data-list="clip-grid"></div>
-      </section>`,
-
-    schedule: () => {
-      const days = [...new Set(D.SCHEDULE.map(x => dayDiff(x.startAt)))];
-      if (!days.includes(state.schedDay)) state.schedDay = days[0];
-      return `
-      <section class="page container">
-        <div class="page__head"><div><h1>라이브 예고</h1><p>알림을 신청한 방송 <b id="alarmTotal">${state.alarms.size}개</b></p></div></div>
-        <div class="day-tabs" role="tablist">${days.map(k => {
-          const ts = D.SCHEDULE.find(x => dayDiff(x.startAt) === k).startAt, d = new Date(ts);
-          return `<button class="day-tab ${k === state.schedDay ? 'is-active' : ''}" data-sday="${k}" role="tab"><b>${k === 0 ? '오늘' : k === 1 ? '내일' : DOW[d.getDay()] + '요일'}</b><span>${d.getMonth() + 1}.${d.getDate()}</span></button>`;
-        }).join('')}</div>
-        <div class="sched-list" data-list="sched-day"></div>
-      </section>`;
-    },
-
-    benefit: () => {
-      const deals = [...D.LIVES, ...D.SCHEDULE]
-        .flatMap(it => it.products.map(p => ({ it, p })))
-        .sort((a, b) => b.p.discount - a.p.discount)
-        .slice(0, 12);
-      return `
-      <section class="page container">
-        <div class="page__head"><div><h1>라이브 혜택</h1><p>쿠폰을 받고 라이브 특가 상품을 더 저렴하게 만나보세요</p></div></div>
-        <div class="coupons coupons--big">${D.COUPONS.map(couponCard).join('')}</div>
-        <div class="section__head section__head--sub"><div><h2>할인율 TOP 라이브 특가</h2><p>지금 방송 중이거나 곧 시작하는 라이브의 대표 특가</p></div></div>
-        <div class="deals">${deals.map(({ it, p }, i) => `
-          <article class="deal" data-open="${it.id}" tabindex="0">
-            <span class="deal__rank">${i + 1}</span>
-            <span class="deal__thumb" style="--c1:${it.theme[0]};--c2:${it.theme[1]}">${thumb(p, 200)}</span>
-            <div class="deal__info">
-              <p class="deal__badge ${it.type === 'upcoming' ? 'deal__badge--upcoming' : ''}">${it.type === 'live' ? '● LIVE' : '예고 · ' + startLabel(it.startAt)}</p>
-              <p class="deal__name">${esc(p.name)}</p>
-              <p class="deal__price"><em>${p.discount}%</em><b>${fmt(sale(p))}원</b><s>${fmt(p.price)}원</s></p>
-              ${chLine(it)}
-            </div>
-          </article>`).join('')}
-        </div>
-      </section>`;
-    },
-
     search: params => {
       const q = (params.get('q') || '').trim();
-      const res = searchAll(q);
-      const groups = [['live', '라이브'], ['upcoming', '예고'], ['clip', '숏클립'], ['replay', '다시보기']]
-        .map(([t, label]) => [label, res.filter(x => x.type === t)]).filter(([, arr]) => arr.length);
       return `
       <section class="page container">
-        <div class="page__head"><div><h1>‘${esc(q)}’ 검색 결과</h1><p>총 <b>${res.length}개</b>의 방송을 찾았어요</p></div></div>
-        ${groups.length ? groups.map(([label, arr]) => `
-          <div class="section__head section__head--sub"><div><h2>${label} <span style="color:var(--text-3);font-weight:600">${arr.length}</span></h2></div></div>
-          <div class="grid ${arr[0].type === 'clip' ? 'grid--clip' : ''}">${arr.map(anyCard).join('')}</div>`).join('')
-        : `<div class="empty"><div class="empty__icon">🔍</div><p>검색 결과가 없어요</p><span>다른 키워드로 검색해 보세요</span></div>`}
+        <div class="page__head"><div><h1>${q ? `‘${esc(q)}’ 상품 검색 결과` : '상품 검색'}</h1><p>Enshora 상품 DB에서 검색합니다.</p></div></div>
+        <section class="db-search-section" aria-labelledby="dbSearchTitle">
+          <div class="section__head section__head--sub"><div><h2 id="dbSearchTitle">상품 검색 결과 <span id="dbSearchCount" style="color:var(--text-3);font-weight:600">0개</span></h2><p>Enshora 상품 DB에서 찾은 결과</p></div></div>
+          <div id="dbSearchProducts" class="db-product-grid" aria-live="polite"><p class="db-product-state">상품을 검색하고 있어요.</p></div>
+        </section>
       </section>`;
     },
   };
@@ -405,17 +348,78 @@ import { connectChat } from './chat-api.js';
   /* ---------------- 라우터 ---------------- */
   const app = $('#app');
   function route() {
+    productRequestController?.abort();
     const hash = location.hash.replace(/^#\/?/, '') || 'home';
     const [name, qs] = hash.split('?');
+    const params = new URLSearchParams(qs || '');
     state.route = VIEWS[name] ? name : 'home';
-    app.innerHTML = VIEWS[state.route](new URLSearchParams(qs || ''));
+    app.innerHTML = VIEWS[state.route](params);
     $$('.gnb a').forEach(a => a.classList.toggle('is-active', a.dataset.route === state.route));
     $('#header').classList.remove('is-search');
     hideSearchPanel();
     refreshLists();
     initHero();
     bindRows();
+    if (state.route === 'home') {
+      void loadDbProductCards('dbHomeProducts', '/api/products?limit=10');
+    } else if (state.route === 'search') {
+      const query = (params.get('q') || '').trim();
+      if (query) {
+        void loadDbProductCards(
+          'dbSearchProducts',
+          `/api/products/search?q=${encodeURIComponent(query)}&limit=20`,
+          'dbSearchCount',
+        );
+      } else {
+        $('#dbSearchProducts').innerHTML = '<p class="db-product-state">검색어를 입력해 주세요.</p>';
+      }
+    }
     window.scrollTo(0, 0);
+  }
+
+  async function loadDbProductCards(containerId, url, countId = null) {
+    const container = document.getElementById(containerId);
+    if (!container) return;
+    const controller = new AbortController();
+    productRequestController = controller;
+    container.innerHTML = '<p class="db-product-state">상품을 불러오는 중이에요.</p>';
+    if (countId) document.getElementById(countId).textContent = '조회 중';
+
+    try {
+      const response = await fetch(url, { cache: 'no-store', signal: controller.signal });
+      const result = await response.json().catch(() => null);
+      if (!response.ok || !Array.isArray(result?.items)) {
+        throw new Error('상품 정보를 불러오지 못했어요. 백엔드와 DB 실행 상태를 확인해 주세요.');
+      }
+      if (controller.signal.aborted || !container.isConnected) return;
+      if (countId) document.getElementById(countId).textContent = `${result.items.length}개`;
+      container.innerHTML = result.items.length
+        ? result.items.map(product => {
+          const imagePath = productDemoImage(product.product_key);
+          return `
+            <article class="db-product-card">
+              <div class="db-product-card__media">
+                <img
+                  class="db-product-card__image"
+                  src="${esc(imagePath)}"
+                  alt="${esc(product.name)} 예시 이미지"
+                  loading="lazy"
+                  decoding="async"
+                >
+                <span class="db-product-card__image-badge">데모 이미지</span>
+              </div>
+              <span class="db-product-card__label">Enshora 상품</span>
+              <h3>${esc(product.name)}</h3>
+              <p class="db-product-card__price">${fmt(product.price)}원</p>
+              <p class="db-product-card__meta">상품 ${esc(product.product_key)} · 방송 ${esc(product.broadcast_key)}</p>
+            </article>`;
+        }).join('')
+        : '<p class="db-product-state">조건에 맞는 상품이 없어요.</p>';
+    } catch (error) {
+      if (controller.signal.aborted || !container.isConnected) return;
+      if (countId) document.getElementById(countId).textContent = '조회 실패';
+      container.innerHTML = `<p class="db-product-state">${esc(error instanceof Error ? error.message : '상품 정보를 불러오지 못했어요.')}</p>`;
+    }
   }
 
   /* ---------------- 히어로 캐러셀 ---------------- */
@@ -554,8 +558,8 @@ import { connectChat } from './chat-api.js';
   function updateBadges() {
     const a = $('#alarmCount'), c = $('#cartCount');
     const cartQty = state.cart.reduce((s, r) => s + r.qty, 0);
-    a.textContent = state.alarms.size; a.hidden = !state.alarms.size;
-    c.textContent = cartQty > 99 ? '99+' : cartQty; c.hidden = !cartQty;
+    if (a) { a.textContent = state.alarms.size; a.hidden = !state.alarms.size; }
+    if (c) { c.textContent = cartQty > 99 ? '99+' : cartQty; c.hidden = !cartQty; }
   }
 
   /* ---------------- 장바구니 ---------------- */
@@ -629,30 +633,16 @@ import { connectChat } from './chat-api.js';
   function closeCart() {
     const c = $('#cart');
     c.classList.remove('is-open'); c.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('no-scroll');
+    if (!$('#player').classList.contains('is-open')) document.body.classList.remove('no-scroll');
   }
 
   /* ---------------- 검색 ---------------- */
-  function searchAll(q) {
-    q = q.trim().toLowerCase();
-    if (!q) return [];
-    return [...ITEMS.values()].filter(it =>
-      [it.title, ch(it).name, catName(it.category), ...it.products.map(p => p.name)].join(' ').toLowerCase().includes(q));
-  }
-  const TYPE_LABEL = { live: '<b>LIVE</b>', upcoming: '예고', clip: '숏클립', replay: '다시보기' };
   function renderSearchPanel() {
     const panel = $('#searchPanel'), q = $('#searchInput').value.trim();
     if (!q) {
       panel.innerHTML = `<p class="sp__label">인기 검색어</p><div class="sp__kw">${D.KEYWORDS.map(k => `<button type="button" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
     } else {
-      const res = searchAll(q).slice(0, 6);
-      panel.innerHTML = res.length
-        ? `<p class="sp__label">방송 바로가기</p>${res.map(it => `
-            <button type="button" class="sp__item" data-sres="${it.id}">
-              <span class="sp__thumb">${media(it, { size: 120 })}</span>
-              <span class="sp__text"><span class="sp__title">${esc(it.title)}</span><span class="sp__sub">${TYPE_LABEL[it.type]} · ${esc(ch(it).name)}${it.type === 'upcoming' ? ' · ' + startLabel(it.startAt) : ''}</span></span>
-            </button>`).join('')}`
-        : `<p class="sp__empty">‘${esc(q)}’에 해당하는 방송이 없어요</p>`;
+      panel.innerHTML = `<p class="sp__label">상품 DB 검색</p><p class="sp__empty">Enter를 누르면 ‘${esc(q)}’ 상품을 검색해요.</p>`;
     }
     panel.hidden = false;
   }
@@ -671,55 +661,53 @@ import { connectChat } from './chat-api.js';
   const player = $('#player'), stage = $('#stage'), stageMedia = $('#stageMedia');
   const chatList = $('#chatList'), chatInput = $('#chatInput'), hearts = $('#hearts');
   const panel = $('#panel'), sheetDim = $('.sheet-dim');
-  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0 };
+  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0, lastFocus: null };
   const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
-
-  const chatButton = $('#chatForm button[type="submit"]');
-  let chat;
 
   function stopTimers() {
     Object.values(P.t).forEach(id => { clearTimeout(id); clearInterval(id); });
     P.t = {};
   }
 
-  function broadcastUrl(it) {
-    return `/live/${it.routeId}`;
-  }
-
-  function openBroadcast(id) {
+  function openPlayer(id, ids) {
     const it = ITEMS.get(id);
-    if (it) window.top.location.assign(broadcastUrl(it));
+    if (!it) return;
+    P.list = ids && ids.includes(id) ? ids : [id];
+    P.idx = P.list.indexOf(id);
+    P.lastFocus = document.activeElement;
+    player.classList.add('is-open');
+    player.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('no-scroll', 'player-open');
+    hideSearchPanel();
+    load(it);
+    $('.player__close').focus({ preventScroll: true });
   }
 
-  function renderBroadcast(routeId) {
-    $('#header').hidden = true;
-    $('.footer').hidden = true;
-    const it = D.BROADCASTS.get(routeId);
-    if (!it) {
-      app.innerHTML = `<div class="container page"><h1>방송을 찾을 수 없어요</h1>
-        <a href="/" target="_top">엔쇼라 홈으로</a></div>`;
-      return;
-    }
-
-    app.hidden = true;
-    player.hidden = false;
-    document.title = `${it.title} | 엔쇼라`;
-    P.list = [...ITEMS.values()].filter(item => item.type === it.type).map(item => item.id);
-    P.idx = P.list.indexOf(it.id);
-    load(it);
+  function closePlayer() {
+    stopTimers();
+    player.classList.remove('is-open');
+    player.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('no-scroll', 'player-open');
+    stageMedia.innerHTML = '';
+    hearts.innerHTML = '';
+    togglePanel(false);
+    P.item = null;
+    if (new URLSearchParams(location.search).has('watch')) history.replaceState(null, '', location.pathname + location.hash);
+    if (P.lastFocus && P.lastFocus.focus) P.lastFocus.focus({ preventScroll: true });
   }
 
   function go(delta) {
     const n = P.idx + delta;
     if (n < 0) return toast('첫 번째 방송이에요');
     if (n >= P.list.length) return toast('마지막 방송이에요');
-    openBroadcast(P.list[n]);
+    P.idx = n;
+    load(ITEMS.get(P.list[n]), delta);
   }
 
   const BADGE = { live: ['LIVE', 'badge-live'], replay: ['다시보기', 'badge-gray'], clip: ['숏클립', 'badge-gray'], upcoming: ['예고', 'badge-brand'] };
   const PLACEHOLDER = { live: '채팅을 입력해주세요', replay: '다시보기에서는 채팅을 할 수 없어요', clip: '숏클립에서는 채팅을 할 수 없어요', upcoming: '방송이 시작되면 채팅할 수 있어요' };
 
-  function load(it) {
+  function load(it, dir = 0) {
     stopTimers();
     P.item = it;
     const c = ch(it);
@@ -730,6 +718,9 @@ import { connectChat } from './chat-api.js';
     stageMedia.innerHTML = media(it, { play: true, size: 720 });
     const v = $('video', stageMedia);
     if (v) v.play().catch(() => {});
+    if (dir && stageMedia.animate) {
+      stageMedia.animate([{ transform: `translateY(${dir * 60}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    }
 
     $('#stAvatar').innerHTML = avatar(c, 'avatar--lg');
     $('#stChannel').textContent = c.name;
@@ -757,11 +748,10 @@ import { connectChat } from './chat-api.js';
     chatList.innerHTML = '';
     hearts.innerHTML = '';
     chatInput.value = '';
-    setChatStatus(PLACEHOLDER[it.type], false);
-    chat?.close();
-    chat = undefined;
+    chatInput.disabled = it.type !== 'live';
+    chatInput.placeholder = PLACEHOLDER[it.type];
 
-    if (it.type === 'live') startChat(it.routeId);
+    if (it.type === 'live' || it.type === 'replay') startChat();
     if (it.type === 'live') startHearts();
     if (it.type === 'replay' || it.type === 'clip') startProgress();
     if (it.type === 'upcoming') startCountdown();
@@ -781,33 +771,33 @@ import { connectChat } from './chat-api.js';
   }
 
   /* 채팅 */
-  function setChatStatus(text, canSend) {
-    chatInput.placeholder = text;
-    chatInput.disabled = chatButton.disabled = !canSend;
+  function randomChat() {
+    const it = P.item, r = Math.random();
+    if (r < 0.07) return { kind: 'event', text: `${pick(D.NICKS)}님이 ${pick(it.products).name}을(를) 구매했어요 🛍️` };
+    if (r < 0.13 && it.type === 'live') return { kind: 'host', nick: ch(it).name, text: pick(D.HOST_TALK) };
+    return { nick: pick(D.NICKS), text: pick(D.CHAT_POOL) };
   }
-
-  function addChat(message) {
-    const line = document.createElement('p');
-    line.className = 'chat';
-    const author = document.createElement('b');
-    author.textContent = message.login_id;
-    line.append(author, message.body);
-    chatList.appendChild(line);
+  function addChat(m, instant = false) {
+    const el = document.createElement('p');
+    el.className = `chat${m.kind ? ` chat--${m.kind}` : ''}${instant ? ' no-anim' : ''}`;
+    if (m.kind === 'event') el.textContent = m.text;
+    else el.innerHTML = `${m.kind === 'host' ? '<i>호스트</i>' : ''}<b>${esc(m.nick)}</b>${esc(m.text)}`;
+    chatList.appendChild(el);
     while (chatList.children.length > 60) chatList.firstElementChild.remove();
     chatList.scrollTop = chatList.scrollHeight;
   }
-
-  function startChat(broadcastKey) {
-    chat = connectChat(broadcastKey, {
-      onStatus: setChatStatus,
-      onMessage: addChat,
-    });
+  function startChat() {
+    for (let i = 0; i < 8; i++) addChat(randomChat(), true);
+    const loop = () => { addChat(randomChat()); P.t.chat = setTimeout(loop, rand(600, 1900)); };
+    P.t.chat = setTimeout(loop, 700);
   }
-
-  window.addEventListener('pagehide', () => chat?.close());
-  window.addEventListener('pageshow', event => {
-    if (event.persisted && P.item?.type === 'live') startChat(P.item.routeId);
-  });
+  function sendChat(text) {
+    const it = P.item;
+    addChat({ kind: 'me', nick: '나', text });
+    setTimeout(() => {
+      if (P.item === it) addChat({ kind: 'host', nick: ch(it).name, text: pick(D.HOST_REPLY) });
+    }, rand(1200, 2400));
+  }
 
   /* 하트 */
   function spawnHeart(mine) {
@@ -931,7 +921,8 @@ import { connectChat } from './chat-api.js';
   }
 
   function share() {
-    const url = new URL(broadcastUrl(P.item), location.origin).href;
+    const id = P.item.id;
+    const url = `${location.href.split(/[?#]/)[0]}?watch=${id}`;
     const done = () => toast('방송 링크를 복사했어요. 친구에게 공유해 보세요!');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => toast(url));
     else toast(url);
@@ -963,7 +954,9 @@ import { connectChat } from './chat-api.js';
   $('#chatForm').addEventListener('submit', e => {
     e.preventDefault();
     const text = chatInput.value.trim();
-    if (text && chat?.send(text)) chatInput.value = '';
+    if (!text || !P.item || P.item.type !== 'live') return;
+    chatInput.value = '';
+    sendChat(text);
   });
 
   $('#stProgress').addEventListener('click', e => {
@@ -974,7 +967,12 @@ import { connectChat } from './chat-api.js';
   });
 
   /* ---------------- 이벤트 위임 ---------------- */
+  function openFrom() {
+    toast('라이브 상세 화면은 OpenDesign 화면을 반영한 뒤 연결할게요.');
+  }
+
   const ACTIONS = {
+    'close-player': closePlayer,
     'prev-item': () => go(-1),
     'next-item': () => go(1),
     'like': like,
@@ -985,14 +983,14 @@ import { connectChat } from './chat-api.js';
     'open-cart': openCart,
     'close-cart': closeCart,
     'checkout': () => toast('데모 버전이라 실제 결제는 진행되지 않아요 🙂'),
-    'login': () => window.top.location.assign('/login'),
+    'login': () => { window.location.href = '/login.html'; },
     'logout': () => {
       sessionStorage.removeItem('enshora.auth');
-      window.top.location.reload();
+      window.location.reload();
     },
     'hero-prev': () => goHero(hero.idx - 1),
     'hero-next': () => goHero(hero.idx + 1),
-    'hero-open': () => openBroadcast(hero.items[hero.idx].id),
+    'hero-open': () => toast('라이브 상세 화면은 OpenDesign 화면을 반영한 뒤 연결할게요.'),
     'replay-more': () => { state.replayLimit += 10; refreshLists(); },
     'search-toggle': () => {
       const h = $('#header');
@@ -1000,6 +998,59 @@ import { connectChat } from './chat-api.js';
       if (h.classList.contains('is-search')) { $('#searchInput').focus(); renderSearchPanel(); } else hideSearchPanel();
     },
   };
+
+  function setLoggedInButton(loginId) {
+    const loginButton = $('.btn-login');
+    if (!loginButton) return;
+    loginButton.textContent = loginId;
+    loginButton.dataset.action = 'logout';
+  }
+
+  async function syncSessionWithApi() {
+    let session;
+    try {
+      session = JSON.parse(sessionStorage.getItem('enshora.auth'));
+    } catch {
+      sessionStorage.removeItem('enshora.auth');
+      return;
+    }
+    if (
+      !session?.access_token
+      || !session?.user?.login_id
+      || !Number.isFinite(session.expires_at)
+      || session.expires_at <= Date.now()
+    ) {
+      if (session) sessionStorage.removeItem('enshora.auth');
+      return;
+    }
+
+    setLoggedInButton(session.user.login_id);
+    try {
+      const response = await fetch('/api/me', {
+        headers: { Authorization: `Bearer ${session.access_token}` },
+        cache: 'no-store',
+      });
+      if (!response.ok) {
+        sessionStorage.removeItem('enshora.auth');
+        const loginButton = $('.btn-login');
+        if (loginButton) {
+          loginButton.textContent = '로그인';
+          loginButton.dataset.action = 'login';
+        }
+        return;
+      }
+      const user = await response.json();
+      if (user?.login_id) {
+        session.user = user;
+        sessionStorage.setItem('enshora.auth', JSON.stringify(session));
+        setLoggedInButton(user.login_id);
+      }
+    } catch {
+      // API가 잠시 끊겨도 저장된 로그인 표시를 유지하고 다음 페이지 진입 때 다시 확인합니다.
+    }
+  }
+
+  void syncSessionWithApi();
 
   document.addEventListener('click', e => {
     const t = e.target;
@@ -1010,31 +1061,20 @@ import { connectChat } from './chat-api.js';
     if ((el = t.closest('[data-buy]'))) { const [id, i] = el.dataset.buy.split(':'); return addToCart(id, Number(i)); }
     if ((el = t.closest('[data-coupon]'))) return claimCoupon(el.dataset.coupon);
     if ((el = t.closest('[data-cat]'))) { state.category = el.dataset.cat; state.replayLimit = 10; return refreshLists(); }
-    if ((el = t.closest('[data-sort]'))) {
-      state.sort = el.dataset.sort;
-      $$('[data-sort]').forEach(b => b.classList.toggle('is-active', b === el));
-      return refreshLists();
-    }
-    if ((el = t.closest('[data-sday]'))) {
-      state.schedDay = Number(el.dataset.sday);
-      $$('[data-sday]').forEach(b => b.classList.toggle('is-active', b === el));
-      return refreshLists();
-    }
     if ((el = t.closest('[data-row]'))) {
       const track = $('.row__track', el.closest('.row'));
       return track.scrollBy({ left: Number(el.dataset.row) * track.clientWidth * 0.85, behavior: 'smooth' });
     }
     if ((el = t.closest('.hcard'))) {
       const i = Number(el.dataset.hidx);
-      return openBroadcast(hero.items[i].id);
+      return i === hero.idx ? ACTIONS['hero-open']() : goHero(i);
     }
     if ((el = t.closest('[data-ptab]'))) return setPanelTab(el.dataset.ptab);
     if ((el = t.closest('[data-qty]'))) return changeQty(el.dataset.qty);
     if ((el = t.closest('[data-remove]'))) return removeCart(el.dataset.remove);
     if ((el = t.closest('[data-kw]'))) return goSearch(el.dataset.kw);
-    if ((el = t.closest('[data-sres]'))) return openBroadcast(el.dataset.sres);
     if ((el = t.closest('[data-action]'))) { const fn = ACTIONS[el.dataset.action]; return fn && fn(el, e); }
-    if ((el = t.closest('[data-open]'))) return openBroadcast(el.dataset.open);
+    if ((el = t.closest('[data-open]'))) return openFrom(el);
   });
 
   document.addEventListener('keydown', e => {
@@ -1042,9 +1082,10 @@ import { connectChat } from './chat-api.js';
     if (e.key === 'Escape') {
       if ($('#cart').classList.contains('is-open')) return closeCart();
       if (panel.classList.contains('is-open')) return togglePanel(false);
+      if (player.classList.contains('is-open')) return closePlayer();
       return hideSearchPanel();
     }
-    if (P.item && !typing && !$('#cart').classList.contains('is-open')) {
+    if (player.classList.contains('is-open') && !typing && !$('#cart').classList.contains('is-open')) {
       if (e.key === 'ArrowDown') { e.preventDefault(); return go(1); }
       if (e.key === 'ArrowUp') { e.preventDefault(); return go(-1); }
       if (e.key.toLowerCase() === 'l') return like();
@@ -1071,17 +1112,7 @@ import { connectChat } from './chat-api.js';
       if (isDesktop()) { panel.classList.remove('is-open'); sheetDim.classList.remove('is-open'); }
     }, 120);
   });
-  const params = new URLSearchParams(location.search);
-  const routeId = params.get('broadcast');
-  if (routeId === null) window.addEventListener('hashchange', () => {
-    route();
-    if (window.parent !== window && window.parent.location.pathname === '/') {
-      const { history, location: parentLocation } = window.parent;
-      const url = new URL(parentLocation.href);
-      url.hash = location.hash;
-      history.replaceState(history.state, '', url);
-    }
-  });
+  window.addEventListener('hashchange', () => { if (player.classList.contains('is-open')) closePlayer(); route(); });
 
   /* ---------------- 실시간 갱신 (시청자 수, 예고 시간) ---------------- */
   setInterval(() => {
@@ -1112,8 +1143,5 @@ import { connectChat } from './chat-api.js';
   /* ---------------- 시작 ---------------- */
   $$('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
   updateBadges();
-  const legacyBroadcast = ITEMS.get(params.get('watch'));
-  if (routeId !== null) renderBroadcast(routeId);
-  else if (legacyBroadcast) window.top.location.replace(broadcastUrl(legacyBroadcast));
-  else route();
+  route();
 })();

@@ -40,9 +40,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await run_in_threadpool(database.dispose)
 
-    app = FastAPI(
-        title=f"Live Commerce API [{settings.deployment_color}]", lifespan=lifespan
-    )
+    app = FastAPI(title=f"Enshora API [{settings.deployment_color}]", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
     app.state.chat = ChatService()

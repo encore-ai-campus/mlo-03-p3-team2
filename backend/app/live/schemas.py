@@ -12,3 +12,8 @@ class ProductSearchItem(BaseModel):
 class ProductSearchPage(BaseModel):
     items: list[ProductSearchItem]
     next_after_id: int | None
+
+
+class ProductPage(BaseModel):
+    items: list[ProductSearchItem]
+    next_after_id: int | None

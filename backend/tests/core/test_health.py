@@ -39,6 +39,6 @@ async def test_health_and_docs_show_deployment_color(
     assert health.json() == {"status": "ok", "deployment_color": expected_color}
     assert health.headers["cache-control"] == "no-store"
     assert docs.status_code == 200
-    assert f"Live Commerce API [{expected_color}]" in docs.text
+    assert f"Enshora API [{expected_color}]" in docs.text
     assert schema.status_code == 200
     assert "get" in schema.json()["paths"]["/health"]

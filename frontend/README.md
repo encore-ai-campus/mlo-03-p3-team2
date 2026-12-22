@@ -1,52 +1,36 @@
-# 엔쇼라 프론트엔드
+# Enshora 프론트엔드
 
-쇼핑라이브와 냉장고 연계 추천 서비스의 프런트엔드입니다. Vue 3와 Vite를 사용합니다.
+Vite 기반 정적 HTML·CSS·JavaScript 화면입니다. `frontend/index.html`이 유일한 메인 진입점이며, 이전 Vue 목업 화면과 중복 Enshora 화면은 삭제했습니다.
 
 ## 실행
 
-```bash
+`backend/`에서 API와 DB를 먼저 실행하고, 아래 명령을 `frontend/`에서 실행합니다.
+
+```powershell
 npm install
 npm run dev
 ```
 
-## 현재 구현
+Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본 포트가 사용 중이면 Vite가 다음 포트를 안내합니다.
 
-- `/`: 엔쇼라 홈. `/#/live`, `/#/clip`, `/#/schedule`, `/#/benefit`에서 각 목록을,
-  `/#/search?q=검색어`에서 목업 데이터의 검색 결과를 표시
-- `/shows`: Enshora 라이브·다시보기 방송 목록, 유형 필터, 로그인·회원가입 이동.
-  새 홈에서는 연결하지 않으며 주소로 직접 접근합니다. 없는 주소는 엔쇼라 홈(`/`)으로 이동
-- `/liveon/index.html`: 엔쇼라 홈 목업 (홈, 라이브, 숏클립, 예고, 혜택, 검색)
-- `/login`: 라이브 커머스 목업 스타일의 로그인 화면. `/api/login` 인증 후 `returnTo` 쿼리의 앱 내부
-  경로(없으면 엔쇼라 홈)로 이동, 아이디 기억하기, 중복 제출 방지
-- `/signup`: 아이디·이메일·비밀번호 입력, 백엔드와 같은 형식 확인, 비밀번호 일치 확인
-  후 `/api/signup`으로 전송하고 성공하면 로그인 화면으로 이동해 완료 안내 표시
-- 엔쇼라 홈 헤더의 로그인·회원가입 버튼도 위 두 화면으로 연결됩니다.
-- 방송 목록과 인증 화면은 데스크톱·모바일 화면 크기에 맞춰 반응형으로 표시
-- `/shows` 상품명 검색과 상품 상세 목업 이동. [로컬 DB 및 API 실행 안내](../backend/docs/product-search.md)
-- `/live/:id`: 숫자 ID를 사용하는 방송 상세 주소. 홈 데모의 방송은 기존 세로형
-  플레이어 전용 페이지에서 열립니다. 감귤 방송은 `/live/102`에서 직접 열 수 있습니다.
-- `/live/1`: [WebRTC 라이브 시청과 개발용 송출 테스트](../backend/docs/live-webrtc.md)
-- `/studio`에서 송출할 목업 LIVE 방송(101~114)을 고릅니다. `/studio/{id}`에서 키 없이 송출하고 `/live/{id}`에서 시청합니다. [방송별 스튜디오 테스트](../backend/docs/live-webrtc.md#방송별-스튜디오-테스트)
+## 화면과 연동
 
-회원가입·로그인은 백엔드 API에 연결되어 있습니다. 중복 가입·인증 실패·입력 오류·DB 연결
-실패는 서버의 오류 메시지를 표시하고, 요청 중에는 중복 제출을 막습니다.
+| 주소 | 동작 | 연결 |
+| --- | --- | --- |
+| `/` 또는 `/#/home` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/#/search?q=검색어` | 상품 검색 | 상품명 `GET /api/products/search` |
+| `/login.html` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
+| `/signup.html` | 회원가입 | `POST /api/signup` |
 
-로그인 토큰과 만료 시각은 탭의 `sessionStorage`에 보관합니다. 새로고침 시 `/api/me`에
-`Authorization: Bearer <access_token>`으로 계정을 확인한 뒤 로그인 상태를 복원합니다.
-토큰 만료·복원 실패·로그아웃 시 세션을 지웁니다. 방송 목록에는 아이디와 로그아웃 버튼을
-표시합니다. 비밀번호는 저장하지 않으며, ‘아이디 기억하기’를 선택한 경우에만 아이디를
-`localStorage`에 저장합니다. 저장소가 제한된 브라우저에서는 현재 페이지에서만 유지됩니다.
+상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `public/liveon/assets/product-demo/`에 있습니다.
 
-백엔드를 `http://127.0.0.1:8000`에서 실행하면 Vite가 `/api` 요청을 전달합니다.
-백엔드 DB 설정과 `users` 테이블 준비는 [인증 API 문서](../backend/docs/auth.md)를 따릅니다.
-공용 DB에 대한 테이블 생성·변경 작업은 담당자 승인이 필요합니다.
+라이브·숏클립·예고·혜택 메뉴와 기존 Vue 화면은 제거했습니다. 홈 디자인 안에는 `liveon.zip` 템플릿의 정적 미리보기 콘텐츠가 남아 있습니다. 방송 데이터, 동영상 스트리밍, 관리자 업로드, Nginx 미디어 저장은 이 브랜치 범위에 포함하지 않습니다.
 
-다른 API 주소를 사용하려면 `.env.example`을 참고해 `.env`에
-`VITE_API_BASE_URL=http://127.0.0.1:8000/api`처럼 `/api`를 포함한 주소를 설정한 뒤
-개발 서버를 재시작합니다. 별도 출처를 사용하면 백엔드 CORS 설정도 필요합니다.
-운영 환경에서는 `/api/*`를 백엔드로 전달하거나 빌드 전에 API 주소를 설정합니다.
-`VITE_*` 값은 브라우저에 공개되므로 DB 비밀번호·관리자 가입키를 넣지 않습니다.
+## 빌드 확인
 
-`npm run test`로 API 요청·오류 처리 테스트를, `npm run build`로 Vue 빌드를 확인합니다.
+```powershell
+npm ci
+npm run build
+```
 
-채팅 연동, 냉장고 관리·추천, 관리자 대시보드는 후속 작업 범위입니다.
+Jenkins 프론트엔드 잡은 같은 `npm ci`와 `npm run build`를 실행하고, 생성된 `dist/`만 Nginx로 배포합니다. 프론트엔드 빌드에는 Python `requirements.txt`를 사용하지 않습니다.

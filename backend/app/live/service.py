@@ -1,5 +1,5 @@
 from app.live.repository import ProductRepository
-from app.live.schemas import ProductSearchPage
+from app.live.schemas import ProductPage, ProductSearchPage
 
 
 class ProductSearchService:
@@ -12,4 +12,17 @@ class ProductSearchService:
         return ProductSearchPage(
             items=items,
             next_after_id=items[-1].id if len(matches) > limit else None,
+        )
+
+
+class ProductCatalogService:
+    def __init__(self, repository: ProductRepository) -> None:
+        self.repository = repository
+
+    def list_products(self, after_id: int, limit: int) -> ProductPage:
+        products = self.repository.list_after_id(after_id, limit + 1)
+        items = products[:limit]
+        return ProductPage(
+            items=items,
+            next_after_id=items[-1].id if len(products) > limit else None,
         )

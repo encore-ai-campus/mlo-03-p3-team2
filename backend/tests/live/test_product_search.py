@@ -13,6 +13,7 @@ from app.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 SEARCH_PATH = "/api/products/search"
+PRODUCTS_PATH = "/api/products"
 
 
 @pytest.fixture
@@ -91,6 +92,35 @@ async def test_no_matches(client: AsyncClient) -> None:
     response = await client.get(SEARCH_PATH, params={"q": "바나나"})
     assert response.status_code == 200
     assert response.json() == {"items": [], "next_after_id": None}
+
+
+@pytest.mark.anyio
+async def test_product_list_uses_database_and_cursor(client: AsyncClient) -> None:
+    first = await client.get(PRODUCTS_PATH, params={"limit": 2})
+    assert first.status_code == 200
+    first_page = first.json()
+    assert [item["product_key"] for item in first_page["items"]] == [
+        "tomatoes",
+        "herbs",
+    ]
+    assert first_page["next_after_id"] == first_page["items"][-1]["id"]
+
+    second = await client.get(
+        PRODUCTS_PATH,
+        params={"after_id": first_page["next_after_id"], "limit": 2},
+    )
+    assert second.status_code == 200
+    assert [item["product_key"] for item in second.json()["items"]] == [
+        "pastaKit",
+        "mushrooms",
+    ]
+    assert second.json()["next_after_id"] is not None
+
+
+@pytest.mark.anyio
+async def test_product_list_rejects_invalid_parameters(client: AsyncClient) -> None:
+    response = await client.get(PRODUCTS_PATH, params={"limit": 51})
+    assert response.status_code == 422
 
 
 @pytest.mark.anyio

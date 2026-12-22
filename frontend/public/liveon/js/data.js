@@ -1,5 +1,5 @@
 /**
- * 엔쇼라 – 목업 데이터
+ * Enshora 화면에 사용하는 방송 목업 데이터
  * ------------------------------------------------------------
  * 실제 서비스에서는 이 파일을 API 응답으로 교체하면 됩니다.
  *
@@ -229,18 +229,5 @@ window.LO_DATA = (() => {
     '네 맞아요! 라이브 중에만 이 가격이에요', '반품·교환은 수령 후 7일 이내 가능해요',
   ];
 
-  // 저장된 알림과 장바구니에서 쓰는 기존 키를 유지하고 주소에는 숫자 ID를 사용합니다.
-  const BROADCASTS = new Map();
-  const groups = [[100, LIVES], [200, SCHEDULE], [300, CLIPS], [400, REPLAYS]];
-  for (const [base, items] of groups) {
-    for (const item of items) {
-      item.routeId = base + Number(item.id.slice(1));
-      BROADCASTS.set(String(item.routeId), item);
-    }
-  }
-
-  return {
-    CATEGORIES, CHANNELS, LIVES, SCHEDULE, CLIPS, REPLAYS, BROADCASTS,
-    COUPONS, KEYWORDS, NICKS, CHAT_POOL, HOST_TALK, HOST_REPLY,
-  };
+  return { CATEGORIES, CHANNELS, LIVES, SCHEDULE, CLIPS, REPLAYS, COUPONS, KEYWORDS, NICKS, CHAT_POOL, HOST_TALK, HOST_REPLY };
 })();

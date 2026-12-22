@@ -1,0 +1,16 @@
+export const ICONS = {
+  search: { body: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>' },
+  bell: { body: '<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>' },
+  bag: { body: '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/>' },
+  heart: { isFilled: true, body: '<path d="M12 21s-7.4-4.5-9.5-9C1 8.7 2.8 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3.2 1.7-2 3.1-3.2 5.3-3.2 3.9 0 5.7 4.2 4.2 7.5-2.1 4.5-9.5 9-9.5 9Z"/>' },
+  share: { body: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/>' },
+  eye: { strokeWidth: 2.2, body: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>' },
+  play: { isFilled: true, body: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/>' },
+  chevL: { strokeWidth: 2.2, body: '<path d="m15 18-6-6 6-6"/>' },
+  chevR: { strokeWidth: 2.2, body: '<path d="m9 18 6-6-6-6"/>' },
+  chevU: { strokeWidth: 2.2, body: '<path d="m18 15-6-6-6 6"/>' },
+  chevD: { strokeWidth: 2.2, body: '<path d="m6 9 6 6 6-6"/>' },
+  close: { strokeWidth: 2.2, body: '<path d="M18 6 6 18M6 6l12 12"/>' },
+  check: { strokeWidth: 2.6, body: '<path d="M20 6 9 17l-5-5"/>' },
+  download: { body: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>' },
+}

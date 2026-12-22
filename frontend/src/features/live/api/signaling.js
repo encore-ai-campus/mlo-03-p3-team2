@@ -1,9 +1,7 @@
-const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
+import { webSocketUrl } from '../../../shared/api'
 
 export function connectSignaling({ broadcastKey, role, onMessage, onClose }) {
-  const signalingPath = `/live/broadcasts/${encodeURIComponent(broadcastKey)}/signaling`
-  const url = new URL(apiBaseUrl + signalingPath, window.location.origin)
-  url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+  const url = webSocketUrl(`/live/broadcasts/${encodeURIComponent(broadcastKey)}/signaling`)
   const socket = new WebSocket(url)
 
   socket.onopen = () => socket.send(JSON.stringify({ role }))

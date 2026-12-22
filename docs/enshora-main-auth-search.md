@@ -2,14 +2,14 @@
 
 ## 화면 범위
 
-메인 디자인 기준은 `liveon.zip` 홈 템플릿입니다. 서비스 진입점은 `frontend/index.html`이며 로그인, 회원가입, 송출 스튜디오는 별도 HTML 화면으로 연결했습니다.
+메인 디자인 기준은 `liveon.zip` 홈 템플릿입니다. 모든 화면은 `frontend/index.html`에서 시작하는 Vue 앱이며 주소는 `frontend/src/router.js`에서 정합니다.
 
 | 화면 | 경로 | 연동 |
 | --- | --- | --- |
 | 메인 | `/` | 상품 목록 `GET /api/products`; 방송·클립 등의 홈 미리보기는 정적 템플릿 데이터 |
 | 상품·방송 검색 | `/search?q=검색어` | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
-| 로그인 | `/login.html` | `POST /api/login`, 홈 진입 시 `GET /api/me` |
-| 회원가입 | `/signup.html` | `POST /api/signup` |
+| 로그인 | `/login` | `POST /api/login`, 화면 이동 시 `GET /api/me` |
+| 회원가입 | `/signup` | `POST /api/signup` |
 
 기존 Vue 목업 화면, 이전 Enshora 화면 `frontend/public/enshora/`, 중복 경로 `frontend/public/liveon/enshora/`와 `frontend/public/liveon/index.html`을 제거했습니다. 라이브·숏클립·예고·혜택은 별도 메뉴로 연결하지 않습니다. 방송 카드는 `/live/{방송 번호}` 시청 화면으로 이동하고, 송출은 `/studio`에서 합니다. 이 화면의 코드는 `frontend/src/`에 있습니다.
 

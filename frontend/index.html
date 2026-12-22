@@ -1,155 +1,15 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-  <script>
-    // Nginx는 없는 경로를 이 파일로 처리하므로 스튜디오 주소를 별도 페이지로 넘깁니다.
-    if (/^\/studio(\/|$)/.test(location.pathname)) {
-      document.documentElement.hidden = true
-      location.replace('/studio.html#' + location.pathname)
-    }
-  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#ffffff" />
   <title>Enshora | 라이브로 만나는 쇼핑</title>
   <meta name="description" content="실시간 라이브 커머스 – Enshora" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
-  <link rel="stylesheet" href="/src/styles/style.css" />
 </head>
 <body>
-  <!-- ================= Header ================= -->
-  <header class="header" id="header">
-    <div class="header__inner container">
-      <a href="/" class="logo" aria-label="Enshora 홈">
-        <span class="logo__mark"><i></i>ON</span>
-        <span class="logo__text">Enshora</span>
-      </a>
-
-      <nav class="gnb" aria-label="주요 메뉴">
-        <a href="/" data-route="home">홈</a>
-      </nav>
-
-      <form class="search" id="searchForm" role="search" action="/search" method="get" autocomplete="off">
-        <input id="searchInput" name="q" type="search" placeholder="상품명 또는 방송 제목" aria-label="상품·방송 검색어" maxlength="80" />
-        <button type="submit" class="search__btn" aria-label="검색"><i data-icon="search"></i></button>
-        <div class="search__panel" id="searchPanel" hidden></div>
-      </form>
-
-      <div class="header__util">
-        <button class="icon-btn icon-btn--search" data-action="search-toggle" aria-label="검색 열기"><i data-icon="search"></i></button>
-        <button class="btn-login" data-action="login">로그인</button>
-        <a class="btn-login" href="/signup.html">회원가입</a>
-      </div>
-    </div>
-  </header>
-
-  <!-- ================= Page ================= -->
-  <main id="app" class="app"></main>
-
-  <!-- ================= Footer ================= -->
-  <footer class="footer">
-    <div class="container">
-      <div class="footer__top">
-        <a href="/" class="logo logo--sm"><span class="logo__mark"><i></i>ON</span><span class="logo__text">Enshora</span></a>
-        <ul class="footer__links">
-          <li><a href="/">이용약관</a></li>
-          <li><a href="/"><b>개인정보처리방침</b></a></li>
-          <li><a href="/">판매자 센터</a></li>
-          <li><a href="/">고객센터</a></li>
-        </ul>
-      </div>
-      <p>Enshora · 라이브 쇼핑</p>
-      <p class="footer__note">이 사이트는 HTML·CSS·JavaScript로 만든 라이브 커머스 학습용 데모입니다. 방송·상품·가격 정보는 모두 가상의 데이터입니다.</p>
-    </div>
-  </footer>
-
-  <!-- ================= Live Player ================= -->
-  <div class="player" id="player" role="dialog" aria-modal="true" aria-label="라이브 플레이어" aria-hidden="true">
-    <div class="player__bg" id="playerBg"></div>
-    <button class="player__close" data-action="close-player" aria-label="플레이어 닫기"><i data-icon="close"></i></button>
-
-    <div class="player__layout">
-      <div class="player__nav">
-        <button data-action="prev-item" id="navPrev" aria-label="이전 방송"><i data-icon="chevU"></i></button>
-        <button data-action="next-item" id="navNext" aria-label="다음 방송"><i data-icon="chevD"></i></button>
-      </div>
-
-      <section class="stage" id="stage" data-type="live">
-        <div class="stage__media" id="stageMedia"></div>
-        <div class="stage__shade"></div>
-
-        <div class="stage__top">
-          <div class="stage__channel">
-            <span id="stAvatar"></span>
-            <div class="stage__channel-text">
-              <strong id="stChannel"></strong>
-              <span id="stFollowers"></span>
-            </div>
-            <button class="btn-follow" id="stFollow" data-action="follow">+ 팔로우</button>
-          </div>
-          <div class="stage__status">
-            <span id="stBadge" class="badge-live">LIVE</span>
-            <span class="stage__meta" id="stMeta"></span>
-            <button class="badge-gray" id="streamAudio" type="button" hidden>소리 켜기</button>
-            <button class="badge-gray" id="replayToggle" type="button" data-action="replay-toggle" hidden>일시정지</button>
-          </div>
-          <div class="stage__progress" id="stProgress" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><i></i></div>
-          <h2 class="stage__title" id="stTitle"></h2>
-          <p class="stage__notice" id="stNotice"></p>
-        </div>
-
-        <div class="stage__countdown" id="stCountdown">
-          <p>방송 시작까지</p>
-          <strong id="stCount">00:00:00</strong>
-          <button class="btn-alarm btn-alarm--light" id="stAlarm" data-alarm=""><i data-icon="bell"></i><span>알림받기</span></button>
-        </div>
-
-        <div class="stage__chat" id="chatList" aria-live="off"></div>
-
-        <div class="stage__actions">
-          <button class="act" data-action="share" aria-label="공유하기"><span class="act__icon"><i data-icon="share"></i></span><span>공유</span></button>
-          <button class="act" data-action="toggle-panel" aria-label="상품 보기"><span class="act__icon"><i data-icon="bag"></i></span><span id="stProdCount">상품</span></button>
-          <button class="act act--like" id="likeBtn" data-action="like" aria-label="좋아요"><span class="act__icon"><i data-icon="heart"></i></span><span id="stLikes">0</span></button>
-        </div>
-        <div class="hearts" id="hearts" aria-hidden="true"></div>
-
-        <div class="stage__bottom">
-          <button class="product-pill" id="stPill" data-action="toggle-panel"></button>
-          <form class="chat-form" id="chatForm">
-            <input id="chatInput" maxlength="60" placeholder="채팅을 입력해주세요" aria-label="채팅 입력" />
-            <button type="submit">전송</button>
-          </form>
-        </div>
-      </section>
-
-      <div class="sheet-dim" data-action="close-panel"></div>
-      <aside class="panel" id="panel" aria-label="방송 정보">
-        <button class="panel__handle" data-action="close-panel" aria-label="닫기"></button>
-        <div class="panel__tabs" role="tablist">
-          <button class="is-active" data-ptab="products" role="tab">상품 <em id="pCount"></em></button>
-          <button data-ptab="benefits" role="tab">혜택</button>
-          <button data-ptab="notice" role="tab">공지</button>
-        </div>
-        <div class="panel__body" id="panelBody"></div>
-      </aside>
-    </div>
-  </div>
-
-  <!-- ================= Cart Drawer ================= -->
-  <div class="drawer" id="cart" aria-hidden="true">
-    <div class="drawer__dim" data-action="close-cart"></div>
-    <aside class="drawer__panel" role="dialog" aria-label="장바구니">
-      <header class="drawer__head">
-        <h2>장바구니</h2>
-        <button class="icon-btn" data-action="close-cart" aria-label="닫기"><i data-icon="close"></i></button>
-      </header>
-      <div class="drawer__body" id="cartBody"></div>
-      <footer class="drawer__foot" id="cartFoot"></footer>
-    </aside>
-  </div>
-
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
-
-  <script type="module" src="/src/legacy/app.js"></script>
-  <script type="module" src="/src/live.js"></script>
+  <div id="app"></div>
+  <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 <script setup>
-import { ref } from 'vue'
+import { onMounted, ref, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
@@ -7,21 +8,58 @@ import AppIcon from '../shared/components/AppIcon.vue'
 import AppLogo from '../shared/components/AppLogo.vue'
 import { useEventListener } from '../shared/hooks/useEventListener'
 
+const MENU = [
+  { id: '', name: '홈' },
+  { id: 'live', name: '라이브' },
+  { id: 'clip', name: '숏클립' },
+  { id: 'schedule', name: '예고' },
+  { id: 'benefit', name: '혜택' },
+]
+const HOME_SECTIONS = ['live', 'benefit', 'schedule', 'clip', 'replay'] // 홈에 표시되는 순서
+
+const route = useRoute()
 const { user, logout } = useSession()
-const isScrolled = ref(window.scrollY > 4)
+const header = useTemplateRef('header')
+const activeId = ref(null)
+const isScrolled = ref(false)
 const isSearchExpanded = ref(false)
 
-useEventListener(() => window, 'scroll', () => {
+// 헤더 바로 아래에 보이는 홈 구역의 메뉴를 강조한다.
+function syncScroll() {
   isScrolled.value = window.scrollY > 4
-}, { passive: true })
+  if (route.name !== 'home') {
+    activeId.value = null
+    return
+  }
+  const line = header.value.offsetHeight + 8
+  activeId.value = HOME_SECTIONS.findLast((id) => (
+    document.getElementById(id)?.getBoundingClientRect().top <= line
+  )) ?? ''
+}
+
+onMounted(syncScroll)
+watch(() => route.fullPath, syncScroll, { flush: 'post' })
+useEventListener(() => window, 'scroll', syncScroll, { passive: true })
 </script>
 
 <template>
-  <header class="header" :class="{ 'is-scrolled': isScrolled, 'is-search': isSearchExpanded }">
+  <header
+    ref="header"
+    class="header"
+    :class="{ 'is-scrolled': isScrolled, 'is-search': isSearchExpanded }"
+  >
     <div class="header__inner container">
       <AppLogo />
       <nav class="gnb" aria-label="주요 메뉴">
-        <RouterLink to="/" exact-active-class="is-active">홈</RouterLink>
+        <RouterLink
+          v-for="{ id, name } in MENU"
+          :key="id"
+          :to="id ? `/#${id}` : '/'"
+          :class="{ 'is-active': activeId === id }"
+          :aria-current="activeId === id ? 'location' : undefined"
+        >
+          {{ name }}
+        </RouterLink>
       </nav>
       <SearchBox v-model:expanded="isSearchExpanded" />
       <div class="header__util">

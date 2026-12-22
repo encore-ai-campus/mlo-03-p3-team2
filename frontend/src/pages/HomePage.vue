@@ -31,7 +31,7 @@ function selectCategory(id) {
 
 <template>
   <HeroCarousel />
-  <section class="section container">
+  <section id="live" class="section container">
     <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
     <div class="chips" role="tablist" aria-label="카테고리">
       <button
@@ -57,7 +57,7 @@ function selectCategory(id) {
       />
     </ScrollRow>
   </section>
-  <section class="section container">
+  <section id="benefit" class="section container">
     <SectionHead
       title="라이브 혜택"
       description="라이브에서만 쓸 수 있는 쿠폰을 먼저 받아두세요"
@@ -66,7 +66,7 @@ function selectCategory(id) {
       <CouponCard v-for="coupon in COUPONS" :key="coupon.id" :coupon="coupon" />
     </div>
   </section>
-  <section class="section section--soft">
+  <section id="schedule" class="section section--soft">
     <div class="container">
       <SectionHead
         title="라이브 예고"
@@ -77,13 +77,13 @@ function selectCategory(id) {
       </ScrollRow>
     </div>
   </section>
-  <section class="section container">
+  <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
     <ScrollRow :arrow-top="160">
       <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
     </ScrollRow>
   </section>
-  <section class="section container">
+  <section id="replay" class="section container">
     <SectionHead title="다시보기" description="놓친 라이브도 혜택 그대로" />
     <div class="grid">
       <BroadcastCard v-for="item in replays.slice(0, replayLimit)" :key="item.id" :item="item" />

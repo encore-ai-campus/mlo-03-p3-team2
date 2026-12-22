@@ -22,7 +22,8 @@
 
 /* ---------- reset ---------- */
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-html { -webkit-text-size-adjust: 100%; }
+/* /#live처럼 구역 주소로 바로 들어와도 고정된 헤더에 가리지 않게 한다. */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 1px); }
 body {
   font-family: var(--font); font-size: 15px; line-height: 1.45; color: var(--text); background: #fff;
   letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; word-break: keep-all;
@@ -674,6 +675,7 @@ svg { display: block; width: 100%; height: 100%; }
 
 @media (max-width: 767px) {
   :root { --header-h: 56px; }
+  html { scroll-padding-top: calc(var(--header-h) + 45px); } /* 메뉴 줄 44px 포함 */
   body { font-size: 14px; }
   .container { padding: 0 16px; }
 

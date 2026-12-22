@@ -51,13 +51,15 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 
 ## 시스템 아키텍처
 
-![시스템 아키텍처](docs/images/architecture.webp)
+![시스템 아키텍처](docs/images/architecture.png)
 
-- **요청 흐름**: HAProxy(SSL) → Nginx(프론트 정적 파일) / FastAPI(`/api`) → MariaDB
+- **서비스 흐름(실선)**: 웹 브라우저의 요청은 HAProxy(`haproxy-01`, SSL)로 들어옵니다. HAProxy는
+  화면 요청을 Nginx(프론트 정적 파일)로, `/api` 요청을 FastAPI로 보냅니다.
 - **Blue/Green 구성**: Blue(`nginx-01`·`fastapi-01`)와 Green(`nginx-02`·`fastapi-02`) 두 세트를
-  두고, 두 FastAPI 서버는 같은 DB(`db-01`)를 사용합니다.
-- **무중단 배포**: GitHub PR이 합쳐지면 Jenkins가 빌드·테스트한 뒤 비활성 세트에 먼저 배포하고,
-  HAProxy가 트래픽을 전환합니다. 한쪽 서버가 내려가면 다른 쪽으로 자동 장애조치합니다.
+  두고, 두 FastAPI 서버는 같은 MariaDB(`db-01`)를 사용합니다.
+- **배포 흐름(점선)**: 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 합쳐지면 Jenkins가 해당
+  영역을 빌드해 운영 중이 아닌 쪽 서버에 배포합니다. 이후 HAProxy가 새 버전으로 트래픽을
+  전환합니다.
 
 ### 기술 스택
 

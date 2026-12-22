@@ -108,6 +108,7 @@ async def test_partial_name_search_and_cursor(client: AsyncClient) -> None:
     assert first.status_code == 200
     page = first.json()
     assert len(page["items"]) == 1
+    assert page["total_count"] == 2
     assert page["items"][0]["name"] == "버섯 크림 파스타 밀키트"
     assert page["items"][0]["broadcast_key"] == "pasta"
     assert page["items"][0]["product_key"] == "pastaKit"
@@ -119,6 +120,7 @@ async def test_partial_name_search_and_cursor(client: AsyncClient) -> None:
     assert second.status_code == 200
     assert [item["name"] for item in second.json()["items"]] == ["갈색 양송이버섯"]
     assert second.json()["next_after_id"] is None
+    assert second.json()["total_count"] == 2
 
 
 @pytest.mark.anyio
@@ -129,13 +131,14 @@ async def test_like_special_characters_are_literal(
     response = await client.get(SEARCH_PATH, params={"q": keyword})
     assert response.status_code == 200
     assert [item["product_key"] for item in response.json()["items"]] == ["offer"]
+    assert response.json()["total_count"] == 1
 
 
 @pytest.mark.anyio
 async def test_no_matches(client: AsyncClient) -> None:
     response = await client.get(SEARCH_PATH, params={"q": "바나나"})
     assert response.status_code == 200
-    assert response.json() == {"items": [], "next_after_id": None}
+    assert response.json() == {"items": [], "next_after_id": None, "total_count": 0}
 
 
 @pytest.mark.anyio

@@ -1,6 +1,12 @@
 from sqlalchemy import Connection, text
 
-from app.live.schemas import ProductSearchItem
+from app.live.schemas import BroadcastSearchItem, ProductSearchItem
+
+
+def _contains_pattern(keyword: str) -> str:
+    # 검색어의 LIKE 와일드카드는 일반 문자로 처리합니다.
+    escaped = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+    return f"%{escaped}%"
 
 
 class ProductRepository:
@@ -10,8 +16,6 @@ class ProductRepository:
     def search_by_name(
         self, keyword: str, after_id: int, limit: int
     ) -> list[ProductSearchItem]:
-        # 검색어의 LIKE 와일드카드는 일반 문자로 처리합니다.
-        escaped = keyword.replace("!", "!!").replace("%", "!%").replace("_", "!_")
         rows = self.connection.execute(
             text(
                 "SELECT id, product_key, broadcast_key, name, price "
@@ -19,7 +23,7 @@ class ProductRepository:
                 "WHERE id > :after_id AND name LIKE :pattern ESCAPE '!' "
                 "ORDER BY id LIMIT :limit"
             ),
-            {"after_id": after_id, "pattern": f"%{escaped}%", "limit": limit},
+            {"after_id": after_id, "pattern": _contains_pattern(keyword), "limit": limit},
         ).mappings()
         return [ProductSearchItem.model_validate(row) for row in rows]
 
@@ -34,3 +38,30 @@ class ProductRepository:
             {"after_id": after_id, "limit": limit},
         ).mappings()
         return [ProductSearchItem.model_validate(row) for row in rows]
+
+
+class BroadcastRepository:
+    def __init__(self, connection: Connection) -> None:
+        self.connection = connection
+
+    def search_by_title(
+        self, keyword: str, after_id: int, limit: int
+    ) -> list[BroadcastSearchItem]:
+        rows = self.connection.execute(
+            text(
+                "SELECT v.id, b.broadcast_key, b.title AS broadcast_title, "
+                "v.title AS video_title, v.playback_type "
+                "FROM live_videos AS v JOIN live_broadcasts AS b ON b.id = v.broadcast_id "
+                "WHERE v.id > :after_id AND v.playback_type IN ('live', 'replay') "
+                "AND (b.title LIKE :pattern ESCAPE '!' OR v.title LIKE :pattern ESCAPE '!' "
+                "OR EXISTS (SELECT 1 FROM live_products AS p "
+                "WHERE p.broadcast_id = b.id AND p.name LIKE :pattern ESCAPE '!')) "
+                "ORDER BY v.id LIMIT :limit"
+            ),
+            {
+                "after_id": after_id,
+                "pattern": _contains_pattern(keyword),
+                "limit": limit,
+            },
+        ).mappings()
+        return [BroadcastSearchItem.model_validate(row) for row in rows]

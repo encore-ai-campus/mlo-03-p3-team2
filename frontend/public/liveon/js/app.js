@@ -338,10 +338,15 @@ import { connectChat } from './chat-api.js';
       const q = (params.get('q') || '').trim();
       return `
       <section class="page container">
-        <div class="page__head"><div><h1>${q ? `‘${esc(q)}’ 상품 검색 결과` : '상품 검색'}</h1><p>Enshora 상품 DB에서 검색합니다.</p></div></div>
+        <div class="page__head"><div><h1>${q ? `‘${esc(q)}’ 검색 결과` : '상품·방송 검색'}</h1></div></div>
         <section class="db-search-section" aria-labelledby="dbSearchTitle">
           <div class="section__head section__head--sub"><div><h2 id="dbSearchTitle">상품 검색 결과 <span id="dbSearchCount" style="color:var(--text-3);font-weight:600">0개</span></h2><p>Enshora 상품 DB에서 찾은 결과</p></div></div>
           <div id="dbSearchProducts" class="db-product-grid" aria-live="polite"><p class="db-product-state">상품을 검색하고 있어요.</p></div>
+        </section>
+        <section class="db-search-section" aria-labelledby="dbBroadcastSearchTitle">
+          <div class="section__head section__head--sub"><h2 id="dbBroadcastSearchTitle">라이브·다시보기 검색 결과</h2></div>
+          <div id="dbSearchBroadcasts" class="db-product-grid" aria-live="polite"></div>
+          <button id="dbBroadcastMore" class="btn-more" type="button" hidden>방송 더 보기</button>
         </section>
       </section>`;
     },
@@ -351,10 +356,17 @@ import { connectChat } from './chat-api.js';
   const app = $('#app');
   function route() {
     productRequestController?.abort();
-    const hash = location.hash.replace(/^#\/?/, '') || 'home';
-    const [name, qs] = hash.split('?');
-    const params = new URLSearchParams(qs || '');
-    state.route = VIEWS[name] ? name : 'home';
+    const legacySearch = location.hash.match(/^#\/?search(?=\?|$)(.*)$/);
+    if (location.pathname === '/') {
+      if (legacySearch) {
+        history.replaceState(null, '', '/search' + legacySearch[1]);
+      } else if (/^#\/?(?:home)?$/.test(location.hash) || location.href.endsWith('#')) {
+        history.replaceState(null, '', '/' + location.search);
+      }
+    }
+    const params = new URLSearchParams(location.search);
+    state.route = location.pathname === '/search' ? 'search' : 'home';
+    $('#searchInput').value = state.route === 'search' ? (params.get('q') || '').trim() : '';
     app.innerHTML = VIEWS[state.route](params);
     $$('.gnb a').forEach(a => a.classList.toggle('is-active', a.dataset.route === state.route));
     $('#header').classList.remove('is-search');
@@ -372,11 +384,44 @@ import { connectChat } from './chat-api.js';
           `/api/products/search?q=${encodeURIComponent(query)}&limit=20`,
           'dbSearchCount',
         );
+        void loadDbBroadcastCards(query, productRequestController.signal);
       } else {
         $('#dbSearchProducts').innerHTML = '<p class="db-product-state">검색어를 입력해 주세요.</p>';
       }
     }
     window.scrollTo(0, 0);
+  }
+
+  async function loadDbBroadcastCards(query, signal, afterId = null) {
+    const container = $('#dbSearchBroadcasts');
+    const more = $('#dbBroadcastMore');
+    const params = new URLSearchParams({ q: query });
+    if (afterId !== null) params.set('after_id', String(afterId));
+    more.disabled = true;
+    if (afterId === null) container.textContent = '방송을 검색하고 있어요.';
+
+    try {
+      const response = await fetch(`/api/live/broadcasts/search?${params}`, { signal });
+      const page = await response.json();
+      if (!response.ok || !Array.isArray(page.items)) throw new Error('방송 검색 실패');
+      if (signal.aborted || !container.isConnected) return;
+      if (afterId === null) container.replaceChildren();
+      container.insertAdjacentHTML('beforeend', page.items.length ? page.items.map(video => `
+        <article class="db-product-card">
+          <span class="db-product-card__label">${video.playback_type === 'live' ? '라이브' : '다시보기'}</span>
+          <h3>${esc(video.video_title)}</h3>
+          ${video.broadcast_title !== video.video_title ? `<p>${esc(video.broadcast_title)}</p>` : ''}
+        </article>`).join('') : '<p class="db-product-state">조건에 맞는 방송이 없어요.</p>');
+      more.hidden = page.next_after_id === null;
+      more.onclick = () => void loadDbBroadcastCards(query, signal, page.next_after_id);
+    } catch {
+      if (signal.aborted || !container.isConnected) return;
+      if (afterId === null) container.textContent = '방송을 불러오지 못했어요.';
+      more.hidden = false;
+      more.onclick = () => void loadDbBroadcastCards(query, signal, afterId);
+    } finally {
+      if (!signal.aborted) more.disabled = false;
+    }
   }
 
   async function loadDbProductCards(containerId, url, countId = null) {
@@ -644,7 +689,7 @@ import { connectChat } from './chat-api.js';
     if (!q) {
       panel.innerHTML = `<p class="sp__label">인기 검색어</p><div class="sp__kw">${D.KEYWORDS.map(k => `<button type="button" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}</div>`;
     } else {
-      panel.innerHTML = `<p class="sp__label">상품 DB 검색</p><p class="sp__empty">Enter를 누르면 ‘${esc(q)}’ 상품을 검색해요.</p>`;
+      panel.innerHTML = `<p class="sp__label">상품·방송 검색</p><p class="sp__empty">Enter를 누르면 ‘${esc(q)}’ 검색 결과를 표시해요.</p>`;
     }
     panel.hidden = false;
   }
@@ -654,7 +699,11 @@ import { connectChat } from './chat-api.js';
     if (!q) return;
     $('#searchInput').value = q;
     $('#searchInput').blur();
-    location.hash = `#/search?q=${encodeURIComponent(q)}`;
+    const destination = `/search?q=${encodeURIComponent(q)}`;
+    if (location.pathname + location.search + location.hash !== destination) {
+      history.pushState(null, '', destination);
+    }
+    route();
   }
 
   /* =========================================================
@@ -1138,6 +1187,7 @@ import { connectChat } from './chat-api.js';
     renderBroadcast(routeId);
   } else {
     window.addEventListener('hashchange', route);
+    window.addEventListener('popstate', route);
     route();
   }
 })();

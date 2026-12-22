@@ -7,7 +7,7 @@
 | 화면 | 경로 | 연동 |
 | --- | --- | --- |
 | 메인 | `/` | 상품 목록 `GET /api/products`; 방송·클립 등의 홈 미리보기는 정적 템플릿 데이터 |
-| 상품 검색 | `/#/search?q=검색어` | `GET /api/products/search` |
+| 상품·방송 검색 | `/search?q=검색어` | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | 로그인 | `/login.html` | `POST /api/login`, 홈 진입 시 `GET /api/me` |
 | 회원가입 | `/signup.html` | `POST /api/signup` |
 

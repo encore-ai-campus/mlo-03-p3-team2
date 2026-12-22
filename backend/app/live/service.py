@@ -1,5 +1,5 @@
-from app.live.repository import ProductRepository
-from app.live.schemas import ProductPage, ProductSearchPage
+from app.live.repository import BroadcastRepository, ProductRepository
+from app.live.schemas import BroadcastSearchPage, ProductPage, ProductSearchPage
 
 
 class ProductSearchService:
@@ -25,4 +25,17 @@ class ProductCatalogService:
         return ProductPage(
             items=items,
             next_after_id=items[-1].id if len(products) > limit else None,
+        )
+
+
+class BroadcastSearchService:
+    def __init__(self, repository: BroadcastRepository) -> None:
+        self.repository = repository
+
+    def search(self, keyword: str, after_id: int, limit: int) -> BroadcastSearchPage:
+        matches = self.repository.search_by_title(keyword, after_id, limit + 1)
+        items = matches[:limit]
+        return BroadcastSearchPage(
+            items=items,
+            next_after_id=items[-1].id if len(matches) > limit else None,
         )

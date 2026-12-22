@@ -17,8 +17,8 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 | 주소 | 동작 | 연결 |
 | --- | --- | --- |
-| `/` 또는 `/#/home` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
-| `/#/search?q=검색어` | 상품 검색 | 상품명 `GET /api/products/search` |
+| `/` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
 | `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출. `studio.html`로 이동 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
 | `/login.html` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
@@ -37,3 +37,13 @@ npm run build
 ```
 
 Jenkins 프론트엔드 잡은 같은 `npm ci`와 `npm run build`를 실행하고, 생성된 `dist/`만 Nginx로 배포합니다. 프론트엔드 빌드에는 Python `requirements.txt`를 사용하지 않습니다.
+
+Vite 개발 서버는 `/search`로 직접 접속하면 메인 HTML을 반환합니다. 운영 Nginx에서도
+주소 직접 접속과 새로고침을 지원하려면 프론트엔드 서버 블록에 아래 경로를 설정합니다.
+기존 `/api/` 프록시는 그대로 사용합니다.
+
+```nginx
+location = /search {
+    try_files /index.html =404;
+}
+```

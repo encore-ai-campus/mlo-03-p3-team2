@@ -19,17 +19,17 @@
   <!-- ================= Header ================= -->
   <header class="header" id="header">
     <div class="header__inner container">
-      <a href="#/home" class="logo" aria-label="Enshora 홈">
+      <a href="/" class="logo" aria-label="Enshora 홈">
         <span class="logo__mark"><i></i>ON</span>
         <span class="logo__text">Enshora</span>
       </a>
 
       <nav class="gnb" aria-label="주요 메뉴">
-        <a href="#/home" data-route="home">홈</a>
+        <a href="/" data-route="home">홈</a>
       </nav>
 
-      <form class="search" id="searchForm" role="search" autocomplete="off">
-        <input id="searchInput" type="search" placeholder="Enshora 상품을 검색해보세요" aria-label="상품 검색어" />
+      <form class="search" id="searchForm" role="search" action="/search" method="get" autocomplete="off">
+        <input id="searchInput" name="q" type="search" placeholder="상품명 또는 방송 제목" aria-label="상품·방송 검색어" maxlength="80" />
         <button type="submit" class="search__btn" aria-label="검색"><i data-icon="search"></i></button>
         <div class="search__panel" id="searchPanel" hidden></div>
       </form>
@@ -49,12 +49,12 @@
   <footer class="footer">
     <div class="container">
       <div class="footer__top">
-        <a href="#/home" class="logo logo--sm"><span class="logo__mark"><i></i>ON</span><span class="logo__text">Enshora</span></a>
+        <a href="/" class="logo logo--sm"><span class="logo__mark"><i></i>ON</span><span class="logo__text">Enshora</span></a>
         <ul class="footer__links">
-          <li><a href="#/home">이용약관</a></li>
-          <li><a href="#/home"><b>개인정보처리방침</b></a></li>
-          <li><a href="#/home">판매자 센터</a></li>
-          <li><a href="#/home">고객센터</a></li>
+          <li><a href="/">이용약관</a></li>
+          <li><a href="/"><b>개인정보처리방침</b></a></li>
+          <li><a href="/">판매자 센터</a></li>
+          <li><a href="/">고객센터</a></li>
         </ul>
       </div>
       <p>Enshora · 라이브 쇼핑</p>

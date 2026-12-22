@@ -10,7 +10,7 @@
  *   플레이어에서 실제 <video>가 재생됩니다 (cover가 포스터로 쓰입니다).
  *   다시보기는 용량이 커서 카드에는 표지만 보이고 플레이어에서만 영상을 불러옵니다.
  */
-window.LO_DATA = (() => {
+const demoData = (() => {
   const P = (name, price, discount, emoji, stock, img) => ({ name, price, discount, emoji, stock, img });
 
   const CATEGORIES = [
@@ -250,3 +250,5 @@ window.LO_DATA = (() => {
     COUPONS, KEYWORDS, NICKS, CHAT_POOL, HOST_TALK, HOST_REPLY,
   };
 })();
+
+export default demoData

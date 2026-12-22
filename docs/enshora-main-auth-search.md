@@ -15,7 +15,7 @@
 
 ## DB와 데모 이미지
 
-상품 이름과 가격은 `live_products` 테이블을 API로 조회합니다. 카드 사진은 DB 이미지가 아니라 `product_key`를 기준으로 프론트에서 선택하는 시연용 이미지입니다. 정적 파일은 `frontend/public/liveon/assets/product-demo/`에 있고 출처 기록은 `credits.json`에 있습니다. 실제 상품 이미지 관리 기능은 포함하지 않습니다.
+상품 이름과 가격은 `live_products` 테이블을 API로 조회합니다. 카드 사진은 DB 이미지가 아니라 `product_key`를 기준으로 프론트에서 선택하는 시연용 이미지입니다. 정적 파일은 `frontend/src/features/live/assets/product-demo/`에 있고 출처 기록은 `credits.json`에 있습니다. 실제 상품 이미지 관리 기능은 포함하지 않습니다.
 
 상품 목록·검색 API는 `items`와 `next_after_id` 페이지 응답을 사용합니다. 상품 테이블과 시연 상품은 Alembic 마이그레이션으로 준비합니다. 사용자 테이블은 `backend/migrations/20261218_create_users.sql` DDL로 준비합니다.
 

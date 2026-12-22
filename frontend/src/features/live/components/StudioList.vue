@@ -1,5 +1,7 @@
 <script setup>
-const broadcasts = window.LO_DATA.LIVES
+import demoData from '../data/demoBroadcasts'
+
+const broadcasts = demoData.LIVES
 </script>
 
 <template>

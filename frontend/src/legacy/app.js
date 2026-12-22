@@ -1,4 +1,8 @@
-import { connectChat } from './chat-api.js';
+import { connectChat } from '../features/chat/api/chatSocket.js';
+import marketProduce from '../features/live/assets/product-demo/market-produce.jpg';
+import mealKit from '../features/live/assets/product-demo/meal-kit.jpg';
+import kitchenShow from '../features/live/assets/product-demo/kitchen-show.jpg';
+import demoData from '../features/live/data/demoBroadcasts.js';
 
 /* =========================================================
  * Enshora – 라이브 커머스 화면 (Vanilla JS)
@@ -9,7 +13,7 @@ import { connectChat } from './chat-api.js';
 (() => {
   'use strict';
 
-  const D = window.LO_DATA;
+  const D = demoData;
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
 
@@ -48,11 +52,11 @@ import { connectChat } from './chat-api.js';
   const pick = arr => arr[Math.floor(Math.random() * arr.length)];
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const PRODUCT_DEMO_IMAGES = Object.freeze({
-    tomatoes: '/liveon/assets/product-demo/market-produce.jpg',
-    herbs: '/liveon/assets/product-demo/market-produce.jpg',
-    pastaKit: '/liveon/assets/product-demo/meal-kit.jpg',
-    mushrooms: '/liveon/assets/product-demo/meal-kit.jpg',
-    skillet: '/liveon/assets/product-demo/kitchen-show.jpg',
+    tomatoes: marketProduce,
+    herbs: marketProduce,
+    pastaKit: mealKit,
+    mushrooms: mealKit,
+    skillet: kitchenShow,
   });
   const DEFAULT_PRODUCT_DEMO_IMAGE = PRODUCT_DEMO_IMAGES.tomatoes;
   const productDemoImage = productKey =>

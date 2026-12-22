@@ -25,9 +25,9 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | `/login.html` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup.html` | 회원가입 | `POST /api/signup` |
 
-상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `public/liveon/assets/product-demo/`에 있습니다.
+상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `src/features/live/assets/product-demo/`에 있습니다.
 
-라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `public/liveon/js/data.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
+라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `src/features/live/data/demoBroadcasts.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
 
 ### 다시보기 영상 (로컬)
 
@@ -37,7 +37,7 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 REPLAY_MEDIA_DIR=C:/path/to/replays
 ```
 
-`npm run dev`와 `npm run preview`가 이 폴더의 `.mp4`와 `.jpg`를 `/media/replays/`로 제공합니다. 파일명은 `public/liveon/js/data.js`의 `video`, `cover` 값과 같아야 합니다. 영상이 없으면 표지와 안내 문구를, 표지가 없으면 이모지 화면을 표시합니다.
+`npm run dev`와 `npm run preview`가 이 폴더의 `.mp4`와 `.jpg`를 `/media/replays/`로 제공합니다. 파일명은 `src/features/live/data/demoBroadcasts.js`의 `video`, `cover` 값과 같아야 합니다. 영상이 없으면 표지와 안내 문구를, 표지가 없으면 이모지 화면을 표시합니다.
 
 새 영상은 H.264/AAC로 준비하고, 재생 정보(`moov`)를 파일 앞에 둡니다.
 

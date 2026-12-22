@@ -90,8 +90,9 @@
             <span id="stBadge" class="badge-live">LIVE</span>
             <span class="stage__meta" id="stMeta"></span>
             <button class="badge-gray" id="streamAudio" type="button" hidden>소리 켜기</button>
+            <button class="badge-gray" id="replayToggle" type="button" data-action="replay-toggle" hidden>일시정지</button>
           </div>
-          <div class="stage__progress" id="stProgress" role="slider" aria-label="재생 위치"><i></i></div>
+          <div class="stage__progress" id="stProgress" role="slider" tabindex="0" aria-label="재생 위치" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"><i></i></div>
           <h2 class="stage__title" id="stTitle"></h2>
           <p class="stage__notice" id="stNotice"></p>
         </div>

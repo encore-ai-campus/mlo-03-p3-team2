@@ -18,11 +18,11 @@
 | 구분 | 현재 무중단 여부 | 동작 특성 |
 |---|---|---|
 | REST API (상품·인증·조회) | **신규 요청 무중단** | 요청 단위가 짧아 HAProxy `map` 전환 즉시 신규 요청은 새 슬롯으로 이동합니다. 구 슬롯의 진행 중 요청은 `wait_idle` 대기 후 재시작되므로 대기 시간을 넘는 장기 요청은 중단될 수 있습니다. |
-| 라이브 시그널링 (WebSocket) | **부분 무중단** | `backend/app/live/signaling_router.py`의 `/api/live/broadcasts/market/signaling`, `/api/live/broadcasts/103/signaling`은 장기 TCP 연결을 유지합니다. |
+| 라이브 시그널링 (WebSocket) | **부분 무중단** | `backend/app/live/signaling_router.py`의 `/api/live/broadcasts/market/signaling`, `/api/live/broadcasts/{broadcast_id}/signaling`은 장기 TCP 연결을 유지합니다. |
 
 - **장기 연결 처리 (`wait_idle`)**: `infra/jenkins/proxy.sh`의 `wait_idle()`은 대기 슬롯의 활성 세션(`scur`)과 대기 요청(`qcur`)이 `0 0`이 될 때까지 15회 × 2초 간격(누적 대기 30초 + HAProxy 상태 조회 시간)으로 기다립니다. 그 이후에도 장기 연결이 남아 있으면 `($state)` 경고를 남기고 다음 단계(`node.sh`의 `systemctl restart enshora-backend.service`)로 진행해 배포가 무한 대기하지 않도록 합니다.
 - **전환 직후 영향**: 구 슬롯을 동기화하기 위해 서비스를 재시작하면 구 슬롯에 붙어 있던 WebSocket 연결은 끊깁니다. 현재 `frontend/src/features/live/api/signaling.js`의 `connectSignaling()`은 `onclose`를 호출자에게 전달할 뿐 자동 재연결(backoff + jitter)은 내장하고 있지 않습니다.
-- **인메모리 시그널링 상태**: 현재 `app.state.market_signaling`과 `app.state.studio_signaling`은 각 FastAPI 프로세스 메모리에 저장됩니다. 따라서 Blue와 Green에 클라이언트가 나뉘어 연결된 과도기에는 서로 다른 프로세스 메모리를 바라보게 됩니다.
+- **인메모리 시그널링 상태**는 각 FastAPI 프로세스의 `app.state.market_signaling`과 `app.state.studio_rooms`에 저장됩니다. 같은 방송의 클라이언트가 Blue와 Green에 나뉘어 연결되는 동안에는 각 프로세스에서 별도 방에 참가합니다.
 
 ## 3. 운영 환경변수 체크리스트 (`enshora-backend-env`)
 

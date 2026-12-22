@@ -1,9 +1,9 @@
 from asyncio import FIRST_COMPLETED, create_task, gather, wait, wait_for
 from secrets import compare_digest
-from typing import cast
+from typing import Annotated, cast
 
 from anyio import CancelScope
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Path, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core.config import Settings
@@ -50,12 +50,13 @@ async def market_signaling(websocket: WebSocket) -> None:
     if key is None or origin not in settings.cors_allowed_origins:
         await websocket.close(code=1008)
         return
-    room = cast(MarketSignaling, websocket.app.state.market_signaling)
-    await relay_signaling(websocket, room, key)
+    await relay_signaling(websocket, key=key)
 
 
-@router.websocket("/live/broadcasts/103/signaling")
-async def studio_signaling(websocket: WebSocket) -> None:
+@router.websocket("/live/broadcasts/{broadcast_id:int}/signaling")
+async def studio_signaling(
+    websocket: WebSocket, broadcast_id: Annotated[int, Path(ge=1)]
+) -> None:
     settings = cast(Settings, websocket.app.state.settings)
     origin = websocket.headers.get("origin")
     # TLS가 앞단 프록시에서 종료되어도 공개 HTTPS 페이지와 같은 Origin을 허용합니다.
@@ -65,14 +66,18 @@ async def studio_signaling(websocket: WebSocket) -> None:
     ):
         await websocket.close(code=1008)
         return
-    room = cast(MarketSignaling, websocket.app.state.studio_signaling)
-    await relay_signaling(websocket, room)
+    await relay_signaling(websocket, broadcast_id=broadcast_id)
 
 
 async def relay_signaling(
-    websocket: WebSocket, room: MarketSignaling, key: SecretStr | None = None
+    websocket: WebSocket,
+    *,
+    key: SecretStr | None = None,
+    broadcast_id: int | None = None,
 ) -> None:
     await websocket.accept()
+    room = None
+    studio_rooms = cast(dict[int, MarketSignaling], websocket.app.state.studio_rooms)
     participant = None
     tasks = []
     has_invalid_message = False
@@ -90,6 +95,13 @@ async def relay_signaling(
         ):
             await websocket.close(code=1008, reason="송출 키를 확인해 주세요.")
             return
+        # 방 조회·생성과 참가 사이에 await를 두지 않아 빈 방 정리와 엇갈리지 않습니다.
+        if broadcast_id is None:
+            room = cast(MarketSignaling, websocket.app.state.market_signaling)
+        else:
+            room = studio_rooms.get(broadcast_id)
+            if room is None:
+                room = studio_rooms[broadcast_id] = MarketSignaling()
         participant = room.join(join.role)
         if participant is None:
             await websocket.close(code=1008, reason="이미 송출 중입니다.")
@@ -107,8 +119,10 @@ async def relay_signaling(
     except (ValueError, TimeoutError):
         has_invalid_message = True
     finally:
-        if participant is not None:
+        if room is not None and participant is not None:
             room.leave(participant)
+            if broadcast_id is not None and room.publisher is None and not room.viewers:
+                del studio_rooms[broadcast_id]
         for task in tasks:
             task.cancel()
         with CancelScope(shield=True):

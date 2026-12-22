@@ -47,7 +47,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.chat = ChatService()
     app.state.market_signaling = MarketSignaling()
-    app.state.studio_signaling = MarketSignaling()
+    app.state.studio_rooms = {}
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

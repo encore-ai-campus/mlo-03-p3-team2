@@ -28,8 +28,12 @@ const router = createRouter({
     },
     {
       path: '/studio',
+      component: () => import('./pages/StudioListPage.vue'),
+    },
+    {
+      path: '/studio/:id',
       component: () => import('./features/live/components/DevBroadcastView.vue'),
-      props: { studio: true },
+      props: ({ params }) => ({ broadcastId: params.id }),
     },
     ...(import.meta.env.DEV ? [{
       path: '/dev-broadcast',

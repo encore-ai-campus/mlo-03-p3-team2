@@ -1,0 +1,25 @@
+{
+  "assets": [
+    {
+      "file": "market-produce.jpg",
+      "author": "raggio5",
+      "authorUrl": "https://pixabay.com/users/raggio5-373224/",
+      "sourceUrl": "https://pixabay.com/photos/market-food-fruit-supermarket-3351156/",
+      "license": "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+      "file": "meal-kit.jpg",
+      "author": "089photoshootings",
+      "authorUrl": "https://pixabay.com/users/089photoshootings-4258482/",
+      "sourceUrl": "https://pixabay.com/photos/happy-valentines-day-woman-man-1979272/",
+      "license": "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    },
+    {
+      "file": "kitchen-show.jpg",
+      "author": "sferrario1968",
+      "authorUrl": "https://pixabay.com/users/sferrario1968-214554/",
+      "sourceUrl": "https://pixabay.com/photos/kitchen-furniture-house-cook-1224845/",
+      "license": "Pixabay Content License (https://pixabay.com/service/license-summary/)"
+    }
+  ]
+}

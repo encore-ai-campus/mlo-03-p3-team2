@@ -439,7 +439,9 @@ import { connectChat } from './chat-api.js';
         throw new Error('상품 정보를 불러오지 못했어요. 백엔드와 DB 실행 상태를 확인해 주세요.');
       }
       if (controller.signal.aborted || !container.isConnected) return;
-      if (countId) document.getElementById(countId).textContent = `${result.items.length}개`;
+      if (countId) {
+        document.getElementById(countId).textContent = `${result.total_count.toLocaleString('ko-KR')}개`;
+      }
       container.innerHTML = result.items.length
         ? result.items.map(product => {
           const imagePath = productDemoImage(product.product_key);

@@ -12,6 +12,7 @@ class ProductSearchService:
         return ProductSearchPage(
             items=items,
             next_after_id=items[-1].id if len(matches) > limit else None,
+            total_count=self.repository.count_by_name(keyword),
         )
 
 

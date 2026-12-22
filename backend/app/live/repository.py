@@ -13,6 +13,12 @@ class ProductRepository:
     def __init__(self, connection: Connection) -> None:
         self.connection = connection
 
+    def count_by_name(self, keyword: str) -> int:
+        return self.connection.execute(
+            text("SELECT COUNT(*) FROM live_products WHERE name LIKE :pattern ESCAPE '!'"),
+            {"pattern": _contains_pattern(keyword)},
+        ).scalar_one()
+
     def search_by_name(
         self, keyword: str, after_id: int, limit: int
     ) -> list[ProductSearchItem]:

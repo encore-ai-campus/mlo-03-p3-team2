@@ -5,9 +5,21 @@ import { legacySearchQuery } from './shared/query'
 
 const DEFAULT_TITLE = 'Enshora | 라이브로 만나는 쇼핑'
 
+// 주소의 해시가 가리키는 구역을 고정된 헤더 바로 아래로 스크롤한다.
+function scrollBehavior(to, from, savedPosition) {
+  if (savedPosition) return savedPosition
+  const isSmooth = to.path === from.path
+    && from.matched.length > 0
+    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const behavior = isSmooth ? 'smooth' : 'auto'
+  const el = document.getElementById(to.hash.slice(1))
+  if (!el) return { top: 0, behavior }
+  return { el, top: document.querySelector('.header')?.offsetHeight ?? 0, behavior }
+}
+
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior: (to, from, savedPosition) => savedPosition ?? { top: 0 },
+  scrollBehavior,
   routes: [
     {
       path: '/',

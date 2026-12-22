@@ -7,7 +7,7 @@ import { isAdminSite } from '../shared/site'
 
 const router = useRouter()
 const intro = isAdminSite
-  ? '새 관리자 계정의 아이디, 이메일, 비밀번호를 입력해 주세요.'
+  ? '가입키를 사용해 관리자 계정을 만들어요.'
   : '계정을 만들고 라이브 쇼핑을 즐겨보세요.'
 const fields = [
   LOGIN_ID_FIELD,
@@ -32,9 +32,20 @@ const fields = [
   },
 ]
 
+if (isAdminSite) {
+  fields.push({
+    name: 'admin_signup_key',
+    label: '관리자 가입키',
+    type: 'password',
+    autocomplete: 'off',
+    placeholder: '관리자 가입키를 입력해 주세요',
+    hint: '운영 담당자에게 받은 가입키를 입력해 주세요.',
+  })
+}
+
 async function submit(values, signal) {
   await signup(values, signal)
-  await router.push(isAdminSite ? '/?registered=1' : '/login?registered=1')
+  await router.push('/login?registered=1')
 }
 </script>
 
@@ -48,9 +59,7 @@ async function submit(values, signal) {
     :fields="fields"
     :submit="submit"
   >
-    <RouterLink v-if="isAdminSite" to="/">관리자 계정으로 돌아가기</RouterLink>
-    <template v-else>
-      이미 계정이 있으신가요? <RouterLink to="/login">로그인</RouterLink>
-    </template>
+    이미 계정이 있으신가요?
+    <RouterLink to="/login">{{ isAdminSite ? '관리자 로그인' : '로그인' }}</RouterLink>
   </AuthForm>
 </template>

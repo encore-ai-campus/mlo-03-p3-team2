@@ -6,7 +6,7 @@
 
 1. **환경변수 주입 (`.env`)**
    - Jenkins `mlo-02` 폴더의 `Secret file` 자격증명(`enshora-backend-env`)을 단일 원본으로 사용합니다.
-   - `infra/jenkins/vars/productionDeploy.groovy`의 `prepareBackendEnv()`가 HAProxy 전환 전에 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`)의 누락·빈 값을 Fail-Fast로 검사합니다.
+   - `infra/jenkins/vars/productionDeploy.groovy`의 `prepareBackendEnv()`가 HAProxy 전환 전에 필수 키 7개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`)의 누락·빈 값을 Fail-Fast로 검사합니다.
    - `infra/jenkins/backend/node.sh`가 전송된 `.env`를 `umask 077`로 릴리스 폴더에 배치하고, 노드별 유일한 차이 값인 `DEPLOYMENT_COLOR`만 `blue` 또는 `green`으로 덮어씁니다.
    - 배포에 사용한 Jenkins 작업 공간(`.deploy-work/.env`)과 원격 임시 디렉터리의 `.env`는 종료 시 즉시 삭제합니다.
 2. **트래픽 전환 및 양 슬롯 동기화**
@@ -28,7 +28,7 @@
 
 `backend/app/core/config.py` 기준으로 Blue와 Green은 아래 원칙을 지켜야 합니다.
 
-- **양 슬롯 동일 유지 필수**: `DB_*`, `AUTH_SECRET_KEY`(32자 이상, 다르면 전환 시 JWT 인증 실패)
+- **양 슬롯 동일 유지 필수**: `DB_*`, `AUTH_SECRET_KEY`(32자 이상, 다르면 전환 시 JWT 인증 실패), `ADMIN_SIGNUP_KEY`(사용 시 32자 이상)
 - **운영 시 누락 여부 확인 필요**:
   - `CORS_ALLOWED_ORIGINS`: 미설정 시 `http://localhost:5173`, `http://127.0.0.1:5173` 기본값 사용
   - `LIVE_PUBLISHER_KEY`: 마켓 방송 송출 키(사용 시 32자 이상)

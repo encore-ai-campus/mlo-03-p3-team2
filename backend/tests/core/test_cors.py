@@ -30,7 +30,7 @@ async def test_cors_preflight(
             headers={
                 "Origin": origin,
                 "Access-Control-Request-Method": "POST",
-                "Access-Control-Request-Headers": "content-type,authorization",
+                "Access-Control-Request-Headers": "content-type,authorization,x-admin-signup-key",
             },
         )
     assert response.status_code == status
@@ -38,7 +38,8 @@ async def test_cors_preflight(
     if status == 200:
         assert response.headers["access-control-allow-origin"] == origin
         assert (
-            "authorization" in response.headers["access-control-allow-headers"].lower()
+            "x-admin-signup-key"
+            in response.headers["access-control-allow-headers"].lower()
         )
     else:
         assert "access-control-allow-origin" not in response.headers

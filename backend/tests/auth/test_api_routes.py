@@ -1,14 +1,14 @@
 import pytest
 from httpx import AsyncClient
 
-from .conftest import TEST_PASSWORD
+from .conftest import TEST_ADMIN_SIGNUP_KEY, TEST_PASSWORD
 
 pytestmark = pytest.mark.anyio
 
 
 @pytest.mark.parametrize("role", ["user", "admin"])
 async def test_prefixed_signup_login_and_authorization(
-    client: AsyncClient, role: str, admin_headers: dict[str, str]
+    client: AsyncClient, role: str
 ) -> None:
     is_admin = role == "admin"
     signup_path = "/api/admin/signup" if is_admin else "/api/signup"
@@ -17,7 +17,7 @@ async def test_prefixed_signup_login_and_authorization(
     origin = "http://localhost:5173"
     headers = {"Origin": origin}
     if is_admin:
-        headers.update(admin_headers)
+        headers["X-Admin-Signup-Key"] = TEST_ADMIN_SIGNUP_KEY
     signup = await client.post(
         signup_path,
         json={
@@ -44,7 +44,7 @@ async def test_prefixed_signup_login_and_authorization(
     assert admin.status_code == (200 if is_admin else 403)
 
 
-async def test_prefixed_admin_signup_requires_login(client: AsyncClient) -> None:
+async def test_prefixed_admin_signup_requires_key(client: AsyncClient) -> None:
     response = await client.post(
         "/api/admin/signup",
         json={
@@ -53,5 +53,5 @@ async def test_prefixed_admin_signup_requires_login(client: AsyncClient) -> None
             "email": "new@example.com",
         },
     )
-    assert response.status_code == 401
-    assert response.json()["error"]["code"] == "LOGIN_REQUIRED"
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "ADMIN_SIGNUP_FORBIDDEN"

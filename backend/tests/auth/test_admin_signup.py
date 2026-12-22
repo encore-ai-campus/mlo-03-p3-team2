@@ -10,7 +10,7 @@ from app.core.config import Settings
 from app.core.security import verify_password
 from app.db.connection import Database
 
-from .conftest import TEST_PASSWORD
+from .conftest import TEST_ADMIN_SIGNUP_KEY, TEST_PASSWORD
 
 pytestmark = pytest.mark.anyio
 
@@ -23,35 +23,20 @@ def signup_body() -> dict[str, str]:
     }
 
 
-async def test_create_admin_command_can_seed_login(
-    client: AsyncClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(create_admin, "Settings", lambda: settings)
-    monkeypatch.setattr(create_admin, "getpass", lambda prompt: TEST_PASSWORD)
-    monkeypatch.setattr(
-        "sys.argv", ["create_admin", "cli-admin", "cli-admin@example.com"]
-    )
-
-    create_admin.main()
-    response = await client.post(
-        "/api/admin", json={"login_id": "cli-admin", "password": TEST_PASSWORD}
-    )
-    assert response.status_code == 200
-    assert response.json()["user"]["role"] == "admin"
-
-
-async def test_admin_signup_and_login(
-    client: AsyncClient, app: FastAPI, admin_headers: dict[str, str]
-) -> None:
+@pytest.mark.parametrize("seed_users", [False])
+async def test_first_admin_signup_and_login(client: AsyncClient, app: FastAPI) -> None:
+    with cast(Database, app.state.database).connect() as connection:
+        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 0
     response = await client.post(
         "/admin/signup",
         json=signup_body(),
-        headers=admin_headers,
+        headers={"X-Admin-Signup-Key": TEST_ADMIN_SIGNUP_KEY},
     )
     assert response.status_code == 201
     assert response.json()["role"] == "admin"
     assert response.headers["cache-control"] == "no-store"
     assert "password" not in response.text
+    assert TEST_ADMIN_SIGNUP_KEY not in response.text
     with cast(Database, app.state.database).connect() as connection:
         stored_hash = connection.execute(
             text("SELECT password_hash FROM users WHERE login_id = :login_id"),
@@ -70,55 +55,70 @@ async def test_admin_signup_and_login(
     assert user_login.status_code == 401
 
 
-@pytest.mark.parametrize("authorization", [None, "Bearer invalid-token"])
-async def test_admin_signup_requires_valid_session(
-    client: AsyncClient, app: FastAPI, authorization: str | None
+@pytest.mark.parametrize("seed_users", [False])
+async def test_create_admin_command_can_seed_login(
+    client: AsyncClient, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    headers = {"Authorization": authorization} if authorization else {}
+    monkeypatch.setattr(create_admin, "Settings", lambda: settings)
+    monkeypatch.setattr(create_admin, "getpass", lambda prompt: TEST_PASSWORD)
+    monkeypatch.setattr(
+        "sys.argv", ["create_admin", "cli-admin", "cli-admin@example.com"]
+    )
+
+    create_admin.main()
+    response = await client.post(
+        "/api/admin", json={"login_id": "cli-admin", "password": TEST_PASSWORD}
+    )
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "admin"
+
+
+@pytest.mark.parametrize("key", [None, "", "wrong-key"])
+async def test_missing_or_wrong_admin_signup_key_rejected(
+    client: AsyncClient, app: FastAPI, key: str | None
+) -> None:
+    headers = {"X-Admin-Signup-Key": key} if key is not None else {}
     response = await client.post("/admin/signup", json=signup_body(), headers=headers)
-    assert response.status_code == 401
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "ADMIN_SIGNUP_FORBIDDEN"
+    assert TEST_ADMIN_SIGNUP_KEY not in response.text
     with cast(Database, app.state.database).connect() as connection:
         assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 2
 
 
-async def test_regular_session_cannot_create_admin(
-    client: AsyncClient, app: FastAPI
+async def test_admin_signup_disabled_without_server_key(
+    client: AsyncClient, settings: Settings
 ) -> None:
-    login = await client.post(
-        "/login", json={"login_id": "existing", "password": TEST_PASSWORD}
-    )
-    assert login.status_code == 200
+    settings.admin_signup_key = None
     response = await client.post(
         "/admin/signup",
         json=signup_body(),
-        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        headers={"X-Admin-Signup-Key": TEST_ADMIN_SIGNUP_KEY},
     )
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "ADMIN_REQUIRED"
-    with cast(Database, app.state.database).connect() as connection:
-        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 2
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ADMIN_SIGNUP_DISABLED"
 
 
-async def test_missing_login_is_checked_before_database_access(
+async def test_signup_key_is_checked_before_database_access(
     client: AsyncClient, app: FastAPI, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     database = cast(Database, app.state.database)
     monkeypatch.setattr(
         database,
         "get_engine",
-        lambda: pytest.fail("로그인 확인 전에 DB에 접근했습니다."),
+        lambda: pytest.fail("가입키 검증 전에 DB에 접근했습니다."),
     )
     response = await client.post("/admin/signup", json=signup_body())
-    assert response.status_code == 401
+    assert response.status_code == 403
 
 
-async def test_admin_session_does_not_change_public_signup_role(
-    client: AsyncClient, admin_headers: dict[str, str]
+async def test_admin_key_does_not_change_public_signup_role(
+    client: AsyncClient,
 ) -> None:
     response = await client.post(
         "/signup",
         json=signup_body(),
-        headers=admin_headers,
+        headers={"X-Admin-Signup-Key": TEST_ADMIN_SIGNUP_KEY},
     )
     assert response.status_code == 201
     assert response.json()["role"] == "user"
@@ -126,30 +126,28 @@ async def test_admin_session_does_not_change_public_signup_role(
 
 @pytest.mark.parametrize("field", ["role", "is_active"])
 async def test_admin_signup_rejects_extra_privileged_fields(
-    client: AsyncClient, admin_headers: dict[str, str], field: str
+    client: AsyncClient, field: str
 ) -> None:
     response = await client.post(
         "/admin/signup",
         json={**signup_body(), field: "admin"},
-        headers=admin_headers,
+        headers={"X-Admin-Signup-Key": TEST_ADMIN_SIGNUP_KEY},
     )
     assert response.status_code == 422
     assert TEST_PASSWORD not in response.text
+    assert TEST_ADMIN_SIGNUP_KEY not in response.text
 
 
 @pytest.mark.parametrize(
     "overrides", [{"login_id": "existing"}, {"email": "existing@example.com"}]
 )
 async def test_admin_signup_cannot_replace_existing_account(
-    client: AsyncClient,
-    app: FastAPI,
-    admin_headers: dict[str, str],
-    overrides: dict[str, str],
+    client: AsyncClient, app: FastAPI, overrides: dict[str, str]
 ) -> None:
     response = await client.post(
         "/admin/signup",
         json={**signup_body(), **overrides},
-        headers=admin_headers,
+        headers={"X-Admin-Signup-Key": TEST_ADMIN_SIGNUP_KEY},
     )
     assert response.status_code == 409
     with cast(Database, app.state.database).connect() as connection:

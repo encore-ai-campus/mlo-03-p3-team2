@@ -28,6 +28,9 @@ const MESSAGES = {
     tooShort: '비밀번호는 8자 이상 입력해 주세요.',
     tooLong: '비밀번호는 128자 이내로 입력해 주세요.',
   },
+  admin_signup_key: {
+    valueMissing: '관리자 가입키를 입력해 주세요.',
+  },
 }
 
 export function validationMessage(name, validity) {

@@ -12,13 +12,9 @@ const { login } = useSession()
 const notice = computed(() => 'registered' in route.query
   ? '회원가입이 완료됐어요. 로그인해 주세요.'
   : '')
-const errorNotice = computed(() => {
-  if (!isAdminSite) return ''
-  if (route.query.unavailable === '1') {
-    return '관리자 권한을 확인할 수 없습니다. 잠시 후 다시 로그인해 주세요.'
-  }
-  return route.query.next === 'signup' ? '관리자 계정을 추가하려면 로그인해 주세요.' : ''
-})
+const errorNotice = computed(() => isAdminSite && route.query.unavailable === '1'
+  ? '관리자 권한을 확인할 수 없습니다. 잠시 후 다시 로그인해 주세요.'
+  : '')
 const intro = isAdminSite
   ? '관리자 계정의 아이디와 비밀번호를 입력해 주세요.'
   : '로그인하고 오늘의 라이브를 만나보세요.'
@@ -38,7 +34,7 @@ const fields = [
 
 async function submit(values, signal) {
   await login(values, signal)
-  await router.push(isAdminSite && route.query.next === 'signup' ? '/signup' : '/')
+  await router.push('/')
 }
 </script>
 
@@ -54,7 +50,8 @@ async function submit(values, signal) {
     :error-notice="errorNotice"
     :submit="submit"
   >
-    <template v-if="!isAdminSite" #default>
+    <RouterLink v-if="isAdminSite" to="/signup">관리자 회원가입</RouterLink>
+    <template v-else>
       아직 회원이 아니신가요? <RouterLink to="/signup">회원가입</RouterLink>
     </template>
   </AuthForm>

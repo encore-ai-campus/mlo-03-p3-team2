@@ -32,7 +32,6 @@ const router = createRouter({
     },
     {
       path: '/signup',
-      name: 'admin-signup',
       component: () => import('./pages/SignupPage.vue'),
       meta: { title: '관리자 회원가입 | Enshora' },
     },
@@ -74,16 +73,14 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   if (isAdminSite) {
-    const isSignup = to.name === 'admin-signup'
-    if (to.name !== 'admin-home' && !isSignup) return
-    const query = isSignup ? { next: 'signup' } : {}
+    if (to.name !== 'admin-home') return
     const { user, syncSession } = useSession()
     try {
       await syncSession()
     } catch {
-      return { name: 'admin-login', query: { ...query, unavailable: '1' } }
+      return { name: 'admin-login', query: { unavailable: '1' } }
     }
-    if (user.value?.role !== 'admin') return { name: 'admin-login', query }
+    if (user.value?.role !== 'admin') return { name: 'admin-login' }
     return
   }
 

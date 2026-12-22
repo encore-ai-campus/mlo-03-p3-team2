@@ -8,6 +8,7 @@
  *   이미지를 불러오지 못하면 테마 색상 + 이모지 화면으로 자동 대체됩니다.
  * 영상: 방송 객체에 video: 'https://.../clip.mp4'를 넣으면 카드 미리보기와
  *   플레이어에서 실제 <video>가 재생됩니다 (cover가 포스터로 쓰입니다).
+ *   다시보기는 용량이 커서 카드에는 표지만 보이고 플레이어에서만 영상을 불러옵니다.
  */
 window.LO_DATA = (() => {
   const P = (name, price, discount, emoji, stock, img) => ({ name, price, discount, emoji, stock, img });
@@ -179,9 +180,14 @@ window.LO_DATA = (() => {
   ];
 
   /* 다시보기 (daysAgo: 며칠 전 방송) */
+  // 영상과 표지 파일은 저장소에 두지 않는다. 로컬은 Vite, 운영은 Nginx가 이 경로를 제공한다.
+  const REPLAY_MEDIA = '/media/replays';
   const REPLAYS = [
+    { id: 'r2', cover: `${REPLAY_MEDIA}/shoppinglive-2129391.jpg`, category: 'food', channel: 'hanwoo', title: '우메종 투쁠 한우 홀리데이 홈파티 특가 라이브 🎅', emoji: '🥩', theme: ['#ffcab0', '#d63031'], views: 156000, sec: 3697, video: `${REPLAY_MEDIA}/shoppinglive-2129391.mp4`, daysAgo: 1, likes: 21000, products: [P('1++ 한우 채끝 500g', 89000, 30, '🥩', 60, 35077453)] },
+    { id: 'r13', cover: `${REPLAY_MEDIA}/shoppinglive-2132373.jpg`, category: 'food', channel: 'ohkitchen', title: '셰프의 식재료 3화 🥚 계란 with 장희은 셰프님', emoji: '🥚', theme: ['#ffe8a3', '#e59f3c'], views: 68000, sec: 3874, video: `${REPLAY_MEDIA}/shoppinglive-2132373.mp4`, daysAgo: 1, likes: 7400, products: [P('무항생제 특란 바른계란 60구', 24900, 20, '🥚', 150), P('우포양계 무항생제 초란 60구', 22900, 15, '🐣', 120)] },
+    { id: 'r14', cover: `${REPLAY_MEDIA}/shoppinglive-2131168.jpg`, category: 'food', channel: 'homecafe', title: '소담스퀘어 강원 × 2026 BEST 앵콜 LIVE 🎁', emoji: '🍞', theme: ['#d6ecff', '#5a9bd8'], views: 47000, sec: 3595, video: `${REPLAY_MEDIA}/shoppinglive-2131168.mp4`, daysAgo: 2, likes: 5300, products: [P('잼있는농부 블루베리+ABC주스', 35000, 30, '🫐', 200), P('잼있는농부 블루베리 누룽지 350g', 12900, 20, '🍘', 180), P('100% 통밀식빵 900g', 13900, 15, '🍞', 90)] },
+    { id: 'r15', cover: `${REPLAY_MEDIA}/shoppinglive-2113071.jpg`, category: 'food', channel: 'ohkitchen', title: '오늘의윤미담 × 쌀명당 26년 햅쌀 특가 🍚', emoji: '🍚', theme: ['#ffc1d9', '#f0531c'], views: 82000, sec: 3708, video: `${REPLAY_MEDIA}/shoppinglive-2113071.mp4`, daysAgo: 2, likes: 8600, products: [P('쌀명당 26년 햅쌀 10kg', 45900, 25, '🍚', 240)] },
     { id: 'r1', cover: 30089117, category: 'beauty', channel: 'puremoon', title: '쿠션팩트 인생템 찾기 🌙 커버력 실험 라이브', emoji: '💄', theme: ['#ffd1dc', '#e75480'], views: 241000, sec: 3920, daysAgo: 1, likes: 32000, products: [P('커버 글로우 쿠션', 32000, 40, '💄', 400, 17679435), P('쿠션 리필 2입', 24000, 30, '🪞', 300, 16212410)] },
-    { id: 'r2', cover: 20036116, category: 'food', channel: 'hanwoo', title: '한우 투뿔 굽기 마스터 클래스 🥩', emoji: '🥩', theme: ['#ffcab0', '#d63031'], views: 156000, sec: 3480, daysAgo: 1, likes: 21000, products: [P('1++ 한우 채끝 500g', 89000, 30, '🥩', 60, 35077453)] },
     { id: 'r3', cover: 5789010, category: 'fashion', channel: 'fitmood', title: '겨울 니트 20종 코디 라이브 🧶', emoji: '🧶', theme: ['#ffe5b4', '#e17055'], views: 98000, sec: 4210, daysAgo: 2, likes: 11000, products: [P('램스울 크루넥 니트', 59000, 45, '🧶', 300, 14641437), P('케이블 카디건', 69000, 40, '🧥', 200, 5603269)] },
     { id: 'r4', cover: 7641016, category: 'tech', channel: 'techmaru', title: '로봇청소기 끝장 비교 라이브 🤖', emoji: '🤖', theme: ['#d0ebff', '#1c7ed6'], views: 187000, sec: 5100, daysAgo: 2, likes: 16400, products: [P('물걸레 로봇청소기', 599000, 32, '🤖', 40, 7641488), P('자동 먼지비움 스테이션', 159000, 20, '🗑️', 70, 35147280)] },
     { id: 'r5', cover: 11133944, category: 'life', channel: 'ohkitchen', title: '전기밥솥 vs 압력솥 밥맛 블라인드 테스트 🍚', emoji: '🍚', theme: ['#e6fcf5', '#20c997'], views: 73000, sec: 3020, daysAgo: 3, likes: 6200, products: [P('IH 압력밥솥 6인용', 249000, 35, '🍚', 60, 36694553)] },

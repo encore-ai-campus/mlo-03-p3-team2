@@ -144,8 +144,9 @@ import { connectChat } from './chat-api.js';
   function media(it, { play = false, size = 480 } = {}) {
     const h = Math.round(size * 16 / 9);
     const cover = it.cover ? imgUrl(it.cover, size, h) : '';
-    if (it.video) {
-      return `<video class="media media--video" src="${esc(it.video)}" ${cover ? `poster="${esc(cover)}"` : ''} muted loop playsinline preload="metadata" ${play ? 'autoplay' : ''}></video>`;
+    const isReplay = it.type === 'replay';
+    if (it.video && (play || !isReplay)) {
+      return `<video class="media media--video" src="${esc(it.video)}" ${cover ? `poster="${esc(cover)}"` : ''} muted ${isReplay ? '' : 'loop'} playsinline preload="metadata" ${play ? 'autoplay' : ''}></video>`;
     }
     return `<div class="media${cover ? ' media--photo' : ''}${play ? ' is-playing' : ''}" style="--c1:${it.theme[0]};--c2:${it.theme[1]}" aria-hidden="true">
       ${cover ? `<img class="media__img" src="${esc(cover)}" alt="" loading="lazy" decoding="async">` : ''}
@@ -771,6 +772,7 @@ import { connectChat } from './chat-api.js';
     stageMedia.innerHTML = media(it, { play: true, size: 720 });
     const v = $('video', stageMedia);
     if (v) v.play().catch(() => {});
+    P.video = it.type === 'replay' ? v : null;
 
     $('#stAvatar').innerHTML = avatar(c, 'avatar--lg');
     $('#stChannel').textContent = c.name;
@@ -802,7 +804,8 @@ import { connectChat } from './chat-api.js';
 
     if (it.type === 'live') startChat(it.routeId);
     if (it.type === 'live') startHearts();
-    if (it.type === 'replay' || it.type === 'clip') startProgress();
+    if (P.video) startReplay(P.video);
+    else if (it.type === 'replay' || it.type === 'clip') startProgress();
     if (it.type === 'upcoming') startCountdown();
 
     $('#navPrev').disabled = P.idx === 0;
@@ -880,16 +883,52 @@ import { connectChat } from './chat-api.js';
     b.classList.remove('is-pop'); void b.offsetWidth; b.classList.add('is-pop');
   }
 
-  /* 다시보기/숏클립 진행바 */
+  function renderProgress(pos, total) {
+    const bar = $('#stProgress');
+    $('i', bar).style.width = `${(pos / total) * 100}%`;
+    bar.setAttribute('aria-valuemax', Math.floor(total));
+    bar.setAttribute('aria-valuenow', Math.floor(pos));
+    bar.setAttribute('aria-valuetext', `${mmss(pos)} / ${mmss(total)}`);
+    const tEl = $('#stTime');
+    if (tEl) tEl.textContent = `${mmss(pos)} / ${mmss(total)}`;
+  }
+
+  /* 실제 영상이 있는 다시보기: 진행바와 버튼을 <video> 상태에 맞춘다 */
+  function startReplay(v) {
+    const it = P.item, audio = $('#streamAudio'), toggle = $('#replayToggle');
+    const total = () => v.duration || it.sec;
+    const render = () => renderProgress(v.currentTime, total());
+    const syncToggle = () => { toggle.textContent = v.paused ? '재생' : '일시정지'; };
+    const syncAudio = () => { audio.textContent = v.muted ? '소리 켜기' : '소리 끄기'; };
+
+    P.seek = pos => { v.currentTime = Math.min(Math.max(0, pos), total()); render(); };
+    ['loadedmetadata', 'timeupdate', 'seeking'].forEach(name => v.addEventListener(name, render));
+    ['play', 'pause', 'ended'].forEach(name => v.addEventListener(name, syncToggle));
+    v.addEventListener('volumechange', syncAudio);
+    audio.onclick = () => { v.muted = !v.muted; };
+    v.addEventListener('error', () => {
+      P.video = P.seek = null;
+      audio.hidden = toggle.hidden = true;
+      stageMedia.innerHTML = media({ ...it, video: null }, { play: true, size: 720 });
+      $('#stNotice').innerHTML = '<b>안내</b><span>다시보기 영상을 불러오지 못했어요.</span>';
+    }, { once: true });
+
+    audio.hidden = toggle.hidden = false;
+    render(); syncToggle(); syncAudio();
+  }
+  function toggleReplay() {
+    const v = P.video;
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
+  }
+
+  /* 영상이 없는 다시보기/숏클립의 예시 진행바 */
   function startProgress() {
     const it = P.item, total = it.sec;
     P.pos = it.type === 'replay' ? Math.floor(total * 0.04) : 0;
-    const bar = $('#stProgress i');
-    P.renderProgress = () => {
-      bar.style.width = `${(P.pos / total) * 100}%`;
-      const tEl = $('#stTime');
-      if (tEl) tEl.textContent = `${mmss(P.pos)} / ${mmss(total)}`;
-    };
+    P.renderProgress = () => renderProgress(P.pos, total);
+    P.seek = pos => { P.pos = Math.floor(pos); P.renderProgress(); };
     P.renderProgress();
     P.t.progress = setInterval(() => {
       P.pos += 1;
@@ -1006,15 +1045,15 @@ import { connectChat } from './chat-api.js';
   });
 
   $('#stProgress').addEventListener('click', e => {
-    if (!P.item || !P.renderProgress) return;
+    if (!P.seek) return;
     const r = e.currentTarget.getBoundingClientRect();
-    P.pos = Math.floor(((e.clientX - r.left) / r.width) * P.item.sec);
-    P.renderProgress();
+    P.seek(((e.clientX - r.left) / r.width) * (P.video?.duration || P.item.sec));
   });
 
   /* ---------------- 이벤트 위임 ---------------- */
   const ACTIONS = {
     'close-player': closePlayer,
+    'replay-toggle': toggleReplay,
     'prev-item': () => go(-1),
     'next-item': () => go(1),
     'like': like,
@@ -1131,6 +1170,11 @@ import { connectChat } from './chat-api.js';
       if (e.key === 'ArrowDown') { e.preventDefault(); return go(1); }
       if (e.key === 'ArrowUp') { e.preventDefault(); return go(-1); }
       if (e.key.toLowerCase() === 'l') return like();
+      if (P.video && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        return P.seek(P.video.currentTime + (e.key === 'ArrowRight' ? 10 : -10));
+      }
+      if (P.video && e.key === ' ' && !e.target.closest('button, a')) { e.preventDefault(); return toggleReplay(); }
     }
     if ((e.key === 'Enter' || e.key === ' ') && !typing && e.target.matches('[data-open][tabindex], .hcard')) {
       e.preventDefault();

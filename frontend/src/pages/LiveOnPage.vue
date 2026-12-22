@@ -1,6 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { currentUser } from '../features/auth/state/session'
+import { findStudioBroadcast } from '../features/live/data/studioBroadcasts'
 import { watchStudio } from '../features/live/webrtc/studioViewer'
 
 const props = defineProps({ broadcastId: String })
@@ -15,9 +16,9 @@ function stopViewer() {
 
 function startViewer() {
   stopViewer()
-  if (props.broadcastId !== '103') return
+  if (!findStudioBroadcast(props.broadcastId)) return
   const doc = frame.value?.contentDocument
-  if (doc?.querySelector('#stageMedia')) closeViewer = watchStudio(doc)
+  if (doc?.querySelector('#stageMedia')) closeViewer = watchStudio(doc, props.broadcastId)
 }
 
 function handlePageShow(event) {

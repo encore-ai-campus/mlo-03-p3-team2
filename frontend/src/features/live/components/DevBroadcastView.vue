@@ -1,9 +1,12 @@
 <script setup>
-import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { connectSignaling } from '../api/signaling'
+import { findStudioBroadcast } from '../data/studioBroadcasts'
 import { createLivePeer } from '../webrtc/livePeer'
 
-const props = defineProps({ studio: Boolean })
+const props = defineProps({ broadcastId: [String, Number] })
+const isStudio = computed(() => props.broadcastId !== undefined)
+const broadcast = computed(() => findStudioBroadcast(props.broadcastId))
 const publisherKey = ref('')
 const stream = shallowRef(null)
 const status = ref('송출 대기 중')
@@ -68,7 +71,8 @@ function handleMessage(message) {
 }
 
 async function startBroadcast() {
-  if (isStarting.value || isPublishing.value || (!props.studio && !publisherKey.value)) return
+  if (isStarting.value || isPublishing.value) return
+  if (isStudio.value ? !broadcast.value : !publisherKey.value) return
   if (!navigator.mediaDevices?.getUserMedia || typeof RTCPeerConnection === 'undefined') {
     status.value = '카메라를 사용할 수 있는 localhost 또는 HTTPS 주소에서 열어 주세요.'
     return
@@ -97,7 +101,7 @@ async function startBroadcast() {
   status.value = '시그널링 서버에 연결 중입니다.'
   try {
     signaling = connectSignaling({
-      broadcastKey: props.studio ? '103' : 'market',
+      broadcastKey: broadcast.value?.routeId ?? 'market',
       role: 'publisher',
       publisherKey: publisherKey.value,
       onMessage: handleMessage,
@@ -119,6 +123,7 @@ function handlePageHide() {
 }
 
 onMounted(() => window.addEventListener('pagehide', handlePageHide))
+watch(() => props.broadcastId, () => stopBroadcast('송출 대기 중'), { flush: 'sync' })
 onUnmounted(() => {
   window.removeEventListener('pagehide', handlePageHide)
   handlePageHide()
@@ -126,31 +131,43 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <main class="broadcast-studio" :class="{ 'studio-portrait': studio }">
-    <h1>{{ studio ? '엔쇼라 스튜디오' : '개발용 라이브 송출' }}</h1>
-    <p v-if="studio">103번 · 롱패딩 시즌오프</p>
-    <video :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
-    <p role="status">{{ status }}<span v-if="isPublishing"> · 시청 연결 {{ viewerCount }}개</span></p>
-    <form v-if="!isPublishing" @submit.prevent="startBroadcast">
-      <label v-if="!studio" for="publisher-key">송출 키</label>
-      <input
-        v-if="!studio"
-        id="publisher-key"
-        v-model="publisherKey"
-        type="password"
-        autocomplete="off"
-        :disabled="isStarting"
-        required
-      />
-      <button type="submit" :disabled="isStarting || (!studio && !publisherKey)">송출 시작</button>
-    </form>
-    <button v-if="isStarting || isPublishing" type="button" @click="stopBroadcast()">
-      송출 종료
-    </button>
-    <button v-if="studio && isPublishing" type="button" @click="toggleMute">
-      {{ isMuted ? '마이크 켜기' : '마이크 끄기' }}
-    </button>
-    <p><RouterLink :to="studio ? '/live/103' : '/live/1'" target="_blank">시청 화면 열기</RouterLink></p>
+  <main class="broadcast-studio" :class="{ 'studio-portrait': isStudio }">
+    <h1>{{ isStudio ? '엔쇼라 스튜디오' : '개발용 라이브 송출' }}</h1>
+    <p v-if="isStudio"><RouterLink to="/studio">송출 방송 목록</RouterLink></p>
+    <p v-if="isStudio && !broadcast" role="status">송출할 수 없는 방송입니다.</p>
+    <template v-else>
+      <h2 v-if="broadcast">{{ broadcast.routeId }}번 · {{ broadcast.title }}</h2>
+      <video :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
+      <p role="status">
+        {{ status }}<span v-if="isPublishing"> · 시청 연결 {{ viewerCount }}개</span>
+      </p>
+      <form v-if="!isPublishing" @submit.prevent="startBroadcast">
+        <label v-if="!isStudio" for="publisher-key">송출 키</label>
+        <input
+          v-if="!isStudio"
+          id="publisher-key"
+          v-model="publisherKey"
+          type="password"
+          autocomplete="off"
+          :disabled="isStarting"
+          required
+        />
+        <button type="submit" :disabled="isStarting || (!isStudio && !publisherKey)">
+          송출 시작
+        </button>
+      </form>
+      <button v-if="isStarting || isPublishing" type="button" @click="stopBroadcast()">
+        송출 종료
+      </button>
+      <button v-if="isStudio && isPublishing" type="button" @click="toggleMute">
+        {{ isMuted ? '마이크 켜기' : '마이크 끄기' }}
+      </button>
+      <p>
+        <RouterLink :to="`/live/${broadcast?.routeId ?? 1}`" target="_blank">
+          시청 화면 열기
+        </RouterLink>
+      </p>
+    </template>
   </main>
 </template>
 

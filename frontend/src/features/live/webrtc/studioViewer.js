@@ -1,7 +1,7 @@
 import { connectSignaling } from '../api/signaling'
 import { createLivePeer } from './livePeer'
 
-export function watchStudio(doc) {
+export function watchStudio(doc, broadcastId) {
   const stageMedia = doc.querySelector('#stageMedia')
   const badge = doc.querySelector('#stBadge')
   const audio = doc.querySelector('#streamAudio')
@@ -42,7 +42,7 @@ export function watchStudio(doc) {
 
   try {
     signaling = connectSignaling({
-      broadcastKey: '103',
+      broadcastKey: broadcastId,
       role: 'viewer',
       onMessage(message) {
         if (message.type === 'waiting' || message.type === 'broadcast_ended') {

@@ -26,7 +26,7 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 | 주소 | 동작 | 연결 |
 | --- | --- | --- |
-| `/` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/` | Enshora 홈 | 없음. 라이브 템플릿 콘텐츠는 예시 데이터 |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |

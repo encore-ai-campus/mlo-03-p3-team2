@@ -11,10 +11,6 @@ async function fetchPage(path, params, signal, errorMessage) {
   return data
 }
 
-export const fetchProducts = (signal) => (
-  fetchPage('/products', { limit: 10 }, signal, PRODUCT_ERROR)
-)
-
 export const searchProducts = (keyword, signal) => (
   fetchPage('/products/search', { q: keyword, limit: 20 }, signal, PRODUCT_ERROR)
 )

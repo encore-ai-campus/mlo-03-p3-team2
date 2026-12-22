@@ -1,20 +1,16 @@
 <script setup>
-import { computed, onMounted, ref, toRaw } from 'vue'
-import { fetchProducts } from '../features/live/api/catalog'
+import { computed, ref, toRaw } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import CouponCard from '../features/live/components/CouponCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
-import ProductGrid from '../features/live/components/ProductGrid.vue'
 import ScheduleCard from '../features/live/components/ScheduleCard.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import { broadcasts, CATEGORIES, COUPONS } from '../features/live/data/broadcastCatalog'
-import { useProducts } from '../features/live/hooks/useProducts'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
 
 const REPLAY_PAGE_SIZE = 10
-const { products, loadProducts } = useProducts()
 const category = ref('all')
 const replayLimit = ref(REPLAY_PAGE_SIZE)
 
@@ -31,16 +27,10 @@ function selectCategory(id) {
   category.value = id
   replayLimit.value = REPLAY_PAGE_SIZE
 }
-
-onMounted(() => loadProducts(fetchProducts))
 </script>
 
 <template>
   <HeroCarousel />
-  <section class="section container">
-    <SectionHead title="Enshora 상품" description="백엔드 DB에서 불러온 상품" />
-    <ProductGrid :products="products" />
-  </section>
   <section class="section container">
     <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
     <div class="chips" role="tablist" aria-label="카테고리">

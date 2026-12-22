@@ -1,6 +1,6 @@
 # Enshora 프론트엔드
 
-Vite 기반 정적 HTML·CSS·JavaScript 화면입니다. `frontend/index.html`이 유일한 메인 진입점이며, 이전 Vue 목업 화면과 중복 Enshora 화면은 삭제했습니다.
+Vite 기반 HTML·CSS·JavaScript 화면입니다. 홈과 방송 시청은 `index.html`이 담당하고, 송출 스튜디오(`studio.html`)만 Vue를 사용합니다.
 
 ## 실행
 
@@ -19,17 +19,20 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | --- | --- | --- |
 | `/` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
+| `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
+| `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출. `studio.html`로 이동 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
 | `/login.html` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup.html` | 회원가입 | `POST /api/signup` |
 
 상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `public/liveon/assets/product-demo/`에 있습니다.
 
-라이브·숏클립·예고·혜택 메뉴와 기존 Vue 화면은 제거했습니다. 홈 디자인 안에는 `liveon.zip` 템플릿의 정적 미리보기 콘텐츠가 남아 있습니다. 방송 데이터, 동영상 스트리밍, 관리자 업로드, Nginx 미디어 저장은 이 브랜치 범위에 포함하지 않습니다.
+라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `public/liveon/js/data.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 Nginx 미디어 저장은 구현하지 않았습니다.
 
 ## 빌드 확인
 
 ```powershell
 npm ci
+npm run test
 npm run build
 ```
 

@@ -2,7 +2,7 @@
 
 ## 화면 범위
 
-메인 디자인 기준은 `liveon.zip` 홈 템플릿입니다. 서비스 진입점은 `frontend/index.html` 한 곳으로 두고, 로그인과 회원가입은 별도 HTML 화면으로 연결했습니다.
+메인 디자인 기준은 `liveon.zip` 홈 템플릿입니다. 서비스 진입점은 `frontend/index.html`이며 로그인, 회원가입, 송출 스튜디오는 별도 HTML 화면으로 연결했습니다.
 
 | 화면 | 경로 | 연동 |
 | --- | --- | --- |
@@ -11,7 +11,7 @@
 | 로그인 | `/login.html` | `POST /api/login`, 홈 진입 시 `GET /api/me` |
 | 회원가입 | `/signup.html` | `POST /api/signup` |
 
-기존 Vue 목업 화면 `frontend/src/`, 이전 Enshora 화면 `frontend/public/enshora/`, 중복 경로 `frontend/public/liveon/enshora/`와 `frontend/public/liveon/index.html`을 제거했습니다. 라이브·숏클립·예고·혜택은 별도 메뉴와 화면으로 연결하지 않습니다.
+기존 Vue 목업 화면, 이전 Enshora 화면 `frontend/public/enshora/`, 중복 경로 `frontend/public/liveon/enshora/`와 `frontend/public/liveon/index.html`을 제거했습니다. 라이브·숏클립·예고·혜택은 별도 메뉴로 연결하지 않습니다. 방송 카드는 `/live/{방송 번호}` 시청 화면으로 이동하고, 송출은 `/studio`에서 합니다. 이 화면의 코드는 `frontend/src/`에 있습니다.
 
 ## DB와 데모 이미지
 
@@ -21,4 +21,4 @@
 
 ## 범위 밖
 
-실제 라이브 영상, 방송 DB 검색, 스트리밍, 관리자 영상 업로드, Nginx 영상 저장은 후속 작업입니다. 홈의 라이브 영역은 디자인 템플릿 미리보기이며 DB 연동된 방송 목록으로 표시하면 안 됩니다.
+방송 DB 연동과 검색, 관리자 영상 업로드, Nginx 영상 저장은 후속 작업입니다. 홈의 라이브 영역은 디자인 템플릿 미리보기이며 DB 연동된 방송 목록으로 표시하면 안 됩니다.

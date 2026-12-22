@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from './pages/HomePage.vue'
 import ShopLayout from './pages/ShopLayout.vue'
+import { useSession } from './features/auth/hooks/useSession'
 import { legacySearchQuery } from './shared/query'
+import { isAdminSite } from './shared/site'
 
-const DEFAULT_TITLE = 'Enshora | 라이브로 만나는 쇼핑'
+const DEFAULT_TITLE = isAdminSite ? 'Enshora 관리자' : 'Enshora | 라이브로 만나는 쇼핑'
 
 // 주소의 해시가 가리키는 구역을 고정된 헤더 바로 아래로 스크롤한다.
 function scrollBehavior(to, from, savedPosition) {
@@ -20,7 +22,22 @@ function scrollBehavior(to, from, savedPosition) {
 const router = createRouter({
   history: createWebHistory(),
   scrollBehavior,
-  routes: [
+  routes: isAdminSite ? [
+    { path: '/', name: 'admin-home', component: () => import('./pages/AdminHomePage.vue') },
+    {
+      path: '/login',
+      name: 'admin-login',
+      component: () => import('./pages/LoginPage.vue'),
+      meta: { title: '관리자 로그인 | Enshora' },
+    },
+    {
+      path: '/signup',
+      name: 'admin-signup',
+      component: () => import('./pages/SignupPage.vue'),
+      meta: { title: '관리자 회원가입 | Enshora' },
+    },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
+  ] : [
     {
       path: '/',
       component: ShopLayout,
@@ -55,8 +72,22 @@ const router = createRouter({
   ],
 })
 
-// 예전 검색 주소(/#/search?q=)로 저장한 링크를 지원한다.
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
+  if (isAdminSite) {
+    const isSignup = to.name === 'admin-signup'
+    if (to.name !== 'admin-home' && !isSignup) return
+    const query = isSignup ? { next: 'signup' } : {}
+    const { user, syncSession } = useSession()
+    try {
+      await syncSession()
+    } catch {
+      return { name: 'admin-login', query: { ...query, unavailable: '1' } }
+    }
+    if (user.value?.role !== 'admin') return { name: 'admin-login', query }
+    return
+  }
+
+  // 예전 검색 주소(/#/search?q=)로 저장한 링크를 지원한다.
   const q = legacySearchQuery(to.fullPath)
   if (q !== null) return { name: 'search', query: { q } }
 })

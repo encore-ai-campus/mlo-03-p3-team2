@@ -3,8 +3,12 @@ import { useRouter } from 'vue-router'
 import { signup } from '../features/auth/api/auth'
 import AuthForm from '../features/auth/components/AuthForm.vue'
 import { LOGIN_ID_FIELD } from '../features/auth/data/validation'
+import { isAdminSite } from '../shared/site'
 
 const router = useRouter()
+const intro = isAdminSite
+  ? '새 관리자 계정의 아이디, 이메일, 비밀번호를 입력해 주세요.'
+  : '계정을 만들고 라이브 쇼핑을 즐겨보세요.'
 const fields = [
   LOGIN_ID_FIELD,
   {
@@ -30,20 +34,23 @@ const fields = [
 
 async function submit(values, signal) {
   await signup(values, signal)
-  await router.push('/login?registered=1')
+  await router.push(isAdminSite ? '/?registered=1' : '/login?registered=1')
 }
 </script>
 
 <template>
   <AuthForm
-    kicker="JOIN ENSHORA"
-    title="Enshora 시작하기"
-    intro="계정을 만들고 라이브 쇼핑을 즐겨보세요."
+    :kicker="isAdminSite ? 'ENSHORA 운영' : 'JOIN ENSHORA'"
+    :title="isAdminSite ? '관리자 회원가입' : 'Enshora 시작하기'"
+    :intro="intro"
     submit-label="회원가입"
     pending-label="가입 중…"
     :fields="fields"
     :submit="submit"
   >
-    이미 계정이 있으신가요? <RouterLink to="/login">로그인</RouterLink>
+    <RouterLink v-if="isAdminSite" to="/">관리자 계정으로 돌아가기</RouterLink>
+    <template v-else>
+      이미 계정이 있으신가요? <RouterLink to="/login">로그인</RouterLink>
+    </template>
   </AuthForm>
 </template>

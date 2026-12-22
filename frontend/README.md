@@ -1,6 +1,15 @@
 # Enshora 프론트엔드
 
-Vite 기반 HTML·CSS·JavaScript 화면입니다. 홈과 방송 시청은 `index.html`이 담당하고, 송출 스튜디오(`studio.html`)만 Vue를 사용합니다.
+Vue 3와 Vue Router로 만든 단일 페이지 앱입니다. 진입점은 `index.html`과 `src/main.js`이고, 주소별 화면은 `src/router.js`에서 정합니다.
+
+| 폴더 | 내용 |
+| --- | --- |
+| `src/pages/` | 주소별 화면과 공통 레이아웃 |
+| `src/features/live/` | 방송, 상품, 장바구니, 스튜디오 |
+| `src/features/chat/` | 실시간 채팅 |
+| `src/features/auth/` | 로그인, 회원가입, 세션 |
+| `src/shared/` | 여러 기능이 함께 쓰는 컴포넌트, 컴포저블, 유틸 |
+| `src/styles/` | 전역 스타일 |
 
 ## 실행
 
@@ -17,17 +26,17 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 | 주소 | 동작 | 연결 |
 | --- | --- | --- |
-| `/` | Enshora 홈 | 상품 목록 `GET /api/products`; 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/` | Enshora 홈 | 없음. 라이브 템플릿 콘텐츠는 예시 데이터 |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |
-| `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출. `studio.html`로 이동 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
-| `/login.html` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
-| `/signup.html` | 회원가입 | `POST /api/signup` |
+| `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
+| `/login` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
+| `/signup` | 회원가입 | `POST /api/signup` |
 
-상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `public/liveon/assets/product-demo/`에 있습니다.
+상품 이름과 가격은 `live_products` DB 응답을 그대로 표시합니다. 데모 사진은 화면에서 `product_key`에 따라 로컬 이미지로 연결하며 DB의 실제 상품 이미지로 취급하지 않습니다. 이미지 파일과 Pixabay 출처·라이선스 기록은 `src/features/live/assets/product-demo/`에 있습니다.
 
-라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `public/liveon/js/data.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
+라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `src/features/live/data/demoBroadcasts.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
 
 ### 다시보기 영상 (로컬)
 
@@ -37,7 +46,7 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 REPLAY_MEDIA_DIR=C:/path/to/replays
 ```
 
-`npm run dev`와 `npm run preview`가 이 폴더의 `.mp4`와 `.jpg`를 `/media/replays/`로 제공합니다. 파일명은 `public/liveon/js/data.js`의 `video`, `cover` 값과 같아야 합니다. 영상이 없으면 표지와 안내 문구를, 표지가 없으면 이모지 화면을 표시합니다.
+`npm run dev`와 `npm run preview`가 이 폴더의 `.mp4`와 `.jpg`를 `/media/replays/`로 제공합니다. 파일명은 `src/features/live/data/demoBroadcasts.js`의 `video`, `cover` 값과 같아야 합니다. 영상이 없으면 표지와 안내 문구를, 표지가 없으면 이모지 화면을 표시합니다.
 
 새 영상은 H.264/AAC로 준비하고, 재생 정보(`moov`)를 파일 앞에 둡니다.
 
@@ -61,12 +70,13 @@ npm run build
 
 Jenkins 프론트엔드 잡은 같은 `npm ci`와 `npm run build`를 실행하고, 생성된 `dist/`만 Nginx로 배포합니다. 프론트엔드 빌드에는 Python `requirements.txt`를 사용하지 않습니다.
 
-Vite 개발 서버는 `/search`로 직접 접속하면 메인 HTML을 반환합니다. 운영 Nginx에서도
-주소 직접 접속과 새로고침을 지원하려면 프론트엔드 서버 블록에 아래 경로를 설정합니다.
+화면 주소는 브라우저에서 처리하므로 운영 Nginx는 파일이 없는 경로에 `index.html`을 반환해야 합니다.
 기존 `/api/` 프록시는 그대로 사용합니다.
 
 ```nginx
-location = /search {
-    try_files /index.html =404;
+location / {
+    try_files $uri $uri/ /index.html;
 }
 ```
+
+`public/`의 `login.html`, `signup.html`, `studio.html`은 예전 주소를 새 주소로 보내는 파일입니다. 배포할 때 서버의 기존 파일을 지우지 않으므로, 예전 화면이 계속 열리지 않도록 덮어씁니다.

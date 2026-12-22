@@ -1,13 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { runInNewContext } from 'node:vm'
+import demoData from './demoBroadcasts.js'
 import { findStudioBroadcast } from './studioBroadcasts.js'
 
-const window = {}
-const demoData = new URL('../../../../public/liveon/js/data.js', import.meta.url)
-runInNewContext(readFileSync(demoData, 'utf8'), { window })
-const { LIVES, SCHEDULE, CLIPS, REPLAYS } = window.LO_DATA
+const { LIVES, SCHEDULE, CLIPS, REPLAYS } = demoData
 
 test('모든 목업 LIVE 방송을 경로의 문자열 ID와 숫자 ID로 찾는다', () => {
   assert.equal(LIVES.length, 14)

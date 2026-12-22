@@ -1,0 +1,95 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { imageUrl } from '../../../shared/format'
+
+const props = defineProps({
+  item: { type: Object, required: true },
+  isPlayer: Boolean,
+  coverOnly: Boolean,
+  size: { type: Number, default: 480 }, // 9:16 썸네일의 요청 너비
+})
+
+const video = useTemplateRef('video')
+const hasImageError = ref(false)
+const cover = computed(() => (
+  props.item.cover
+    ? imageUrl(props.item.cover, props.size, Math.round((props.size * 16) / 9))
+    : ''
+))
+const isReplay = computed(() => props.item.type === 'replay')
+// 다시보기 영상은 용량이 커서 플레이어에서만 불러온다.
+const hasVideo = computed(() => (
+  !props.coverOnly && props.item.video && (props.isPlayer || !isReplay.value)
+))
+
+let card
+const playPreview = () => video.value?.play().catch(() => {})
+function stopPreview() {
+  if (!video.value) return
+  video.value.pause()
+  video.value.currentTime = 0
+}
+
+onMounted(() => {
+  if (!video.value) return
+  if (props.isPlayer) {
+    playPreview()
+    return
+  }
+  card = video.value.closest('.card, .sched')
+  card?.addEventListener('mouseenter', playPreview)
+  card?.addEventListener('mouseleave', stopPreview)
+})
+onUnmounted(() => {
+  card?.removeEventListener('mouseenter', playPreview)
+  card?.removeEventListener('mouseleave', stopPreview)
+})
+
+defineExpose({ video })
+</script>
+
+<template>
+  <video
+    v-if="hasVideo"
+    ref="video"
+    class="media media--video"
+    :src="item.video"
+    :poster="cover || undefined"
+    :loop="!isReplay"
+    :autoplay="isPlayer"
+    muted
+    playsinline
+    preload="metadata"
+  />
+  <div
+    v-else
+    class="media"
+    :class="{
+      'media--photo': cover,
+      'is-playing': isPlayer,
+      'is-fallback': hasImageError,
+    }"
+    :style="{ '--c1': item.theme[0], '--c2': item.theme[1] }"
+    aria-hidden="true"
+  >
+    <img
+      v-if="cover && !hasImageError"
+      class="media__img"
+      :src="cover"
+      alt=""
+      loading="lazy"
+      decoding="async"
+      @error="hasImageError = true"
+    />
+    <span class="media__blob media__blob--1" />
+    <span class="media__blob media__blob--2" />
+    <span class="media__host">
+      <svg viewBox="0 0 100 100" aria-hidden="true">
+        <circle cx="50" cy="30" r="15" fill="currentColor" />
+        <path d="M14 100c0-30 15-52 36-52s36 22 36 52Z" fill="currentColor" />
+      </svg>
+    </span>
+    <span class="media__emoji">{{ item.emoji }}</span>
+    <span class="media__shine" />
+  </div>
+</template>

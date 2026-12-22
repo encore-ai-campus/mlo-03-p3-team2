@@ -1,0 +1,22 @@
+import { requestJson } from '../../../shared/api'
+
+const PRODUCT_ERROR = '상품 정보를 불러오지 못했어요. 백엔드와 DB 실행 상태를 확인해 주세요.'
+const BROADCAST_ERROR = '방송을 불러오지 못했어요.'
+
+async function fetchPage(path, params, signal, errorMessage) {
+  const query = new URLSearchParams(params)
+  const { ok, data } = await requestJson(`${path}?${query}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data?.items)) throw new Error(errorMessage)
+  return data
+}
+
+export const searchProducts = (keyword, signal) => (
+  fetchPage('/products/search', { q: keyword, limit: 20 }, signal, PRODUCT_ERROR)
+)
+
+export function searchBroadcasts(keyword, afterId, signal) {
+  const params = { q: keyword }
+  if (afterId !== null) params.after_id = afterId
+  return fetchPage('/live/broadcasts/search', params, signal, BROADCAST_ERROR)
+}

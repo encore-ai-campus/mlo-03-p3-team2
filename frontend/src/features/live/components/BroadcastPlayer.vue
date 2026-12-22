@@ -10,6 +10,7 @@ import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, channelOf } from '../data/broadcastCatalog'
 import { salePrice } from '../data/cart'
+import { playerSound } from '../data/playerSound'
 import { useDemoProgress } from '../hooks/useDemoProgress'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
@@ -25,6 +26,7 @@ import StageCountdown from './StageCountdown.vue'
 import StageProgress from './StageProgress.vue'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
+const TOUCH_QUERY = '(hover: none)'
 const SEEK_SECONDS = 10
 const BADGES = {
   replay: { label: '다시보기', style: 'badge-gray' },
@@ -62,7 +64,7 @@ function go(delta) {
 // 채팅과 스튜디오 영상은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
 const stream = useTemplateRef('stream')
-const viewer = ref({ status: '방송 연결 중', isLive: false, isMuted: true })
+const viewer = ref({ status: '방송 연결 중', isLive: false, isMuted: playerSound.isMuted })
 
 const media = useTemplateRef('media')
 const { replay, listeners, ...replayVideo } = useReplayVideo(item, () => media.value?.video)
@@ -90,6 +92,29 @@ const badge = computed(() => (
 const hasAudioButton = computed(() => (isLive ? viewer.value.isLive : replay.isAvailable))
 const isMuted = computed(() => (isLive ? viewer.value.isMuted : replay.isMuted))
 const toggleAudio = () => (isLive ? stream.value.toggleAudio() : replayVideo.toggleAudio())
+
+// 애니메이션을 처음부터 다시 시작한다.
+function pop(element) {
+  element.classList.remove('is-pop')
+  void element.offsetWidth
+  element.classList.add('is-pop')
+}
+
+// 마우스가 없는 기기에서는 영상을 눌러 재생 버튼을 켜고 끈다.
+const isPlaybackShown = ref(false)
+function handleStageClick({ target }) {
+  if (!window.matchMedia(TOUCH_QUERY).matches) return
+  if (!target.closest('button, input, form, .stage__progress')) {
+    isPlaybackShown.value = !isPlaybackShown.value
+  }
+}
+const playbackButton = useTemplateRef('playbackButton')
+function togglePlayback() {
+  pop(playbackButton.value)
+  if (replay.isPaused) isPlaybackShown.value = false
+  replayVideo.togglePlay()
+}
+
 const notice = computed(() => {
   if (replay.hasError) return { label: '안내', text: '다시보기 영상을 불러오지 못했어요.' }
   const hasNotice = item.notice && (isLive || type === 'upcoming')
@@ -100,9 +125,7 @@ const { likes, hearts, like: addLike, removeHeart } = useLikes(item)
 const likeButton = useTemplateRef('likeButton')
 function like() {
   addLike()
-  likeButton.value.classList.remove('is-pop')
-  void likeButton.value.offsetWidth // 애니메이션을 처음부터 다시 시작한다.
-  likeButton.value.classList.add('is-pop')
+  pop(likeButton.value)
 }
 function handleDoubleClick({ target }) {
   if (!target.closest('button, input, form, .stage__chat')) like()
@@ -196,7 +219,9 @@ useEventListener(() => document, 'keydown', (event) => {
 
       <section
         class="stage"
+        :class="{ 'is-playback-shown': isPlaybackShown }"
         :data-type="type"
+        @click="handleStageClick"
         @wheel="handleWheel"
         @touchstart.passive="handleTouchStart"
         @touchend="handleTouchEnd"
@@ -219,6 +244,7 @@ useEventListener(() => document, 'keydown', (event) => {
           />
         </div>
         <div class="stage__shade" />
+        <div v-if="replay.isAvailable" class="stage__dim" />
 
         <div class="stage__top">
           <div class="stage__channel">
@@ -241,17 +267,6 @@ useEventListener(() => document, 'keydown', (event) => {
             <span v-else-if="type === 'upcoming'" class="stage__meta">
               {{ formatDayTime(item.startAt) }} 시작
             </span>
-            <button v-if="hasAudioButton" class="badge-gray" type="button" @click="toggleAudio">
-              {{ isMuted ? '소리 켜기' : '소리 끄기' }}
-            </button>
-            <button
-              v-if="replay.isAvailable"
-              class="badge-gray"
-              type="button"
-              @click="replayVideo.togglePlay"
-            >
-              {{ replay.isPaused ? '재생' : '일시정지' }}
-            </button>
           </div>
           <StageProgress
             v-if="type === 'replay' || type === 'clip'"
@@ -266,14 +281,31 @@ useEventListener(() => document, 'keydown', (event) => {
 
         <StageCountdown v-if="type === 'upcoming'" :item="item" />
         <ChatMessages :messages="chat?.messages" />
+        <button
+          v-if="replay.isAvailable"
+          ref="playbackButton"
+          class="stage__playback"
+          type="button"
+          :aria-label="replay.isPaused ? '재생' : '일시정지'"
+          @click="togglePlayback"
+        >
+          <AppIcon :name="replay.isPaused ? 'play' : 'pause'" />
+        </button>
 
         <div class="stage__actions">
           <button class="act" type="button" aria-label="공유하기" @click="share">
-            <span class="act__icon"><AppIcon name="share" boxed /></span><span>공유</span>
+            <span class="act__icon"><AppIcon name="share" boxed /></span>
           </button>
-          <button class="act" type="button" aria-label="상품 보기" @click="togglePanel">
-            <span class="act__icon"><AppIcon name="bag" boxed /></span>
-            <span>상품 {{ item.products.length }}</span>
+          <button
+            v-if="hasAudioButton"
+            class="act"
+            type="button"
+            :aria-label="isMuted ? '소리 켜기' : '소리 끄기'"
+            @click="toggleAudio"
+          >
+            <span class="act__icon">
+              <AppIcon :name="isMuted ? 'volumeOff' : 'volumeOn'" boxed />
+            </span>
           </button>
           <button
             ref="likeButton"

@@ -11,7 +11,7 @@ AI 에이전트와 팀원이 이 저장소에서 따르는 규칙입니다. **(�
 | 라이브 | 영상 처리, 판매 예측(ML) | `backend/app/live/` | `frontend/src/features/live/` |
 
 - **백엔드**: Python, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic
-- **프론트**: React + TypeScript + Vite (제안)
+- **프론트**: Vue 3 + Vue Router + Vite (JavaScript)
 - **DB**: MariaDB, Redis
 - **인프라**: HAProxy(SSL) → Nginx → FastAPI, DB는 별도 VM
 
@@ -57,9 +57,9 @@ frontend/src/
 | 대상 | 규칙 | 예시 |
 |---|---|---|
 | Python 변수·함수·파일 | `snake_case` | `get_recipe()`, `recipe_service.py` |
-| 클래스, React 컴포넌트·타입 | `PascalCase` | `RecipeResponse`, `IngredientCard.tsx` |
-| JS/TS 변수·함수 | `camelCase` | `fetchRecipes()` |
-| React 훅 | `use` + `camelCase` | `useChatMessages.ts` |
+| 클래스, Vue 컴포넌트 | `PascalCase` | `RecipeResponse`, `IngredientCard.vue` |
+| JS 변수·함수 | `camelCase` | `fetchRecipes()` |
+| Vue 컴포저블 | `use` + `camelCase` | `useChatMessages.js` |
 | 상수·환경변수 | `UPPER_SNAKE_CASE` | `MAX_RETRY`, `DATABASE_URL` |
 | DB 테이블(복수형)·컬럼 | `snake_case` | `chat_messages.created_at` |
 | JSON 필드 | `snake_case` | `{"ingredient_id": 1}` |
@@ -67,11 +67,11 @@ frontend/src/
 | Git 브랜치 | `타입/kebab-case` | `feat/barcode-scan` |
 
 - 불리언은 `is_`, `has_`로 시작한다.
-- 백엔드와 프론트 사이 JSON은 `snake_case` 그대로 쓴다. 프론트 타입도 같은 이름으로 정의한다.
+- 백엔드와 프론트 사이 JSON은 `snake_case` 그대로 쓴다.
 
 ## 5. 코딩 규칙
 
-**공통**: Python 4칸, TS 2칸 들여쓰기, 한 줄 100자, UTF-8·LF. 식별자는 영어, 주석·문서·커밋은 한국어.
+**공통**: Python 4칸, JS·Vue 2칸 들여쓰기, 한 줄 100자, UTF-8·LF. 식별자는 영어, 주석·문서·커밋은 한국어.
 
 **Python / FastAPI**
 - ruff(포맷·린트), mypy(제안), 모든 함수에 타입 힌트
@@ -80,9 +80,7 @@ frontend/src/
 - 영상 처리·모델 추론 같은 무거운 작업은 이벤트 루프 밖에서 돌린다.
 - `print` 대신 `logging`. 에러 응답은 `{"error": {"code": "...", "message": "..."}}` 형식으로 통일한다.
 
-**React / TypeScript**
-- `strict`, `any` 금지, ESLint + Prettier
-- 함수형 컴포넌트, named export
+**Vue / JavaScript**
 - API 주소는 `VITE_API_BASE_URL`로 받는다.
 
 **DB / Redis**
@@ -106,7 +104,9 @@ frontend/src/
 - CI/CD 배포 과정에서 GitHub API를 호출하지 않는다.
 - `main` 직접 커밋 금지. 브랜치를 만들고 PR로 합친다.
 - PR은 `.github/PULL_REQUEST_TEMPLATE.md` 양식으로 작성한다.
-- PR 라벨은 필요할 때 기존 라벨 중에서 선택한다. `blue`와 `green`은 해당 배포 환경을 변경할 때만 사용한다.
+- PR 라벨은 기존 라벨 중 해당하는 것만 붙인다.
+  - `backend`, `frontend`: 머지 후 해당 영역을 운영 서버에 배포해야 할 때만 머지 전에 붙인다. 둘 다 배포하면 둘 다 붙이고, 문서 수정처럼 배포가 필요 없으면 둘 다 붙이지 않는다.
+  - `blue`, `green`: 해당 배포 환경을 변경할 때만 붙인다.
 - 커밋: `타입(범위): 한국어 설명`. 예: `feat(refrigerator): 바코드 등록 API 추가`
   - 타입 예시: `feat` `fix` `refactor` `docs` `test` `chore`
   - 범위 예시: `chat` `live` `refrigerator` `core` `db` `frontend` `infra`
@@ -115,23 +115,24 @@ frontend/src/
 
 ## 7. 개발 환경
 
-**명령어** (제안 — 패키지 설정 후 확정)
+**명령어**
 
 ```bash
-# backend/ (uv)
-uv sync
-uv run uvicorn app.main:app --reload
-uv run ruff format . && uv run ruff check . && uv run mypy app && uv run pytest
+# backend/ (pip)
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload
+# ruff, mypy, pytest, httpx는 requirements.txt에 없으므로 별도로 설치한다.
+python -m ruff format . && python -m ruff check . && python -m mypy app && python -m pytest tests -q
 
 # frontend/ (npm)
 npm install
 npm run dev
-npm run lint && npm run typecheck && npm run test
+npm run test && npm run build
 ```
 
 **테스트**
 - 백엔드: pytest + httpx `AsyncClient`, `backend/tests/<도메인>/test_*.py`
-- 프론트: Vitest + Testing Library, 컴포넌트 옆 `*.test.tsx`
+- 프론트: `node --test`, 대상 파일 옆 `*.test.js`
 - ML 모델은 테스트에서 가짜 모델로 바꾼다. 실패하는 테스트를 지우거나 skip하지 않는다.
 
 **환경변수**: `.env`는 커밋하지 않고 `.env.example`에 키와 설명만 적는다.

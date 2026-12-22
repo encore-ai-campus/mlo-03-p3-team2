@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
+from unittest.mock import Mock
 
 import pytest
 from alembic import command
 from alembic.config import Config
+from elasticsearch import ConnectionError as ElasticsearchConnectionError
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import inspect, text
 
@@ -247,3 +249,138 @@ async def test_product_list_uses_database_and_cursor(client: AsyncClient) -> Non
 async def test_product_list_rejects_invalid_parameters(client: AsyncClient) -> None:
     response = await client.get(PRODUCTS_PATH, params={"limit": 51})
     assert response.status_code == 422
+
+
+@pytest.mark.anyio
+async def test_mariadb_search_requires_all_terms(client: AsyncClient) -> None:
+    response = await client.get(
+        "/api/search/mariadb", params={"q": "  %_특가 토마토  ", "size": 1}
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["database"] == "MariaDB"
+    assert result["search_type"] == "LIKE"
+    assert result["keyword"] == "%_특가 토마토"
+    assert result["elapsed_ms"] >= 0
+    assert result["count"] == 1
+    assert result["results"][0]["product_key"] == "offer"
+
+    missing = await client.get("/api/search/mariadb", params={"q": "토마토 파스타"})
+    assert missing.status_code == 200
+    assert missing.json()["count"] == 0
+    assert missing.json()["results"] == []
+
+
+@pytest.fixture
+async def es_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> AsyncIterator[tuple[AsyncClient, Mock]]:
+    es = Mock()
+    monkeypatch.setattr(
+        "app.live.elasticsearch_repository.Elasticsearch", Mock(return_value=es)
+    )
+    settings = Settings(
+        _env_file=None,
+        elasticsearch_url="https://es.test:9200",
+        elasticsearch_user="test",
+        elasticsearch_password="test",
+    )
+    app = create_app(settings)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(
+            transport=ASGITransport(app=app), base_url="http://testserver"
+        ) as client,
+    ):
+        yield client, es
+    if es.search.called:
+        es.close.assert_called_once()
+
+
+@pytest.mark.anyio
+async def test_elasticsearch_search_returns_products_from_enshora_index(
+    es_client: tuple[AsyncClient, Mock],
+) -> None:
+    client, es = es_client
+    es.search.return_value = {
+        "hits": {
+            "hits": [
+                {
+                    "_id": "opaque-document-id",
+                    "_source": {
+                        "product_id": 42,
+                        "broadcast_id": 7,
+                        "broadcast_title": "파스타 특가 방송",
+                        "product_name": "버섯 크림 파스타 밀키트",
+                        "price": 12900,
+                    },
+                }
+            ]
+        }
+    }
+    response = await client.get(
+        "/api/search/es", params={"q": "  버섯 파스타  ", "size": 1}
+    )
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["database"] == "Elasticsearch"
+    assert payload["search_type"] == "MATCH"
+    assert payload["keyword"] == "버섯 파스타"
+    assert payload["elapsed_ms"] >= 0
+    assert payload["count"] == 1
+    assert payload["results"] == [
+        {
+            "id": 42,
+            "name": "버섯 크림 파스타 밀키트",
+            "price": 12900,
+            "broadcast_id": 7,
+            "broadcast_title": "파스타 특가 방송",
+            "broadcast_key": None,
+            "product_key": None,
+        }
+    ]
+    es.search.assert_called_once_with(
+        index="enshora_products",
+        query={"match": {"product_name": {"query": "버섯 파스타", "operator": "and"}}},
+        size=1,
+        source_includes=[
+            "product_id",
+            "id",
+            "product_key",
+            "broadcast_key",
+            "broadcast_id",
+            "broadcast_title",
+            "product_name",
+            "price",
+        ],
+        track_total_hits=False,
+        allow_partial_search_results=False,
+    )
+
+
+@pytest.mark.anyio
+async def test_elasticsearch_unavailable_returns_standard_error(
+    es_client: tuple[AsyncClient, Mock],
+) -> None:
+    client, es = es_client
+    es.search.side_effect = ElasticsearchConnectionError("upstream connection failed")
+    response = await client.get("/api/search/es", params={"q": "버섯"})
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ELASTICSEARCH_UNAVAILABLE"
+    assert "upstream connection failed" not in response.text
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("path", ["/api/search/mariadb", "/api/search/es"])
+async def test_comparison_rejects_invalid_sizes_and_keywords(path: str) -> None:
+    app = create_app(Settings(_env_file=None))
+    async with AsyncClient(
+        transport=ASGITransport(app=app), base_url="http://testserver"
+    ) as client:
+        for params in (
+            {"q": "  "},
+            {"q": "버섯", "size": 0},
+            {"q": "버섯", "size": 51},
+        ):
+            response = await client.get(path, params=params)
+            assert response.status_code == 422

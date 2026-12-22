@@ -245,6 +245,8 @@ ENV/
 env.bak/
 venv.bak/
 
+/http_ca.crt
+
 # Spyder project settings
 .spyderproject
 .spyproject

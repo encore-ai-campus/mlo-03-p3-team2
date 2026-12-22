@@ -14,3 +14,6 @@ PyMySQL[rsa]==1.2.4
 pwdlib[argon2]==0.4.2
 PyJWT==2.15.1
 email-validator==2.4.0
+
+# Elasticsearch 상품명 검색
+elasticsearch==8.19.3

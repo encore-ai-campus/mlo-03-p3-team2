@@ -15,21 +15,39 @@ class ProductRepository:
 
     def count_by_name(self, keyword: str) -> int:
         return self.connection.execute(
-            text("SELECT COUNT(*) FROM live_products WHERE name LIKE :pattern ESCAPE '!'"),
+            text(
+                "SELECT COUNT(*) FROM live_products WHERE name LIKE :pattern ESCAPE '!'"
+            ),
             {"pattern": _contains_pattern(keyword)},
         ).scalar_one()
 
     def search_by_name(
         self, keyword: str, after_id: int, limit: int
     ) -> list[ProductSearchItem]:
+        return self._search_by_terms([keyword], after_id, limit)
+
+    def search_by_keywords(self, keyword: str, size: int) -> list[ProductSearchItem]:
+        return self._search_by_terms(keyword.split(), 0, size)
+
+    def _search_by_terms(
+        self, terms: list[str], after_id: int, limit: int
+    ) -> list[ProductSearchItem]:
+        predicates = ["id > :after_id"]
+        params: dict[str, str | int] = {"after_id": after_id, "limit": limit}
+        for index, term in enumerate(terms):
+            key = f"pattern_{index}"
+            predicates.append(f"name LIKE :{key} ESCAPE '!'")
+            params[key] = _contains_pattern(term)
+
+        where_clause = " AND ".join(predicates)
         rows = self.connection.execute(
             text(
                 "SELECT id, product_key, broadcast_key, name, price "
                 "FROM live_products "
-                "WHERE id > :after_id AND name LIKE :pattern ESCAPE '!' "
+                f"WHERE {where_clause} "
                 "ORDER BY id LIMIT :limit"
             ),
-            {"after_id": after_id, "pattern": _contains_pattern(keyword), "limit": limit},
+            params,
         ).mappings()
         return [ProductSearchItem.model_validate(row) for row in rows]
 

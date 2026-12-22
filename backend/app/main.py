@@ -13,7 +13,9 @@ from app.chat.service import ChatService
 from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
+from app.live.elasticsearch_repository import ElasticsearchProductRepository
 from app.live.router import router as live_router
+from app.live.search_router import router as search_router
 from app.live.signaling_router import router as signaling_router
 from app.live.signaling_service import MarketSignaling
 
@@ -32,6 +34,7 @@ class JenkinsTestResponse(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     database = Database(settings)
+    elasticsearch_products = ElasticsearchProductRepository(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -39,11 +42,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await run_in_threadpool(database.dispose)
+            await run_in_threadpool(elasticsearch_products.close)
 
     app = FastAPI(title=f"Enshora API [{settings.deployment_color}]", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
     app.state.chat = ChatService()
+    app.state.elasticsearch_products = elasticsearch_products
     app.state.market_signaling = MarketSignaling()
     app.state.studio_rooms = {}
     app.add_middleware(
@@ -57,6 +62,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(auth_router, include_in_schema=False)
     app.include_router(live_router, prefix="/api")
+    app.include_router(search_router, prefix="/api")
     app.include_router(signaling_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
 

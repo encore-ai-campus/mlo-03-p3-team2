@@ -2,14 +2,18 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import FileResponse
-from pydantic import StringConstraints
 from sqlalchemy import Connection
 
 from app.core.errors import AppError
 from app.db.connection import get_connection
 from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
 from app.live.repository import BroadcastRepository, ProductRepository
-from app.live.schemas import BroadcastSearchPage, ProductPage, ProductSearchPage
+from app.live.schemas import (
+    BroadcastSearchPage,
+    ProductKeyword,
+    ProductPage,
+    ProductSearchPage,
+)
 from app.live.service import (
     BroadcastSearchService,
     ProductCatalogService,
@@ -17,9 +21,6 @@ from app.live.service import (
 )
 
 router = APIRouter(tags=["라이브 상품"])
-ProductKeyword = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
-]
 
 
 @router.get("/products" + IMAGE_ROUTE, response_class=FileResponse)

@@ -24,6 +24,13 @@ class Settings(BaseSettings):
     db_user: str | None = None
     db_password: SecretStr | None = None
 
+    elasticsearch_url: str | None = None
+    elasticsearch_user: str | None = None
+    elasticsearch_password: SecretStr | None = None
+    elasticsearch_ca_cert: Path | None = None
+    elasticsearch_product_index: str = Field(default="enshora_products", min_length=1)
+    elasticsearch_product_name_field: str = Field(default="product_name", min_length=1)
+
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
     admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)

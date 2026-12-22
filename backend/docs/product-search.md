@@ -99,3 +99,55 @@ python -m pip install -r requirements.txt
 python -m alembic upgrade head
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
+
+다른 PowerShell에서 `frontend/`로 이동한 뒤 실행합니다.
+
+```powershell
+npm install
+npm run dev -- --port 5173 --strictPort
+```
+
+[http://localhost:5173/search?q=버섯](http://localhost:5173/search?q=%EB%B2%84%EC%84%AF)에서
+상품과 방송 검색 결과를 확인합니다.
+
+## MariaDB와 Elasticsearch 검색 비교
+
+| API | 상품명 검색 방식 | 정렬 |
+| --- | --- | --- |
+| `GET /api/search/mariadb` | 공백으로 나눈 모든 검색어가 `live_products.name`에 포함되는지 `LIKE`로 확인 | 상품 ID 오름차순 |
+| `GET /api/search/es` | 상품명 필드에 `match`의 `and` 연산자 적용 | 관련도순 |
+
+두 API는 `q`(1~80자)와 `size`(1~50개, 기본 20개)를 받습니다. 예를 들어
+`/api/search/mariadb?q=버섯%20파스타&size=10`에서 경로 끝을 `es`로 바꾸면 같은
+조건으로 Elasticsearch를 조회할 수 있습니다. 응답에는 `database`, `search_type`,
+`keyword`, `elapsed_ms`, `count`, `results`가 들어갑니다. `elapsed_ms`는 백엔드에서
+저장소 연결과 검색 결과 변환까지 걸린 시간이며, `count`는 이번 요청에서 반환한 상품 수입니다.
+`results`에는 `id`, `name`, `price`가 들어갑니다. 상품 키와 방송 키는
+`product_key`, `broadcast_key`에, 방송 정보는 `broadcast_id`, `broadcast_title`에
+반환합니다. 조회한 저장소에 없는 선택 항목은 `null`입니다.
+
+MariaDB는 기존 `backend/.env`의 `enshora` 연결 설정을 사용합니다. Elasticsearch는
+같은 파일에 `ELASTICSEARCH_URL`, `ELASTICSEARCH_USER`, `ELASTICSEARCH_PASSWORD`를
+설정합니다. `ELASTICSEARCH_URL`에는 인증서의 호스트명 또는 IP와 일치하는 HTTPS 주소를 사용합니다.
+서버의 CA 파일 경로를 `ELASTICSEARCH_CA_CERT`에 지정합니다.
+
+Elasticsearch는 미리 색인된 상품을 조회합니다. 기본 인덱스는 `enshora_products`,
+기본 검색 필드는 `korean_nori` 분석기가 적용된 `product_name`이며, 각각
+`ELASTICSEARCH_PRODUCT_INDEX`와 `ELASTICSEARCH_PRODUCT_NAME_FIELD`로 지정할 수 있습니다.
+상품명 필드는 분석 가능한 `text` 유형이어야 합니다. `enshora_products`의
+`product_id`를 응답의 `id`로 반환하고, 상품명과 가격은 `product_name`, `price`에서
+읽습니다. 다른 인덱스에서는 `product_id`가 없으면 `id`, 그 필드도 없으면 숫자 형식의
+Elasticsearch 문서 ID를 사용합니다. 연결 설정이 없거나 인덱스가 조회되지 않으면
+해당 API는 `503`과 공통 오류 응답을 반환합니다.
+
+## 부하 개선 지점
+
+MariaDB 검색은 상품명에 `LIKE '%검색어%'`를 적용합니다. 검색어를 쿼리 파라미터로
+바인딩하며, `%`, `_`, `!`는 글자 그대로 처리합니다. `/api/products/search`는
+ID 커서로 상품을 나눠 반환하고, `total_count`를 위해 전체 일치 건수를 집계합니다.
+`/api/search/mariadb`의 `count`는 반환된 상품만 셉니다.
+
+앞에 와일드카드가 있어 일반 상품명 B-tree 인덱스만으로 부분 일치 검색을
+효율화하기 어렵습니다. 트래픽이 늘면 먼저 DB 실행 계획, 검색 P95/P99 지연,
+처리량과 CPU·스캔 행 수를 측정합니다. 검색 결과 및 페이지 계약을 유지하면서
+`ProductRepository.search_by_name`에서 검색 구현을 교체할 수 있습니다.

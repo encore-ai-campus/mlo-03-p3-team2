@@ -1,6 +1,13 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
+  <script>
+    // Nginx는 없는 경로를 이 파일로 처리하므로 스튜디오 주소를 별도 페이지로 넘깁니다.
+    if (/^\/studio(\/|$)/.test(location.pathname)) {
+      document.documentElement.hidden = true
+      location.replace('/studio.html#' + location.pathname)
+    }
+  </script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>Enshora | 라이브로 만나는 쇼핑</title>
@@ -82,6 +89,7 @@
           <div class="stage__status">
             <span id="stBadge" class="badge-live">LIVE</span>
             <span class="stage__meta" id="stMeta"></span>
+            <button class="badge-gray" id="streamAudio" type="button" hidden>소리 켜기</button>
           </div>
           <div class="stage__progress" id="stProgress" role="slider" aria-label="재생 위치"><i></i></div>
           <h2 class="stage__title" id="stTitle"></h2>
@@ -141,6 +149,7 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="/liveon/js/data.js"></script>
-  <script src="/liveon/js/app.js"></script>
+  <script type="module" src="/liveon/js/app.js"></script>
+  <script type="module" src="/src/live.js"></script>
 </body>
 </html>

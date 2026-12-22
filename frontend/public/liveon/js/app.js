@@ -1,7 +1,9 @@
+import { connectChat } from './chat-api.js';
+
 /* =========================================================
  * Enshora – 라이브 커머스 화면 (Vanilla JS)
  *
- * 화면   : Enshora 홈 / DB 상품 검색
+ * 화면   : Enshora 홈 / DB 상품 검색 / 방송 시청(/live/{방송 번호})
  * 기능   : 홈 템플릿 캐러셀·목록, DB 상품 조회, 계정 API 연결
  * ========================================================= */
 (() => {
@@ -280,7 +282,7 @@
             <p class="hero__ch" id="heroCh"></p>
             <div class="hero__prod" id="heroProd"></div>
           </div>
-          <button class="btn-primary" data-action="hero-open">${icon('play')}라이브 화면 준비 중</button>
+          <button class="btn-primary" data-action="hero-open">${icon('play')}라이브 보러가기</button>
           <div class="hero__ctrl">
             <button data-action="hero-prev" aria-label="이전 라이브">${icon('chevL')}</button>
             <span class="hero__count" id="heroCount"></span>
@@ -661,7 +663,9 @@
   const player = $('#player'), stage = $('#stage'), stageMedia = $('#stageMedia');
   const chatList = $('#chatList'), chatInput = $('#chatInput'), hearts = $('#hearts');
   const panel = $('#panel'), sheetDim = $('.sheet-dim');
-  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0, lastFocus: null };
+  const P = { list: [], idx: 0, item: null, t: {}, likes: new Map(), pos: 0 };
+  const chatButton = $('#chatForm button[type="submit"]');
+  let chat;
   const isDesktop = () => window.matchMedia('(min-width: 1024px)').matches;
 
   function stopTimers() {
@@ -669,45 +673,43 @@
     P.t = {};
   }
 
-  function openPlayer(id, ids) {
+  function openBroadcast(id) {
     const it = ITEMS.get(id);
-    if (!it) return;
-    P.list = ids && ids.includes(id) ? ids : [id];
-    P.idx = P.list.indexOf(id);
-    P.lastFocus = document.activeElement;
+    if (it) location.assign(`/live/${it.routeId}`);
+  }
+
+  function renderBroadcast(routeId) {
+    const it = D.BROADCASTS.get(routeId);
+    if (!it) {
+      $('#header').hidden = true;
+      app.innerHTML = `<div class="container page"><h1>방송을 찾을 수 없어요</h1>
+        <a href="/">Enshora 홈으로</a></div>`;
+      return;
+    }
+    document.title = `${it.title} | Enshora`;
+    P.list = [...ITEMS.values()].filter(item => item.type === it.type).map(item => item.id);
+    P.idx = P.list.indexOf(it.id);
     player.classList.add('is-open');
     player.setAttribute('aria-hidden', 'false');
     document.body.classList.add('no-scroll', 'player-open');
-    hideSearchPanel();
     load(it);
-    $('.player__close').focus({ preventScroll: true });
   }
 
   function closePlayer() {
-    stopTimers();
-    player.classList.remove('is-open');
-    player.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('no-scroll', 'player-open');
-    stageMedia.innerHTML = '';
-    hearts.innerHTML = '';
-    togglePanel(false);
-    P.item = null;
-    if (new URLSearchParams(location.search).has('watch')) history.replaceState(null, '', location.pathname + location.hash);
-    if (P.lastFocus && P.lastFocus.focus) P.lastFocus.focus({ preventScroll: true });
+    location.assign('/');
   }
 
   function go(delta) {
     const n = P.idx + delta;
     if (n < 0) return toast('첫 번째 방송이에요');
     if (n >= P.list.length) return toast('마지막 방송이에요');
-    P.idx = n;
-    load(ITEMS.get(P.list[n]), delta);
+    openBroadcast(P.list[n]);
   }
 
   const BADGE = { live: ['LIVE', 'badge-live'], replay: ['다시보기', 'badge-gray'], clip: ['숏클립', 'badge-gray'], upcoming: ['예고', 'badge-brand'] };
   const PLACEHOLDER = { live: '채팅을 입력해주세요', replay: '다시보기에서는 채팅을 할 수 없어요', clip: '숏클립에서는 채팅을 할 수 없어요', upcoming: '방송이 시작되면 채팅할 수 있어요' };
 
-  function load(it, dir = 0) {
+  function load(it) {
     stopTimers();
     P.item = it;
     const c = ch(it);
@@ -718,9 +720,6 @@
     stageMedia.innerHTML = media(it, { play: true, size: 720 });
     const v = $('video', stageMedia);
     if (v) v.play().catch(() => {});
-    if (dir && stageMedia.animate) {
-      stageMedia.animate([{ transform: `translateY(${dir * 60}px)`, opacity: 0.2 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
-    }
 
     $('#stAvatar').innerHTML = avatar(c, 'avatar--lg');
     $('#stChannel').textContent = c.name;
@@ -748,10 +747,9 @@
     chatList.innerHTML = '';
     hearts.innerHTML = '';
     chatInput.value = '';
-    chatInput.disabled = it.type !== 'live';
-    chatInput.placeholder = PLACEHOLDER[it.type];
+    setChatStatus(PLACEHOLDER[it.type], false);
 
-    if (it.type === 'live' || it.type === 'replay') startChat();
+    if (it.type === 'live') startChat(it.routeId);
     if (it.type === 'live') startHearts();
     if (it.type === 'replay' || it.type === 'clip') startProgress();
     if (it.type === 'upcoming') startCountdown();
@@ -771,33 +769,33 @@
   }
 
   /* 채팅 */
-  function randomChat() {
-    const it = P.item, r = Math.random();
-    if (r < 0.07) return { kind: 'event', text: `${pick(D.NICKS)}님이 ${pick(it.products).name}을(를) 구매했어요 🛍️` };
-    if (r < 0.13 && it.type === 'live') return { kind: 'host', nick: ch(it).name, text: pick(D.HOST_TALK) };
-    return { nick: pick(D.NICKS), text: pick(D.CHAT_POOL) };
+  function setChatStatus(text, canSend) {
+    chatInput.placeholder = text;
+    chatInput.disabled = chatButton.disabled = !canSend;
   }
-  function addChat(m, instant = false) {
-    const el = document.createElement('p');
-    el.className = `chat${m.kind ? ` chat--${m.kind}` : ''}${instant ? ' no-anim' : ''}`;
-    if (m.kind === 'event') el.textContent = m.text;
-    else el.innerHTML = `${m.kind === 'host' ? '<i>호스트</i>' : ''}<b>${esc(m.nick)}</b>${esc(m.text)}`;
-    chatList.appendChild(el);
+
+  function addChat(message) {
+    const line = document.createElement('p');
+    line.className = 'chat';
+    const author = document.createElement('b');
+    author.textContent = message.login_id;
+    line.append(author, message.body);
+    chatList.appendChild(line);
     while (chatList.children.length > 60) chatList.firstElementChild.remove();
     chatList.scrollTop = chatList.scrollHeight;
   }
-  function startChat() {
-    for (let i = 0; i < 8; i++) addChat(randomChat(), true);
-    const loop = () => { addChat(randomChat()); P.t.chat = setTimeout(loop, rand(600, 1900)); };
-    P.t.chat = setTimeout(loop, 700);
+
+  function startChat(broadcastKey) {
+    chat = connectChat(broadcastKey, {
+      onStatus: setChatStatus,
+      onMessage: addChat,
+    });
   }
-  function sendChat(text) {
-    const it = P.item;
-    addChat({ kind: 'me', nick: '나', text });
-    setTimeout(() => {
-      if (P.item === it) addChat({ kind: 'host', nick: ch(it).name, text: pick(D.HOST_REPLY) });
-    }, rand(1200, 2400));
-  }
+
+  window.addEventListener('pagehide', () => chat?.close());
+  window.addEventListener('pageshow', event => {
+    if (event.persisted && P.item?.type === 'live') startChat(P.item.routeId);
+  });
 
   /* 하트 */
   function spawnHeart(mine) {
@@ -921,8 +919,7 @@
   }
 
   function share() {
-    const id = P.item.id;
-    const url = `${location.href.split(/[?#]/)[0]}?watch=${id}`;
+    const url = `${location.origin}/live/${P.item.routeId}`;
     const done = () => toast('방송 링크를 복사했어요. 친구에게 공유해 보세요!');
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(done, () => toast(url));
     else toast(url);
@@ -954,9 +951,7 @@
   $('#chatForm').addEventListener('submit', e => {
     e.preventDefault();
     const text = chatInput.value.trim();
-    if (!text || !P.item || P.item.type !== 'live') return;
-    chatInput.value = '';
-    sendChat(text);
+    if (text && chat?.send(text)) chatInput.value = '';
   });
 
   $('#stProgress').addEventListener('click', e => {
@@ -967,10 +962,6 @@
   });
 
   /* ---------------- 이벤트 위임 ---------------- */
-  function openFrom() {
-    toast('라이브 상세 화면은 OpenDesign 화면을 반영한 뒤 연결할게요.');
-  }
-
   const ACTIONS = {
     'close-player': closePlayer,
     'prev-item': () => go(-1),
@@ -990,7 +981,7 @@
     },
     'hero-prev': () => goHero(hero.idx - 1),
     'hero-next': () => goHero(hero.idx + 1),
-    'hero-open': () => toast('라이브 상세 화면은 OpenDesign 화면을 반영한 뒤 연결할게요.'),
+    'hero-open': () => openBroadcast(hero.items[hero.idx].id),
     'replay-more': () => { state.replayLimit += 10; refreshLists(); },
     'search-toggle': () => {
       const h = $('#header');
@@ -1074,7 +1065,7 @@
     if ((el = t.closest('[data-remove]'))) return removeCart(el.dataset.remove);
     if ((el = t.closest('[data-kw]'))) return goSearch(el.dataset.kw);
     if ((el = t.closest('[data-action]'))) { const fn = ACTIONS[el.dataset.action]; return fn && fn(el, e); }
-    if ((el = t.closest('[data-open]'))) return openFrom(el);
+    if ((el = t.closest('[data-open]'))) return openBroadcast(el.dataset.open);
   });
 
   document.addEventListener('keydown', e => {
@@ -1112,7 +1103,6 @@
       if (isDesktop()) { panel.classList.remove('is-open'); sheetDim.classList.remove('is-open'); }
     }, 120);
   });
-  window.addEventListener('hashchange', () => { if (player.classList.contains('is-open')) closePlayer(); route(); });
 
   /* ---------------- 실시간 갱신 (시청자 수, 예고 시간) ---------------- */
   setInterval(() => {
@@ -1143,5 +1133,11 @@
   /* ---------------- 시작 ---------------- */
   $$('[data-icon]').forEach(el => { el.innerHTML = icon(el.dataset.icon); });
   updateBadges();
-  route();
+  const routeId = location.pathname.match(/^\/live\/([^/]+)\/?$/)?.[1];
+  if (routeId) {
+    renderBroadcast(routeId);
+  } else {
+    window.addEventListener('hashchange', route);
+    route();
+  }
 })();

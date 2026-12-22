@@ -46,7 +46,7 @@
    - **단일 크리덴셜 관리**: 환경변수 변경은 반드시 Jenkins `mlo-02` 폴더의 `enshora-backend-env` 한 곳에서만 수정합니다.
 2. **1단계 개선 (프론트 자동 재연결)**
    - `frontend/src/features/live/api/signaling.js` 또는 호출부에 랜덤 지연(Jitter, 예: 0.5~3초) 기반 WebSocket 자동 재연결을 추가해, 구 슬롯 재시작 시 시청자가 새로고침 없이 새 슬롯으로 복구되도록 합니다.
-   - 현재 `LiveVideoPlayer.vue`, `studioViewer.js`, `DevBroadcastView.vue`는 시그널링이 끊기면 WebRTC peer 연결도 함께 닫도록 구현되어 있습니다. 따라서 끊김 없는 복구를 위해서는 재연결 시 시그널링 재협상을 자동으로 다시 수행하거나, 일시 단절 동안 peer 종료를 유예하는 처리가 함께 필요합니다.
+   - 현재 `studioViewer.js`와 `BroadcastStudio.vue`는 시그널링이 끊기면 WebRTC peer 연결도 함께 닫도록 구현되어 있습니다. 따라서 끊김 없는 복구를 위해서는 재연결 시 시그널링 재협상을 자동으로 다시 수행하거나, 일시 단절 동안 peer 종료를 유예하는 처리가 함께 필요합니다.
 3. **2단계 개선 (채팅 도메인 연동 시 상태 공유)**
    - 생방송 채팅과 시그널링이 전환 과도기에도 분리되지 않도록 Redis Pub/Sub을 백플레인으로 연동합니다.
 4. **3단계 개선 (필요 시 구 슬롯 동기화 분리)**

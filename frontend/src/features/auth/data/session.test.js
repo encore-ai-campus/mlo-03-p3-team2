@@ -32,3 +32,10 @@ test('만료되거나 형식이 잘못된 세션은 지운다', () => {
   assert.equal(readSession(0), null)
   assert.equal(values.size, 0)
 })
+
+test('저장소 접근이 막히면 비로그인으로 처리한다', (t) => {
+  const deny = () => { throw new Error('denied') }
+  t.mock.method(globalThis.sessionStorage, 'getItem', deny)
+  t.mock.method(globalThis.sessionStorage, 'removeItem', deny)
+  assert.equal(readSession(0), null)
+})

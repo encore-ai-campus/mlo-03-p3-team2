@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from './pages/HomePage.vue'
 import ShopLayout from './pages/ShopLayout.vue'
+import { legacySearchQuery } from './shared/query'
 
 const DEFAULT_TITLE = 'Enshora | 라이브로 만나는 쇼핑'
 
@@ -44,10 +45,8 @@ const router = createRouter({
 
 // 예전 검색 주소(/#/search?q=)로 저장한 링크를 지원한다.
 router.beforeEach((to) => {
-  const legacySearch = to.path === '/' && to.hash.match(/^#\/?search(?:\?(.*))?$/)
-  if (legacySearch) {
-    return { name: 'search', query: { q: new URLSearchParams(legacySearch[1]).get('q') ?? '' } }
-  }
+  const q = legacySearchQuery(to.fullPath)
+  if (q !== null) return { name: 'search', query: { q } }
 })
 router.beforeResolve((to) => { document.title = to.meta.title ?? DEFAULT_TITLE })
 

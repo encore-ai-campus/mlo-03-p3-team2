@@ -28,8 +28,8 @@ const fields = [
   },
 ]
 
-async function submit(values) {
-  await signup(values)
+async function submit(values, signal) {
+  await signup(values, signal)
   await router.push('/login?registered=1')
 }
 </script>

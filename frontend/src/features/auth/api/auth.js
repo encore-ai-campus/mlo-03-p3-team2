@@ -1,16 +1,19 @@
 import { requestJson } from '../../../shared/api'
 
-async function post(path, payload, expectedStatus) {
+async function post(path, payload, expectedStatus, signal) {
   let result
   try {
     result = await requestJson(path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
+      signal,
     })
   } catch {
+    signal?.throwIfAborted()
     throw new Error('서버에 연결할 수 없습니다. 연결 상태를 확인해 주세요.')
   }
+  signal?.throwIfAborted()
   if (result.status !== expectedStatus) {
     throw new Error(
       result.data?.error?.message || '요청을 처리하지 못했습니다. 잠시 후 다시 시도해 주세요.',
@@ -19,12 +22,12 @@ async function post(path, payload, expectedStatus) {
   return result.data
 }
 
-export const signup = ({ login_id, email, password }) => (
-  post('/signup', { login_id: login_id.trim(), email: email.trim(), password }, 201)
+export const signup = ({ login_id, email, password }, signal) => (
+  post('/signup', { login_id: login_id.trim(), email: email.trim(), password }, 201, signal)
 )
 
-export async function login({ login_id, password }) {
-  const result = await post('/login', { login_id: login_id.trim(), password }, 200)
+export async function login({ login_id, password }, signal) {
+  const result = await post('/login', { login_id: login_id.trim(), password }, 200, signal)
   if (!result?.access_token || !result.expires_in || !result.user?.login_id) {
     throw new Error('로그인 결과를 확인할 수 없습니다. 다시 시도해 주세요.')
   }

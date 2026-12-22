@@ -1,7 +1,11 @@
 const SESSION_KEY = 'enshora.auth'
 
 export function clearSession() {
-  sessionStorage.removeItem(SESSION_KEY)
+  try {
+    sessionStorage.removeItem(SESSION_KEY)
+  } catch {
+    // 저장소를 사용할 수 없으면 지울 세션도 없다.
+  }
 }
 
 export function saveSession(session) {

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, useTemplateRef } from 'vue'
+import { onUnmounted, ref, useTemplateRef } from 'vue'
 import AppLogo from '../../../shared/components/AppLogo.vue'
 import { validationMessage } from '../data/validation'
 
@@ -19,6 +19,10 @@ const message = ref(props.notice)
 const isSuccess = ref(Boolean(props.notice))
 const isPending = ref(false)
 const invalidName = ref('')
+const request = new AbortController()
+
+// 화면을 떠난 뒤 도착한 응답이 로그인 상태나 주소를 바꾸지 않게 한다.
+onUnmounted(() => request.abort())
 
 function handleInput({ target }) {
   if (target.name === invalidName.value && target.checkValidity()) invalidName.value = ''
@@ -42,7 +46,7 @@ async function handleSubmit() {
   const values = Object.fromEntries(new FormData(form.value))
   isPending.value = true
   try {
-    await props.submit(values)
+    await props.submit(values, request.signal)
   } catch (error) {
     message.value = error.message
   } finally {

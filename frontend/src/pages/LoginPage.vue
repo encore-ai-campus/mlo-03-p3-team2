@@ -22,8 +22,8 @@ const fields = [
   },
 ]
 
-async function submit(values) {
-  await login(values)
+async function submit(values, signal) {
+  await login(values, signal)
   await router.push('/')
 }
 </script>

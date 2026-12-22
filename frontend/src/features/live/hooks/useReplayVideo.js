@@ -1,10 +1,16 @@
 import { reactive } from 'vue'
+import { playerSound } from '../data/playerSound'
 
 // 영상이 있는 다시보기의 진행바와 버튼을 <video> 상태에 맞춘다.
 export function useReplayVideo(item, getVideo) {
   const isAvailable = item.type === 'replay' && Boolean(item.video)
   const replay = reactive({
-    isAvailable, hasError: false, isPaused: false, isMuted: true, position: 0, duration: item.sec,
+    isAvailable,
+    hasError: false,
+    isPaused: false,
+    isMuted: playerSound.isMuted,
+    position: 0,
+    duration: item.sec,
   })
 
   function sync() {
@@ -38,7 +44,9 @@ export function useReplayVideo(item, getVideo) {
 
   function toggleAudio() {
     const video = getVideo()
-    if (video) video.muted = !video.muted
+    if (!video) return
+    video.muted = !video.muted
+    playerSound.isMuted = video.muted
   }
 
   const syncEvents = [

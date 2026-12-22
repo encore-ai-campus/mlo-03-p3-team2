@@ -1,12 +1,13 @@
 import { onMounted, onUnmounted, reactive, shallowRef } from 'vue'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { connectSignaling } from '../api/signaling'
+import { playerSound } from '../data/playerSound'
 import { createLivePeer } from '../webrtc/livePeer'
 
 // 스튜디오에서 송출하는 영상을 받는다. 영상 요소는 playing 이벤트에 handlePlaying을 연결한다.
 export function useStudioStream(broadcastKey, video) {
   const stream = shallowRef(null)
-  const viewer = reactive({ status: '방송 연결 중', isLive: false, isMuted: true })
+  const viewer = reactive({ status: '방송 연결 중', isLive: false, isMuted: playerSound.isMuted })
   let peer
   let signaling
 
@@ -81,6 +82,9 @@ export function useStudioStream(broadcastKey, video) {
     stream,
     viewer,
     handlePlaying: () => setStatus('LIVE', true),
-    toggleAudio: () => { viewer.isMuted = !viewer.isMuted },
+    toggleAudio: () => {
+      viewer.isMuted = !viewer.isMuted
+      playerSound.isMuted = viewer.isMuted
+    },
   }
 }

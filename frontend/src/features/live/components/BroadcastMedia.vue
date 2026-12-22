@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
 import { imageUrl } from '../../../shared/format'
+import { playerSound } from '../data/playerSound'
 
 const props = defineProps({
   item: { type: Object, required: true },
@@ -21,8 +22,21 @@ const isReplay = computed(() => props.item.type === 'replay')
 const hasVideo = computed(() => (
   !props.coverOnly && props.item.video && (props.isPlayer || !isReplay.value)
 ))
+// 소리 버튼이 있는 다시보기 플레이어에서만 소리를 낸다.
+const isMuted = !(props.isPlayer && isReplay.value) || playerSound.isMuted
 
 let card
+async function playWithSound() {
+  const element = video.value
+  try {
+    await element.play()
+  } catch (error) {
+    if (error.name !== 'NotAllowedError' || element.muted) return
+    // 브라우저가 소리 있는 자동 재생을 막으면 음소거로 다시 재생한다.
+    element.muted = true
+    element.play().catch(() => {})
+  }
+}
 const playPreview = () => video.value?.play().catch(() => {})
 function stopPreview() {
   if (!video.value) return
@@ -33,7 +47,7 @@ function stopPreview() {
 onMounted(() => {
   if (!video.value) return
   if (props.isPlayer) {
-    playPreview()
+    playWithSound()
     return
   }
   card = video.value.closest('.card, .sched')
@@ -56,8 +70,7 @@ defineExpose({ video })
     :src="item.video"
     :poster="cover || undefined"
     :loop="!isReplay"
-    :autoplay="isPlayer"
-    muted
+    :muted="isMuted"
     playsinline
     preload="metadata"
   />

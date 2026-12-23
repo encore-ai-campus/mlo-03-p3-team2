@@ -19,7 +19,8 @@ from sqlalchemy import Connection, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from crawlers.config import load_settings
-from crawlers.storage import Product
+from crawlers.image_update import product_images, update_images
+from crawlers.storage import Product, clean_image_url
 from crawlers.storage import save_products as save_category_products
 
 if TYPE_CHECKING:
@@ -51,6 +52,16 @@ PRODUCT_PATH = re.compile(r"/goods/([0-9]{1,20})/?")
 SALE_PRICE = re.compile(r"([0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3})\s*원\s*~?")
 LOGGER = logging.getLogger(__name__)
 
+# 화면에 들어온 카드만 이미지를 불러오므로 차례로 스크롤하며 주소가 채워지기를 기다립니다.
+LOAD_IMAGES = """async cards => {
+    for (const card of cards) {
+        card.scrollIntoView({block: "center"});
+        for (let wait = 0; wait < 20 && !card.querySelector("img[src^='https://']"); wait++) {
+            await new Promise(resolve => setTimeout(resolve, 50));
+        }
+    }
+}"""
+
 CARD_DATA = """cards => cards.map(card => {
     const prices = [...card.querySelectorAll("span")].filter(span => {
         if (span.children.length || !span.getClientRects().length ||
@@ -65,11 +76,14 @@ CARD_DATA = """cards => cards.map(card => {
         path: card.pathname || new URL(card.getAttribute("href"), location.href).pathname,
         name: card.querySelector("h4").innerText,
         prices: [...new Set(prices.map(span => span.innerText.trim()))],
+        image: card.querySelector("img[src^='https://']")?.src ?? "",
     };
 })"""
 
 
-def parse_card(path: str, name: str, prices: list[str]) -> Product | None:
+def parse_card(
+    path: str, name: str, prices: list[str], image_url: str = ""
+) -> Product | None:
     product_id = PRODUCT_PATH.fullmatch(path)
     name = " ".join(name.split())
     if product_id is None or not name:
@@ -83,7 +97,7 @@ def parse_card(path: str, name: str, prices: list[str]) -> Product | None:
                 amounts.append(amount)
     if not amounts:
         return None
-    return Product(product_id[1], name[:160], min(amounts))
+    return Product(product_id[1], name[:160], min(amounts), clean_image_url(image_url))
 
 
 def read_robots() -> RobotFileParser:
@@ -126,6 +140,7 @@ def read_category_page(
         )
         return [], True
 
+    cards.evaluate_all(LOAD_IMAGES)
     records = cards.evaluate_all(CARD_DATA)
     products: list[Product] = []
     found_existing = False
@@ -143,7 +158,9 @@ def read_category_page(
                 len(products),
             )
             return products, True
-        product = parse_card(record["path"], record["name"], record["prices"])
+        product = parse_card(
+            record["path"], record["name"], record["prices"], record.get("image", "")
+        )
         if product is not None:
             products.append(product)
     if not products and not found_existing:
@@ -273,6 +290,16 @@ def main() -> int:
         help="기존 상품을 건너뛰고 지정한 페이지까지 계속 수집",
     )
     parser.add_argument(
+        "--images-only",
+        action="store_true",
+        help="저장된 상품의 이미지 주소만 갱신",
+    )
+    parser.add_argument(
+        "--update-existing",
+        action="store_true",
+        help="기존 상품도 다시 읽어 이름, 가격, 이미지를 갱신",
+    )
+    parser.add_argument(
         "--dry-run", action="store_true", help="DB에 연결하지 않고 수집 결과 확인"
     )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
@@ -283,12 +310,29 @@ def main() -> int:
         parser.error("--pages는 1 이상이어야 합니다.")
     if args.start_page < 1:
         parser.error("--start-page는 1 이상이어야 합니다.")
+    if args.images_only and args.copies is not None:
+        parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     try:
         requested = args.category or CATEGORY_KEYS
         categories = [code for code in CATEGORY_KEYS if code in requested]
-        if args.dry_run:
+        if args.images_only:
+
+            def read_images(code: str, _: set[str]) -> dict[str, str]:
+                products = collect_products(
+                    [code], args.pages, start_page=args.start_page
+                )
+                return product_images(products[code])
+
+            update_images(
+                "kurly",
+                categories,
+                read_images,
+                category_keys={code: CATEGORY_KEYS[code] for code in categories},
+                dry_run=args.dry_run,
+            )
+        elif args.dry_run:
             products = collect_products(
                 categories,
                 args.pages,
@@ -314,7 +358,7 @@ def main() -> int:
             try:
                 engine = database.get_engine()
                 existing_by_category = {}
-                if args.copies is None:
+                if args.copies is None and not args.update_existing:
                     with engine.connect() as connection:
                         existing_by_category = load_existing_product_ids(
                             connection, categories

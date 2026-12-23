@@ -1,6 +1,6 @@
 # 라이브 상품 목록과 상품명 검색
 
-프론트 메인과 검색 화면은 기존 `live_products` 테이블을 조회합니다. 상품 데이터는 API 응답에서 가져오고, 데모 상품 사진은 프론트엔드가 `product_key`로 선택하는 정적 예시 이미지입니다. 사진 경로나 이미지는 DB에 저장하지 않습니다.
+프론트 메인과 검색 화면은 기존 `live_products` 테이블을 조회합니다. 상품 데이터는 API 응답에서 가져옵니다. 상품 사진은 `image_url` 주소로 표시하고, 주소가 없거나 불러오지 못하면 연회색 배경 가운데에 Enshora 글자를 표시합니다.
 
 ## 상품 목록 — `GET /api/products`
 
@@ -55,7 +55,8 @@
       "product_key": "pastaKit",
       "broadcast_key": "pasta",
       "name": "버섯 크림 파스타 밀키트",
-      "price": 12900
+      "price": 12900,
+      "image_url": "https://example.com/pasta.jpg"
     }
   ],
   "next_after_id": null

@@ -65,6 +65,7 @@ class ProductSearchItem(BaseModel):
     broadcast_key: str
     name: str
     price: int
+    image_url: str | None
 
 
 class ProductSearchPage(BaseModel):

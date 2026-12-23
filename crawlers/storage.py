@@ -8,6 +8,7 @@ from sqlalchemy import Connection, text
 from crawlers.product_import_copies import save_test_copies
 
 LOGGER = logging.getLogger(__name__)
+MAX_IMAGE_URL_LENGTH = 2048
 
 
 @dataclass(frozen=True)
@@ -15,6 +16,15 @@ class Product:
     source_id: str
     name: str
     price: int
+    image_url: str | None = None
+
+
+def clean_image_url(url: str | None) -> str | None:
+    """원 상품 이미지로 저장할 수 있는 HTTPS 주소만 반환합니다."""
+    url = (url or "").strip()
+    if not url.startswith("https://") or len(url) > MAX_IMAGE_URL_LENGTH:
+        return None
+    return url
 
 
 def save_products(
@@ -40,7 +50,9 @@ def save_products(
         if broadcast_id is None:
             raise ValueError(f"방송 키 {broadcast_key}를 찾지 못했습니다.")
         find_broadcast_image(image_dir, broadcast_id)
-        image_url = "/api/products" + IMAGE_ROUTE.format(broadcast_id=broadcast_id)
+        broadcast_image_url = "/api/products" + IMAGE_ROUTE.format(
+            broadcast_id=broadcast_id
+        )
         for product in category_products:
             rows.append(
                 {
@@ -49,7 +61,7 @@ def save_products(
                     "broadcast_key": broadcast_key,
                     "name": product.name,
                     "price": product.price,
-                    "image_url": image_url,
+                    "image_url": product.image_url or broadcast_image_url,
                 }
             )
     write_rows(connection, rows, copies)
@@ -74,7 +86,12 @@ def write_rows(
                 broadcast_key = VALUES(broadcast_key),
                 name = VALUES(name),
                 price = VALUES(price),
-                image_url = VALUES(image_url),
+                -- 이번에 원 상품 이미지를 못 찾았으면 이미 저장된 주소를 유지합니다.
+                image_url = IF(
+                    VALUES(image_url) LIKE '/%' AND image_url IS NOT NULL,
+                    image_url,
+                    VALUES(image_url)
+                ),
                 updated_at = CURRENT_TIMESTAMP
             """
         ),

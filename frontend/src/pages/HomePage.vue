@@ -5,10 +5,14 @@ import CouponCard from '../features/live/components/CouponCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScheduleCard from '../features/live/components/ScheduleCard.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
-import { broadcasts, CATEGORIES, COUPONS } from '../features/live/data/broadcastCatalog'
+import {
+  broadcasts, CATEGORIES, COUPONS, loadTempShorts,
+} from '../features/live/data/broadcastCatalog'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
+
+loadTempShorts()
 
 const REPLAY_PAGE_SIZE = 10
 const category = ref('all')

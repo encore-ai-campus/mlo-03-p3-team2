@@ -16,6 +16,7 @@ from app.main import create_app
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PRODUCTS_PATH = "/api/products"
 SEARCH_PATH = "/api/products/search"
+PASTA_IMAGE_URL = "https://image.test/pasta.jpg"
 BROADCAST_SEARCH_PATH = "/api/live/broadcasts/search"
 
 
@@ -41,6 +42,14 @@ async def client(
     with database.get_engine().begin() as connection:
         connection.execute(
             text("ALTER TABLE live_products ADD COLUMN broadcast_id INTEGER")
+        )
+        connection.execute(text("ALTER TABLE live_products ADD COLUMN image_url TEXT"))
+        connection.execute(
+            text(
+                "UPDATE live_products SET image_url = :url "
+                "WHERE product_key = 'pastaKit'"
+            ),
+            {"url": PASTA_IMAGE_URL},
         )
         connection.execute(
             text(
@@ -114,6 +123,7 @@ async def test_partial_name_search_and_cursor(client: AsyncClient) -> None:
     assert page["items"][0]["name"] == "버섯 크림 파스타 밀키트"
     assert page["items"][0]["broadcast_key"] == "pasta"
     assert page["items"][0]["product_key"] == "pastaKit"
+    assert page["items"][0]["image_url"] == PASTA_IMAGE_URL
     assert page["next_after_id"] == page["items"][0]["id"]
 
     second = await client.get(
@@ -121,6 +131,7 @@ async def test_partial_name_search_and_cursor(client: AsyncClient) -> None:
     )
     assert second.status_code == 200
     assert [item["name"] for item in second.json()["items"]] == ["갈색 양송이버섯"]
+    assert second.json()["items"][0]["image_url"] is None
     assert second.json()["next_after_id"] is None
     assert second.json()["total_count"] == 2
 
@@ -241,6 +252,10 @@ async def test_product_list_uses_database_and_cursor(client: AsyncClient) -> Non
     assert [item["product_key"] for item in second.json()["items"]] == [
         "pastaKit",
         "mushrooms",
+    ]
+    assert [item["image_url"] for item in second.json()["items"]] == [
+        PASTA_IMAGE_URL,
+        None,
     ]
     assert second.json()["next_after_id"] is not None
 

@@ -1,6 +1,5 @@
 <script setup>
 import { formatNumber } from '../../../shared/format'
-import { productDemoImage } from '../data/productImages'
 import ProductThumb from './ProductThumb.vue'
 
 defineProps({
@@ -18,14 +17,7 @@ defineProps({
     <article v-for="product in products.items" :key="product.id" class="db-product-card">
       <div class="db-product-card__media">
         <ProductThumb :product="product" :alt="`${product.name} 대표 이미지`">
-          <img
-            class="db-product-card__image"
-            :src="productDemoImage(product.product_key)"
-            :alt="`${product.name} 예시 이미지`"
-            loading="lazy"
-            decoding="async"
-          />
-          <span class="db-product-card__image-badge">데모 이미지</span>
+          <span class="db-product-card__fallback" aria-hidden="true">Enshora</span>
         </ProductThumb>
       </div>
       <span class="db-product-card__label">Enshora 상품</span>

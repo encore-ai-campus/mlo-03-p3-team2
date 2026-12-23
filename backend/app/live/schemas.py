@@ -12,6 +12,14 @@ class TempShortItem(BaseModel):
     id: str
     video_url: str
     thumbnail_url: str | None = None
+    title: str | None = None
+    description: str | None = None
+    category: str | None = None
+    channel_name: str | None = None
+    duration_sec: int | None = None
+    views: int | None = None
+    likes: int | None = None
+    tags: list[str] = Field(default_factory=list)
 
 
 class ProductUpdate(BaseModel):

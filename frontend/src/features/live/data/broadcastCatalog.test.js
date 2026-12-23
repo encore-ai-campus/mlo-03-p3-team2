@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  applyTempShorts, broadcasts, findBroadcast, findBroadcastByRoute, loadTempShorts,
+  applyTempShorts, broadcasts, channelOf, findBroadcast, findBroadcastByRoute, loadTempShorts,
 } from './broadcastCatalog.js'
 
 test('경로 번호와 기존 ID로 같은 방송을 찾는다', () => {
@@ -27,6 +27,36 @@ test('쇼츠가 없거나 썸네일이 빠지면 기존 값을 유지한다', ()
     { cover: 2, video: '/2.mp4' },
     { cover: 3, video: '/demo.mp4' },
   ])
+})
+
+test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표를 함께 반영한다', () => {
+  const clips = [{
+    cover: 1, channel: 'glowlab', title: '기존 제목', sec: 38, views: 100, likes: 10,
+  }]
+  applyTempShorts(clips, [{
+    video_url: '/1.mp4',
+    thumbnail_url: '/1.jpg',
+    title: '소고기·스테이크 · steak grill',
+    description: '#steak #grill #meat',
+    category: '소고기·스테이크',
+    channel_name: 'XiaosKitchen',
+    duration_sec: 20,
+    views: 165087,
+    likes: 496,
+  }])
+  assert.deepEqual(clips, [{
+    cover: '/1.jpg',
+    video: '/1.mp4',
+    channel: 'glowlab',
+    channelName: 'XiaosKitchen',
+    title: '소고기·스테이크 · steak grill',
+    description: '#steak #grill #meat',
+    categoryLabel: '소고기·스테이크',
+    sec: 20,
+    views: 165087,
+    likes: 496,
+  }])
+  assert.equal(channelOf(clips[0]).name, 'XiaosKitchen')
 })
 
 test('쇼츠 요청이 실패하면 다음 방문에 다시 요청한다', async (t) => {

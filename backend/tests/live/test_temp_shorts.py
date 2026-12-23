@@ -25,6 +25,19 @@ def _client(manifest: Path | None) -> AsyncClient:
     )
 
 
+def _empty_meta() -> dict[str, object]:
+    return {
+        "title": None,
+        "description": None,
+        "category": None,
+        "channel_name": None,
+        "duration_sec": None,
+        "views": None,
+        "likes": None,
+        "tags": [],
+    }
+
+
 @pytest.mark.anyio
 async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
     manifest = tmp_path / "manifest.json"
@@ -35,7 +48,12 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
         assert response.status_code == 200
         assert "x-api-status" not in response.headers
         assert response.json() == [
-            {"id": str(i), "video_url": f"/media/{i}.webm", "thumbnail_url": None}
+            {
+                "id": str(i),
+                "video_url": f"/media/{i}.webm",
+                "thumbnail_url": None,
+                **_empty_meta(),
+            }
             for i in range(21)
         ]
 
@@ -43,6 +61,13 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
             "pixabay_id": 11620,
             "short_file": "shorts/a#?%.mp4",
             "thumbnail_file": "shorts/b %?#.jpg",
+            "category_ko": "소고기·스테이크",
+            "query": "steak grill",
+            "tags": "steak, grill, meat, dinner, food, grill",
+            "user": "XiaosKitchen",
+            "duration_sec": 20.2,
+            "views": 165087,
+            "likes": 496,
         }
         manifest.write_text(json.dumps({"items": [item]}), encoding="utf-8")
         response = await client.get(TEMP_SHORTS_PATH)
@@ -51,6 +76,14 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
                 "id": "11620",
                 "video_url": "/media/a%23%3F%25.mp4",
                 "thumbnail_url": "/media/b%20%25%3F%23.jpg",
+                "title": "소고기·스테이크 · steak grill",
+                "description": "#steak #grill #meat #dinner",
+                "category": "소고기·스테이크",
+                "channel_name": "XiaosKitchen",
+                "duration_sec": 20,
+                "views": 165087,
+                "likes": 496,
+                "tags": ["steak", "grill", "meat", "dinner", "food"],
             }
         ]
 
@@ -70,15 +103,36 @@ async def test_reject_unsafe_paths_and_wrong_extensions(tmp_path: Path) -> None:
     items.extend(
         [
             {"id": "a", "short_file": "a.mov", "thumbnail_file": "../a.png"},
-            {"id": "b", "short_file": "b.mp4", "thumbnail_file": "b.mp4"},
+            {
+                "id": "b",
+                "short_file": "b.mp4",
+                "thumbnail_file": "b.mp4",
+                "title": "직접 지정 제목",
+                "description": "직접 지정 설명",
+                "duration_sec": True,
+                "views": -5,
+                "likes": False,
+            },
         ]
     )
     manifest.write_text(json.dumps(items), encoding="utf-8")
     async with _client(manifest) as client:
         response = await client.get(TEMP_SHORTS_PATH)
     assert response.json() == [
-        {"id": "a", "video_url": "/media/a.mov", "thumbnail_url": None},
-        {"id": "b", "video_url": "/media/b.mp4", "thumbnail_url": None},
+        {
+            "id": "a",
+            "video_url": "/media/a.mov",
+            "thumbnail_url": None,
+            **_empty_meta(),
+        },
+        {
+            "id": "b",
+            "video_url": "/media/b.mp4",
+            "thumbnail_url": None,
+            **_empty_meta(),
+            "title": "직접 지정 제목",
+            "description": "직접 지정 설명",
+        },
     ]
 
 

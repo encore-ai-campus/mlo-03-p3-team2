@@ -12,8 +12,6 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import text
 
-from app.auth.dependencies import get_current_user
-from app.auth.schemas import UserResponse
 from app.core.config import Settings
 from app.main import create_app
 
@@ -73,23 +71,7 @@ def app(producer: Mock, tmp_path: Path) -> FastAPI:
             "INSERT INTO live_broadcasts VALUES (1, 'pasta', '파스타 방송')",
         ):
             connection.execute(text(statement))
-    login_as(app, "admin")
     return app
-
-
-def login_as(app: FastAPI, role: str) -> None:
-    user = UserResponse.model_validate(
-        {
-            "id": 1,
-            "login_id": "tester",
-            "email": "tester@example.com",
-            "role": role,
-            "is_active": True,
-            "created_at": "2026-12-23T00:00:00",
-            "updated_at": "2026-12-23T00:00:00",
-        }
-    )
-    app.dependency_overrides[get_current_user] = lambda: user
 
 
 @pytest.fixture
@@ -180,28 +162,6 @@ async def test_duplicate_product_key(
     assert duplicate.json()["error"]["code"] == "PRODUCT_ALREADY_EXISTS"
     assert count_products(app) == 1
     producer.produce.assert_called_once()
-
-
-@pytest.mark.parametrize(("role", "status"), [(None, 401), ("user", 403)])
-async def test_write_requires_admin(
-    app: FastAPI,
-    client: AsyncClient,
-    producer: Mock,
-    role: str | None,
-    status: int,
-) -> None:
-    if role is None:
-        app.dependency_overrides.clear()
-    else:
-        login_as(app, role)
-    for method, path, body in (
-        ("POST", PRODUCTS_PATH, NEW_PRODUCT),
-        ("PUT", f"{PRODUCTS_PATH}/1", UPDATE),
-    ):
-        response = await client.request(method, path, json=body)
-        assert response.status_code == status
-    assert count_products(app) == 0
-    producer.produce.assert_not_called()
 
 
 def report_delivery_error(

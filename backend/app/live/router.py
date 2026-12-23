@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, Path, Query, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
-from app.auth.dependencies import require_admin
 from app.auth.schemas import ErrorResponse
 from app.core.errors import AppError
 from app.db.connection import get_connection
@@ -29,7 +28,7 @@ from app.live.service import (
 router = APIRouter(tags=["라이브 상품"])
 
 PRODUCT_WRITE_RESPONSES: dict[int | str, dict[str, Any]] = {
-    code: {"model": ErrorResponse} for code in (401, 403, 404, 422, 503)
+    code: {"model": ErrorResponse} for code in (404, 422, 503)
 }
 
 
@@ -76,7 +75,6 @@ def get_product_management_service(
     response_model=ProductDetail,
     status_code=status.HTTP_201_CREATED,
     summary="라이브 상품 등록",
-    dependencies=[Depends(require_admin)],
     responses={**PRODUCT_WRITE_RESPONSES, 409: {"model": ErrorResponse}},
 )
 def create_product(
@@ -92,7 +90,6 @@ def create_product(
     "/products/{product_id}",
     response_model=ProductDetail,
     summary="라이브 상품 수정",
-    dependencies=[Depends(require_admin)],
     responses=PRODUCT_WRITE_RESPONSES,
 )
 def update_product(

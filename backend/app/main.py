@@ -1,5 +1,7 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
+from runpy import run_path
 from typing import Literal
 
 from fastapi import FastAPI, Response
@@ -71,6 +73,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(signaling_router, prefix="/api")
     app.include_router(temp_shorts_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
+
+    backend_dir = Path(__file__).resolve().parents[1]
+    script = Path("tests/load/product_detail_fanout.py")
+    bundled_script = backend_dir / script
+    script_path = bundled_script if bundled_script.is_file() else backend_dir.parent / script
+    if script_path.is_file():
+        load_test = run_path(str(script_path), run_name="enshora_product_detail_load_test")
+        load_test["register_fanout_api"](app, database)
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

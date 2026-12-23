@@ -19,12 +19,15 @@ const cover = computed(() => (
     : ''
 ))
 const isReplay = computed(() => props.item.type === 'replay')
+const isClip = computed(() => props.item.type === 'clip')
 // 다시보기 영상은 용량이 커서 플레이어에서만 불러온다.
 const hasVideo = computed(() => (
   !props.coverOnly && !hasVideoError.value && props.item.video && (props.isPlayer || !isReplay.value)
 ))
-// 소리 버튼이 있는 다시보기 플레이어에서만 소리를 낸다.
-const isMuted = !(props.isPlayer && isReplay.value) || playerSound.isMuted
+// 플레이어에서 숏클립은 한 번 재생이 끝나면 다음 영상으로 넘어가도록 반복을 끈다.
+const shouldLoop = computed(() => !isReplay.value && !(props.isPlayer && isClip.value))
+// 소리 버튼이 있는 다시보기·숏클립 플레이어에서만 소리를 낸다.
+const isMuted = !(props.isPlayer && (isReplay.value || isClip.value)) || playerSound.isMuted
 
 watch(cover, () => {
   hasImageError.value = false
@@ -76,7 +79,7 @@ defineExpose({ video })
     class="media media--video"
     :src="item.video"
     :poster="cover || undefined"
-    :loop="!isReplay"
+    :loop="shouldLoop"
     :muted="isMuted"
     playsinline
     preload="metadata"

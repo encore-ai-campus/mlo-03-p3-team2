@@ -20,6 +20,40 @@ def test_parses_fixed_and_starting_sale_prices() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("image_url", "expected"),
+    [
+        ("https://image.test/1.jpg", "https://image.test/1.jpg"),
+        ("", None),
+        ("data:image/gif;base64,AAAA", None),
+        ("https://image.test/" + "a" * 2048, None),
+    ],
+)
+def test_keeps_only_storable_image_url(image_url: str, expected: str | None) -> None:
+    product = parse_card("/goods/123", "감자", ["3,900원"], image_url)
+    assert product is not None
+    assert product.image_url == expected
+
+
+def test_saves_source_image_and_falls_back_to_broadcast_image(tmp_path: Path) -> None:
+    (tmp_path / "12_907_vegetable.png").touch()
+    connection = Mock()
+    connection.execute.return_value.scalar_one_or_none.return_value = 12
+    source_image = "https://image.test/1.jpg"
+
+    save_products(
+        connection,
+        {"907": [Product("1", "감자", 3900, source_image), Product("2", "양파", 4900)]},
+        tmp_path,
+    )
+
+    rows = connection.execute.call_args.args[1]
+    assert [row["image_url"] for row in rows] == [
+        source_image,
+        "/api/products/images/12",
+    ]
+
+
 def test_uses_lowest_valid_sale_price() -> None:
     assert parse_card(
         "/goods/123",

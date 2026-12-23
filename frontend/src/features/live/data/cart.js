@@ -1,7 +1,8 @@
 const MAX_QUANTITY = 99
 
+// 할인율이 없는 상품은 원래 가격을 그대로 쓴다.
 export const salePrice = ({ price, discount }) => (
-  Math.round((price * (100 - discount)) / 100 / 10) * 10
+  discount ? Math.round((price * (100 - discount)) / 100 / 10) * 10 : price
 )
 
 export const clampQuantity = (quantity) => Math.max(1, Math.min(MAX_QUANTITY, quantity))

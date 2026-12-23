@@ -99,7 +99,7 @@ class ProductRepository:
         where_clause = " AND ".join(predicates)
         rows = self.connection.execute(
             text(
-                "SELECT id, product_key, broadcast_key, name, price "
+                "SELECT id, product_key, broadcast_key, name, price, image_url "
                 "FROM live_products "
                 f"WHERE {where_clause} "
                 "ORDER BY id LIMIT :limit"
@@ -111,7 +111,7 @@ class ProductRepository:
     def list_after_id(self, after_id: int, limit: int) -> list[ProductSearchItem]:
         rows = self.connection.execute(
             text(
-                "SELECT id, product_key, broadcast_key, name, price "
+                "SELECT id, product_key, broadcast_key, name, price, image_url "
                 "FROM live_products "
                 "WHERE id > :after_id "
                 "ORDER BY id LIMIT :limit"

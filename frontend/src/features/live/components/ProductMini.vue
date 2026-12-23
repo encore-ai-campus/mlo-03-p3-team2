@@ -12,7 +12,7 @@ defineProps({ product: { type: Object, required: true } })
     <div class="pmini__info">
       <p class="pmini__name">{{ product.name }}</p>
       <p class="pmini__price">
-        <em>{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
+        <em v-if="product.discount">{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
       </p>
     </div>
   </div>

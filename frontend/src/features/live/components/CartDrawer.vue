@@ -49,7 +49,7 @@ watch(() => route.path, close)
             <p class="citem__ch">{{ row.channel.name }}</p>
             <p class="citem__name">{{ row.product.name }}</p>
             <p class="citem__price">
-              <em>{{ row.product.discount }}%</em><b>{{ formatNumber(row.total) }}원</b>
+              <em v-if="row.product.discount">{{ row.product.discount }}%</em><b>{{ formatNumber(row.total) }}원</b>
             </p>
             <div class="qty">
               <button type="button" aria-label="수량 빼기" @click="changeQuantity(row.key, -1)">

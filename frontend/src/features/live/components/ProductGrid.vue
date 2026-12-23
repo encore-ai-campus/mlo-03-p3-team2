@@ -1,6 +1,7 @@
 <script setup>
 import { formatNumber } from '../../../shared/format'
 import { productDemoImage } from '../data/productImages'
+import ProductThumb from './ProductThumb.vue'
 
 defineProps({
   products: { type: Object, required: true },
@@ -16,14 +17,16 @@ defineProps({
     <p v-else-if="!products.items.length" class="db-product-state">조건에 맞는 상품이 없어요.</p>
     <article v-for="product in products.items" :key="product.id" class="db-product-card">
       <div class="db-product-card__media">
-        <img
-          class="db-product-card__image"
-          :src="productDemoImage(product.product_key)"
-          :alt="`${product.name} 예시 이미지`"
-          loading="lazy"
-          decoding="async"
-        />
-        <span class="db-product-card__image-badge">데모 이미지</span>
+        <ProductThumb :product="product" :alt="`${product.name} 대표 이미지`">
+          <img
+            class="db-product-card__image"
+            :src="productDemoImage(product.product_key)"
+            :alt="`${product.name} 예시 이미지`"
+            loading="lazy"
+            decoding="async"
+          />
+          <span class="db-product-card__image-badge">데모 이미지</span>
+        </ProductThumb>
       </div>
       <span class="db-product-card__label">Enshora 상품</span>
       <h3>{{ product.name }}</h3>

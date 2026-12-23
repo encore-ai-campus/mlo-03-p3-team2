@@ -1,6 +1,17 @@
 from sqlalchemy import Connection, text
+from sqlalchemy.exc import IntegrityError
 
-from app.live.schemas import BroadcastSearchItem, ProductSearchItem
+from app.live.schemas import (
+    BroadcastSearchItem,
+    ProductCreate,
+    ProductDetail,
+    ProductSearchItem,
+    ProductUpdate,
+)
+
+
+class DuplicateProductError(Exception):
+    pass
 
 
 def _contains_pattern(keyword: str) -> str:
@@ -12,6 +23,52 @@ def _contains_pattern(keyword: str) -> str:
 class ProductRepository:
     def __init__(self, connection: Connection) -> None:
         self.connection = connection
+
+    def find_by_id(self, product_id: int) -> ProductDetail | None:
+        row = (
+            self.connection.execute(
+                text(
+                    "SELECT p.id, p.product_key, p.broadcast_id, p.broadcast_key, "
+                    "b.title AS broadcast_title, p.name, p.price, p.description, "
+                    "p.image_url, p.created_at, p.updated_at "
+                    "FROM live_products AS p "
+                    "JOIN live_broadcasts AS b ON b.id = p.broadcast_id "
+                    "WHERE p.id = :product_id"
+                ),
+                {"product_id": product_id},
+            )
+            .mappings()
+            .one_or_none()
+        )
+        return ProductDetail.model_validate(row) if row is not None else None
+
+    def create(self, payload: ProductCreate, broadcast_key: str) -> int:
+        try:
+            result = self.connection.execute(
+                text(
+                    "INSERT INTO live_products (product_key, broadcast_id, "
+                    "broadcast_key, name, price, description, image_url) "
+                    "VALUES (:product_key, :broadcast_id, :broadcast_key, :name, "
+                    ":price, :description, :image_url)"
+                ),
+                {**payload.model_dump(), "broadcast_key": broadcast_key},
+            )
+        except IntegrityError as exc:
+            raise DuplicateProductError from exc
+        return result.lastrowid
+
+    def update(self, product_id: int, payload: ProductUpdate) -> None:
+        self.connection.execute(
+            text(
+                "UPDATE live_products SET name = :name, price = :price, "
+                "description = :description, image_url = :image_url, "
+                "updated_at = CURRENT_TIMESTAMP WHERE id = :product_id"
+            ),
+            {**payload.model_dump(), "product_id": product_id},
+        )
+
+    def commit(self) -> None:
+        self.connection.commit()
 
     def count_by_name(self, keyword: str) -> int:
         return self.connection.execute(
@@ -67,6 +124,12 @@ class ProductRepository:
 class BroadcastRepository:
     def __init__(self, connection: Connection) -> None:
         self.connection = connection
+
+    def find_key_by_id(self, broadcast_id: int) -> str | None:
+        return self.connection.execute(
+            text("SELECT broadcast_key FROM live_broadcasts WHERE id = :broadcast_id"),
+            {"broadcast_id": broadcast_id},
+        ).scalar_one_or_none()
 
     def search_by_title(
         self, keyword: str, after_id: int, limit: int

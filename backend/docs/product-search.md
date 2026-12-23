@@ -37,6 +37,10 @@
 }
 ```
 
+## 상품 등록·수정
+
+상품 등록·수정 API와 Kafka 이벤트 형식은 [상품 이벤트 문서](product-events.md)를 참고합니다.
+
 ## 방송 제목 검색
 
 메인 화면의 검색창은 상품 검색과 함께 `GET /api/live/broadcasts/search`도 호출합니다.

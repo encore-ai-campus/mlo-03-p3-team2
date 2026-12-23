@@ -14,6 +14,7 @@ from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
 from app.live.elasticsearch_repository import ElasticsearchProductRepository
+from app.live.product_events import ProductEventPublisher
 from app.live.router import router as live_router
 from app.live.search_router import router as search_router
 from app.live.signaling_router import router as signaling_router
@@ -35,6 +36,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     database = Database(settings)
     elasticsearch_products = ElasticsearchProductRepository(settings)
+    product_events = ProductEventPublisher(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -43,19 +45,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await run_in_threadpool(database.dispose)
             await run_in_threadpool(elasticsearch_products.close)
+            await run_in_threadpool(product_events.close)
 
     app = FastAPI(title=f"Enshora API [{settings.deployment_color}]", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
     app.state.chat = ChatService()
     app.state.elasticsearch_products = elasticsearch_products
+    app.state.product_events = product_events
     app.state.market_signaling = MarketSignaling()
     app.state.studio_rooms = {}
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=False,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PUT"],
         allow_headers=["Authorization", "Content-Type", "X-Admin-Signup-Key"],
     )
     register_error_handlers(app)

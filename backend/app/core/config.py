@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     elasticsearch_product_index: str = Field(default="enshora_products", min_length=1)
     elasticsearch_product_name_field: str = Field(default="product_name", min_length=1)
 
+    kafka_bootstrap_servers: str | None = None
+    kafka_product_topic: str = Field(default="product-events", min_length=1)
+
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
     admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)

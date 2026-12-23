@@ -17,3 +17,6 @@ email-validator==2.4.0
 
 # Elasticsearch 상품명 검색
 elasticsearch==8.19.3
+
+# Kafka 상품 이벤트 발행
+confluent-kafka==2.16.2

@@ -74,6 +74,7 @@ test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표
       price: 39900,
       stock: 42,
       emoji: '🥩',
+      image_url: '/1.jpg',
       img: '/1.jpg',
     }],
   }])

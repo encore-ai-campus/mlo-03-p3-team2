@@ -56,6 +56,7 @@ export function applyTempShorts(clips, shorts) {
         emoji: (typeof short.product_emoji === 'string' && short.product_emoji)
           || prev.emoji
           || '🍽️',
+        image_url: short.thumbnail_url || undefined,
         img: short.thumbnail_url || clip.cover || prev.img,
       }]
     }

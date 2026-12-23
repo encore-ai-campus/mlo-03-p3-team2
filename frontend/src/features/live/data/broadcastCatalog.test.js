@@ -29,9 +29,16 @@ test('쇼츠가 없거나 썸네일이 빠지면 기존 값을 유지한다', ()
   ])
 })
 
-test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표를 함께 반영한다', () => {
+test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표·상품·공지를 함께 반영한다', () => {
   const clips = [{
-    cover: 1, channel: 'glowlab', title: '기존 제목', sec: 38, views: 100, likes: 10,
+    cover: 1,
+    category: 'beauty',
+    channel: 'glowlab',
+    title: '기존 제목',
+    sec: 38,
+    views: 100,
+    likes: 10,
+    products: [{ name: '기존 상품', price: 38000, emoji: '🧴', stock: 100, img: 999 }],
   }]
   applyTempShorts(clips, [{
     video_url: '/1.mp4',
@@ -43,18 +50,32 @@ test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표
     duration_sec: 20,
     views: 165087,
     likes: 496,
+    notice: '오늘 방송 한정 무료배송!',
+    product_name: '프리미엄 스테이크 500g',
+    product_price: 39900,
+    product_stock: 42,
+    product_emoji: '🥩',
   }])
   assert.deepEqual(clips, [{
     cover: '/1.jpg',
     video: '/1.mp4',
+    category: 'food',
     channel: 'glowlab',
     channelName: 'XiaosKitchen',
     title: '소고기·스테이크 · steak grill',
     description: '#steak #grill #meat',
     categoryLabel: '소고기·스테이크',
+    notice: '오늘 방송 한정 무료배송!',
     sec: 20,
     views: 165087,
     likes: 496,
+    products: [{
+      name: '프리미엄 스테이크 500g',
+      price: 39900,
+      stock: 42,
+      emoji: '🥩',
+      img: '/1.jpg',
+    }],
   }])
   assert.equal(channelOf(clips[0]).name, 'XiaosKitchen')
 })

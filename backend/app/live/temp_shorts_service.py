@@ -1,3 +1,4 @@
+import random
 from pathlib import Path
 from urllib.parse import quote
 
@@ -83,7 +84,13 @@ def _build_description(item: dict[str, object], tags: list[str]) -> str | None:
     return " ".join(f"#{tag}" for tag in tags[:DESCRIPTION_TAG_COUNT])
 
 
-def list_shorts(manifest_path: Path | None, media_base_url: str) -> list[TempShortItem]:
+def list_shorts(
+    manifest_path: Path | None,
+    media_base_url: str,
+    *,
+    shuffle: bool = False,
+    limit: int | None = None,
+) -> list[TempShortItem]:
     shorts = []
     for index, item in enumerate(read_manifest(manifest_path), start=1):
         video = item.get("video_file") or item.get("short_file") or item.get("file")
@@ -113,6 +120,18 @@ def list_shorts(manifest_path: Path | None, media_base_url: str) -> list[TempSho
                 views=_non_negative_int(item.get("views")),
                 likes=_non_negative_int(item.get("likes")),
                 tags=tags,
+                notice=_clean_text(item.get("notice")),
+                product_name=_clean_text(item.get("product_name")),
+                product_price=_non_negative_int(item.get("product_price")),
+                product_stock=_non_negative_int(item.get("product_stock")),
+                product_emoji=_clean_text(item.get("product_emoji")),
             )
         )
+    if shuffle:
+        if limit is not None:
+            return random.sample(shorts, min(limit, len(shorts)))
+        random.shuffle(shorts)
+        return shorts
+    if limit is not None:
+        return shorts[:limit]
     return shorts

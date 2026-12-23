@@ -43,8 +43,8 @@ const isLive = type === 'live'
 const router = useRouter()
 const { showToast } = useToast()
 const { isCartOpen } = useShop()
-const channel = channelOf(item)
-const [mainProduct] = item.products
+const channel = computed(() => channelOf(item))
+const mainProduct = computed(() => item.products[0])
 const siblings = broadcasts[type]
 const index = siblings.findIndex(({ id }) => id === item.id)
 

@@ -97,7 +97,7 @@ defineExpose({ flash })
         <div class="pblock">
           <h3>방송 정보</h3>
           <dl class="info-list">
-            <dt>카테고리</dt><dd>{{ categoryName(item.category) }}</dd>
+            <dt>카테고리</dt><dd>{{ item.categoryLabel || categoryName(item.category) }}</dd>
             <dt>방송 시간</dt><dd>{{ schedule }}</dd>
             <dt>상품 수</dt><dd>{{ item.products.length }}개</dd>
           </dl>

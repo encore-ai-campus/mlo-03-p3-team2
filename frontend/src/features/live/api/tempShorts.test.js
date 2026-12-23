@@ -21,6 +21,13 @@ test('임시 쇼츠 API에 신호를 전달하고 루트 상대 경로만 사용
   assert.equal(options.signal, signal)
 })
 
+test('shuffle과 limit 옵션을 쿼리 파라미터로 전달한다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
+  await fetchTempShorts(undefined, { shuffle: true, limit: 12 })
+  const [path] = fetch.mock.calls[0].arguments
+  assert.equal(path, '/api/temp/shorts?shuffle=true&limit=12')
+})
+
 test('503, 잘못된 응답, 네트워크 오류에는 빈 배열을 반환한다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => {
     throw new TypeError('offline')

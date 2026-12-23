@@ -20,6 +20,11 @@ class TempShortItem(BaseModel):
     views: int | None = None
     likes: int | None = None
     tags: list[str] = Field(default_factory=list)
+    notice: str | None = None
+    product_name: str | None = None
+    product_price: int | None = None
+    product_stock: int | None = None
+    product_emoji: str | None = None
 
 
 class ProductUpdate(BaseModel):

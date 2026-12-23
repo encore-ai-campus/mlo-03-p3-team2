@@ -81,7 +81,10 @@ pipeline {
         stage('Package') {
             when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
-                sh 'git archive --format=tar HEAD:backend > release.tar'
+                sh '''
+git archive --format=tar --prefix=tests/load/ \\
+    --add-file=tests/load/product_detail_fanout.py --prefix= HEAD:backend > release.tar
+'''
             }
         }
 

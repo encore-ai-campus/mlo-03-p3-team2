@@ -1,23 +1,30 @@
 <script setup>
-import { ref } from 'vue'
+import { computed, reactive } from 'vue'
 import { imageUrl } from '../../../shared/format'
 
-defineProps({
+const props = defineProps({
   product: { type: Object, required: true },
   size: { type: Number, default: 160 },
+  alt: { type: String, default: '' },
 })
-const hasError = ref(false)
+
+// 원 상품 이미지(image_url), 목업 이미지(img) 순으로 쓰고 불러오지 못한 주소는 건너뛴다.
+const failedSources = reactive(new Set())
+const source = computed(() => (
+  [props.product.image_url, props.product.img].find((value) => value && !failedSources.has(value))
+))
 </script>
 
 <template>
   <img
-    v-if="product.img && !hasError"
+    v-if="source"
+    :key="source"
     class="pimg"
-    :src="imageUrl(product.img, size, size)"
-    alt=""
+    :src="imageUrl(source, size, size)"
+    :alt="alt"
     loading="lazy"
     decoding="async"
-    @error="hasError = true"
+    @error="failedSources.add(source)"
   />
-  <template v-else>{{ product.emoji || '🛍️' }}</template>
+  <slot v-else>{{ product.emoji || '🛍️' }}</slot>
 </template>

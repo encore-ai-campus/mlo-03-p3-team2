@@ -83,9 +83,9 @@ defineExpose({ flash })
           </span>
           <div class="pitem__info">
             <p class="pitem__name">{{ product.name }}</p>
-            <p class="pitem__orig">{{ formatNumber(product.price) }}원</p>
+            <p v-if="product.discount" class="pitem__orig">{{ formatNumber(product.price) }}원</p>
             <p class="pitem__price">
-              <em>{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
+              <em v-if="product.discount">{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
             </p>
             <p class="pitem__meta">
               <template v-if="product.stock && product.stock < 100">

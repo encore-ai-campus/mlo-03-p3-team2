@@ -7,6 +7,10 @@ test('할인가를 10원 단위로 반올림한다', () => {
   assert.equal(salePrice({ price: 29900, discount: 35 }), 19440)
 })
 
+test('할인율이 없으면 원래 가격을 그대로 쓴다', () => {
+  assert.equal(salePrice({ price: 5391 }), 5391)
+})
+
 test('수량을 1~99로 제한한다', () => {
   assert.deepEqual([0, 5, 100].map(clampQuantity), [1, 5, 99])
 })

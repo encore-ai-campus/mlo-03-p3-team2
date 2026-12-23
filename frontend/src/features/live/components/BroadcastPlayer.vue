@@ -337,7 +337,7 @@ useEventListener(() => document, 'keydown', (event) => {
             <span class="product-pill__info">
               <span class="product-pill__name">{{ mainProduct.name }}</span>
               <span class="product-pill__price">
-                <em>{{ mainProduct.discount }}%</em
+                <em v-if="mainProduct.discount">{{ mainProduct.discount }}%</em
                 ><b>{{ formatNumber(salePrice(mainProduct)) }}원</b>
               </span>
             </span>

@@ -26,13 +26,13 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 | 주소 | 동작 | 연결 |
 | --- | --- | --- |
-| `/` | Enshora 홈. 상단 메뉴는 `/#live`, `/#clip` 구역으로 이동 | 없음. 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/` | Enshora 홈. 상단 메뉴는 `/#live`, `/#clip` 구역으로 이동 | `GET /api/live/broadcasts`(10초마다). 나머지 콘텐츠는 예시 데이터 |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/products/{상품 번호}` | 상품 정보·재고 안내·연결 방송·장바구니 | `GET /api/products/{상품 번호}` |
 | `/products/demo-{방송 번호}-{순번}` | 목업 방송 상품 상세 | 브라우저 목업 데이터 |
-| `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
+| `/live/{방송 번호}` | 방송 시청. 관리자가 켠 방송은 1번부터 번호를 받음 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
+| `/live/115`~`/live/117` | 상시 라이브. 서버 시각에 맞춰 같은 장면을 반복 재생 | `GET /media/live-loops/{파일명}.mp4` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |
-| `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
 | `/login` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup` | 회원가입 | `POST /api/signup` |
 
@@ -43,11 +43,13 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | 관리자 주소 | 동작 | 연결 |
 | --- | --- | --- |
 | `https://admin.enshora.kro.kr/` | 세션과 관리자 권한을 확인하고 계정 화면 표시. 미인증 시 `/login`으로 이동 | `GET /api/admin/me` |
+| `https://admin.enshora.kro.kr/studio` | 제목을 입력하고 새 라이브 송출 | `POST /api/live/broadcasts`, [WebRTC 테스트](../backend/docs/live-webrtc.md) |
 | `https://admin.enshora.kro.kr/login` | 관리자 로그인 | `POST /api/admin` |
 | `https://admin.enshora.kro.kr/signup` | 가입키로 첫 관리자 또는 추가 관리자 계정 생성. 성공하면 `/login`으로 이동 | `POST /api/admin/signup` |
 
-로컬에서 관리자 화면을 보려면 `frontend/.env.local`에 `VITE_ADMIN_HOST=localhost`를 설정하고
-Vite를 다시 시작한 다음 `http://localhost:5173/`을 엽니다.
+로컬에서 관리자 화면을 보려면 `frontend/.env.local`에 `VITE_ADMIN_HOST=admin.localhost`를 설정하고
+Vite를 다시 시작한 다음 `http://admin.localhost:5173/`을 엽니다. 이용자 화면은 `http://localhost:5173/`입니다.
+송출하려면 백엔드의 `CORS_ALLOWED_ORIGINS`에도 `http://admin.localhost:5173`이 있어야 합니다.
 가입키는 운영 담당자에게 받아 폼에 직접 입력합니다. 서버 설정은
 [인증 API 문서](../backend/docs/auth.md)를 참고합니다.
 
@@ -64,6 +66,12 @@ REPLAY_MEDIA_DIR=C:/path/to/replays
 ```
 
 `npm run dev`와 `npm run preview`가 이 폴더의 `.mp4`와 `.jpg`를 `/media/replays/`로 제공합니다. 파일명은 `src/features/live/data/demoBroadcasts.js`의 `video`, `cover` 값과 같아야 합니다. 영상이 없으면 표지와 안내 문구를, 표지가 없으면 이모지 화면을 표시합니다.
+
+### 상시 라이브 영상
+
+상시 라이브 3개는 다시보기와 분리한 폴더의 영상을 사용합니다. 로컬에서는 `LIVE_LOOP_MEDIA_DIR`에 폴더를 지정하고, 운영에서는 두 Nginx 서버가 모두 `/media/live-loops/`를 제공해야 합니다. 영상을 교체할 때는 새 파일명으로 올리고 `demoBroadcasts.js`의 주소를 바꿉니다.
+
+### 영상 준비
 
 새 영상은 H.264/AAC로 준비하고, 재생 정보(`moov`)를 파일 앞에 둡니다.
 

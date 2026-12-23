@@ -63,6 +63,7 @@ defineExpose({ flash })
     </div>
     <div ref="body" class="panel__body">
       <template v-if="tab === 'products'">
+        <p v-if="!item.products.length" class="pblock">아직 등록된 상품이 없어요.</p>
         <div v-for="(product, index) in item.products" :key="index" class="pitem">
           <span class="pitem__thumb">
             <small v-if="index === 0">대표</small><ProductThumb :product="product" :size="180" />

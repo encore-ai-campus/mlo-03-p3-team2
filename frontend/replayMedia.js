@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { pipeline } from 'node:stream'
 
 export const REPLAY_PATH = '/media/replays/'
+export const LIVE_LOOP_PATH = '/media/live-loops/'
 const CONTENT_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' }
 
 // 'bytes=시작-끝' 헤더 하나를 해석한다. 전체 응답이면 null, 범위를 벗어나면 false를 반환한다.
@@ -17,13 +18,13 @@ export function parseRange(header, size) {
   return start < size ? { start, end } : false
 }
 
-export function createReplayHandler(mediaDir) {
+export function createReplayHandler(mediaDir, basePath = REPLAY_PATH) {
   return async (req, res, next) => {
     const path = req.url.split('?')[0]
-    if (!path.startsWith(REPLAY_PATH) || !['GET', 'HEAD'].includes(req.method)) return next()
+    if (!path.startsWith(basePath) || !['GET', 'HEAD'].includes(req.method)) return next()
 
     const fail = (status, headers = {}) => res.writeHead(status, headers).end()
-    const name = path.slice(REPLAY_PATH.length)
+    const name = path.slice(basePath.length)
     const extension = /^[\w-]+\.(mp4|jpg)$/.exec(name)?.[1]
     if (!mediaDir || !extension) return fail(404)
 
@@ -47,7 +48,10 @@ export function createReplayHandler(mediaDir) {
 }
 
 // 운영에서는 Nginx가 같은 경로를 제공하므로 로컬 dev·preview 서버에만 연결한다.
-export function replayMedia(mediaDir) {
-  const attach = (server) => { server.middlewares.use(createReplayHandler(mediaDir)) }
+export function replayMedia({ replayDir, liveLoopDir }) {
+  const attach = (server) => {
+    server.middlewares.use(createReplayHandler(replayDir))
+    server.middlewares.use(createReplayHandler(liveLoopDir, LIVE_LOOP_PATH))
+  }
   return { name: 'replay-media', configureServer: attach, configurePreviewServer: attach }
 }

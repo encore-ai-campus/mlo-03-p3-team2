@@ -6,7 +6,7 @@ const likesById = reactive(new Map())
 const random = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
 
 export function useLikes(item) {
-  if (!likesById.has(item.id)) likesById.set(item.id, item.likes || random(500, 6000))
+  if (!likesById.has(item.id)) likesById.set(item.id, item.likes ?? random(500, 6000))
   const likes = computed(() => likesById.get(item.id))
   const hearts = ref([])
   const timers = new Set()
@@ -52,7 +52,7 @@ export function useLikes(item) {
     later(simulate, random(350, 1300))
   }
 
-  onMounted(() => { if (item.type === 'live') later(simulate, 500) })
+  onMounted(() => { if (item.type === 'live' && !item.isStudio) later(simulate, 500) })
   onUnmounted(() => timers.forEach(clearTimeout))
 
   return { likes, hearts, like, removeHeart }

@@ -3,10 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <title>Enshora</title>
-  <!-- 배포해도 서버에 남는 예전 화면을 덮어쓰고 새 주소로 보낸다. 예: /studio.html#/studio/103 -->
+  <!-- 배포해도 서버에 남는 예전 화면을 덮어쓰고 새 주소로 보낸다. -->
   <script>
-    const match = location.hash.match(/^#(\/studio\/\d+)\/?(?:\?.*)?$/)
-    location.replace(match ? match[1] : '/studio')
+    location.replace('/studio')
   </script>
 </head>
 <body><a href="/studio">스튜디오로 이동</a></body>

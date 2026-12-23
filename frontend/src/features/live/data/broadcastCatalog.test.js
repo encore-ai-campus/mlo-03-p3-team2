@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  applyTempShorts, broadcasts, channelOf, findBroadcast, findBroadcastByRoute, loadTempShorts,
+  applyLiveBroadcasts, applyTempShorts, broadcasts, channelOf, findBroadcast, findBroadcastByRoute, loadLiveBroadcasts, loadTempShorts,
 } from './broadcastCatalog.js'
 
 test('경로 번호와 기존 ID로 같은 방송을 찾는다', () => {
@@ -96,4 +96,37 @@ test('홈과 클립 상세가 한 번 요청한 쇼츠를 공유한다', async (
   await loadTempShorts()
   assert.equal(fetch.mock.callCount(), 1)
   assert.equal(findBroadcastByRoute('301').video, '/1.mp4')
+})
+
+test('새 라이브를 목업 앞에 두고 끝난 라이브는 뺀다', () => {
+  const demos = [...broadcasts.live]
+  const live = (id, title) => ({
+    id, title, started_at: new Date().toISOString(), viewer_count: 0,
+  })
+  applyLiveBroadcasts([live(2, '두 번째'), live(1, '첫 번째')])
+  assert.deepEqual(broadcasts.live.slice(0, 2).map(({ routeId }) => routeId), [2, 1])
+  assert.deepEqual(broadcasts.live.slice(2), demos)
+  assert.equal(findBroadcastByRoute('1').title, '첫 번째')
+  assert.equal(channelOf(findBroadcastByRoute('1')).name, 'Enshora')
+
+  applyLiveBroadcasts([live(2, '두 번째')])
+  assert.equal(findBroadcastByRoute('1'), undefined)
+  applyLiveBroadcasts([])
+  assert.deepEqual(broadcasts.live, demos)
+})
+
+test('라이브 조회가 실패하면 이전 목록을 유지한다', async (t) => {
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
+  const before = [...broadcasts.live]
+  await assert.rejects(loadLiveBroadcasts())
+  assert.deepEqual(broadcasts.live, before)
+})
+
+test('상시 라이브는 다시보기와 다른 폴더의 영상을 쓴다', () => {
+  for (const id of [115, 116, 117]) {
+    const item = findBroadcastByRoute(id)
+    assert.equal(item.type, 'live')
+    assert.match(item.loopVideo, /^\/media\/live-loops\/[\w-]+\.mp4$/)
+    assert.equal(item.video, undefined)
+  }
 })

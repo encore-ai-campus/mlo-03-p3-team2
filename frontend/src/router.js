@@ -23,7 +23,12 @@ const router = createRouter({
   history: createWebHistory(),
   scrollBehavior,
   routes: isAdminSite ? [
-    { path: '/', name: 'admin-home', component: () => import('./pages/AdminHomePage.vue') },
+    { path: '/', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
+    {
+      path: '/studio',
+      component: () => import('./features/live/components/BroadcastStudio.vue'),
+      meta: { title: '스튜디오 | Enshora 관리자', requiresAdmin: true },
+    },
     {
       path: '/login',
       name: 'admin-login',
@@ -62,24 +67,13 @@ const router = createRouter({
       component: () => import('./pages/SignupPage.vue'),
       meta: { title: '회원가입 | Enshora' },
     },
-    {
-      path: '/studio',
-      component: () => import('./features/live/components/StudioList.vue'),
-      meta: { title: '스튜디오 | Enshora' },
-    },
-    {
-      path: '/studio/:id',
-      component: () => import('./features/live/components/BroadcastStudio.vue'),
-      props: ({ params }) => ({ broadcastId: params.id }),
-      meta: { title: '스튜디오 | Enshora' },
-    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 
 router.beforeEach(async (to) => {
   if (isAdminSite) {
-    if (to.name !== 'admin-home') return
+    if (!to.meta.requiresAdmin) return
     const { user, syncSession } = useSession()
     try {
       await syncSession()

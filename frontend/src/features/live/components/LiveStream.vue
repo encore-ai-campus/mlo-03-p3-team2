@@ -2,10 +2,15 @@
 import { useTemplateRef, watch } from 'vue'
 import { useStudioStream } from '../hooks/useStudioStream'
 
-const props = defineProps({ broadcastKey: { type: [String, Number], required: true } })
+const props = defineProps({
+  broadcastKey: { type: [String, Number], required: true },
+  isPreview: Boolean,
+})
 const emit = defineEmits(['change'])
 const video = useTemplateRef('video')
-const { stream, viewer, handlePlaying, toggleAudio } = useStudioStream(props.broadcastKey, video)
+const { stream, viewer, handlePlaying, toggleAudio } = useStudioStream(
+  props.broadcastKey, video, props,
+)
 
 watch(viewer, () => emit('change', { ...viewer }), { immediate: true })
 defineExpose({ toggleAudio })

@@ -98,6 +98,29 @@ class ProductPage(BaseModel):
     next_after_id: int | None
 
 
+class LiveBroadcastCreate(BaseModel):
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)
+    ]
+
+
+class LiveBroadcastCreated(BaseModel):
+    id: int
+    title: str
+    publisher_key: str = Field(description="시그널링에 송출자로 접속할 때 쓰는 키")
+
+
+class LiveBroadcastItem(BaseModel):
+    id: int
+    title: str
+    started_at: datetime
+    viewer_count: int
+
+
+class LiveBroadcastList(BaseModel):
+    items: list[LiveBroadcastItem]
+
+
 class BroadcastSearchItem(BaseModel):
     id: int
     broadcast_key: str

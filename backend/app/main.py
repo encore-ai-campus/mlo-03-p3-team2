@@ -15,6 +15,8 @@ from app.chat.service import ChatService
 from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
+from app.live.broadcast_router import router as broadcast_router
+from app.live.broadcast_service import LiveBroadcastRegistry
 from app.live.elasticsearch_repository import ElasticsearchProductRepository
 from app.live.product_events import ProductEventPublisher
 from app.live.router import router as live_router
@@ -58,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.product_events = product_events
     app.state.market_signaling = MarketSignaling()
     app.state.studio_rooms = {}
+    app.state.live_broadcasts = LiveBroadcastRegistry()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
@@ -69,6 +72,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, prefix="/api")
     app.include_router(auth_router, include_in_schema=False)
     app.include_router(live_router, prefix="/api")
+    app.include_router(broadcast_router, prefix="/api")
     app.include_router(search_router, prefix="/api")
     app.include_router(signaling_router, prefix="/api")
     app.include_router(temp_shorts_router, prefix="/api")

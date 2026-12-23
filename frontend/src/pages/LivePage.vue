@@ -1,13 +1,14 @@
 <script setup>
 import { computed, watch } from 'vue'
 import BroadcastPlayer from '../features/live/components/BroadcastPlayer.vue'
-import { findBroadcastByRoute } from '../features/live/data/broadcastCatalog'
+import { findBroadcastByRoute, loadTempShorts } from '../features/live/data/broadcastCatalog'
 import AppFooter from '../shared/components/AppFooter.vue'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
 
 const props = defineProps({ id: { type: String, required: true } })
 const item = computed(() => findBroadcastByRoute(props.id))
 
+loadTempShorts()
 useBodyClass('no-scroll', item)
 useBodyClass('player-open', item)
 

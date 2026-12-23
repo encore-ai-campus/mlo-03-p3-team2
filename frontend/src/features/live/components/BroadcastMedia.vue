@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { imageUrl } from '../../../shared/format'
 import { playerSound } from '../data/playerSound'
 
@@ -12,6 +12,7 @@ const props = defineProps({
 
 const video = useTemplateRef('video')
 const hasImageError = ref(false)
+const hasVideoError = ref(false)
 const cover = computed(() => (
   props.item.cover
     ? imageUrl(props.item.cover, props.size, Math.round((props.size * 16) / 9))
@@ -20,14 +21,20 @@ const cover = computed(() => (
 const isReplay = computed(() => props.item.type === 'replay')
 // 다시보기 영상은 용량이 커서 플레이어에서만 불러온다.
 const hasVideo = computed(() => (
-  !props.coverOnly && props.item.video && (props.isPlayer || !isReplay.value)
+  !props.coverOnly && !hasVideoError.value && props.item.video && (props.isPlayer || !isReplay.value)
 ))
 // 소리 버튼이 있는 다시보기 플레이어에서만 소리를 낸다.
 const isMuted = !(props.isPlayer && isReplay.value) || playerSound.isMuted
 
-let card
-async function playWithSound() {
-  const element = video.value
+watch(cover, () => {
+  hasImageError.value = false
+})
+
+watch(() => props.item.video, () => {
+  hasVideoError.value = false
+})
+
+async function playWithSound(element) {
   try {
     await element.play()
   } catch (error) {
@@ -37,26 +44,26 @@ async function playWithSound() {
     element.play().catch(() => {})
   }
 }
-const playPreview = () => video.value?.play().catch(() => {})
-function stopPreview() {
-  if (!video.value) return
-  video.value.pause()
-  video.value.currentTime = 0
-}
 
-onMounted(() => {
-  if (!video.value) return
+watch(video, (element, _, onCleanup) => {
+  if (!element) return
   if (props.isPlayer) {
-    playWithSound()
+    playWithSound(element)
     return
   }
-  card = video.value.closest('.card')
-  card?.addEventListener('mouseenter', playPreview)
-  card?.addEventListener('mouseleave', stopPreview)
-})
-onUnmounted(() => {
-  card?.removeEventListener('mouseenter', playPreview)
-  card?.removeEventListener('mouseleave', stopPreview)
+  const card = element.closest('.card')
+  if (!card) return
+  const playPreview = () => element.play().catch(() => {})
+  const stopPreview = () => {
+    element.pause()
+    element.currentTime = 0
+  }
+  card.addEventListener('mouseenter', playPreview)
+  card.addEventListener('mouseleave', stopPreview)
+  onCleanup(() => {
+    card.removeEventListener('mouseenter', playPreview)
+    card.removeEventListener('mouseleave', stopPreview)
+  })
 })
 
 defineExpose({ video })
@@ -73,6 +80,7 @@ defineExpose({ video })
     :muted="isMuted"
     playsinline
     preload="metadata"
+    @error="if (!isReplay) hasVideoError = true;"
   />
   <div
     v-else

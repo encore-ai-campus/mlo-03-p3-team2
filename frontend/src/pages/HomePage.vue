@@ -3,10 +3,12 @@ import { computed, ref, toRaw } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
-import { broadcasts, CATEGORIES } from '../features/live/data/broadcastCatalog'
+import { broadcasts, CATEGORIES, loadTempShorts } from '../features/live/data/broadcastCatalog'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
+
+loadTempShorts()
 
 const REPLAY_PAGE_SIZE = 10
 const category = ref('all')

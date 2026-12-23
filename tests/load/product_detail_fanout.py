@@ -48,7 +48,7 @@ channel_follow_counts AS (
 broadcast_like_counts AS (
     SELECT l.broadcast_id, COUNT(*) AS like_count
     FROM product_broadcasts AS b
-    JOIN broadcast_likes AS l ON l.broadcast_id = b.broadcast_id
+    JOIN live_broadcast_likes AS l ON l.broadcast_id = b.broadcast_id
     JOIN users AS u ON u.id = l.user_id AND u.is_active = 1
     GROUP BY l.broadcast_id
 ),
@@ -122,14 +122,15 @@ SELECT
     offered.name AS product_ingredient_name,
     recipe.id AS recipe_id,
     recipe.title AS recipe_title,
-    recipe.instructions AS recipe_instructions,
-    recipe.source_type AS recipe_source_type,
+    recipe.description AS recipe_description,
+    recipe.cooking_time_min AS recipe_cooking_time_min,
+    recipe.difficulty AS recipe_difficulty,
+    recipe.thumbnail_url AS recipe_thumbnail_url,
     matched.matched_ingredient_count,
     needed.id AS recipe_ingredient_id,
     needed.name AS recipe_ingredient_name,
-    ri_all.quantity AS recipe_ingredient_quantity,
-    ri_all.unit AS recipe_ingredient_unit,
-    ri_all.is_required AS recipe_ingredient_is_required
+    ri_all.quantity_text AS recipe_ingredient_quantity_text,
+    ri_all.is_essential AS recipe_ingredient_is_essential
 FROM target_product AS p
 JOIN channels AS seller ON seller.id = p.channel_id
 LEFT JOIN categories AS category ON category.id = p.category_id

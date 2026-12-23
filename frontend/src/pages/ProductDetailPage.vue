@@ -91,7 +91,7 @@ function buyNow() {
       상품 정보를 불러오는 중이에요.
     </div>
     <div v-else-if="status === 'error' || status === 'missing'" class="product-detail__message">
-      <AppIcon name="search" />
+      <AppIcon name="search" boxed />
       <h1>{{ status === 'missing' ? '상품을 찾을 수 없어요' : '상품 정보를 불러오지 못했어요' }}</h1>
       <p>{{ status === 'missing' ? '주소가 올바른지 확인해 주세요.' : '잠시 후 다시 시도해 주세요.' }}</p>
       <RouterLink class="product-detail__back" to="/search">상품 검색으로 돌아가기</RouterLink>

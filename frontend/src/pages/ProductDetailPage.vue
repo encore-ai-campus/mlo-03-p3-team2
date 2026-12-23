@@ -111,10 +111,7 @@ function buyNow() {
             :alt="`${product.name} ${demo ? '예시 사진' : '상품 사진'}`"
             loading="eager"
           >
-            <div class="product-detail__image-empty">
-              <AppIcon name="bag" />
-              <span>상품 사진을 볼 수 없어요</span>
-            </div>
+            <span class="product-fallback" aria-hidden="true">Enshora</span>
           </ProductThumb>
           <span v-if="demo && productImage.img" class="product-detail__image-caption">
             예시 이미지
@@ -205,7 +202,11 @@ function buyNow() {
             class="product-detail__related-card"
             :to="`/products/${item.id}`"
           >
-            <span class="product-detail__related-image"><ProductThumb :product="item.product" :size="280" /></span>
+            <span class="product-detail__related-image">
+              <ProductThumb :product="item.product" :size="280">
+                <span class="product-fallback" aria-hidden="true">Enshora</span>
+              </ProductThumb>
+            </span>
             <span class="product-detail__related-name">{{ item.product.name }}</span>
             <strong>{{ formatNumber(item.product.price) }}원</strong>
           </RouterLink>
@@ -264,19 +265,7 @@ function buyNow() {
   color: #fff;
   font-size: 12px;
 }
-.product-detail__image-empty {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  padding: 16px;
-  color: var(--text-2);
-  font-size: 14px;
-  text-align: center;
-}
-.product-detail__image-empty :deep([data-icon]) {
-  width: clamp(30px, 7vw, 48px);
-  height: clamp(30px, 7vw, 48px);
-}
+.product-detail__visual .product-fallback { font-size: clamp(28px, 4vw, 40px); }
 .product-detail__info { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .product-detail__seller { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 14px; font-weight: 700; }
 .product-detail__seller-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--bg-soft); font-size: 20px; }
@@ -325,7 +314,7 @@ function buyNow() {
 .product-detail__section-head > a { margin: 0; color: var(--text-2); }
 .product-detail__related-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .product-detail__related-card { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
-.product-detail__related-image { display: grid; aspect-ratio: 1; place-items: center; overflow: hidden; border-radius: 12px; background: var(--bg-soft); font-size: 48px; }
+.product-detail__related-image { position: relative; display: grid; aspect-ratio: 1; place-items: center; overflow: hidden; border-radius: 12px; background: var(--bg-soft); }
 .product-detail__related-image :deep(.pimg) { width: 100%; height: 100%; object-fit: cover; }
 .product-detail__related-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .product-detail__related-card > strong { font-size: 14px; }

@@ -17,7 +17,7 @@ defineProps({
     <article v-for="product in products.items" :key="product.id" class="db-product-card">
       <div class="db-product-card__media">
         <ProductThumb :product="product" :alt="`${product.name} 대표 이미지`">
-          <span class="db-product-card__fallback" aria-hidden="true">Enshora</span>
+          <span class="product-fallback" aria-hidden="true">Enshora</span>
         </ProductThumb>
       </div>
       <span class="db-product-card__label">Enshora 상품</span>

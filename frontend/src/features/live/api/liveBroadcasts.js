@@ -6,14 +6,12 @@ export async function fetchLiveBroadcasts(signal) {
   return data.items
 }
 
-export async function createLiveBroadcast(title, accessToken) {
-  const { ok, status, data } = await requestJson('/live/broadcasts', {
+export async function createLiveBroadcast(title) {
+  const { ok, data } = await requestJson('/live/broadcasts', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ title }),
   }).catch(() => ({ ok: false }))
   if (ok && data?.id) return data
-  throw new Error(status === 401 || status === 403
-    ? '관리자 로그인이 필요합니다. 다시 로그인해 주세요.'
-    : '방송을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
+  throw new Error('방송을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.')
 }

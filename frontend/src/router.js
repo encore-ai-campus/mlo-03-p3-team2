@@ -25,11 +25,6 @@ const router = createRouter({
   routes: isAdminSite ? [
     { path: '/', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
     {
-      path: '/studio',
-      component: () => import('./features/live/components/BroadcastStudio.vue'),
-      meta: { title: '스튜디오 | Enshora 관리자', requiresAdmin: true },
-    },
-    {
       path: '/login',
       name: 'admin-login',
       component: () => import('./pages/LoginPage.vue'),
@@ -66,6 +61,11 @@ const router = createRouter({
       path: '/signup',
       component: () => import('./pages/SignupPage.vue'),
       meta: { title: '회원가입 | Enshora' },
+    },
+    {
+      path: '/studio',
+      component: () => import('./features/live/components/BroadcastStudio.vue'),
+      meta: { title: '스튜디오 | Enshora' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

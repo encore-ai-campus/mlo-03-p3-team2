@@ -24,7 +24,6 @@ function signOut() {
     <section v-if="user" class="auth-card" aria-labelledby="admin-title">
       <h1 id="admin-title">관리자 계정</h1>
       <p class="auth-intro">{{ user.login_id }} 님으로 로그인했어요.</p>
-      <p class="auth-switch"><RouterLink to="/studio">라이브 송출하기</RouterLink></p>
       <p class="auth-switch"><RouterLink to="/signup">관리자 회원가입</RouterLink></p>
     </section>
   </main>

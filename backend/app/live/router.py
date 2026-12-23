@@ -1,26 +1,36 @@
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
+from app.auth.dependencies import require_admin
+from app.auth.schemas import ErrorResponse
 from app.core.errors import AppError
 from app.db.connection import get_connection
 from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
 from app.live.repository import BroadcastRepository, ProductRepository
 from app.live.schemas import (
     BroadcastSearchPage,
+    ProductCreate,
+    ProductDetail,
     ProductKeyword,
     ProductPage,
     ProductSearchPage,
+    ProductUpdate,
 )
 from app.live.service import (
     BroadcastSearchService,
     ProductCatalogService,
+    ProductManagementService,
     ProductSearchService,
 )
 
 router = APIRouter(tags=["라이브 상품"])
+
+PRODUCT_WRITE_RESPONSES: dict[int | str, dict[str, Any]] = {
+    code: {"model": ErrorResponse} for code in (401, 403, 404, 422, 503)
+}
 
 
 @router.get("/products" + IMAGE_ROUTE, response_class=FileResponse)
@@ -48,6 +58,51 @@ def get_product_catalog_service(
     connection: Annotated[Connection, Depends(get_connection)],
 ) -> ProductCatalogService:
     return ProductCatalogService(ProductRepository(connection))
+
+
+def get_product_management_service(
+    request: Request,
+    connection: Annotated[Connection, Depends(get_connection)],
+) -> ProductManagementService:
+    return ProductManagementService(
+        ProductRepository(connection),
+        BroadcastRepository(connection),
+        request.app.state.product_events,
+    )
+
+
+@router.post(
+    "/products",
+    response_model=ProductDetail,
+    status_code=status.HTTP_201_CREATED,
+    summary="라이브 상품 등록",
+    dependencies=[Depends(require_admin)],
+    responses={**PRODUCT_WRITE_RESPONSES, 409: {"model": ErrorResponse}},
+)
+def create_product(
+    payload: ProductCreate,
+    service: Annotated[
+        ProductManagementService, Depends(get_product_management_service)
+    ],
+) -> ProductDetail:
+    return service.create(payload)
+
+
+@router.put(
+    "/products/{product_id}",
+    response_model=ProductDetail,
+    summary="라이브 상품 수정",
+    dependencies=[Depends(require_admin)],
+    responses=PRODUCT_WRITE_RESPONSES,
+)
+def update_product(
+    product_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    payload: ProductUpdate,
+    service: Annotated[
+        ProductManagementService, Depends(get_product_management_service)
+    ],
+) -> ProductDetail:
+    return service.update(product_id, payload)
 
 
 @router.get("/products", response_model=ProductPage, summary="라이브 상품 목록 조회")

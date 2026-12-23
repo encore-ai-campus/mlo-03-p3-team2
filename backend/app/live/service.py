@@ -1,14 +1,24 @@
 from time import perf_counter
 
+from app.core.errors import AppError
 from app.db.connection import Database
 from app.live.elasticsearch_repository import ElasticsearchProductRepository
-from app.live.repository import BroadcastRepository, ProductRepository
+from app.live.product_events import ProductEventPublisher
+from app.live.repository import (
+    BroadcastRepository,
+    DuplicateProductError,
+    ProductRepository,
+)
 from app.live.schemas import (
     BroadcastSearchPage,
+    ProductCreate,
+    ProductDetail,
+    ProductEvent,
     ProductPage,
     ProductSearchComparison,
     ProductSearchComparisonItem,
     ProductSearchPage,
+    ProductUpdate,
 )
 
 
@@ -37,6 +47,47 @@ class ProductCatalogService:
             items=items,
             next_after_id=items[-1].id if len(products) > limit else None,
         )
+
+
+class ProductManagementService:
+    def __init__(
+        self,
+        products: ProductRepository,
+        broadcasts: BroadcastRepository,
+        publisher: ProductEventPublisher,
+    ) -> None:
+        self.products = products
+        self.broadcasts = broadcasts
+        self.publisher = publisher
+
+    def create(self, payload: ProductCreate) -> ProductDetail:
+        broadcast_key = self.broadcasts.find_key_by_id(payload.broadcast_id)
+        if broadcast_key is None:
+            raise AppError(404, "BROADCAST_NOT_FOUND", "방송을 찾을 수 없습니다.")
+        try:
+            product_id = self.products.create(payload, broadcast_key)
+        except DuplicateProductError as exc:
+            raise AppError(
+                409, "PRODUCT_ALREADY_EXISTS", "이미 사용 중인 상품 키입니다."
+            ) from exc
+        product = self._get(product_id)
+        self.products.commit()
+        # 커밋과 발행 사이에 서버가 종료되면 이벤트가 유실됩니다.
+        self.publisher.publish(ProductEvent(op="c", after=product))
+        return product
+
+    def update(self, product_id: int, payload: ProductUpdate) -> ProductDetail:
+        self.products.update(product_id, payload)
+        product = self._get(product_id)
+        self.products.commit()
+        self.publisher.publish(ProductEvent(op="u", after=product))
+        return product
+
+    def _get(self, product_id: int) -> ProductDetail:
+        product = self.products.find_by_id(product_id)
+        if product is None:
+            raise AppError(404, "PRODUCT_NOT_FOUND", "상품을 찾을 수 없습니다.")
+        return product
 
 
 class BroadcastSearchService:

@@ -120,6 +120,11 @@ def list_shorts(
                 views=_non_negative_int(item.get("views")),
                 likes=_non_negative_int(item.get("likes")),
                 tags=tags,
+                notice=_clean_text(item.get("notice")),
+                product_name=_clean_text(item.get("product_name")),
+                product_price=_non_negative_int(item.get("product_price")),
+                product_stock=_non_negative_int(item.get("product_stock")),
+                product_emoji=_clean_text(item.get("product_emoji")),
             )
         )
     if shuffle:

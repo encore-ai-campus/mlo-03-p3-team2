@@ -31,15 +31,34 @@ export function applyTempShorts(clips, shorts) {
     }
     if (typeof short.category === 'string' && short.category) {
       clip.categoryLabel = short.category
+      clip.category = 'food'
     }
     if (typeof short.channel_name === 'string' && short.channel_name) {
       clip.channelName = short.channel_name
     }
+    if (typeof short.notice === 'string' && short.notice) clip.notice = short.notice
     if (Number.isFinite(short.duration_sec) && short.duration_sec > 0) {
       clip.sec = short.duration_sec
     }
     if (Number.isFinite(short.views) && short.views >= 0) clip.views = short.views
     if (Number.isFinite(short.likes) && short.likes >= 0) clip.likes = short.likes
+    if (typeof short.product_name === 'string' && short.product_name) {
+      const prev = clip.products?.[0] ?? {}
+      clip.products = [{
+        ...prev,
+        name: short.product_name,
+        price: Number.isFinite(short.product_price) && short.product_price >= 0
+          ? short.product_price
+          : (prev.price ?? 19900),
+        stock: Number.isFinite(short.product_stock) && short.product_stock >= 0
+          ? short.product_stock
+          : (prev.stock ?? 50),
+        emoji: (typeof short.product_emoji === 'string' && short.product_emoji)
+          || prev.emoji
+          || '🍽️',
+        img: short.thumbnail_url || clip.cover || prev.img,
+      }]
+    }
   })
 }
 

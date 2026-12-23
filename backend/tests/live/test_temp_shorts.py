@@ -35,6 +35,11 @@ def _empty_meta() -> dict[str, object]:
         "views": None,
         "likes": None,
         "tags": [],
+        "notice": None,
+        "product_name": None,
+        "product_price": None,
+        "product_stock": None,
+        "product_emoji": None,
     }
 
 
@@ -68,6 +73,11 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
             "duration_sec": 20.2,
             "views": 165087,
             "likes": 496,
+            "notice": "오늘 방송 한정 무료배송!",
+            "product_name": "프리미엄 스테이크 500g",
+            "product_price": 39900,
+            "product_stock": 42,
+            "product_emoji": "🥩",
         }
         manifest.write_text(json.dumps({"items": [item]}), encoding="utf-8")
         response = await client.get(TEMP_SHORTS_PATH)
@@ -84,6 +94,11 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
                 "views": 165087,
                 "likes": 496,
                 "tags": ["steak", "grill", "meat", "dinner", "food"],
+                "notice": "오늘 방송 한정 무료배송!",
+                "product_name": "프리미엄 스테이크 500g",
+                "product_price": 39900,
+                "product_stock": 42,
+                "product_emoji": "🥩",
             }
         ]
 

@@ -155,3 +155,26 @@ ID 커서로 상품을 나눠 반환하고, `total_count`를 위해 전체 일�
 효율화하기 어렵습니다. 트래픽이 늘면 먼저 DB 실행 계획, 검색 P95/P99 지연,
 처리량과 CPU·스캔 행 수를 측정합니다. 검색 결과 및 페이지 계약을 유지하면서
 `ProductRepository.search_by_name`에서 검색 구현을 교체할 수 있습니다.
+
+## 검색 API 부하 테스트
+
+같은 상품 데이터가 적재된 MariaDB와 Elasticsearch에 연결한 테스트용 FastAPI 서버를
+준비합니다. 저장소 루트에서 Locust를 설치하고 아래 `$searchBenchmarkHost`를
+해당 서버 주소로 바꾼 뒤, 두 명령을 차례로 실행합니다.
+
+```powershell
+python -m pip install locust
+$searchBenchmarkHost = "http://127.0.0.1:8000"
+$searchBenchmarkArgs = @(
+    "-f", "tests/load/product_search.py", "--host", $searchBenchmarkHost,
+    "--headless", "--users", "10", "--spawn-rate", "5", "--run-time", "30s",
+    "--reset-stats"
+)
+python -m locust @searchBenchmarkArgs --search-engine mariadb --csv search-mariadb-u10
+python -m locust @searchBenchmarkArgs --search-engine es --csv search-es-u10
+```
+
+가상 사용자는 동일한 8개 키워드를 순환하고, 요청마다 최대 20개 상품을 조회합니다.
+`--reset-stats`는 목표 사용자 수에 도달하면 집계를 초기화합니다. 검색 결과가 0건이어도
+정상 응답으로 집계합니다. 결과 CSV의 RPS, P95, P99, 실패율을 비교합니다.
+동시 사용자 수를 늘려 반복할 때는 두 엔진에 같은 값을 적용하고 CSV 이름도 바꿉니다.

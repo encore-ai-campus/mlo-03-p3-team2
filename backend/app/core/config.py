@@ -18,6 +18,10 @@ class Settings(BaseSettings):
 
     database_url: SecretStr | None = None
     live_product_image_dir: Path | None = None
+    temp_shorts_manifest_path: Path | None = None
+    temp_shorts_media_base_url: str = Field(
+        default="/media/shorts/pixabay", pattern=r"^/([^/\\\s?#][^\\\s?#]*)?$"
+    )
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)
     db_name: str | None = None

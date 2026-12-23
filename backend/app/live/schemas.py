@@ -8,6 +8,12 @@ ProductKeyword = Annotated[
 ]
 
 
+class TempShortItem(BaseModel):
+    id: str
+    video_url: str
+    thumbnail_url: str | None = None
+
+
 class ProductUpdate(BaseModel):
     """수정 가능한 값 전체를 교체합니다. 설명과 이미지를 비우려면 null을 보냅니다."""
 

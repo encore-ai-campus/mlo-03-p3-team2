@@ -103,9 +103,50 @@ export function loadTempShorts() {
   return tempShortsPromise
 }
 
+export function appendTempShorts(clips, shorts, register) {
+  const templates = clips.slice()
+  let nextSeq = clips.reduce((max, item) => Math.max(max, Number(item.routeId) - 300 || 0), clips.length)
+  const added = []
+  for (const short of shorts) {
+    nextSeq += 1
+    const base = templates[(nextSeq - 1) % templates.length]
+    const next = {
+      ...base,
+      id: `c${nextSeq}`,
+      routeId: 300 + nextSeq,
+      type: 'clip',
+      products: (base.products ?? []).map((product) => ({ ...product })),
+    }
+    applyTempShorts([next], [short])
+    clips.push(next)
+    register?.(next)
+    added.push(next)
+  }
+  return added
+}
+
 const allBroadcasts = Object.values(broadcasts).flat()
 const byId = new Map(allBroadcasts.map((item) => [item.id, item]))
 const byRouteId = new Map(allBroadcasts.map((item) => [String(item.routeId), item]))
+
+function registerBroadcast(item) {
+  byId.set(item.id, item)
+  byRouteId.set(String(item.routeId), item)
+}
+
+// 숏클립 끝에 도달하면 다음 랜덤 10개를 이어 붙여 끊김 없이 재생한다.
+let moreTempShortsPromise
+export function loadMoreTempShorts(limit = 10) {
+  moreTempShortsPromise ??= fetchTempShorts(undefined, {
+    shuffle: true,
+    limit,
+  }).then((shorts) => (
+    shorts.length ? appendTempShorts(broadcasts.clip, shorts, registerBroadcast) : []
+  )).finally(() => {
+    moreTempShortsPromise = undefined
+  })
+  return moreTempShortsPromise
+}
 
 export const findBroadcast = (id) => byId.get(id)
 export const findBroadcastByRoute = (routeId) => (

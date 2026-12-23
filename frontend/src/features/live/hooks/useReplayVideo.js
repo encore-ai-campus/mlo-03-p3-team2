@@ -1,11 +1,11 @@
-import { reactive } from 'vue'
+import { reactive, watch } from 'vue'
 import { playerSound } from '../data/playerSound'
 
-// 영상이 있는 다시보기의 진행바와 버튼을 <video> 상태에 맞춘다.
-export function useReplayVideo(item, getVideo) {
-  const isAvailable = item.type === 'replay' && Boolean(item.video)
+// 영상이 있는 다시보기·숏클립의 진행바와 버튼을 <video> 상태에 맞춘다.
+export function useReplayVideo(item, getVideo, { onEnded } = {}) {
+  const isSupported = item.type === 'replay' || item.type === 'clip'
   const replay = reactive({
-    isAvailable,
+    isAvailable: isSupported && Boolean(item.video),
     hasError: false,
     isPaused: false,
     isMuted: playerSound.isMuted,
@@ -13,15 +13,30 @@ export function useReplayVideo(item, getVideo) {
     duration: item.sec,
   })
 
+  if (isSupported) {
+    watch(() => item.video, (video) => {
+      if (video) {
+        replay.hasError = false
+        replay.isAvailable = true
+      }
+    })
+  }
+
   function sync() {
     const video = getVideo()
     if (!video) return
     Object.assign(replay, {
+      isAvailable: true,
       isPaused: video.paused,
       isMuted: video.muted,
       position: video.currentTime,
       duration: video.duration || item.sec,
     })
+  }
+
+  function handleEnded() {
+    sync()
+    if (item.type === 'clip' && onEnded) onEnded()
   }
 
   function handleError() {
@@ -50,10 +65,14 @@ export function useReplayVideo(item, getVideo) {
   }
 
   const syncEvents = [
-    'loadedmetadata', 'timeupdate', 'seeking', 'play', 'pause', 'ended', 'volumechange',
+    'loadedmetadata', 'timeupdate', 'seeking', 'play', 'pause', 'volumechange',
   ]
-  const listeners = isAvailable
-    ? { ...Object.fromEntries(syncEvents.map((name) => [name, sync])), error: handleError }
+  const listeners = isSupported
+    ? {
+        ...Object.fromEntries(syncEvents.map((name) => [name, sync])),
+        ended: handleEnded,
+        error: handleError,
+      }
     : {}
 
   return { replay, listeners, seek, togglePlay, toggleAudio }

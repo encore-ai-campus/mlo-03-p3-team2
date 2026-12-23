@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref, useTemplateRef } from 'vue'
+import { computed, onUnmounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import ChatForm from '../../chat/components/ChatForm.vue'
 import ChatMessages from '../../chat/components/ChatMessages.vue'
@@ -8,7 +8,7 @@ import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
-import { broadcasts, channelOf } from '../data/broadcastCatalog'
+import { broadcasts, channelOf, loadMoreTempShorts } from '../data/broadcastCatalog'
 import { playerSound } from '../data/playerSound'
 import { useDemoProgress } from '../hooks/useDemoProgress'
 import { useLikes } from '../hooks/useLikes'
@@ -51,9 +51,13 @@ const index = siblings.findIndex(({ id }) => id === item.id)
 
 const close = () => router.push('/')
 
+let isUnmounted = false
+onUnmounted(() => { isUnmounted = true })
+
 function go(delta) {
   const next = siblings[index + delta]
   if (next) router.push(`/live/${next.routeId}`)
+  else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
@@ -62,23 +66,37 @@ const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
 const stream = useTemplateRef('stream')
 const viewer = ref({ status: '방송 연결 중', isLive: false, isMuted: playerSound.isMuted })
 
-const media = useTemplateRef('media')
-const { replay, listeners, ...replayVideo } = useReplayVideo(item, () => media.value?.video)
-const hasDemoProgress = type === 'clip' || (type === 'replay' && !replay.isAvailable)
-const demo = useDemoProgress(item, {
-  isEnabled: hasDemoProgress,
-  onClipEnd() {
-    if (index >= siblings.length - 1) return false
+let isAdvancingClip = false
+async function advanceClip() {
+  if (isAdvancingClip) return true
+  isAdvancingClip = true
+  if (index < siblings.length - 1) {
     go(1)
     return true
-  },
+  }
+  const added = await loadMoreTempShorts(10)
+  if (!isUnmounted) {
+    if (added.length) router.push(`/live/${added[0].routeId}`)
+    else if (siblings[0]) router.push(`/live/${siblings[0].routeId}`)
+  }
+  return true
+}
+
+const media = useTemplateRef('media')
+const { replay, listeners, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
+  onEnded: advanceClip,
+})
+const hasDemoProgress = computed(() => (type === 'clip' || type === 'replay') && !replay.isAvailable)
+const demo = useDemoProgress(item, {
+  isEnabled: () => hasDemoProgress.value,
+  onClipEnd: advanceClip,
 })
 const progress = computed(() => (
-  hasDemoProgress
+  hasDemoProgress.value
     ? { position: demo.position.value, duration: item.sec }
     : { position: replay.position, duration: replay.duration }
 ))
-const seek = hasDemoProgress ? demo.seek : replayVideo.seek
+const seek = (position) => (hasDemoProgress.value ? demo.seek(position) : replayVideo.seek(position))
 
 const badge = computed(() => (
   isLive
@@ -206,7 +224,7 @@ useEventListener(() => document, 'keydown', (event) => {
         <button
           type="button"
           aria-label="다음 방송"
-          :disabled="index >= siblings.length - 1"
+          :disabled="type !== 'clip' && index >= siblings.length - 1"
           @click="go(1)"
         >
           <AppIcon name="chevD" boxed />

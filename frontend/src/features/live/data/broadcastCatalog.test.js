@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
-  applyLiveBroadcasts, applyTempShorts, broadcasts, channelOf, findBroadcast, findBroadcastByRoute, loadLiveBroadcasts, loadTempShorts,
+  appendTempShorts, applyLiveBroadcasts, applyTempShorts, broadcasts, channelOf, findBroadcast,
+  findBroadcastByRoute, loadLiveBroadcasts, loadMoreTempShorts, loadTempShorts,
 } from './broadcastCatalog.js'
 
 test('경로 번호와 기존 ID로 같은 방송을 찾는다', () => {
@@ -88,14 +89,37 @@ test('쇼츠 요청이 실패하면 다음 방문에 다시 요청한다', async
   assert.equal(fetch.mock.callCount(), 2)
 })
 
-test('홈과 클립 상세가 한 번 요청한 쇼츠를 공유한다', async (t) => {
+test('홈과 클립 상세가 한 번 요청한 쇼츠를 공유하고 loadMoreTempShorts로 다음 10개를 이어 붙인다', async (t) => {
+  const initialCount = broadcasts.clip.length
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([
-    { video_url: '/1.mp4' },
+    { video_url: '/round-1.mp4' },
   ]))
   await Promise.all([loadTempShorts(), loadTempShorts()])
   await loadTempShorts()
   assert.equal(fetch.mock.callCount(), 1)
-  assert.equal(findBroadcastByRoute('301').video, '/1.mp4')
+  assert.equal(findBroadcastByRoute('301').video, '/round-1.mp4')
+
+  const nextBatch = Array.from({ length: 10 }, (_, idx) => ({
+    video_url: `/next-${idx + 1}.mp4`,
+    title: `다음 쇼츠 ${idx + 1}`,
+  }))
+  fetch.mock.mockImplementationOnce(async () => Response.json(nextBatch))
+  const added = await loadMoreTempShorts(10)
+  assert.equal(added.length, 10)
+  assert.equal(broadcasts.clip.length, initialCount + 10)
+  assert.equal(findBroadcastByRoute(String(added[0].routeId)).video, '/next-1.mp4')
+  assert.equal(findBroadcastByRoute(String(added[0].routeId)).title, '다음 쇼츠 1')
+  const [nextPath] = fetch.mock.calls[1].arguments
+  assert.equal(nextPath, '/api/temp/shorts?shuffle=true&limit=10')
+})
+
+test('appendTempShorts는 기존 클립을 유지하면서 새 routeId로 쇼츠를 추가한다', () => {
+  const clips = [{ id: 'c1', routeId: 301, type: 'clip', title: '기존', products: [{ name: '상품', price: 1000 }] }]
+  const added = appendTempShorts(clips, [{ video_url: '/a.mp4', title: '추가1' }])
+  assert.equal(clips.length, 2)
+  assert.equal(added[0].routeId, 302)
+  assert.equal(added[0].video, '/a.mp4')
+  assert.equal(added[0].title, '추가1')
 })
 
 test('새 라이브를 목업 앞에 두고 끝난 라이브는 뺀다', () => {

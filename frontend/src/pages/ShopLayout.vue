@@ -12,10 +12,8 @@ const MENU = [
   { id: '', name: '홈' },
   { id: 'live', name: '라이브' },
   { id: 'clip', name: '숏클립' },
-  { id: 'schedule', name: '예고' },
-  { id: 'benefit', name: '혜택' },
 ]
-const HOME_SECTIONS = ['live', 'benefit', 'schedule', 'clip', 'replay'] // 홈에 표시되는 순서
+const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 
 const route = useRoute()
 const { user, logout } = useSession()

@@ -13,6 +13,7 @@ from app.live.schemas import (
     BroadcastSearchPage,
     ProductCreate,
     ProductDetail,
+    ProductDetailResponse,
     ProductEvent,
     ProductPage,
     ProductSearchComparison,
@@ -47,6 +48,13 @@ class ProductCatalogService:
             items=items,
             next_after_id=items[-1].id if len(products) > limit else None,
         )
+
+    def get_product(self, product_id: int) -> ProductDetailResponse:
+        product = self.repository.find_by_id(product_id)
+        if product is None:
+            raise AppError(404, "PRODUCT_NOT_FOUND", "상품을 찾을 수 없습니다.")
+        related = self.repository.list_related(product.broadcast_id, product.id)
+        return ProductDetailResponse(**product.model_dump(), related_products=related)
 
 
 class ProductManagementService:

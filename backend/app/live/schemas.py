@@ -42,6 +42,17 @@ class ProductDetail(BaseModel):
     updated_at: datetime
 
 
+class RelatedProduct(BaseModel):
+    id: int
+    name: str
+    price: int
+    image_url: str | None
+
+
+class ProductDetailResponse(ProductDetail):
+    related_products: list[RelatedProduct]
+
+
 class ProductEvent(BaseModel):
     op: Literal["c", "u"]
     before: None = None

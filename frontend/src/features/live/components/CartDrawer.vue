@@ -12,7 +12,7 @@ import ProductThumb from './ProductThumb.vue'
 
 const route = useRoute()
 const { showToast } = useToast()
-const { cartRows, cartSummary, isCartOpen, changeQuantity, removeFromCart } = useShop()
+const { cartRows, cartTotal, isCartOpen, changeQuantity, removeFromCart } = useShop()
 
 const close = () => { isCartOpen.value = false }
 const checkout = () => showToast('데모 버전이라 실제 결제는 진행되지 않아요 🙂')
@@ -49,7 +49,7 @@ watch(() => route.path, close)
             <p class="citem__ch">{{ row.channel.name }}</p>
             <p class="citem__name">{{ row.product.name }}</p>
             <p class="citem__price">
-              <em>{{ row.product.discount }}%</em><b>{{ formatNumber(row.total) }}원</b>
+              <b>{{ formatNumber(row.total) }}원</b>
             </p>
             <div class="qty">
               <button type="button" aria-label="수량 빼기" @click="changeQuantity(row.key, -1)">
@@ -73,18 +73,10 @@ watch(() => route.path, close)
       </div>
       <footer v-if="cartRows.length" class="drawer__foot">
         <dl class="sum">
-          <div><dt>상품금액</dt><dd>{{ cartSummary.subtotal }}원</dd></div>
-          <div>
-            <dt>
-              쿠폰할인<small v-if="cartSummary.couponName">{{ cartSummary.couponName }}</small>
-            </dt>
-            <dd class="minus">-{{ cartSummary.discount }}원</dd>
-          </div>
-          <div><dt>배송비</dt><dd>무료</dd></div>
-          <div class="sum__total"><dt>결제예정금액</dt><dd>{{ cartSummary.total }}원</dd></div>
+          <div><dt>총 상품 금액</dt><dd>{{ cartTotal }}원</dd></div>
         </dl>
         <button class="btn-order" type="button" @click="checkout">
-          {{ cartSummary.total }}원 주문하기
+          {{ cartTotal }}원 주문하기
         </button>
       </footer>
     </aside>

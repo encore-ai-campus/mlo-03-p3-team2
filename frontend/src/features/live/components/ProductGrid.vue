@@ -26,7 +26,7 @@ defineProps({
         <span class="db-product-card__image-badge">데모 이미지</span>
       </div>
       <span class="db-product-card__label">Enshora 상품</span>
-      <h3>{{ product.name }}</h3>
+      <h3><RouterLink :to="`/products/${product.id}`">{{ product.name }}</RouterLink></h3>
       <p class="db-product-card__price">{{ formatNumber(product.price) }}원</p>
       <p class="db-product-card__meta">
         상품 {{ product.product_key }} · 방송 {{ product.broadcast_key }}

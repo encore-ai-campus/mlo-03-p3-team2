@@ -1,6 +1,5 @@
 <script setup>
 import { formatNumber } from '../../../shared/format'
-import { salePrice } from '../data/cart'
 import ProductThumb from './ProductThumb.vue'
 
 defineProps({ product: { type: Object, required: true } })
@@ -12,7 +11,7 @@ defineProps({ product: { type: Object, required: true } })
     <div class="pmini__info">
       <p class="pmini__name">{{ product.name }}</p>
       <p class="pmini__price">
-        <em>{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
+        <b>{{ formatNumber(product.price) }}원</b>
       </p>
     </div>
   </div>

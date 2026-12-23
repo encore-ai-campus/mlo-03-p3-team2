@@ -13,6 +13,7 @@ from app.live.schemas import (
     BroadcastSearchPage,
     ProductCreate,
     ProductDetail,
+    ProductDetailResponse,
     ProductKeyword,
     ProductPage,
     ProductSearchPage,
@@ -121,6 +122,19 @@ def search_products(
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
 ) -> ProductSearchPage:
     return service.search(q, after_id, limit)
+
+
+@router.get(
+    "/products/{product_id}",
+    response_model=ProductDetailResponse,
+    summary="라이브 상품 상세 조회",
+    responses={404: {"model": ErrorResponse}},
+)
+def get_product(
+    product_id: Annotated[int, Path(ge=1, le=2_147_483_647)],
+    service: Annotated[ProductCatalogService, Depends(get_product_catalog_service)],
+) -> ProductDetailResponse:
+    return service.get_product(product_id)
 
 
 def get_broadcast_search_service(

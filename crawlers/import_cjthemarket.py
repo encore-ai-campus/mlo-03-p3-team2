@@ -19,7 +19,8 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from crawlers.config import load_settings
-from crawlers.storage import Product, write_rows
+from crawlers.image_update import product_images, update_images
+from crawlers.storage import Product, clean_image_url, write_rows
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -58,11 +59,14 @@ CARD_DATA = """cards => cards.map(card => [
     card.dataset.productId,
     card.querySelector(".product__name")?.textContent ?? "",
     card.querySelector(".product__price--info .discount__price--number")?.textContent ?? "",
+    card.querySelector("img.thumbnail")?.src ?? "",
 ])"""
 LOGGER = logging.getLogger(__name__)
 
 
-def parse_card(source_id: str, name: str, sale_price: str) -> Product | None:
+def parse_card(
+    source_id: str, name: str, sale_price: str, image_url: str = ""
+) -> Product | None:
     name = " ".join(name.split())
     sale_price = sale_price.strip()
     if not name or not re.fullmatch(r"[0-9]{1,20}", source_id):
@@ -72,7 +76,7 @@ def parse_card(source_id: str, name: str, sale_price: str) -> Product | None:
     price = int(sale_price.replace(",", ""))
     if price > 2_147_483_647:
         return None
-    return Product(source_id, name[:160], price)
+    return Product(source_id, name[:160], price, clean_image_url(image_url))
 
 
 def collect_products(categories: list[str], pages: int) -> dict[str, list[Product]]:
@@ -185,7 +189,9 @@ def save_products(
                 f"live_broadcasts에서 방송 ID {broadcast_id}를 찾지 못했습니다."
             )
         find_broadcast_image(image_dir, broadcast_id)
-        image_url = "/api/products" + IMAGE_ROUTE.format(broadcast_id=broadcast_id)
+        broadcast_image_url = "/api/products" + IMAGE_ROUTE.format(
+            broadcast_id=broadcast_id
+        )
         rows.extend(
             {
                 "product_key": f"cjthemarket:{broadcast_id}:{product.source_id}",
@@ -193,7 +199,7 @@ def save_products(
                 "broadcast_key": broadcast_key,
                 "name": product.name,
                 "price": product.price,
-                "image_url": image_url,
+                "image_url": product.image_url or broadcast_image_url,
             }
             for product in products
         )
@@ -209,15 +215,33 @@ def main() -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="DB에 연결하지 않고 수집 결과 확인"
     )
+    parser.add_argument(
+        "--images-only",
+        action="store_true",
+        help="저장된 상품의 이미지 주소만 갱신",
+    )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
     args = parser.parse_args()
     if args.copies is not None and args.copies < 1:
         parser.error("--copies는 1 이상이어야 합니다.")
     if args.pages < 1:
         parser.error("--pages는 1 이상이어야 합니다.")
+    if args.images_only and args.copies is not None:
+        parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         categories = list(dict.fromkeys(args.category or BROADCAST_IDS))
+        if args.images_only:
+            update_images(
+                "cjthemarket",
+                categories,
+                lambda code, _: product_images(
+                    collect_products([code], args.pages)[code]
+                ),
+                broadcast_ids=BROADCAST_IDS,
+                dry_run=args.dry_run,
+            )
+            return 0
         products = collect_products(categories, args.pages)
         if args.dry_run:
             if args.copies is not None:

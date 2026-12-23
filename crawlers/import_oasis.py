@@ -16,7 +16,8 @@ from pydantic import ValidationError
 from sqlalchemy.exc import SQLAlchemyError
 
 from crawlers.config import load_settings
-from crawlers.storage import Product, save_products
+from crawlers.image_update import update_images
+from crawlers.storage import Product, clean_image_url, save_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -35,6 +36,7 @@ CATEGORY_KEYS = {
     "6": "OASIS_6_SEASONING_NOODLE",
     "7": "OASIS_7_HEALTH_DRINK",
 }
+IMAGE_URL = "https://oasisprodproduct.edge.naverncp.com/{source_id}/thumb/300"
 LOGGER = logging.getLogger(__name__)
 SALE_AMOUNT = re.compile(r"[0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3}")
 READ_LIST = """html => {
@@ -47,13 +49,16 @@ READ_LIST = """html => {
         cards: [...list.querySelectorAll("li.pListItem[data-productid]")].map(card => {
             const price = card.querySelector(".info_price .price_discount b")?.textContent;
             return [card.dataset.productid,
-                card.querySelector(".info_title .listTit")?.textContent ?? "", price ?? ""];
+                card.querySelector(".info_title .listTit")?.textContent ?? "", price ?? "",
+                card.querySelector("img.swiper-lazy")?.dataset.src ?? ""];
         }),
     };
 }"""
 
 
-def parse_card(source_id: str, name: str, amount: str) -> Product | None:
+def parse_card(
+    source_id: str, name: str, amount: str, image_url: str = ""
+) -> Product | None:
     name = " ".join(name.split())
     amount = amount.strip().removesuffix("원").strip()
     if not name or not re.fullmatch(r"[0-9]{1,20}", source_id):
@@ -63,7 +68,9 @@ def parse_card(source_id: str, name: str, amount: str) -> Product | None:
     price = int(amount.replace(",", ""))
     if price > 2_147_483_647:
         return None
-    return Product(source_id, name[:160], price)
+    # 목록의 원본 크기(999) 대신 300px 이미지를 사용합니다.
+    image_url = re.sub(r"/thumb/999$", "/thumb/300", image_url.strip())
+    return Product(source_id, name[:160], price, clean_image_url(image_url))
 
 
 def read_category(
@@ -109,8 +116,8 @@ def read_category(
             )
         previous_ids = ids
         parsed = []
-        for source_id, name, price in cards:
-            if (product := parse_card(source_id, name, price)) is not None:
+        for card in cards:
+            if (product := parse_card(*card)) is not None:
                 parsed.append(product)
         if not parsed:
             raise ValueError(
@@ -170,6 +177,11 @@ def main() -> int:
     parser.add_argument(
         "--pages", type=int, default=1, help="카테고리별 최대 페이지 수"
     )
+    parser.add_argument(
+        "--images-only",
+        action="store_true",
+        help="저장된 상품의 이미지 주소만 갱신",
+    )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
     parser.add_argument(
         "--dry-run", action="store_true", help="DB 연결 없이 수집 결과 확인"
@@ -179,10 +191,25 @@ def main() -> int:
         value = getattr(args, name)
         if value is not None and value < 1:
             parser.error(f"--{name.replace('_', '-')}는 1 이상이어야 합니다.")
+    if args.images_only and args.copies is not None:
+        parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         categories = list(dict.fromkeys(args.category or CATEGORY_KEYS))
+        if args.images_only:
+            # 이미지 주소가 상품번호로 정해지므로 목록을 다시 읽지 않습니다.
+            update_images(
+                "oasis",
+                categories,
+                lambda _, source_ids: {
+                    source_id: IMAGE_URL.format(source_id=source_id)
+                    for source_id in source_ids
+                },
+                category_keys={code: CATEGORY_KEYS[code] for code in categories},
+                dry_run=args.dry_run,
+            )
+            return 0
         products = collect_products(categories, args.start_page, args.pages)
         count = sum(map(len, products.values()))
         if args.dry_run:

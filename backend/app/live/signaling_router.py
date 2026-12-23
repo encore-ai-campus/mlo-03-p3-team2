@@ -7,6 +7,7 @@ from fastapi import APIRouter, Path, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, SecretStr
 
 from app.core.config import Settings
+from app.live.broadcast_service import LiveBroadcastRegistry
 from app.live.signaling_service import MarketSignaling, Participant, Role, Signal
 
 router = APIRouter(tags=["라이브 영상"])
@@ -15,6 +16,7 @@ router = APIRouter(tags=["라이브 영상"])
 class Join(BaseModel):
     role: Role
     publisher_key: str = Field(default="", max_length=1024)
+    is_preview: bool = False
 
 
 async def receive_message(websocket: WebSocket) -> str:
@@ -78,6 +80,7 @@ async def relay_signaling(
     await websocket.accept()
     room = None
     studio_rooms = cast(dict[int, MarketSignaling], websocket.app.state.studio_rooms)
+    broadcasts = cast(LiveBroadcastRegistry, websocket.app.state.live_broadcasts)
     participant = None
     tasks = []
     has_invalid_message = False
@@ -95,6 +98,13 @@ async def relay_signaling(
         ):
             await websocket.close(code=1008, reason="송출 키를 확인해 주세요.")
             return
+        if (
+            broadcast_id is not None
+            and join.role == "publisher"
+            and not broadcasts.can_publish(broadcast_id, join.publisher_key)
+        ):
+            await websocket.close(code=1008, reason="송출할 수 없는 방송입니다.")
+            return
         # 방 조회·생성과 참가 사이에 await를 두지 않아 빈 방 정리와 엇갈리지 않습니다.
         if broadcast_id is None:
             room = cast(MarketSignaling, websocket.app.state.market_signaling)
@@ -102,10 +112,12 @@ async def relay_signaling(
             room = studio_rooms.get(broadcast_id)
             if room is None:
                 room = studio_rooms[broadcast_id] = MarketSignaling()
-        participant = room.join(join.role)
+        participant = room.join(join.role, join.is_preview)
         if participant is None:
             await websocket.close(code=1008, reason="이미 송출 중입니다.")
             return
+        if broadcast_id is not None and participant.role == "publisher":
+            broadcasts.start(broadcast_id)
 
         tasks = [
             create_task(receive_signals(websocket, room, participant)),
@@ -121,6 +133,8 @@ async def relay_signaling(
     finally:
         if room is not None and participant is not None:
             room.leave(participant)
+            if broadcast_id is not None and participant.role == "publisher":
+                broadcasts.end(broadcast_id)
             if broadcast_id is not None and room.publisher is None and not room.viewers:
                 del studio_rooms[broadcast_id]
         for task in tasks:

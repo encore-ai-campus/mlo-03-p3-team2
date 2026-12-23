@@ -11,7 +11,7 @@
 | 로그인 | `/login` | `POST /api/login`, 화면 이동 시 `GET /api/me` |
 | 회원가입 | `/signup` | `POST /api/signup` |
 
-기존 Vue 목업 화면, 이전 Enshora 화면 `frontend/public/enshora/`, 중복 경로 `frontend/public/liveon/enshora/`와 `frontend/public/liveon/index.html`을 제거했습니다. 라이브·숏클립·예고·혜택은 별도 메뉴로 연결하지 않습니다. 방송 카드는 `/live/{방송 번호}` 시청 화면으로 이동하고, 송출은 `/studio`에서 합니다. 이 화면의 코드는 `frontend/src/`에 있습니다.
+기존 Vue 목업 화면, 이전 Enshora 화면 `frontend/public/enshora/`, 중복 경로 `frontend/public/liveon/enshora/`와 `frontend/public/liveon/index.html`을 제거했습니다. 라이브·숏클립·예고·혜택은 별도 메뉴로 연결하지 않습니다. 방송 카드는 `/live/{방송 번호}` 시청 화면으로 이동하고, 송출은 관리자 호스트의 `/studio`에서 합니다. 이 화면의 코드는 `frontend/src/`에 있습니다.
 
 ## DB와 상품 이미지
 

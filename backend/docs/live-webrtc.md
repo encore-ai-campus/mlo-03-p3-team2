@@ -6,9 +6,9 @@ SDP와 ICE 메시지를 중계합니다.
 
 ## 방송별 스튜디오 테스트
 
-1. `https://enshora.kro.kr/studio`에서 목업 LIVE 방송(101~114)을 고릅니다.
-   `/studio/{id}`에서 **송출 시작**을 누르고 카메라·마이크 사용을 허용합니다.
-   로컬에서는 `/api` Vite 프록시와 `localhost`를 사용합니다.
+1. `https://admin.enshora.kro.kr/studio`에 관리자로 로그인합니다. 방송 제목을 입력하고
+   **송출 시작**을 누른 뒤 카메라·마이크 사용을 허용합니다.
+   로컬에서는 [프론트 README](../../frontend/README.md#관리자-인증)의 관리자 화면 설정을 사용합니다.
 2. 다른 브라우저에서 같은 방송의 `/live/{id}`를 열어 재생을 확인합니다.
    **소리 켜기**로 음성을 확인할 수 있습니다. **송출 종료** 후에는 방송 이미지와
    **방송 종료** 상태가 표시됩니다.
@@ -18,15 +18,23 @@ SDP와 ICE 메시지를 중계합니다.
 스튜디오 미리보기와 시청 플레이어는 가로 영상의 가운데를 기준으로 세로 화면을 채웁니다.
 가로 영상의 양옆은 화면에서 잘리므로 진행자와 상품은 미리보기 안에 맞춥니다.
 
-목업 LIVE 방송은 로그인과 키 없이 송출하거나 시청할 수 있습니다.
-`/api/live/broadcasts/{broadcast_id}/signaling`은 Origin을 검사하고 1 이상의 정수 ID를
-받습니다. 서버는 방송의 존재 여부를 조회하지 않습니다. 방송마다 독립된 방에서 먼저
-참가한 송출자 한 명이 송출하며, 송출자와 시청자가 모두 나가면 방이 정리됩니다.
+송출을 시작하면 `POST /api/live/broadcasts`가 관리자 권한을 확인하고 방송 번호와
+`publisher_key`를 발급합니다. 이 키로 `/api/live/broadcasts/{broadcast_id}/signaling`에 접속한
+송출자 한 명만 송출할 수 있고, 시청에는 로그인이 필요 없습니다. 접속이 끊기면 방송이 삭제됩니다.
+
+`GET /api/live/broadcasts`는 송출 중인 방송을 최근 순서로 반환하고, 메인 화면은 10초마다 조회합니다.
+방송은 FastAPI 메모리에만 있습니다. 번호는 1부터 커지고 서버를 재시작하면 다시 1부터입니다.
+목업 방송이 쓰는 101~499는 건너뜁니다. 배포로 슬롯이 바뀌면 송출을 다시 시작해야 합니다.
+
+메인의 미리보기(배너 맨 앞 카드, 마우스를 올린 카드)도 송출 PC에서 영상을 직접 받습니다.
+시청자 수에는 넣지 않지만 송출 PC의 업로드는 그만큼 늘어납니다.
+
 송출자와 시청자 기기 사이에는 WebRTC 연결이 가능해야 합니다.
 
 ## HAProxy를 거쳐 배포된 FastAPI에 연결
 
-1. 양쪽 FastAPI의 `CORS_ALLOWED_ORIGINS`에 `http://localhost:5173`이 포함되어 있는지 확인합니다.
+1. 양쪽 FastAPI의 `CORS_ALLOWED_ORIGINS`에 `http://localhost:5173`과
+   `http://admin.localhost:5173`이 포함되어 있는지 확인합니다.
    시그널링 상태는 단일 Uvicorn 워커에 있으므로 슬롯이 바뀌면 시청 페이지를 새로고침하고
    송출을 다시 시작합니다.
 2. 개발 PC의 `frontend/.env.local`에 아래 값을 넣고 `npm run dev`를 실행합니다.
@@ -36,9 +44,8 @@ SDP와 ICE 메시지를 중계합니다.
    VITE_API_BASE_URL=https://enshora.kro.kr/api
    ```
 
-3. `http://localhost:5173/studio`에서 방송을 골라 송출하고, 새 탭의
-   `http://localhost:5173/live/{id}`에서 재생을 확인합니다. 운영 방송방에 직접 연결되므로
-   다른 사람이 송출 중인 방송은 피합니다.
+3. `http://admin.localhost:5173/studio`에서 송출하고, 표시되는 시청 화면 링크에서 재생을
+   확인합니다. 운영 서버에 직접 연결되므로 방송이 운영 메인 화면에도 표시됩니다.
 
 개발자 도구의 **Network → WS**에서
 `wss://enshora.kro.kr/api/live/broadcasts/{id}/signaling`의 `101` 응답을 확인할 수 있습니다.
@@ -57,7 +64,7 @@ SDP와 ICE 메시지를 중계합니다.
 `WS /api/live/broadcasts/market/signaling`의 첫 JSON 메시지는
 `{"role":"viewer"}` 또는 `{"role":"publisher","publisher_key":"…"}`입니다.
 이 경로를 사용하는 화면은 현재 없습니다.
-숫자 ID 경로에서는 송출자가 `{"role":"publisher"}`로 참가합니다.
+숫자 ID 경로에서는 방송을 만들 때 받은 `publisher_key`로 참가합니다.
 방마다 송출자는 최대 한 명입니다. 서버는 송출자에게 시청자의 `viewer_joined`와 `viewer_left`를
 보내고, 시청자에게는 송출을 기다리는 `waiting`과 송출 종료를 알리는 `broadcast_ended`를
 보냅니다. SDP와 ICE는 `type`에 `offer`, `answer`, `candidate` 중 하나를 넣고

@@ -1,5 +1,6 @@
 import { reactive } from 'vue'
 import { formatAired } from '../../../shared/format.js'
+import { fetchLiveBroadcasts } from '../api/liveBroadcasts.js'
 import { fetchTempShorts } from '../api/tempShorts.js'
 import demoData from './demoBroadcasts.js'
 
@@ -18,6 +19,33 @@ export const { CATEGORIES, CHANNELS, KEYWORDS } = demoData
 
 // 시청자 수가 주기적으로 바뀌므로 반응형으로 제공한다.
 export const broadcasts = reactive(GROUPS)
+
+// 스튜디오에서 켠 방송을 최근 순서로 목업보다 앞에 둔다. 표지와 상품은 아직 등록할 수 없다.
+export function applyLiveBroadcasts(items) {
+  const demos = broadcasts.live.filter((item) => !item.isStudio)
+  const lives = items.map(({ id, title, started_at: startedAt, viewer_count: viewers }) => ({
+    id: `s${id}`,
+    routeId: id,
+    type: 'live',
+    isStudio: true,
+    featured: true,
+    channel: 'enshora',
+    categoryLabel: '실시간 방송',
+    title,
+    emoji: '🎥',
+    theme: ['#ffc1cc', '#e8283f'],
+    viewers,
+    likes: 0,
+    startedMin: Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 60_000)),
+    products: [],
+  }))
+  broadcasts.live = [...lives, ...demos]
+}
+
+export async function loadLiveBroadcasts(signal) {
+  const items = await fetchLiveBroadcasts(signal)
+  if (!signal?.aborted) applyLiveBroadcasts(items)
+}
 
 export function applyTempShorts(clips, shorts) {
   clips.forEach((clip, index) => {
@@ -80,7 +108,10 @@ const byId = new Map(allBroadcasts.map((item) => [item.id, item]))
 const byRouteId = new Map(allBroadcasts.map((item) => [String(item.routeId), item]))
 
 export const findBroadcast = (id) => byId.get(id)
-export const findBroadcastByRoute = (routeId) => byRouteId.get(String(routeId))
+export const findBroadcastByRoute = (routeId) => (
+  broadcasts.live.find((item) => item.isStudio && String(item.routeId) === String(routeId))
+  ?? byRouteId.get(String(routeId))
+)
 export const channelOf = (item) => {
   const base = CHANNELS[item.channel]
   if (!item.channelName) return base

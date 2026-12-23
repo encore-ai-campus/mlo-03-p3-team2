@@ -40,6 +40,7 @@ const demoData = (() => {
     puremoon:    { name: '퓨어문',       avatar: '🌙', color: '#f78ca0' },
     homecafe:    { name: '홈카페랩',     avatar: '☕', color: '#b07d48' },
     petpal:      { name: '펫팔',         avatar: '🐶', color: '#f08bb4' },
+    enshora:     { name: 'Enshora',      avatar: '🎥', color: '#e8283f' },
     fitmood:     { name: '핏앤무드',     avatar: '👟', color: '#fd8c5f' },
   };
 
@@ -145,6 +146,18 @@ const demoData = (() => {
     { id: 'r11', cover: 8157145, category: 'beauty', channel: 'glowlab', title: '백탁 없는 선크림 찾기 실험 🧴', emoji: '🧴', theme: ['#fff9db', '#fab005'], views: 118000, sec: 3150, daysAgo: 6, likes: 12600, products: [P('워터리 선에센스 1+1', 26000, '🧴', 500, 16378487)] },
     { id: 'r12', cover: 7725617, category: 'life', channel: 'petpal', title: '고양이 숨숨집 DIY & 신상 소개 🐱', emoji: '🐱', theme: ['#ffe8cc', '#fd7e14'], views: 84000, sec: 2760, daysAgo: 6, likes: 9900, products: [P('원목 캣타워 숨숨집', 89000, '🐱', 50, 10292640)] },
   ];
+
+  /* 상시 라이브: 다시보기 영상의 복사본을 서버 시각에 맞춰 반복 재생한다 */
+  const LOOP_MEDIA = '/media/live-loops';
+  const LOOPS = [['l15', 'r2', 3120, 12], ['l16', 'r13', 2480, 27], ['l17', 'r14', 1930, 44]];
+  LIVES.unshift(...LOOPS.map(([id, replayId, viewers, startedMin]) => {
+    const { cover, video, views, sec, daysAgo, ...replay } = REPLAYS.find((item) => item.id === replayId);
+    return {
+      ...replay, id, viewers, startedMin, featured: true,
+      cover: cover.replace(REPLAY_MEDIA, LOOP_MEDIA),
+      loopVideo: video.replace(REPLAY_MEDIA, LOOP_MEDIA),
+    };
+  }));
 
   const KEYWORDS = ['수분크림', '감귤', '롱패딩', '무선이어폰', '한우', '원목 장난감', '료칸', '러닝화'];
 

@@ -1,11 +1,12 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact } from '../../../shared/format'
 import { broadcasts, channelOf } from '../data/broadcastCatalog'
 import BroadcastMedia from './BroadcastMedia.vue'
 import ChannelAvatar from './ChannelAvatar.vue'
+import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
 import ViewersBadge from './ViewersBadge.vue'
 
@@ -14,17 +15,20 @@ const OFFSETS = [0, 0.86, 1.58, 2.2, 2.75]
 const SCALES = [1, 0.86, 0.74, 0.64, 0.56]
 
 const router = useRouter()
-const items = broadcasts.live.filter(({ featured }) => featured)
+const items = computed(() => broadcasts.live.filter(({ featured }) => featured))
 const index = ref(0)
 const turn = ref(0) // 이동할 때마다 타이머 애니메이션을 다시 시작한다.
 const cardWidth = ref(DEFAULT_CARD_WIDTH)
 const copy = useTemplateRef('copy')
 const cards = useTemplateRef('cards')
-const current = computed(() => items[index.value])
+const hero = useTemplateRef('hero')
+const isOnScreen = ref(false) // 배너가 보일 때만 맨 앞 라이브를 재생한다.
+const current = computed(() => items.value[index.value])
 let observer
+let screenObserver
 
 function go(next) {
-  index.value = (next + items.length) % items.length
+  index.value = (next + items.value.length) % items.value.length
   turn.value += 1
   copy.value?.animate?.(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
@@ -35,8 +39,8 @@ function go(next) {
 const open = () => router.push(`/live/${current.value.routeId}`)
 const select = (cardIndex) => (cardIndex === index.value ? open() : go(cardIndex))
 
-const cardLayouts = computed(() => items.map((_, cardIndex) => {
-  const count = items.length
+const cardLayouts = computed(() => items.value.map((_, cardIndex) => {
+  const count = items.value.length
   const offset = (cardIndex - index.value + count) % count
   // 지나간 카드는 왼쪽으로 사라진다.
   const isPast = offset === count - 1 && count > 2
@@ -57,18 +61,38 @@ const cardLayouts = computed(() => items.map((_, cardIndex) => {
   }
 }))
 
-onMounted(() => {
+function observeCard() {
   const [firstCard] = cards.value
+  observer?.disconnect()
   observer = new ResizeObserver(() => {
     cardWidth.value = firstCard.offsetWidth || DEFAULT_CARD_WIDTH
   })
   observer.observe(firstCard)
+}
+
+onMounted(() => {
+  observeCard()
+  screenObserver = new IntersectionObserver(([entry]) => {
+    isOnScreen.value = entry.isIntersecting
+  })
+  screenObserver.observe(hero.value)
 })
-onUnmounted(() => observer.disconnect())
+// 새 라이브가 켜지면 첫 카드로 보여 주고, 그 외에는 보고 있던 카드를 유지한다.
+watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
+  if (ids.join() === oldIds.join()) return
+  const hasNewLive = !oldIds.includes(ids[0])
+  index.value = hasNewLive ? 0 : Math.max(0, ids.indexOf(oldIds[index.value]))
+  if (hasNewLive) turn.value += 1
+}, { flush: 'sync' })
+watch(items, observeCard, { flush: 'post' })
+onUnmounted(() => {
+  observer.disconnect()
+  screenObserver.disconnect()
+})
 </script>
 
 <template>
-  <section class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
+  <section ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
     <div class="hero__bg" />
     <div class="hero__inner container">
       <div class="hero__copy">
@@ -80,7 +104,7 @@ onUnmounted(() => observer.disconnect())
             <span class="sep" />
             <span><AppIcon name="eye" /><b>{{ formatCompact(current.viewers) }}</b>명 시청 중</span>
           </p>
-          <div class="hero__prod">
+          <div v-if="current.products.length" class="hero__prod">
             <ProductMini :key="current.id" :product="current.products[0]" />
           </div>
         </div>
@@ -115,6 +139,7 @@ onUnmounted(() => observer.disconnect())
           @keydown.space.prevent="select(cardIndex)"
         >
           <BroadcastMedia :item="item" :size="600" />
+          <LivePreview v-if="isOnScreen && cardLayouts[cardIndex].isActive" :item="item" />
           <div class="hcard__top">
             <span class="badge-live">LIVE</span><ViewersBadge :viewers="item.viewers" />
           </div>

@@ -7,6 +7,7 @@ export function useBroadcastTicker() {
   onMounted(() => {
     timer = setInterval(() => {
       for (const live of broadcasts.live) {
+        if (live.isStudio) continue
         live.viewers = Math.max(120, live.viewers + Math.floor(Math.random() * 116) - 40)
       }
     }, 3000)

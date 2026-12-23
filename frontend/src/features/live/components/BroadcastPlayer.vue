@@ -19,6 +19,7 @@ import BroadcastMedia from './BroadcastMedia.vue'
 import BroadcastPanel from './BroadcastPanel.vue'
 import ChannelAvatar from './ChannelAvatar.vue'
 import LiveStream from './LiveStream.vue'
+import LoopStream from './LoopStream.vue'
 import ProductThumb from './ProductThumb.vue'
 import StageProgress from './StageProgress.vue'
 
@@ -231,8 +232,14 @@ useEventListener(() => document, 'keydown', (event) => {
             is-player
             v-on="listeners"
           />
+          <LoopStream
+            v-if="item.loopVideo"
+            ref="stream"
+            :src="item.loopVideo"
+            @change="viewer = $event"
+          />
           <LiveStream
-            v-if="isLive"
+            v-else-if="isLive"
             ref="stream"
             :broadcast-key="item.routeId"
             @change="viewer = $event"
@@ -319,7 +326,7 @@ useEventListener(() => document, 'keydown', (event) => {
         </div>
 
         <div class="stage__bottom">
-          <button class="product-pill" type="button" @click="togglePanel">
+          <button v-if="mainProduct" class="product-pill" type="button" @click="togglePanel">
             <span class="product-pill__thumb">
               <ProductThumb :product="mainProduct" :size="120" />
             </span>

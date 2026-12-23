@@ -4,11 +4,13 @@ import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import { broadcasts, CATEGORIES, loadTempShorts } from '../features/live/data/broadcastCatalog'
+import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
 
 loadTempShorts()
+useLiveBroadcasts()
 
 const REPLAY_PAGE_SIZE = 10
 const category = ref('all')
@@ -17,9 +19,13 @@ const replayLimit = ref(REPLAY_PAGE_SIZE)
 const byCategory = (items) => (
   items.filter((item) => category.value === 'all' || item.category === category.value)
 )
+// 스튜디오에서 켠 라이브, 상시 라이브, 목업 순서로 보여 준다.
+const rank = (item) => (item.isStudio ? 0 : item.loopVideo ? 1 : 2)
 // 시청자 수가 갱신될 때마다 카드 순서가 바뀌지 않도록 원본 값으로 정렬한다.
 const lives = computed(() => (
-  byCategory(broadcasts.live).sort((a, b) => toRaw(b).viewers - toRaw(a).viewers)
+  byCategory(broadcasts.live).sort((a, b) => (
+    rank(a) - rank(b) || (a.isStudio ? 0 : toRaw(b).viewers - toRaw(a).viewers)
+  ))
 ))
 const replays = computed(() => byCategory(broadcasts.replay))
 

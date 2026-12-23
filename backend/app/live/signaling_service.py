@@ -18,6 +18,7 @@ class Signal(BaseModel):
 @dataclass(eq=False)
 class Participant:
     role: Role
+    is_preview: bool = False
     peer_id: str = field(default_factory=lambda: uuid4().hex)
     outbox: Queue[Message | None] = field(default_factory=lambda: Queue(maxsize=128))
     is_overloaded: bool = False
@@ -38,8 +39,8 @@ class MarketSignaling:
         self.publisher: Participant | None = None
         self.viewers: dict[str, Participant] = {}
 
-    def join(self, role: Role) -> Participant | None:
-        participant = Participant(role)
+    def join(self, role: Role, is_preview: bool = False) -> Participant | None:
+        participant = Participant(role, is_preview)
         if role == "publisher":
             if self.publisher is not None:
                 return None
@@ -55,6 +56,10 @@ class MarketSignaling:
                     {"type": "viewer_joined", "peer_id": participant.peer_id}
                 )
         return participant
+
+    def count_viewers(self) -> int:
+        """메인 화면의 미리보기를 뺀 시청자 수를 반환합니다."""
+        return sum(not viewer.is_preview for viewer in self.viewers.values())
 
     def relay(self, sender: Participant, signal: Signal) -> bool:
         if sender is self.publisher and signal.type in ("offer", "candidate"):

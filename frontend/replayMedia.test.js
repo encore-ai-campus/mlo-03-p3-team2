@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { createReplayHandler, parseRange } from './replayMedia.js'
+import { createReplayHandler, LIVE_LOOP_PATH, parseRange } from './replayMedia.js'
 
 let dir
 let server
@@ -16,7 +16,10 @@ before(async () => {
   await writeFile(join(dir, 'show-1.jpg'), 'cover')
   await writeFile(join(dir, 'memo.txt'), 'private')
   const handler = createReplayHandler(dir)
-  server = createServer((req, res) => handler(req, res, () => res.writeHead(418).end()))
+  const loopHandler = createReplayHandler(dir, LIVE_LOOP_PATH)
+  server = createServer((req, res) => (
+    handler(req, res, () => loopHandler(req, res, () => res.writeHead(418).end()))
+  ))
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   base = `http://127.0.0.1:${server.address().port}`
 })
@@ -50,6 +53,12 @@ test('Range가 없으면 전체를, 범위를 벗어나면 416을 보낸다', as
   assert.equal(await full.text(), '0123456789')
   const beyond = await fetch(`${base}/media/replays/show-1.mp4`, { headers: { Range: 'bytes=10-' } })
   assert.equal(beyond.status, 416)
+})
+
+test('상시 라이브 영상은 별도 경로로 보낸다', async () => {
+  const response = await fetch(`${base}/media/live-loops/show-1.mp4`)
+  assert.equal(response.status, 200)
+  assert.equal(await response.text(), '0123456789')
 })
 
 test('표지 이미지를 image/jpeg로 보낸다', async () => {

@@ -92,6 +92,39 @@ def count_products(app: FastAPI) -> int:
         ).scalar_one()
 
 
+async def test_product_detail_lists_only_other_products_from_same_broadcast(
+    app: FastAPI, client: AsyncClient, producer: Mock
+) -> None:
+    with app.state.database.get_engine().begin() as connection:
+        connection.execute(text("INSERT INTO live_broadcasts VALUES (2, 'other', '다른 방송')"))
+        connection.execute(
+            text(
+                "INSERT INTO live_products "
+                "(id, product_key, broadcast_id, broadcast_key, name, price) "
+                "VALUES (:id, :key, :broadcast_id, :broadcast_key, '상품', 12900)"
+            ),
+            [
+                {
+                    "id": product_id,
+                    "key": f"item-{product_id}",
+                    "broadcast_id": 1 if product_id != 2 else 2,
+                    "broadcast_key": "pasta" if product_id != 2 else "other",
+                }
+                for product_id in range(1, 8)
+            ],
+        )
+
+    response = await client.get(f"{PRODUCTS_PATH}/1")
+    assert response.status_code == 200
+    related = response.json()["related_products"]
+    assert [item["id"] for item in related] == [3, 4, 5, 6]
+    assert related[0] == {"id": 3, "name": "상품", "price": 12900, "image_url": None}
+    response = await client.get(f"{PRODUCTS_PATH}/2")
+    assert response.status_code == 200
+    assert response.json()["related_products"] == []
+    producer.produce.assert_not_called()
+
+
 async def test_create_and_update_publish_committed_product(
     app: FastAPI, client: AsyncClient, producer: Mock
 ) -> None:

@@ -15,5 +15,6 @@ export const ICONS = {
   chevD: { strokeWidth: 2.2, body: '<path d="m6 9 6 6 6-6"/>' },
   close: { strokeWidth: 2.2, body: '<path d="M18 6 6 18M6 6l12 12"/>' },
   check: { strokeWidth: 2.6, body: '<path d="M20 6 9 17l-5-5"/>' },
+  sparkle: { body: '<path d="m12 3 1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3Z"/><path d="m19 14 1 2.8 3 1-3 1-1 2.7-1-2.7-3-1 3-1L19 14Z"/>' },
   download: { body: '<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/>' },
 }

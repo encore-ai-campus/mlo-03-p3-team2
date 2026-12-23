@@ -1,13 +1,9 @@
 <script setup>
 import { computed, ref, toRaw } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
-import CouponCard from '../features/live/components/CouponCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
-import ScheduleCard from '../features/live/components/ScheduleCard.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
-import {
-  broadcasts, CATEGORIES, COUPONS, loadTempShorts,
-} from '../features/live/data/broadcastCatalog'
+import { broadcasts, CATEGORIES, loadTempShorts } from '../features/live/data/broadcastCatalog'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
@@ -61,26 +57,6 @@ function selectCategory(id) {
       />
     </ScrollRow>
   </section>
-  <section id="benefit" class="section container">
-    <SectionHead
-      title="라이브 혜택"
-      description="라이브에서만 쓸 수 있는 쿠폰을 먼저 받아두세요"
-    />
-    <div class="coupons">
-      <CouponCard v-for="coupon in COUPONS" :key="coupon.id" :coupon="coupon" />
-    </div>
-  </section>
-  <section id="schedule" class="section section--soft">
-    <div class="container">
-      <SectionHead
-        title="라이브 예고"
-        description="알림을 신청하면 방송 시작 전에 알려드려요"
-      />
-      <ScrollRow :arrow-top="103">
-        <ScheduleCard v-for="item in broadcasts.upcoming.slice(0, 8)" :key="item.id" :item="item" />
-      </ScrollRow>
-    </div>
-  </section>
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
     <ScrollRow :arrow-top="160">
@@ -88,7 +64,7 @@ function selectCategory(id) {
     </ScrollRow>
   </section>
   <section id="replay" class="section container">
-    <SectionHead title="다시보기" description="놓친 라이브도 혜택 그대로" />
+    <SectionHead title="다시보기" description="놓친 라이브를 다시 만나보세요" />
     <div class="grid">
       <BroadcastCard v-for="item in replays.slice(0, replayLimit)" :key="item.id" :item="item" />
       <EmptyState

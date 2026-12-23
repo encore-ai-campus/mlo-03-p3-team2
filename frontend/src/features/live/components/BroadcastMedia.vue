@@ -51,7 +51,7 @@ watch(video, (element, _, onCleanup) => {
     playWithSound(element)
     return
   }
-  const card = element.closest('.card, .sched')
+  const card = element.closest('.card')
   if (!card) return
   const playPreview = () => element.play().catch(() => {})
   const stopPreview = () => {

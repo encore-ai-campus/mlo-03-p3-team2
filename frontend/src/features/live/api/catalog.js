@@ -15,6 +15,13 @@ export const searchProducts = (keyword, signal) => (
   fetchPage('/products/search', { q: keyword, limit: 20 }, signal, PRODUCT_ERROR)
 )
 
+export async function getProduct(productId, signal) {
+  const { ok, data } = await requestJson(`/products/${productId}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !data?.id) throw new Error(PRODUCT_ERROR)
+  return data
+}
+
 export function searchBroadcasts(keyword, afterId, signal) {
   const params = { q: keyword }
   if (afterId !== null) params.after_id = afterId

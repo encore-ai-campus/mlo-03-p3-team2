@@ -6,6 +6,7 @@ from app.live.schemas import (
     ProductCreate,
     ProductDetail,
     ProductSearchItem,
+    RelatedProduct,
     ProductUpdate,
 )
 
@@ -41,6 +42,17 @@ class ProductRepository:
             .one_or_none()
         )
         return ProductDetail.model_validate(row) if row is not None else None
+
+    def list_related(self, broadcast_id: int, product_id: int) -> list[RelatedProduct]:
+        rows = self.connection.execute(
+            text(
+                "SELECT id, name, price, image_url FROM live_products "
+                "WHERE broadcast_id = :broadcast_id AND id <> :product_id "
+                "ORDER BY id LIMIT 4"
+            ),
+            {"broadcast_id": broadcast_id, "product_id": product_id},
+        ).mappings()
+        return [RelatedProduct.model_validate(row) for row in rows]
 
     def create(self, payload: ProductCreate, broadcast_key: str) -> int:
         try:

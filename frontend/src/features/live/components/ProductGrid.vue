@@ -14,7 +14,12 @@ defineProps({
     <p v-else-if="products.status === 'error'" class="db-product-state">{{ products.error }}</p>
     <p v-else-if="products.status === 'idle'" class="db-product-state">{{ idleMessage }}</p>
     <p v-else-if="!products.items.length" class="db-product-state">조건에 맞는 상품이 없어요.</p>
-    <article v-for="product in products.items" :key="product.id" class="db-product-card">
+    <RouterLink
+      v-for="product in products.items"
+      :key="product.id"
+      class="db-product-card"
+      :to="`/products/${product.id}`"
+    >
       <div class="db-product-card__media">
         <ProductThumb :product="product" :alt="`${product.name} 대표 이미지`">
           <span class="db-product-card__fallback" aria-hidden="true">Enshora</span>
@@ -26,6 +31,6 @@ defineProps({
       <p class="db-product-card__meta">
         상품 {{ product.product_key }} · 방송 {{ product.broadcast_key }}
       </p>
-    </article>
+    </RouterLink>
   </div>
 </template>

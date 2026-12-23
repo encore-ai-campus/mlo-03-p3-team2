@@ -22,6 +22,16 @@
 상품명 검색 응답에는 `total_count`도 포함됩니다. `after_id`와 `limit`에 관계없이 상품명이
 일치하는 전체 행 수입니다. 검색 화면은 최대 20개 상품 카드를 그리고 제목에 전체 건수를 표시합니다.
 
+## 상품 상세 — `GET /api/products/{product_id}`
+
+상품 ID로 `live_products`와 `live_broadcasts`를 조회해 상품명, 가격, 설명, 이미지,
+연결된 방송 정보를 반환합니다. 같은 방송에 연결된 다른 상품은 최대 4개까지
+`related_products`에 포함합니다. ID가 없으면 `404 PRODUCT_NOT_FOUND`를 반환합니다.
+프론트 상품 검색 카드에서 상세 화면으로 이동할 때 이 응답을 사용합니다.
+
+`/products/demo-...` 형식 주소는 프론트 목업 상품용이며 이 API를 호출하지 않습니다.
+DB 상품은 `/products/{숫자 ID}` 주소에서 조회합니다.
+
 ```json
 {
   "items": [
@@ -35,6 +45,28 @@
     }
   ],
   "next_after_id": null
+}
+```
+
+상세 응답에는 위 상품 필드와 `description`, `broadcast_id`, `broadcast_title`,
+`created_at`, `updated_at`이 포함되고, 관련 상품은 아래 형식으로 반환합니다.
+
+```json
+{
+  "id": 3,
+  "product_key": "pastaKit",
+  "broadcast_id": 1,
+  "broadcast_key": "pasta",
+  "broadcast_title": "파스타 특가 방송",
+  "name": "버섯 크림 파스타 밀키트",
+  "price": 12900,
+  "description": "",
+  "image_url": "https://example.com/pasta.jpg",
+  "created_at": "2026-12-23T14:00:00",
+  "updated_at": "2026-12-23T14:00:00",
+  "related_products": [
+    { "id": 4, "name": "갈색 양송이버섯", "price": 5900, "image_url": null }
+  ]
 }
 ```
 

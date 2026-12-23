@@ -25,6 +25,21 @@ export function applyTempShorts(clips, shorts) {
     if (!short) return
     clip.video = short.video_url
     if (short.thumbnail_url) clip.cover = short.thumbnail_url
+    if (typeof short.title === 'string' && short.title) clip.title = short.title
+    if (typeof short.description === 'string' && short.description) {
+      clip.description = short.description
+    }
+    if (typeof short.category === 'string' && short.category) {
+      clip.categoryLabel = short.category
+    }
+    if (typeof short.channel_name === 'string' && short.channel_name) {
+      clip.channelName = short.channel_name
+    }
+    if (Number.isFinite(short.duration_sec) && short.duration_sec > 0) {
+      clip.sec = short.duration_sec
+    }
+    if (Number.isFinite(short.views) && short.views >= 0) clip.views = short.views
+    if (Number.isFinite(short.likes) && short.likes >= 0) clip.likes = short.likes
   })
 }
 
@@ -43,5 +58,11 @@ const byRouteId = new Map(allBroadcasts.map((item) => [String(item.routeId), ite
 
 export const findBroadcast = (id) => byId.get(id)
 export const findBroadcastByRoute = (routeId) => byRouteId.get(String(routeId))
-export const channelOf = (item) => CHANNELS[item.channel]
+export const channelOf = (item) => {
+  const base = CHANNELS[item.channel]
+  if (!item.channelName) return base
+  return base
+    ? { ...base, name: item.channelName }
+    : { name: item.channelName, color: '#111', emoji: '🎬' }
+}
 export const categoryName = (id) => CATEGORIES.find((category) => category.id === id)?.name ?? ''

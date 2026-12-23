@@ -40,6 +40,7 @@ const open = () => router.push(`/live/${props.item.routeId}`)
     </div>
     <div v-if="item.type === 'clip'" class="card__body">
       <h3 class="card__title">{{ item.title }}</h3>
+      <p v-if="item.description" class="card__sub">{{ item.description }}</p>
       <ChannelLine :channel="channelOf(item)" />
     </div>
     <div v-else class="card__body">

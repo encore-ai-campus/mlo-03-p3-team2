@@ -19,6 +19,7 @@ from app.live.router import router as live_router
 from app.live.search_router import router as search_router
 from app.live.signaling_router import router as signaling_router
 from app.live.signaling_service import MarketSignaling
+from app.live.temp_shorts_router import router as temp_shorts_router
 
 
 class HealthResponse(BaseModel):
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(live_router, prefix="/api")
     app.include_router(search_router, prefix="/api")
     app.include_router(signaling_router, prefix="/api")
+    app.include_router(temp_shorts_router, prefix="/api")
     app.include_router(chat_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")

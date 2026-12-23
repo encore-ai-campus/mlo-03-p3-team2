@@ -51,6 +51,7 @@ async def test_list_all_shorts_and_reload_manifest(tmp_path: Path) -> None:
     async with _client(manifest) as client:
         response = await client.get(TEMP_SHORTS_PATH)
         assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
         assert "x-api-status" not in response.headers
         assert response.json() == [
             {

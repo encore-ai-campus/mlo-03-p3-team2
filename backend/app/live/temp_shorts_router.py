@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, Query, Request, Response
 
 from app.auth.schemas import ErrorResponse
 from app.live.schemas import TempShortItem
@@ -22,6 +22,7 @@ router = APIRouter(tags=["[임시] 쇼츠"])
 )
 def list_temp_shorts(
     request: Request,
+    response: Response,
     shuffle: Annotated[
         bool, Query(description="쇼츠 목록을 무작위로 섞어 반환합니다.")
     ] = False,
@@ -29,6 +30,7 @@ def list_temp_shorts(
         int | None, Query(ge=1, le=200, description="반환할 최대 쇼츠 개수입니다.")
     ] = None,
 ) -> list[TempShortItem]:
+    response.headers["Cache-Control"] = "no-store"
     settings = request.app.state.settings
     return list_shorts(
         settings.temp_shorts_manifest_path,

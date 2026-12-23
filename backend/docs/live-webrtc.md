@@ -6,9 +6,9 @@ SDP와 ICE 메시지를 중계합니다.
 
 ## 방송별 스튜디오 테스트
 
-1. `https://admin.enshora.kro.kr/studio`에 관리자로 로그인합니다. 방송 제목을 입력하고
+1. `https://enshora.kro.kr/studio`를 엽니다. 방송 제목을 입력하고
    **송출 시작**을 누른 뒤 카메라·마이크 사용을 허용합니다.
-   로컬에서는 [프론트 README](../../frontend/README.md#관리자-인증)의 관리자 화면 설정을 사용합니다.
+   로컬에서는 `/api` Vite 프록시와 `localhost`를 사용합니다.
 2. 다른 브라우저에서 같은 방송의 `/live/{id}`를 열어 재생을 확인합니다.
    **소리 켜기**로 음성을 확인할 수 있습니다. **송출 종료** 후에는 방송 이미지와
    **방송 종료** 상태가 표시됩니다.
@@ -18,9 +18,9 @@ SDP와 ICE 메시지를 중계합니다.
 스튜디오 미리보기와 시청 플레이어는 가로 영상의 가운데를 기준으로 세로 화면을 채웁니다.
 가로 영상의 양옆은 화면에서 잘리므로 진행자와 상품은 미리보기 안에 맞춥니다.
 
-송출을 시작하면 `POST /api/live/broadcasts`가 관리자 권한을 확인하고 방송 번호와
-`publisher_key`를 발급합니다. 이 키로 `/api/live/broadcasts/{broadcast_id}/signaling`에 접속한
-송출자 한 명만 송출할 수 있고, 시청에는 로그인이 필요 없습니다. 접속이 끊기면 방송이 삭제됩니다.
+송출을 시작하면 `POST /api/live/broadcasts`가 방송 번호와 `publisher_key`를
+발급합니다. 로그인하지 않아도 송출할 수 있으므로 누구나 메인 화면에 방송을 표시할 수 있습니다. 이 키로 `/api/live/broadcasts/{broadcast_id}/signaling`에 접속한
+송출자 한 명만 해당 방송을 송출할 수 있습니다. 접속이 끊기면 방송이 삭제됩니다.
 
 `GET /api/live/broadcasts`는 송출 중인 방송을 최근 순서로 반환하고, 메인 화면은 10초마다 조회합니다.
 방송은 FastAPI 메모리에만 있습니다. 번호는 1부터 커지고 서버를 재시작하면 다시 1부터입니다.
@@ -33,8 +33,7 @@ SDP와 ICE 메시지를 중계합니다.
 
 ## HAProxy를 거쳐 배포된 FastAPI에 연결
 
-1. 양쪽 FastAPI의 `CORS_ALLOWED_ORIGINS`에 `http://localhost:5173`과
-   `http://admin.localhost:5173`이 포함되어 있는지 확인합니다.
+1. 양쪽 FastAPI의 `CORS_ALLOWED_ORIGINS`에 `http://localhost:5173`이 포함되어 있는지 확인합니다.
    시그널링 상태는 단일 Uvicorn 워커에 있으므로 슬롯이 바뀌면 시청 페이지를 새로고침하고
    송출을 다시 시작합니다.
 2. 개발 PC의 `frontend/.env.local`에 아래 값을 넣고 `npm run dev`를 실행합니다.
@@ -44,7 +43,7 @@ SDP와 ICE 메시지를 중계합니다.
    VITE_API_BASE_URL=https://enshora.kro.kr/api
    ```
 
-3. `http://admin.localhost:5173/studio`에서 송출하고, 표시되는 시청 화면 링크에서 재생을
+3. `http://localhost:5173/studio`에서 송출하고, 표시되는 시청 화면 링크에서 재생을
    확인합니다. 운영 서버에 직접 연결되므로 방송이 운영 메인 화면에도 표시됩니다.
 
 개발자 도구의 **Network → WS**에서

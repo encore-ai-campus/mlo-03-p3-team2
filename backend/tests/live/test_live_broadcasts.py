@@ -5,7 +5,6 @@ import pytest
 from fastapi import FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
 
-from app.auth.dependencies import require_admin
 from app.core.config import Settings
 from app.live.broadcast_service import PENDING_TTL, LiveBroadcastRegistry
 from app.main import create_app
@@ -16,9 +15,7 @@ HEADERS = {"origin": "https://testserver"}
 
 @pytest.fixture
 def app() -> FastAPI:
-    app = create_app(Settings())
-    app.dependency_overrides[require_admin] = lambda: None
-    return app
+    return create_app(Settings())
 
 
 @pytest.fixture
@@ -72,12 +69,6 @@ def test_publishing_requires_the_issued_key(
             publisher.receive_json()
     assert error.value.code == 1008
     assert client.get(PATH).json() == {"items": []}
-
-
-def test_only_admin_can_create_broadcast(app: FastAPI, client: TestClient) -> None:
-    app.dependency_overrides.clear()
-    # DB 설정이 없는 환경에서도 로그인 정보가 없으면 방송을 만들지 않습니다.
-    assert client.post(PATH, json={"title": "방송"}).status_code in (401, 503)
 
 
 @pytest.mark.parametrize("title", ["", "   ", "가" * 101])

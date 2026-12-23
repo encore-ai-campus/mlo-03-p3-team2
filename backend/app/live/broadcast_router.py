@@ -2,7 +2,6 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from app.auth.dependencies import require_admin
 from app.auth.schemas import ErrorResponse
 from app.live.broadcast_service import LiveBroadcastRegistry
 from app.live.schemas import (
@@ -30,11 +29,10 @@ Broadcasts = Annotated[LiveBroadcastRegistry, Depends(get_live_broadcasts)]
     status_code=status.HTTP_201_CREATED,
     summary="새 라이브 방송 생성",
     description=(
-        "관리자가 송출할 방송의 번호와 송출 키를 발급합니다. "
+        "송출할 방송의 번호와 송출 키를 발급합니다. "
         "시그널링에 송출자로 접속해야 목록에 표시되고, 접속이 끊기면 삭제됩니다."
     ),
-    dependencies=[Depends(require_admin)],
-    responses={code: {"model": ErrorResponse} for code in (401, 403, 422, 503)},
+    responses={422: {"model": ErrorResponse}},
 )
 async def create_live_broadcast(
     payload: LiveBroadcastCreate, response: Response, broadcasts: Broadcasts

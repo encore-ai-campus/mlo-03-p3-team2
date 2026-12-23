@@ -1,7 +1,5 @@
 <script setup>
 import { onMounted, onUnmounted, ref, shallowRef } from 'vue'
-import { shopUrl } from '../../../shared/site'
-import { readSession } from '../../auth/data/session'
 import { createLiveBroadcast } from '../api/liveBroadcasts'
 import { connectSignaling } from '../api/signaling'
 import { createLivePeer } from '../webrtc/livePeer'
@@ -100,7 +98,7 @@ async function startBroadcast() {
 
   status.value = '새 방송을 만드는 중입니다.'
   try {
-    const created = await createLiveBroadcast(title.value, readSession()?.access_token)
+    const created = await createLiveBroadcast(title.value)
     if (currentAttempt !== attempt) return
     broadcast.value = created
   } catch (error) {
@@ -141,7 +139,7 @@ onUnmounted(() => {
 <template>
   <main class="broadcast-studio">
     <h1>엔쇼라 스튜디오</h1>
-    <p><RouterLink to="/">관리자 홈</RouterLink></p>
+    <p><RouterLink to="/">Enshora 홈</RouterLink></p>
     <form @submit.prevent="startBroadcast">
       <label for="broadcast-title">방송 제목</label>
       <input
@@ -170,7 +168,7 @@ onUnmounted(() => {
       </div>
     </form>
     <p v-if="isPublishing">
-      <a :href="shopUrl(`/live/${broadcast.id}`)" target="_blank">
+      <a :href="`/live/${broadcast.id}`" target="_blank">
         {{ broadcast.id }}번 방송 시청 화면 열기
       </a>
     </p>

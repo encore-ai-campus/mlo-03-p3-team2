@@ -22,6 +22,31 @@
 상품명 검색 응답에는 `total_count`도 포함됩니다. `after_id`와 `limit`에 관계없이 상품명이
 일치하는 전체 행 수입니다. 검색 화면은 최대 20개 상품 카드를 그리고 제목에 전체 건수를 표시합니다.
 
+## 상품 상세 — `GET /api/products/{product_id}`
+
+상품 ID로 `live_products`와 연결된 `live_broadcasts` 정보를 함께 조회합니다. 등록된 상품이
+없으면 `404 PRODUCT_NOT_FOUND`를 반환합니다. 응답에는 상품 키, 방송 ID·키·제목, 상품명,
+가격, 설명, 이미지 URL, 생성·수정 시각이 포함됩니다. 재고와 결제 정보는 이 응답에 없습니다.
+응답의 `related_products`에는 같은 방송의 다른 상품을 ID 순으로 최대 4개 제공합니다.
+각 항목은 `id`, `name`, `price`, `image_url`을 담으며 해당 상품이 없으면 빈 배열입니다.
+
+```json
+{
+  "id": 3,
+  "product_key": "pastaKit",
+  "broadcast_id": 1,
+  "broadcast_key": "pasta",
+  "broadcast_title": "오늘의 파스타 라이브",
+  "name": "버섯 크림 파스타 밀키트",
+  "price": 12900,
+  "description": "상품 설명",
+  "image_url": null,
+  "created_at": "2026-12-22T09:00:00",
+  "updated_at": "2026-12-22T09:00:00",
+  "related_products": []
+}
+```
+
 ```json
 {
   "items": [

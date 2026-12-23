@@ -5,11 +5,10 @@ import ChatForm from '../../chat/components/ChatForm.vue'
 import ChatMessages from '../../chat/components/ChatMessages.vue'
 import { useChatMessages } from '../../chat/hooks/useChatMessages'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { formatCompact, formatDayTime, formatDuration, formatNumber } from '../../../shared/format'
+import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, channelOf } from '../data/broadcastCatalog'
-import { salePrice } from '../data/cart'
 import { playerSound } from '../data/playerSound'
 import { useDemoProgress } from '../hooks/useDemoProgress'
 import { useLikes } from '../hooks/useLikes'
@@ -19,10 +18,8 @@ import { useStageSwipe } from '../hooks/useStageSwipe'
 import BroadcastMedia from './BroadcastMedia.vue'
 import BroadcastPanel from './BroadcastPanel.vue'
 import ChannelAvatar from './ChannelAvatar.vue'
-import FollowButton from './FollowButton.vue'
 import LiveStream from './LiveStream.vue'
 import ProductThumb from './ProductThumb.vue'
-import StageCountdown from './StageCountdown.vue'
 import StageProgress from './StageProgress.vue'
 
 const DESKTOP_QUERY = '(min-width: 1024px)'
@@ -31,12 +28,10 @@ const SEEK_SECONDS = 10
 const BADGES = {
   replay: { label: '다시보기', style: 'badge-gray' },
   clip: { label: '숏클립', style: 'badge-gray' },
-  upcoming: { label: '예고', style: 'badge-brand' },
 }
 const CHAT_PLACEHOLDERS = {
   replay: '다시보기에서는 채팅을 할 수 없어요',
   clip: '숏클립에서는 채팅을 할 수 없어요',
-  upcoming: '방송이 시작되면 채팅할 수 있어요',
 }
 
 // 방송이 바뀌면 부모가 key로 새로 만들므로 item은 이 컴포넌트가 살아 있는 동안 바뀌지 않는다.
@@ -117,7 +112,7 @@ function togglePlayback() {
 
 const notice = computed(() => {
   if (replay.hasError) return { label: '안내', text: '다시보기 영상을 불러오지 못했어요.' }
-  const hasNotice = item.notice && (isLive || type === 'upcoming')
+  const hasNotice = item.notice && isLive
   return hasNotice ? { label: '공지', text: item.notice } : null
 })
 
@@ -251,9 +246,7 @@ useEventListener(() => document, 'keydown', (event) => {
             <span><ChannelAvatar :channel="channel" large /></span>
             <div class="stage__channel-text">
               <strong>{{ channel.name }}</strong>
-              <span>팔로워 {{ formatCompact(channel.followers) }}</span>
             </div>
-            <FollowButton :item="item" />
           </div>
           <div class="stage__status">
             <span :class="badge.style">{{ badge.label }}</span>
@@ -263,9 +256,6 @@ useEventListener(() => document, 'keydown', (event) => {
             </span>
             <span v-else-if="type === 'clip'" class="stage__meta">
               <AppIcon name="play" />재생 {{ formatCompact(item.views) }}
-            </span>
-            <span v-else-if="type === 'upcoming'" class="stage__meta">
-              {{ formatDayTime(item.startAt) }} 시작
             </span>
           </div>
           <StageProgress
@@ -279,7 +269,6 @@ useEventListener(() => document, 'keydown', (event) => {
           </p>
         </div>
 
-        <StageCountdown v-if="type === 'upcoming'" :item="item" />
         <ChatMessages :messages="chat?.messages" />
         <button
           v-if="replay.isAvailable"
@@ -337,8 +326,7 @@ useEventListener(() => document, 'keydown', (event) => {
             <span class="product-pill__info">
               <span class="product-pill__name">{{ mainProduct.name }}</span>
               <span class="product-pill__price">
-                <em v-if="mainProduct.discount">{{ mainProduct.discount }}%</em
-                ><b>{{ formatNumber(salePrice(mainProduct)) }}원</b>
+                <b>{{ formatNumber(mainProduct.price) }}원</b>
               </span>
             </span>
             <span class="product-pill__more">

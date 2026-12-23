@@ -43,6 +43,12 @@ const router = createRouter({
       children: [
         { path: '', name: 'home', component: HomePage },
         { path: 'search', name: 'search', component: () => import('./pages/SearchPage.vue') },
+        {
+          path: 'products/:id',
+          name: 'product-detail',
+          component: () => import('./pages/ProductDetailPage.vue'),
+          props: true,
+        },
       ],
     },
     { path: '/live/:id', component: () => import('./pages/LivePage.vue'), props: true },

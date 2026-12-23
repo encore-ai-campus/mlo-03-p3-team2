@@ -26,8 +26,10 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 | 주소 | 동작 | 연결 |
 | --- | --- | --- |
-| `/` | Enshora 홈. 상단 메뉴는 `/#live`, `/#clip`, `/#schedule`, `/#benefit` 구역으로 이동 | 없음. 라이브 템플릿 콘텐츠는 예시 데이터 |
+| `/` | Enshora 홈. 상단 메뉴는 `/#live`, `/#clip` 구역으로 이동 | 없음. 라이브 템플릿 콘텐츠는 예시 데이터 |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
+| `/products/{상품 번호}` | 상품 정보·재고 안내·연결 방송·장바구니 | `GET /api/products/{상품 번호}` |
+| `/products/demo-{방송 번호}-{순번}` | 목업 방송 상품 상세 | 브라우저 목업 데이터 |
 | `/live/{방송 번호}` | 방송 시청. LIVE(101~114)는 실시간 영상과 채팅 연결 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |
 | `/studio`, `/studio/{방송 번호}` | 송출할 LIVE 방송 선택과 송출 | [WebRTC 테스트](../backend/docs/live-webrtc.md) |
@@ -49,9 +51,9 @@ Vite를 다시 시작한 다음 `http://localhost:5173/`을 엽니다.
 가입키는 운영 담당자에게 받아 폼에 직접 입력합니다. 서버 설정은
 [인증 API 문서](../backend/docs/auth.md)를 참고합니다.
 
-검색 화면의 상품 이름, 가격, 이미지는 `live_products` DB 응답을 그대로 표시합니다. 이미지 주소가 없거나 불러오지 못하면 연회색 배경 가운데에 Enshora 글자를 표시합니다.
+검색과 상품 상세 화면의 상품 이름, 가격, 이미지는 `live_products` DB 응답을 그대로 표시합니다. 이미지 주소가 없거나 불러오지 못하면 연회색 배경 가운데에 Enshora 글자를 표시합니다.
 
-라이브·숏클립·예고·혜택 메뉴는 제거했습니다. 방송 번호·제목과 방송 화면의 상품은 `src/features/live/data/demoBroadcasts.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
+상품 가격은 할인 없이 표시합니다. 쿠폰, 혜택, 예고, 팔로우, 방송 알림은 제공하지 않습니다. 방송 번호·제목과 방송 화면의 상품은 `src/features/live/data/demoBroadcasts.js`의 목업이며 DB의 방송·상품과 연결되어 있지 않습니다. 관리자 업로드와 운영 Nginx의 다시보기 영상 제공은 구현하지 않았습니다.
 
 ### 다시보기 영상 (로컬)
 

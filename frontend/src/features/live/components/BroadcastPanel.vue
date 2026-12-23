@@ -1,12 +1,9 @@
 <script setup>
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
-import { formatCompact, formatDayTime, formatDuration, formatNumber } from '../../../shared/format'
-import { categoryName, channelOf, COUPONS } from '../data/broadcastCatalog'
-import { salePrice } from '../data/cart'
+import { formatDuration, formatNumber } from '../../../shared/format'
+import { categoryName, channelOf } from '../data/broadcastCatalog'
 import { useShop } from '../hooks/useShop'
 import ChannelAvatar from './ChannelAvatar.vue'
-import CouponButton from './CouponButton.vue'
-import FollowButton from './FollowButton.vue'
 import ProductThumb from './ProductThumb.vue'
 
 const props = defineProps({
@@ -18,15 +15,13 @@ const tab = defineModel('tab', { type: String, required: true })
 
 const panel = useTemplateRef('panel')
 const body = useTemplateRef('body')
-const { coupons, addToCart } = useShop()
+const { addToCart } = useShop()
 const channel = computed(() => channelOf(props.item))
-const benefits = computed(() => props.item.benefits || props.item.tags || [])
 const schedule = computed(() => {
-  const { type, startedMin, aired, sec, startAt } = props.item
+  const { type, startedMin, aired, sec } = props.item
   if (type === 'live') return `${startedMin}분 전 시작`
   if (type === 'replay') return `${aired} 방송`
-  if (type === 'clip') return `${formatDuration(sec)} 길이`
-  return formatDayTime(startAt)
+  return `${formatDuration(sec)} 길이`
 })
 
 watch(tab, async () => {
@@ -59,15 +54,6 @@ defineExpose({ flash })
       <button
         type="button"
         role="tab"
-        :class="{ 'is-active': tab === 'benefits' }"
-        :aria-selected="tab === 'benefits'"
-        @click="tab = 'benefits'"
-      >
-        혜택
-      </button>
-      <button
-        type="button"
-        role="tab"
         :class="{ 'is-active': tab === 'notice' }"
         :aria-selected="tab === 'notice'"
         @click="tab = 'notice'"
@@ -82,45 +68,17 @@ defineExpose({ flash })
             <small v-if="index === 0">대표</small><ProductThumb :product="product" :size="180" />
           </span>
           <div class="pitem__info">
-            <p class="pitem__name">{{ product.name }}</p>
-            <p v-if="product.discount" class="pitem__orig">{{ formatNumber(product.price) }}원</p>
-            <p class="pitem__price">
-              <em v-if="product.discount">{{ product.discount }}%</em><b>{{ formatNumber(salePrice(product)) }}원</b>
-            </p>
-            <p class="pitem__meta">
-              <template v-if="product.stock && product.stock < 100">
-                <b>{{ product.stock }}개 남음</b> ·
-              </template>
-              무료배송
+            <RouterLink class="pitem__name" :to="`/products/demo-${item.routeId}-${index + 1}`">
+              {{ product.name }}
+            </RouterLink>
+            <p class="pitem__price"><b>{{ formatNumber(product.price) }}원</b></p>
+            <p v-if="product.stock && product.stock < 100" class="pitem__meta">
+              <b>{{ product.stock }}개 남음</b>
             </p>
           </div>
           <button class="btn-buy" type="button" @click="addToCart(item.id, index)">
-            {{ item.type === 'upcoming' ? '미리 담기' : '구매하기' }}
+            장바구니 담기
           </button>
-        </div>
-      </template>
-      <template v-else-if="tab === 'benefits'">
-        <div v-if="benefits.length" class="pblock">
-          <h3>이 방송의 혜택</h3>
-          <div class="tags"><span v-for="text in benefits" :key="text">{{ text }}</span></div>
-        </div>
-        <div class="pblock">
-          <h3>라이브 쿠폰</h3>
-          <div class="mini-coupons">
-            <div
-              v-for="coupon in COUPONS"
-              :key="coupon.id"
-              class="mini-coupon"
-              :class="{ 'is-owned': coupons.has(coupon.id) }"
-              :style="{ '--c1': coupon.theme[0], '--c2': coupon.theme[1] }"
-            >
-              <div>
-                <strong>{{ coupon.amount }}</strong>
-                <span>{{ coupon.title }} · {{ coupon.desc }}</span>
-              </div>
-              <CouponButton :coupon-id="coupon.id" label="받기" />
-            </div>
-          </div>
         </div>
       </template>
       <template v-else>
@@ -129,9 +87,7 @@ defineExpose({ flash })
             <ChannelAvatar :channel="channel" large />
             <div>
               <strong>{{ channel.name }}</strong>
-              <span>팔로워 {{ formatCompact(channel.followers) }}</span>
             </div>
-            <FollowButton :item="item" />
           </div>
         </div>
         <div v-if="item.notice" class="pblock">

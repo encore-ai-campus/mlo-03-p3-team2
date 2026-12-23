@@ -29,9 +29,6 @@ const open = () => router.push(`/live/${props.item.routeId}`)
         <div class="card__badges">
           <span class="badge-live">LIVE</span><ViewersBadge :viewers="item.viewers" />
         </div>
-        <div v-if="item.tags" class="card__tags">
-          <span v-for="tag in item.tags" :key="tag">{{ tag }}</span>
-        </div>
       </template>
       <template v-else>
         <div v-if="item.type === 'replay'" class="card__badges">

@@ -50,7 +50,7 @@ onMounted(() => {
     playWithSound()
     return
   }
-  card = video.value.closest('.card, .sched')
+  card = video.value.closest('.card')
   card?.addEventListener('mouseenter', playPreview)
   card?.addEventListener('mouseleave', stopPreview)
 })

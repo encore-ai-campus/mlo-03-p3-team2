@@ -45,7 +45,10 @@ export function applyTempShorts(clips, shorts) {
 
 let tempShortsPromise
 export function loadTempShorts() {
-  tempShortsPromise ??= fetchTempShorts().then((shorts) => {
+  tempShortsPromise ??= fetchTempShorts(undefined, {
+    shuffle: true,
+    limit: broadcasts.clip.length,
+  }).then((shorts) => {
     if (!shorts.length) tempShortsPromise = undefined
     else applyTempShorts(broadcasts.clip, shorts)
   })

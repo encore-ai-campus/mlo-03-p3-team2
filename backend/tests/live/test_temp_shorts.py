@@ -162,9 +162,33 @@ def test_invalid_media_base_url(url: str) -> None:
         Settings(temp_shorts_media_base_url=url)
 
 
+@pytest.mark.anyio
+async def test_shuffle_and_limit_query_params(tmp_path: Path) -> None:
+    manifest = tmp_path / "manifest.json"
+    items = [{"id": i, "video_file": f"{i}.mp4"} for i in range(30)]
+    manifest.write_text(json.dumps(items), encoding="utf-8")
+    async with _client(manifest) as client:
+        limited = await client.get(TEMP_SHORTS_PATH, params={"limit": 5})
+        assert limited.status_code == 200
+        assert [item["id"] for item in limited.json()] == ["0", "1", "2", "3", "4"]
+
+        shuffled = await client.get(
+            TEMP_SHORTS_PATH, params={"shuffle": "true", "limit": 10}
+        )
+        assert shuffled.status_code == 200
+        ids = [item["id"] for item in shuffled.json()]
+        assert len(ids) == 10
+        assert len(set(ids)) == 10
+        assert set(ids).issubset({str(i) for i in range(30)})
+
+        invalid = await client.get(TEMP_SHORTS_PATH, params={"limit": 0})
+        assert invalid.status_code == 422
+
+
 def test_temp_shorts_openapi_explicitly_marks_temporary() -> None:
     operation = create_app(Settings()).openapi()["paths"][TEMP_SHORTS_PATH]["get"]
     assert operation["summary"] == "[임시] 쇼츠 파일 목록 조회"
     assert operation["tags"] == ["[임시] 쇼츠"]
     assert "임시 API" in operation["description"]
-    assert not operation.get("parameters")
+    param_names = {param["name"] for param in operation.get("parameters", [])}
+    assert param_names == {"shuffle", "limit"}

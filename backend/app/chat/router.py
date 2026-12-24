@@ -7,14 +7,14 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from app.auth.repository import UserRepository
-from app.auth.service import AuthService
 from app.chat.schemas import ChatConnect, ChatInput, ChatMessage
 from app.chat.service import ChatService
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import read_access_token
 from app.db.connection import Database
+from user.auth.repository import UserRepository
+from user.auth.service import AuthService
 
 router = APIRouter()
 

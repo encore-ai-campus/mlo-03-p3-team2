@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
-from app.auth.schemas import Role, UserRecord
+from user.auth.schemas import Role, UserRecord
 
 
 class DuplicateAccountError(Exception):

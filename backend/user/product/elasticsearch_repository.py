@@ -5,7 +5,7 @@ from elasticsearch import ApiError, Elasticsearch, TransportError
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from app.live.schemas import ProductSearchComparisonItem
+from user.product.schemas import ProductSearchComparisonItem
 
 
 class ElasticsearchProductRepository:

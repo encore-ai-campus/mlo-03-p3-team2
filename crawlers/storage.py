@@ -2,8 +2,8 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
-from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
 from sqlalchemy import Connection, text
+from user.product.product_images import IMAGE_ROUTE, find_broadcast_image
 
 from crawlers.product_import_copies import save_test_copies
 

@@ -13,10 +13,10 @@ from urllib.robotparser import RobotFileParser
 
 from app.core.errors import AppError
 from app.db.connection import Database
-from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
 from pydantic import ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from user.product.product_images import IMAGE_ROUTE, find_broadcast_image
 
 from crawlers.config import load_settings
 from crawlers.image_update import product_images, update_images

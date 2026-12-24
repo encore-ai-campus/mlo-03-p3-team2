@@ -2,8 +2,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request
 
-from app.live.schemas import ProductKeyword, ProductSearchComparison
-from app.live.service import compare_elasticsearch_search, compare_mariadb_search
+from user.product.schemas import ProductKeyword, ProductSearchComparison
+from user.product.service import compare_elasticsearch_search, compare_mariadb_search
 
 router = APIRouter(prefix="/search", tags=["라이브 상품 검색 비교"])
 

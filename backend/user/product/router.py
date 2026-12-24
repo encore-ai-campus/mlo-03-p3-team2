@@ -4,12 +4,12 @@ from fastapi import APIRouter, Depends, Path, Query, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
-from app.auth.schemas import ErrorResponse
 from app.core.errors import AppError
 from app.db.connection import get_connection
-from app.live.product_images import IMAGE_ROUTE, find_broadcast_image
-from app.live.repository import BroadcastRepository, ProductRepository
-from app.live.schemas import (
+from user.auth.schemas import ErrorResponse
+from user.product.product_images import IMAGE_ROUTE, find_broadcast_image
+from user.product.repository import BroadcastRepository, ProductRepository
+from user.product.schemas import (
     BroadcastSearchPage,
     ProductCreate,
     ProductDetail,
@@ -19,7 +19,7 @@ from app.live.schemas import (
     ProductSearchPage,
     ProductUpdate,
 )
-from app.live.service import (
+from user.product.service import (
     BroadcastSearchService,
     ProductCatalogService,
     ProductManagementService,

@@ -2,7 +2,6 @@ from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from app.auth.schemas import ErrorResponse
 from app.live.broadcast_service import LiveBroadcastRegistry
 from app.live.schemas import (
     LiveBroadcastCreate,
@@ -11,6 +10,7 @@ from app.live.schemas import (
     LiveBroadcastList,
 )
 from app.live.signaling_service import MarketSignaling
+from user.auth.schemas import ErrorResponse
 
 router = APIRouter(tags=["라이브 방송"])
 

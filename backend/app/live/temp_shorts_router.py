@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 
-from app.auth.schemas import ErrorResponse
 from app.live.schemas import TempShortItem
 from app.live.temp_shorts_service import list_shorts
+from user.auth.schemas import ErrorResponse
 
 router = APIRouter(tags=["[임시] 쇼츠"])
 

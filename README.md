@@ -53,10 +53,18 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 
 ![시스템 아키텍처](docs/images/architecture.png)
 
-- **서비스 흐름(실선)**: 웹 브라우저의 요청은 HAProxy(`haproxy-01`, SSL)로 들어옵니다. HAProxy는
-  화면 요청을 Nginx(프론트 정적 파일)로, `/api` 요청을 FastAPI로 보냅니다.
-- **Blue/Green 구성**: Blue(`nginx-01`·`fastapi-01`)와 Green(`nginx-02`·`fastapi-02`) 두 세트를
-  두고, 두 FastAPI 서버는 같은 MariaDB(`db-01`)를 사용합니다.
+- **요청 흐름(실선)**: HAProxy가 브라우저의 HTTPS 요청을 받습니다. Vue 화면 파일은
+  Nginx Blue/Green으로 보내고, API 요청은 경로에 따라 각 FastAPI 서비스로 전달합니다.
+- **서비스와 저장소**: 회원·상품 서비스는 회원과 상품 API 및 방송 검색을 담당합니다.
+  관리자(`/api/admin`), 다시보기·쇼츠(`/api/video`), 실시간 영상(`/api/live/`)은 별도 서비스가 담당합니다.
+  네 서비스는 각각 `enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live` 전용
+  MariaDB 서버를 사용합니다. Blue/Green 인스턴스는 각 서비스의 전용 DB를 공유합니다.
+  실시간 영상 서비스는 전용 FastAPI 인스턴스를 사용합니다.
+- **상품 데이터 연동 설계(점선)**: 상품과 Outbox 이벤트를 같은 트랜잭션에 저장합니다.
+  Outbox Relay가 이벤트를 Kafka의 `product-events` 토픽으로 보내면 상세 컨슈머가 MongoDB를,
+  검색 컨슈머가 Elasticsearch 색인을 갱신합니다. 상품 상세·검색 API 연결은 예정입니다.
+- **라이브 영상 전송 계획(점선)**: 송출 브라우저가 MediaMTX로 영상과 음성을 보내면,
+  MediaMTX가 시청 브라우저로 WebRTC 스트림을 전달하도록 구성할 예정입니다.
 - **배포 흐름(점선)**: 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 합쳐지면 Jenkins가 해당
   영역을 빌드해 운영 중이 아닌 쪽 서버에 배포합니다. 이후 HAProxy가 새 버전으로 트래픽을
   전환합니다.

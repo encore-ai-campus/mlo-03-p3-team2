@@ -33,8 +33,10 @@ infra/jenkins/
 - **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 7개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다.
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
   - `/srv/fastapi/releases/deploy.XXXXXXXX`에 압축을 풀고 `.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
-  - `enshora-backend.service`의 실행 계정으로 `.venv` 생성 및 `requirements.txt` 설치 후 `/srv/fastapi/current` 심볼릭 링크를 교체하고 서비스를 재시작합니다.
-  - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`, 최초 1회 + 최대 10회 재시도)을 확인한 뒤 HAProxy 전환으로 넘어갑니다.
+  - `enshora-backend.service`의 실행 계정으로 `.venv`를 만들고 `requirements.txt`를 설치합니다.
+  - 대상 VM에 `enshora-admin.service`가 설치되어 있는지 확인한 뒤 `/srv/fastapi/current` 심볼릭 링크를 교체합니다.
+  - 같은 릴리스에서 `enshora-backend.service`(8000)와 `enshora-admin.service`(8100)를 함께 재시작합니다.
+  - 두 포트의 `/health`에서 모두 `status=ok`와 대상 `deployment_color`를 확인한 뒤 HAProxy를 전환합니다.
   - Jenkins 작업 공간과 원격 임시 디렉터리의 `.env`, `release.tar`는 종료 시 삭제합니다.
 
 ## 3. 프론트엔드 (`frontend/Jenkinsfile`)

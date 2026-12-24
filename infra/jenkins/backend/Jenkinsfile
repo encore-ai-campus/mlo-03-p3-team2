@@ -20,7 +20,7 @@ pipeline {
         APP_ROOT = '/srv/fastapi'
         SERVICE_NAME = 'enshora-backend.service'
         PYTHON_BIN = '/usr/bin/python3.14'
-        LOCAL_HEALTH_URL = 'http://127.0.0.1:8000/health'
+        ADMIN_SERVICE_NAME = 'enshora-admin.service'
     }
 
     stages {
@@ -171,10 +171,24 @@ install -d -o "\$user" -m 0755 "\$release/.venv"
     chown -hR root:root .venv
 )
 
+systemctl cat ${env.ADMIN_SERVICE_NAME} >/dev/null
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
-systemctl restart ${env.SERVICE_NAME}
-curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL}
+systemctl restart ${env.SERVICE_NAME} ${env.ADMIN_SERVICE_NAME}
+for port in 8000 8100; do
+    if ! health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://127.0.0.1:\$port/health"); then
+        echo "\$port 포트의 헬스체크에 실패했습니다." >&2
+        exit 1
+    fi
+    printf '%s\\n' "\$health" | python3 -c '
+import json
+import sys
+
+health = json.load(sys.stdin)
+if health.get("status") != "ok" or health.get("deployment_color") != sys.argv[1]:
+    sys.exit(f"{sys.argv[2]} 포트의 배포 상태 또는 색상이 일치하지 않습니다.")
+' '${env.TARGET}' "\$port"
+done
 """
                             )]
                         )])

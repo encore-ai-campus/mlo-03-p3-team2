@@ -313,7 +313,7 @@ sketch
 [Ll]ocal
 [Ss]cripts
 !/scripts/
-/scripts/*
+!/scripts/**
 pyvenv.cfg
 pip-selfcheck.json
 

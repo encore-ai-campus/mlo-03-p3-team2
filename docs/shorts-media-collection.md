@@ -107,8 +107,12 @@
   - 추후 추가 적재 시 호스트 여유 공간 안전 하한(`15 GB`)을 유지하는 것을 권장합니다.
 - **추가 수집 시 주의사항**:
   - 기존 `manifest.json`의 `pixabay_id` 목록을 기준으로 중복을 자동 스킵하므로 이전 지점부터 이어서 수집할 수 있습니다.
-  - `ffmpeg` 다중 워커 실행 시 CPU 점유가 높아질 수 있으므로, 작업 병행 시 `--workers 1` 등 저부하 옵션을 권장합니다.
+  - `ffmpeg` 다중 워커 실행 시 CPU 점유가 높아질 수 있으므로, 작업 병행 시 `--workers 1 --ffmpeg-threads 4` 등 저부하 옵션을 권장합니다.
   - 신규 영상 파일을 `192.168.0.162`에 먼저 적재한 뒤, 한국어 메타데이터 병합·검증이 끝난 `manifest.json`을 `fastapi-01`/`fastapi-02`에 배포해야 미번역 항목이 라이브에 노출되지 않습니다.
+- **관련 수집·운영 스크립트 (`scripts/shorts/`)**:
+  - `scripts/shorts/fetch_pixabay_shorts.py`: Pixabay 수집 → `9:16` 편집본·썸네일 생성 → (선택) Google Drive 원본 업로드 및 `manifest.json` 누적 (`PIXABAY_API_KEY` 환경변수 필요)
+  - `scripts/shorts/sync_shorts_sftp.py`: 로컬 편집본을 미디어 호스트로 원자적 SFTP 증분 동기화 (`SHORTS_HOST_IP`, `SHORTS_HOST_USER`, `SHORTS_HOST_PASSWORD` 환경변수 또는 CLI 인자)
+  - `scripts/shorts/merge_manifest_shards.py`: 한국어 메타데이터 샤드(`output_*.json`)를 `manifest.json`에 병합하고 필수 필드 검증
 - **알려진 보류 이슈**:
   - 고비트레이트 4K 쇼츠 버퍼링 이슈: GitHub Issue `#89` (보류)
   - Nginx 동시 접속/FD 부하 측정 기록: GitHub Issue `#91` (보류)

@@ -7,11 +7,11 @@ from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
-from app.auth.repository import UserRepository
 from app.core.config import Settings
 from app.core.security import create_access_token, verify_password
 from app.db.connection import Database
 from app.main import create_app
+from user.auth.repository import UserRepository
 
 from .conftest import TEST_PASSWORD, TEST_SIGNING_KEY
 

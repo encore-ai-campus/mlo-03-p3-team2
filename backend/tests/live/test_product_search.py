@@ -11,7 +11,7 @@ from sqlalchemy import inspect, text
 
 from app.core.config import Settings
 from app.db.connection import Database
-from app.main import create_app
+from user.main import create_app
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 PRODUCTS_PATH = "/api/products"
@@ -292,7 +292,7 @@ async def es_client(
 ) -> AsyncIterator[tuple[AsyncClient, Mock]]:
     es = Mock()
     monkeypatch.setattr(
-        "app.live.elasticsearch_repository.Elasticsearch", Mock(return_value=es)
+        "user.product.elasticsearch_repository.Elasticsearch", Mock(return_value=es)
     )
     settings = Settings(
         _env_file=None,

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from httpx import AsyncClient
 from sqlalchemy import text
 
-from app.auth import create_admin
+from admin import create_admin
 from app.core.config import Settings
 from app.core.security import verify_password
 from app.db.connection import Database

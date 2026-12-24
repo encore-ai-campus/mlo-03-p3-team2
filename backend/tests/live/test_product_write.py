@@ -13,7 +13,7 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from app.core.config import Settings
-from app.main import create_app
+from user.main import create_app
 
 pytestmark = pytest.mark.anyio
 
@@ -40,7 +40,9 @@ def anyio_backend() -> str:
 @pytest.fixture
 def producer(monkeypatch: pytest.MonkeyPatch) -> Mock:
     producer = Mock()
-    monkeypatch.setattr("app.live.product_events.Producer", Mock(return_value=producer))
+    monkeypatch.setattr(
+        "user.product.product_events.Producer", Mock(return_value=producer)
+    )
     return producer
 
 
@@ -96,7 +98,9 @@ async def test_product_detail_lists_only_other_products_from_same_broadcast(
     app: FastAPI, client: AsyncClient, producer: Mock
 ) -> None:
     with app.state.database.get_engine().begin() as connection:
-        connection.execute(text("INSERT INTO live_broadcasts VALUES (2, 'other', '다른 방송')"))
+        connection.execute(
+            text("INSERT INTO live_broadcasts VALUES (2, 'other', '다른 방송')")
+        )
         connection.execute(
             text(
                 "INSERT INTO live_products "

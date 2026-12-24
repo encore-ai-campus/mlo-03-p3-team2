@@ -13,6 +13,19 @@ python -m pip install -r requirements.txt
 python -m uvicorn app.main:app --reload
 ```
 
+회원·상품·검색 API를 따로 실행하려면 `backend/`에서 `python -m user`를 사용합니다.
+기본 주소는 `http://127.0.0.1:8000`입니다.
+
+관리자 API는 `backend/`에서 다음 명령으로 실행합니다. 기본 주소는
+`http://127.0.0.1:8100`입니다.
+
+```powershell
+python -m admin
+```
+
+관리자 앱은 기존 `/api/admin`, `/api/admin/signup`, `/api/admin/me`와
+`/health`를 제공합니다. 기존 통합 앱에서도 같은 관리자 경로를 사용할 수 있습니다.
+
 `.env.example`을 참고해 `.env`의 `DB_*`와 `AUTH_SECRET_KEY`를 설정합니다.
 비밀키는 32자 이상의 무작위 문자열이어야 하며 모든 서버 인스턴스에 같은 값을
 설정합니다. 배포 서버에도 별도로 설정해야 합니다. `AUTH_TOKEN_EXPIRE_MINUTES`의
@@ -26,7 +39,7 @@ JWT 서명키와 다른 값을 사용하고 가입이 허가된 사람에게만 
 DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니다.
 서버 시작 시 테이블·관리자를 자동 생성하지 않습니다. SQLAlchemy는 연결과
 파라미터 바인딩에만 사용하며 ORM 모델·Session·자동 생성 쿼리는 사용하지 않습니다.
-모든 조회·저장은 `auth/repository.py`의 명시적인 SQL문으로 실행합니다.
+모든 조회·저장은 `user/auth/repository.py`의 명시적인 SQL문으로 실행합니다.
 동기 DB 작업과 Argon2 해시는 FastAPI 동기 의존성·라우터의 스레드 풀에서 실행합니다.
 
 빈 DB 설정과 기존 회원 데이터 이관 절차는 [MariaDB 마이그레이션 안내](mariadb-migrations.md)를 참고합니다.
@@ -130,7 +143,7 @@ DB 접근 권한이 있는 운영 담당자는 마이그레이션 적용 후 `ba
 계정을 생성할 수 있습니다. 프로그램은 터미널에서 관리자 비밀번호를 두 번 입력받습니다.
 
 ```powershell
-python -m app.auth.create_admin operator admin@example.com
+python -m admin.create_admin operator admin@example.com
 ```
 
 ## 검증

@@ -2,14 +2,14 @@ from time import perf_counter
 
 from app.core.errors import AppError
 from app.db.connection import Database
-from app.live.elasticsearch_repository import ElasticsearchProductRepository
-from app.live.product_events import ProductEventPublisher
-from app.live.repository import (
+from user.product.elasticsearch_repository import ElasticsearchProductRepository
+from user.product.product_events import ProductEventPublisher
+from user.product.repository import (
     BroadcastRepository,
     DuplicateProductError,
     ProductRepository,
 )
-from app.live.schemas import (
+from user.product.schemas import (
     BroadcastSearchPage,
     ProductCreate,
     ProductDetail,

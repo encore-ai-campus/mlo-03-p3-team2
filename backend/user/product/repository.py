@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
-from app.live.schemas import (
+from user.product.schemas import (
     BroadcastSearchItem,
     ProductCreate,
     ProductDetail,

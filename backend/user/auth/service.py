@@ -1,11 +1,3 @@
-from app.auth.repository import DuplicateAccountError, UserRepository
-from app.auth.schemas import (
-    LoginRequest,
-    Role,
-    SignupRequest,
-    TokenResponse,
-    UserResponse,
-)
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.core.security import (
@@ -15,6 +7,14 @@ from app.core.security import (
     read_access_token,
     verify_password,
 )
+from user.auth.repository import DuplicateAccountError, UserRepository
+from user.auth.schemas import (
+    LoginRequest,
+    Role,
+    SignupRequest,
+    TokenResponse,
+    UserResponse,
+)
 
 
 class AuthService:
@@ -22,13 +22,7 @@ class AuthService:
         self.repository = repository
         self.settings = settings
 
-    def signup(self, payload: SignupRequest) -> UserResponse:
-        return self._signup(payload, "user")
-
-    def signup_admin(self, payload: SignupRequest) -> UserResponse:
-        return self._signup(payload, "admin")
-
-    def _signup(self, payload: SignupRequest, role: Role) -> UserResponse:
+    def signup(self, payload: SignupRequest, *, role: Role = "user") -> UserResponse:
         try:
             user = self.repository.create_user(
                 payload.login_id,

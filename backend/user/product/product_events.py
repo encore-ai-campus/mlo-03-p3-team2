@@ -4,7 +4,7 @@ from threading import Lock
 from confluent_kafka import KafkaError, KafkaException, Message, Producer
 
 from app.core.config import Settings
-from app.live.schemas import ProductEvent
+from user.product.schemas import ProductEvent
 
 logger = logging.getLogger(__name__)
 

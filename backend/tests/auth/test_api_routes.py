@@ -38,8 +38,11 @@ async def test_prefixed_signup_login_and_authorization(
     assert login.headers["access-control-allow-origin"] == origin
     auth_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     me = await client.get("/api/me", headers=auth_headers)
-    assert me.status_code == 200
-    assert me.json()["id"] == signup.json()["id"]
+    if is_admin:
+        assert me.status_code == 401
+    else:
+        assert me.status_code == 200
+        assert me.json()["id"] == signup.json()["id"]
     admin = await client.get("/api/admin/me", headers=auth_headers)
     assert admin.status_code == (200 if is_admin else 403)
 

@@ -93,6 +93,29 @@ def app(settings: Settings, seed_users: bool) -> Iterator[FastAPI]:
                     },
                 ],
             )
+        connection.execute(
+            text(
+                "CREATE TABLE admin_accounts ("
+                "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                "login_id VARCHAR(50) COLLATE NOCASE NOT NULL UNIQUE, "
+                "password_hash VARCHAR(255) NOT NULL, "
+                "email VARCHAR(254) COLLATE NOCASE NOT NULL UNIQUE, "
+                "role VARCHAR(10) NOT NULL DEFAULT 'admin' CHECK (role = 'admin'), "
+                "is_active BOOLEAN NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)), "
+                "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+            )
+        )
+        if seed_users:
+            connection.execute(
+                text(
+                    "INSERT INTO admin_accounts "
+                    "(id, login_id, password_hash, email, role, is_active, "
+                    "created_at, updated_at) "
+                    "SELECT id, login_id, password_hash, email, role, is_active, "
+                    "created_at, updated_at FROM users WHERE role = 'admin'"
+                )
+            )
     try:
         yield app
     finally:

@@ -26,7 +26,10 @@ def signup_body() -> dict[str, str]:
 @pytest.mark.parametrize("seed_users", [False])
 async def test_first_admin_signup_and_login(client: AsyncClient, app: FastAPI) -> None:
     with cast(Database, app.state.database).connect() as connection:
-        assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 0
+        assert (
+            connection.execute(text("SELECT COUNT(*) FROM admin_accounts")).scalar_one()
+            == 0
+        )
     response = await client.post(
         "/admin/signup",
         json=signup_body(),
@@ -39,7 +42,7 @@ async def test_first_admin_signup_and_login(client: AsyncClient, app: FastAPI) -
     assert TEST_ADMIN_SIGNUP_KEY not in response.text
     with cast(Database, app.state.database).connect() as connection:
         stored_hash = connection.execute(
-            text("SELECT password_hash FROM users WHERE login_id = :login_id"),
+            text("SELECT password_hash FROM admin_accounts WHERE login_id = :login_id"),
             {"login_id": "new-admin"},
         ).scalar_one()
     assert verify_password(TEST_PASSWORD, stored_hash)
@@ -139,7 +142,7 @@ async def test_admin_signup_rejects_extra_privileged_fields(
 
 
 @pytest.mark.parametrize(
-    "overrides", [{"login_id": "existing"}, {"email": "existing@example.com"}]
+    "overrides", [{"login_id": "administrator"}, {"email": "admin@example.com"}]
 )
 async def test_admin_signup_cannot_replace_existing_account(
     client: AsyncClient, app: FastAPI, overrides: dict[str, str]
@@ -152,6 +155,10 @@ async def test_admin_signup_cannot_replace_existing_account(
     assert response.status_code == 409
     with cast(Database, app.state.database).connect() as connection:
         assert connection.execute(text("SELECT COUNT(*) FROM users")).scalar_one() == 2
+        assert (
+            connection.execute(text("SELECT COUNT(*) FROM admin_accounts")).scalar_one()
+            == 1
+        )
         assert (
             connection.execute(
                 text("SELECT role FROM users WHERE login_id = :login_id"),

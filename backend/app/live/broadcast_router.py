@@ -1,6 +1,7 @@
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, Request, Response, status
+from starlette.concurrency import run_in_threadpool
 
 from app.live.broadcast_service import LiveBroadcastRegistry
 from app.live.schemas import (
@@ -35,10 +36,16 @@ Broadcasts = Annotated[LiveBroadcastRegistry, Depends(get_live_broadcasts)]
     responses={422: {"model": ErrorResponse}},
 )
 async def create_live_broadcast(
-    payload: LiveBroadcastCreate, response: Response, broadcasts: Broadcasts
+    payload: LiveBroadcastCreate,
+    response: Response,
+    request: Request,
+    broadcasts: Broadcasts,
 ) -> LiveBroadcastCreated:
     response.headers["Cache-Control"] = "no-store"
-    broadcast = broadcasts.create(payload.title)
+    broadcast = await run_in_threadpool(broadcasts.create, payload.title)
+    event_publisher = getattr(request.app.state, "broadcast_events", None)
+    if event_publisher is not None:
+        await run_in_threadpool(event_publisher.publish, broadcast)
     return LiveBroadcastCreated(
         id=broadcast.id, title=broadcast.title, publisher_key=broadcast.publisher_key
     )
@@ -54,6 +61,7 @@ async def list_live_broadcasts(
 ) -> LiveBroadcastList:
     response.headers["Cache-Control"] = "no-store"
     rooms = cast(dict[int, MarketSignaling], request.app.state.studio_rooms)
+    live_broadcasts = await run_in_threadpool(broadcasts.list_live)
     return LiveBroadcastList(
         items=[
             LiveBroadcastItem(
@@ -62,7 +70,7 @@ async def list_live_broadcasts(
                 started_at=broadcast.started_at,
                 viewer_count=rooms[broadcast.id].count_viewers(),
             )
-            for broadcast in broadcasts.list_live()
+            for broadcast in live_broadcasts
             if broadcast.started_at is not None
         ]
     )

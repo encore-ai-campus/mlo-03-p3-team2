@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, Path, Query, Request, status
 from fastapi.responses import FileResponse
 from sqlalchemy import Connection
 
+from app.core.config import ProductDbLayout
 from app.core.errors import AppError
 from app.db.connection import get_connection
 from user.auth.schemas import ErrorResponse
@@ -33,6 +34,14 @@ PRODUCT_WRITE_RESPONSES: dict[int | str, dict[str, Any]] = {
 }
 
 
+def get_product_db_layout(request: Request) -> ProductDbLayout:
+    layout: ProductDbLayout = request.app.state.settings.product_db_layout
+    return layout
+
+
+CatalogLayout = Annotated[ProductDbLayout, Depends(get_product_db_layout)]
+
+
 @router.get("/products" + IMAGE_ROUTE, response_class=FileResponse)
 def get_product_image(
     request: Request, broadcast_id: Annotated[int, Path(ge=1)]
@@ -50,23 +59,26 @@ def get_product_image(
 
 def get_product_search_service(
     connection: Annotated[Connection, Depends(get_connection)],
+    layout: CatalogLayout,
 ) -> ProductSearchService:
-    return ProductSearchService(ProductRepository(connection))
+    return ProductSearchService(ProductRepository(connection, layout))
 
 
 def get_product_catalog_service(
     connection: Annotated[Connection, Depends(get_connection)],
+    layout: CatalogLayout,
 ) -> ProductCatalogService:
-    return ProductCatalogService(ProductRepository(connection))
+    return ProductCatalogService(ProductRepository(connection, layout))
 
 
 def get_product_management_service(
     request: Request,
     connection: Annotated[Connection, Depends(get_connection)],
+    layout: CatalogLayout,
 ) -> ProductManagementService:
     return ProductManagementService(
-        ProductRepository(connection),
-        BroadcastRepository(connection),
+        ProductRepository(connection, layout),
+        BroadcastRepository(connection, layout),
         request.app.state.product_events,
     )
 
@@ -139,8 +151,9 @@ def get_product(
 
 def get_broadcast_search_service(
     connection: Annotated[Connection, Depends(get_connection)],
+    layout: CatalogLayout,
 ) -> BroadcastSearchService:
-    return BroadcastSearchService(BroadcastRepository(connection))
+    return BroadcastSearchService(BroadcastRepository(connection, layout))
 
 
 @router.get(

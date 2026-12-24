@@ -29,7 +29,7 @@ def app(tmp_path: Path) -> FastAPI:
     with app.state.database.get_engine().begin() as conn:
         for stmt in (
             """
-            CREATE TABLE live_broadcasts (
+            CREATE TABLE broadcast_catalog (
                 id INTEGER PRIMARY KEY,
                 broadcast_key TEXT NOT NULL,
                 title TEXT NOT NULL
@@ -75,7 +75,7 @@ def app(tmp_path: Path) -> FastAPI:
                 updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
             )
             """,
-            "INSERT INTO live_broadcasts VALUES (1, 'steak', '스테이크 라이브')",
+            "INSERT INTO broadcast_catalog VALUES (1, 'steak', '스테이크 라이브')",
             (
                 "INSERT INTO live_videos "
                 "(id, broadcast_id, title, playback_type, status, playback_ref, duration_ms) "
@@ -133,7 +133,9 @@ async def test_list_and_get_shorts(client: AsyncClient) -> None:
     assert len(items) == 1
     assert items[0]["tags"] == ["고기", "스테이크"]
 
-    shuffled = await client.get("/api/video/shorts", params={"shuffle": "true", "limit": 1})
+    shuffled = await client.get(
+        "/api/video/shorts", params={"shuffle": "true", "limit": 1}
+    )
     assert shuffled.status_code == 200
     assert len(shuffled.json()) == 1
 

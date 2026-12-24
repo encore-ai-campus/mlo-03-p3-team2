@@ -1,0 +1,207 @@
+# VM 자동 초기 세팅 가이드 (`infra/vm-bootstrap`)
+
+기본 VM 이미지(`schema-204.ovf`, 구글 드라이브 `mlo-03-p3-team2/vm-base-image`)를 VMware Workstation에 임포트한 뒤, **공통 네트워크·호스트명 세팅 + 역할별 서비스 설치**를 한 번에 자동화하는 스크립트 모음입니다.
+
+> 비밀번호·인증서 등 비밀정보는 저장소 파일에 하드코딩하지 않고 실행 시 입력(`$env:VM_PASSWORD`, `-RoleEnv`)으로 전달합니다. 다만 초기 부트스트랩 특성상 `vmrun -gp` 인자를 통해 게스트 비밀번호가 전달되므로 신뢰된 개발/실습 호스트에서만 실행하고, 부트스트랩 이후에는 SSH 키 기반 접속을 권장합니다.
+
+---
+
+## 파일 구성
+
+```text
+infra/vm-bootstrap/
+├── bootstrap-vm.ps1      # Windows 호스트 실행용 통합 스크립트 (vmrun)
+├── 00-common.sh          # 공통 세팅 (netplan 고정 IP, /etc/hostname, ssh)
+├── roles/
+│   ├── 01-haproxy.sh     # HAProxy + deploy 계정/맵 + haproxy.cfg
+│   ├── 02-nginx.sh       # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
+│   ├── 03-fastapi.sh     # Python 3.14 (deadsnakes) + enshora-backend.service
+│   ├── 04-db.sh          # MariaDB + bind-address 0.0.0.0 + DB/계정 생성
+│   ├── 05-es.sh          # Elasticsearch 9.6.0 + analysis-nori (+ 선택 Kibana)
+│   ├── 06-kafka.sh       # ZooKeeper + Kafka 3.9.2 + Kafbat UI 1.5.1
+│   └── 07-mongo.sh       # MongoDB 8.0 (계정 지정 시 원격 접속·인증 활성화)
+└── README.md
+```
+
+---
+
+## 1. 사전 준비 (기본 이미지 임포트)
+
+1. 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `schema-204.ovf`, `schema-204.mf`, `schema-204-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드합니다.
+2. VMware Workstation에서 `schema-204.ovf`를 열어 새 VM으로 임포트합니다.
+3. 필요 시 VM 사양(CPU/RAM)을 조정합니다. (네트워크 어댑터는 `-SwitchToBridged` 옵션이 자동으로 `Bridged`로 바꿉니다.)
+
+---
+
+## 2. 사용법 (Windows PowerShell)
+
+저장소 루트에서 실행합니다. 먼저 게스트 리눅스 비밀번호를 환경변수에 넣습니다(생략하면 실행 시 프롬프트로 입력).
+Windows 기본 실행 정책 때문에 스크립트가 차단되면 `powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 ...` 형태로 실행하세요.
+
+```powershell
+$env:VM_PASSWORD = "<게스트_비밀번호>"
+```
+
+### 2-1. 공통 세팅만 실행 (IP + 호스트명 + SSH)
+
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\test\test.vmx" `
+    -Ip "192.168.0.175" `
+    -VmHostname "test-01" `
+    -SwitchToBridged
+```
+
+### 2-2. 역할별 설치 예시
+
+**HAProxy (`haproxy-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\HaProxy\HaProxy.vmx" `
+    -Ip "192.168.0.164" `
+    -VmHostname "haproxy-01" `
+    -Role "haproxy" `
+    -SwitchToBridged
+```
+> SSL 인증서(`/etc/haproxy/certs/myserver.pem`, `admin.pem`)를 복사한 뒤 `cert-list.txt`를 만들고 기동합니다:
+> ```bash
+> printf '%s\n' /etc/haproxy/certs/myserver.pem /etc/haproxy/certs/admin.pem > /etc/haproxy/certs/cert-list.txt
+> chmod 600 /etc/haproxy/certs/cert-list.txt
+> haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl restart haproxy
+> ```
+
+**Nginx (`nginx-01` / `nginx-02`, 쇼츠 SMB 마운트 포함)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\nginx-02\nginx-02.vmx" `
+    -Ip "192.168.0.166" `
+    -VmHostname "nginx-02" `
+    -Role "nginx" `
+    -RoleEnv @{
+        SHORTS_SMB_HOST = "192.168.0.161"
+        SMB_USER        = "playdata"
+        SMB_PASSWORD    = "<호스트_비밀번호>"
+    } `
+    -SwitchToBridged
+```
+
+**FastAPI (`fastapi-01` / `fastapi-02` / 관리자·영상 분리 서비스)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\fastapi-02\fastapi-02.vmx" `
+    -Ip "192.168.0.168" `
+    -VmHostname "fastapi-02" `
+    -Role "fastapi" `
+    -RoleEnv @{
+        APP_PORT     = "8000"            # 일반: 8000 / 관리자: 8100 / 영상: 8200
+        APP_MODULE   = "app.main:app"    # 일반: app.main:app / 관리자: admin.main:app / 영상: video.main:app
+        SERVICE_NAME = "enshora-backend.service"
+    } `
+    -SwitchToBridged
+```
+> HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))의 분리 구조(`:8000` `enshora-backend.service`, `:8100` `enshora-admin.service`, `:8200` `enshora-video.service`, HAProxy 로컬 `:8000` 라이브)에 맞춰 `APP_PORT`·`APP_MODULE`·`SERVICE_NAME`을 지정해 필요한 유닛을 추가 등록할 수 있습니다.
+> Elasticsearch HTTPS 연동이 필요한 경우 `es-01`의 `/etc/elasticsearch/certs/http_ca.crt`를 `/srv/fastapi/certs/http_ca.crt`로 복사해 주세요.
+
+**MariaDB (`db-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\DB\DB.vmx" `
+    -Ip "192.168.0.169" `
+    -VmHostname "db-01" `
+    -Role "db" `
+    -RoleEnv @{
+        DB_NAME     = "enshora"
+        DB_USER     = "team"
+        DB_PASSWORD = "<DB_비밀번호>"
+    } `
+    -SwitchToBridged
+```
+
+**Elasticsearch (`es-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\es-01\es-01.vmx" `
+    -Ip "192.168.0.170" `
+    -VmHostname "es-01" `
+    -Role "es" `
+    -RoleEnv @{ KIBANA_INSTALL = "true" } `
+    -SwitchToBridged
+```
+> 설치 후 VM에서 `/usr/share/elasticsearch/bin/elasticsearch-reset-password -u elastic -i`로 `elastic` 비밀번호를 설정합니다.
+
+**Kafka + ZooKeeper + Kafbat UI (`kafka-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\kafka-01\kafka-01.vmx" `
+    -Ip "192.168.0.180" `
+    -VmHostname "kafka-01" `
+    -Role "kafka" `
+    -SwitchToBridged
+```
+
+**MongoDB (`mongo-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\mongo-01\mongo-01.vmx" `
+    -Ip "192.168.0.172" `
+    -VmHostname "mongo-01" `
+    -Role "mongo" `
+    -RoleEnv @{
+        MONGO_USER     = "team"
+        MONGO_PASSWORD = "<Mongo_비밀번호>"
+    } `
+    -SwitchToBridged
+```
+
+---
+
+## 3. 리눅스 VM 내부에서 직접 실행하는 경우
+
+VM 콘솔이나 SSH로 들어간 상태에서 스크립트만 따로 실행할 수도 있습니다. (전제: Ubuntu 24.04, `sudo` 가능 계정, `haproxy`/`nginx` 역할에서 저장소 설정 스냅샷을 반영하려면 각각 `/tmp/vm-bootstrap/haproxy.cfg` 또는 `/tmp/vm-bootstrap/{nginx.conf,default}`를 미리 복사해 두어야 합니다.)
+
+```bash
+sudo su - root
+bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
+bash roles/03-fastapi.sh
+```
+
+---
+
+## 4. 공통 세팅(`00-common.sh`) 동작 내용
+
+팀원이 수동으로 진행하는 절차와 완전히 동일합니다.
+
+1. `/etc/netplan/50-cloud-init.yaml`에 고정 IP(`192.168.0.?/24`)와 게이트웨이(`192.168.0.1`) 작성 후 `netplan apply`
+2. `/etc/hostname`에 역할명(예: `fastapi-01`) 기록 및 `hostname` 즉시 반영
+3. `systemctl enable --now ssh`로 SSH 접속 활성화
+
+---
+
+## 5. 스펙 조정 옵션 (`-Cpu`, `-RamMB`)
+
+기본 OVF(`schema-204.ovf`)는 `1 vCPU / 2 GB RAM`입니다. ES·Kafka·영상 전용 FastAPI처럼 메모리가 더 필요한 VM은 실행 시 `-Cpu`, `-RamMB` 옵션을 함께 넘기면 자동으로 `.vmx`에 반영됩니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\es-01\es-01.vmx" `
+    -Ip "192.168.0.170" `
+    -VmHostname "es-01" `
+    -Role "es" `
+    -Cpu 2 -RamMB 4096 `
+    -SwitchToBridged
+```
+
+---
+
+## 6. 트러블슈팅
+
+| 증상 / 원인 | 해결 방법 (스크립트 반영 완료) |
+|---|---|
+| **PowerShell 실행 정책 차단** (`이 시스템에서 스크립트를 실행할 수 없으므로...`) | `powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 ...`로 실행합니다. |
+| **기본 OVF가 NAT + `192.168.100.204` + SSH 꺼짐 상태** | `-SwitchToBridged`로 `ethernet0.connectionType = "bridged"`를 자동 적용하고, `00-common.sh`에서 netplan·`/etc/hostname`·`systemctl enable --now ssh`를 한 번에 처리합니다. |
+| **`mongod` 기동 직후 `ECONNREFUSED 127.0.0.1:27017`** | `07-mongo.sh`에 최대 20회(1초 간격) 응답 대기 루프와 최종 실패 검사를 추가했습니다. |
+| **외부망에서 `192.168.0.100:8888` 접속 불가 (Kafka 다운로드)** | `06-kafka.sh`가 내부 서버 접속 실패 시(`--timeout=5 --tries=2`) Apache 공식 미러(`archive.apache.org`)로 자동 대체 다운로드합니다. |
+| **비대화형 `apt` 설치 중 `debconf` 경고/멈춤** | 모든 역할 스크립트에 `DEBIAN_FRONTEND=noninteractive`를 적용했습니다. |
+| **PowerShell `Start-Job`으로 병렬 실행 후 VM이 꺼지는 현상** | `Start-Job` 종료 시 하위 `vmware-vmx` 프로세스가 함께 종료될 수 있으므로, 운영 VM 부팅은 일반 PowerShell에서 직접 실행하세요. |
+| **FastAPI VM 디스크 부족 (`/srv/fastapi/releases` 누적)** | Jenkins 배포마다 `.venv` 포함 릴리스 폴더가 누적되므로 주기적으로 `current` 외 최근 2~3개만 남기고 정리합니다. |
+

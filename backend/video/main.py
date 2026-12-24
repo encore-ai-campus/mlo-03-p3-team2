@@ -1,16 +1,29 @@
-# 샘플 Python 스크립트입니다.
+import uvicorn
+from fastapi import FastAPI
 
-# Shift+F10을(를) 눌러 실행하거나 내 코드로 바꿉니다.
-# 클래스, 파일, 도구 창, 액션 및 설정을 어디서나 검색하려면 Shift 두 번을(를) 누릅니다.
+from app.core.config import Settings
+from app.db.connection import Database
+from video.router import router as video_router
+from video.schemas import HealthResponse
+
+PORT = 8200
 
 
-def print_hi(name):
-    # 스크립트를 디버그하려면 하단 코드 줄의 중단점을 사용합니다.
-    print(f'Hi, {name}')  # 중단점을 전환하려면 Ctrl+F8을(를) 누릅니다.
+def create_app(settings: Settings | None = None) -> FastAPI:
+    app = FastAPI(title="Enshora Video API")
+    app.state.database = Database(settings or Settings())
+    app.include_router(video_router, prefix="/api")
+
+    @app.get("/health", response_model=HealthResponse)
+    @app.get("/api/video/health", response_model=HealthResponse)
+    def health() -> HealthResponse:
+        return HealthResponse()
+
+    return app
 
 
-# 스크립트를 실행하려면 여백의 녹색 버튼을 누릅니다.
-if __name__ == '__main__':
-    print_hi('PyCharm')
+app = create_app()
 
-# https://www.jetbrains.com/help/pycharm/에서 PyCharm 도움말 참조
+
+if __name__ == "__main__":
+    uvicorn.run("video.main:app", host="0.0.0.0", port=PORT)

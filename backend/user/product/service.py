@@ -1,5 +1,6 @@
 from time import perf_counter
 
+from app.core.config import ProductDbLayout
 from app.core.errors import AppError
 from app.db.connection import Database
 from user.product.elasticsearch_repository import ElasticsearchProductRepository
@@ -112,11 +113,11 @@ class BroadcastSearchService:
 
 
 def compare_mariadb_search(
-    database: Database, keyword: str, size: int
+    database: Database, keyword: str, size: int, layout: ProductDbLayout = "legacy"
 ) -> ProductSearchComparison:
     start = perf_counter()
     with database.connect() as connection:
-        items = ProductRepository(connection).search_by_keywords(keyword, size)
+        items = ProductRepository(connection, layout).search_by_keywords(keyword, size)
     results = [
         ProductSearchComparisonItem.model_validate(item, from_attributes=True)
         for item in items

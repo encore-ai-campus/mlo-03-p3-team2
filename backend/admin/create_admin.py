@@ -36,10 +36,10 @@ def main() -> None:
     except ValidationError:
         parser.exit(1, "가입 정보 또는 서버 설정 형식을 확인해 주세요.\n")
 
-    database = Database(settings)
+    database = Database(settings, database_name=settings.admin_db_name, service="admin")
     try:
         with database.connect() as connection:
-            AuthService(UserRepository(connection), settings).signup(
+            AuthService(UserRepository(connection, "admin_accounts"), settings).signup(
                 payload, role="admin"
             )
     except AppError as exc:

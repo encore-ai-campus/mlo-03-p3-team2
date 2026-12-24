@@ -73,8 +73,16 @@ async def live_chat(socket: WebSocket, broadcast_key: str) -> None:
         token = ChatConnect.model_validate_json(raw).access_token
         login_id = None
         if token is not None:
-            database = cast(Database, socket.app.state.database)
-            login_id = await run_in_threadpool(get_login_id, database, settings, token)
+            identity_resolver = getattr(
+                socket.app.state, "chat_identity_resolver", None
+            )
+            if identity_resolver is None:
+                database = cast(Database, socket.app.state.database)
+                login_id = await run_in_threadpool(
+                    get_login_id, database, settings, token
+                )
+            else:
+                login_id = await run_in_threadpool(identity_resolver, settings, token)
 
         queue = service.subscribe(broadcast_key)
         try:

@@ -20,7 +20,7 @@ class HealthResponse(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    database = Database(settings)
+    database = Database(settings, database_name=settings.admin_db_name, service="admin")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -34,6 +34,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.database = database
+    app.state.admin_database = database
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

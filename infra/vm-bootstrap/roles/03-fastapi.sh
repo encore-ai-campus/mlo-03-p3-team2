@@ -2,8 +2,8 @@
 # 역할: FastAPI 백엔드 서버 환경 설치 (Python 3.14 + systemd 서비스)
 # 참고: 수업 배포 가이드(deadsnakes PPA) 및 infra/jenkins/backend/Jenkinsfile
 # 선택 환경변수:
-#   APP_PORT     (기본: 8000 / 관리자: 8100 / 영상: 8200)
-#   APP_MODULE   (기본: app.main:app / 관리자: admin.main:app / 영상: video.main:app)
+#   APP_PORT     (기본: 8000 / 관리자: 8100 / 영상: 8200 / 실시간: 8300)
+#   APP_MODULE   (기본: app.main:app / 관리자: admin.main:app / 영상: video.main:app / 실시간: live.main:app)
 #   SERVICE_NAME (기본: enshora-backend.service)
 
 set -euo pipefail

@@ -99,7 +99,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     } `
     -SwitchToBridged
 ```
-> HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))의 분리 구조(`:8000` `enshora-backend.service`, `:8100` `enshora-admin.service`, `:8200` `enshora-video.service`, HAProxy 로컬 `:8000` 라이브)에 맞춰 `APP_PORT`·`APP_MODULE`·`SERVICE_NAME`을 지정해 필요한 유닛을 추가 등록할 수 있습니다.
+> HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))의 분리 구조(`:8000` `enshora-backend.service`, `:8100` `enshora-admin.service`, `:8200` `enshora-video.service`, HAProxy 로컬 `:8300` `enshora-live.service`)에 맞춰 `APP_PORT`·`APP_MODULE`·`SERVICE_NAME`을 지정해 필요한 유닛을 추가 등록할 수 있습니다.
 > Elasticsearch HTTPS 연동이 필요한 경우 `es-01`의 `/etc/elasticsearch/certs/http_ca.crt`를 `/srv/fastapi/certs/http_ca.crt`로 복사해 주세요.
 
 **MariaDB (`db-01`)**

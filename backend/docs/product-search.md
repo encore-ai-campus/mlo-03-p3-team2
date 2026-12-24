@@ -1,5 +1,9 @@
 # 라이브 상품 목록과 상품명 검색
 
+4개 서비스 DB 전체 구성과 방송 조회본 이벤트 경로는
+[API별 DB 연결 안내](service-db-routing.md)를 참고합니다. 기존 단일 DB 개발 환경은
+`PRODUCT_DB_LAYOUT=legacy` 설정으로 실행합니다.
+
 프론트 메인과 검색 화면은 기존 `live_products` 테이블을 조회합니다. 상품 데이터는 API 응답에서 가져옵니다. 상품 사진은 `image_url` 주소로 표시하고, 주소가 없거나 불러오지 못하면 연회색 배경 가운데에 Enshora 글자를 표시합니다.
 
 `backend/`에서 `python -m user`로 회원·상품·검색 앱을 8000번 포트에 실행합니다.
@@ -26,8 +30,9 @@
 
 ## 상품 상세 — `GET /api/products/{product_id}`
 
-상품 ID로 `live_products`와 연결된 `live_broadcasts` 정보를 함께 조회합니다. 등록된 상품이
-없으면 `404 PRODUCT_NOT_FOUND`를 반환합니다. 응답에는 상품 키, 방송 ID·키·제목, 상품명,
+상품 ID로 `live_products`와 연결된 방송 정보를 함께 조회합니다. `PRODUCT_DB_LAYOUT=split`이면
+같은 `enshora_user` 안의 `broadcast_catalog`를, `legacy`이면 원본 `live_broadcasts`를 조회합니다.
+등록된 상품이 없으면 `404 PRODUCT_NOT_FOUND`를 반환합니다. 응답에는 상품 키, 방송 ID·키·제목, 상품명,
 가격, 설명, 이미지 URL, 생성·수정 시각이 포함됩니다. 재고와 결제 정보는 이 응답에 없습니다.
 응답의 `related_products`에는 같은 방송의 다른 상품을 ID 순으로 최대 4개 제공합니다.
 각 항목은 `id`, `name`, `price`, `image_url`을 담으며 해당 상품이 없으면 빈 배열입니다.
@@ -78,14 +83,14 @@
 `playback_type`이 `live` 또는 `replay`인 영상만 검색합니다.
 각 결과에는 `id`, `broadcast_key`, `broadcast_title`, `video_title`, `playback_type`이 있습니다.
 
-방송 검색을 실행하려면 MariaDB에 `20261219_enshora_schema`를 포함한 마이그레이션을
-적용하고 `live_broadcasts`와 `live_videos`에 실제 방송·영상 데이터를 등록합니다.
-`live_videos.broadcast_id`는 `live_broadcasts.id`를 참조합니다.
+분리 DB에서 방송 검색은 user DB 안의 `broadcast_catalog`와 `video_search_items`를 읽습니다.
+기존 데이터는 `docs/DB/002_migrate_legacy_enshora.sql`로 초기 적재하고, 새 방송은 Kafka 이벤트로
+조회본에 반영합니다. 이전 단일 DB 스키마 예시는 아래에 참고로 둡니다.
 
-### MariaDB 테이블 정의
+### 기존 단일 DB 테이블 정의 참고
 
-다음 SQL은 기존 Alembic 마이그레이션의 두 테이블 정의를 확인하기 위한 예시입니다.
-프로젝트 DB에 반영할 때는 Alembic을 사용합니다.
+다음 SQL은 기존 단일 `enshora` DB 구조를 읽기 위한 참고입니다. 네 서비스 DB의 생성과
+초기 데이터 이관에는 [서비스 DB SQL](../../docs/DB/README.md)을 사용합니다.
 
 ```sql
 CREATE TABLE live_broadcasts (
@@ -122,9 +127,11 @@ CREATE TABLE live_videos (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 ```
 
-## 로컬 확인
+## 기존 단일 DB 개발 환경 확인
 
-`backend/`에서 Alembic 마이그레이션이 적용된 로컬 DB와 백엔드를 실행합니다. 검색 화면은 `frontend/`의 Vite 프록시를 통해 같은 출처의 `/api`를 호출합니다. 사용자 테이블은 `migrations/20261218_create_users.sql` DDL로 준비하고, 상품 테이블과 시연 상품은 Alembic 마이그레이션으로 준비합니다.
+아래 명령은 `PRODUCT_DB_LAYOUT=legacy`인 기존 단일 DB 개발 환경용입니다. 네 DB로 나눈 환경에서는
+Alembic을 실행하지 말고 [서비스 DB 연결 안내](service-db-routing.md)를 따릅니다. 검색 화면은
+`frontend/`의 Vite 프록시를 통해 같은 출처의 `/api`를 호출합니다.
 
 ```powershell
 python -m pip install -r requirements.txt

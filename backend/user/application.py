@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 from app.core.config import DeploymentColor, Settings
 from app.core.errors import register_error_handlers
 from app.db.connection import Database
+from app.live.events import BroadcastEventConsumer
 from user.auth.router import router as auth_router
 from user.product.elasticsearch_repository import ElasticsearchProductRepository
 from user.product.product_events import ProductEventPublisher
@@ -24,16 +25,26 @@ class HealthResponse(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    database = Database(settings)
+    database = Database(settings, database_name=settings.user_db_name, service="user")
     elasticsearch_products = ElasticsearchProductRepository(settings)
     product_events = ProductEventPublisher(settings)
+    broadcast_event_consumer = BroadcastEventConsumer(settings, database, "user")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        broadcast_event_consumer.start()
         try:
             yield
         finally:
+            broadcast_event_consumer.stop()
             await run_in_threadpool(database.dispose)
+            for state_name in ("admin_database", "live_database"):
+                service_database = getattr(app.state, state_name, None)
+                if service_database is not None:
+                    await run_in_threadpool(service_database.dispose)
+            broadcast_event_publisher = getattr(app.state, "broadcast_events", None)
+            if broadcast_event_publisher is not None:
+                await run_in_threadpool(broadcast_event_publisher.close)
             await run_in_threadpool(elasticsearch_products.close)
             await run_in_threadpool(product_events.close)
 
@@ -42,6 +53,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = database
     app.state.elasticsearch_products = elasticsearch_products
     app.state.product_events = product_events
+    app.state.broadcast_event_consumer = broadcast_event_consumer
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

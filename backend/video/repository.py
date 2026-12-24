@@ -12,7 +12,7 @@ REPLAY_SELECT = (
     "v.title, v.playback_type, v.status, v.playback_ref AS video_url, "
     "v.thumbnail_url, v.published_at, v.duration_ms, v.created_at, v.updated_at "
     "FROM live_videos AS v "
-    "JOIN live_broadcasts AS b ON b.id = v.broadcast_id"
+    "JOIN broadcast_catalog AS b ON b.id = v.broadcast_id"
 )
 
 SHORT_SELECT = (

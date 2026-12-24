@@ -2,8 +2,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 
-from admin.dependencies import require_admin, require_admin_signup_key
-from user.auth.dependencies import get_auth_service
+from admin.dependencies import (
+    get_admin_auth_service,
+    require_admin,
+    require_admin_signup_key,
+)
 from user.auth.schemas import (
     ErrorResponse,
     LoginRequest,
@@ -35,7 +38,7 @@ router = APIRouter(
 def admin_signup(
     payload: SignupRequest,
     response: Response,
-    service: Annotated[AuthService, Depends(get_auth_service)],
+    service: Annotated[AuthService, Depends(get_admin_auth_service)],
 ) -> UserResponse:
     response.headers["Cache-Control"] = "no-store"
     return service.signup(payload, role="admin")
@@ -45,7 +48,7 @@ def admin_signup(
 def admin_login(
     payload: LoginRequest,
     response: Response,
-    service: Annotated[AuthService, Depends(get_auth_service)],
+    service: Annotated[AuthService, Depends(get_admin_auth_service)],
 ) -> TokenResponse:
     response.headers["Cache-Control"] = "no-store"
     return service.login(payload, "admin")

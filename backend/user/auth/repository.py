@@ -1,3 +1,5 @@
+from typing import Literal
+
 from sqlalchemy import Connection, text
 from sqlalchemy.exc import IntegrityError
 
@@ -9,15 +11,21 @@ class DuplicateAccountError(Exception):
 
 
 class UserRepository:
-    def __init__(self, connection: Connection) -> None:
+    def __init__(
+        self,
+        connection: Connection,
+        table_name: Literal["users", "admin_accounts"] = "users",
+    ) -> None:
         self.connection = connection
+        self.table_name = table_name
 
     def find_by_login_id(self, login_id: str) -> UserRecord | None:
         row = (
             self.connection.execute(
                 text(
                     "SELECT id, login_id, password_hash, email, role, is_active, "
-                    "created_at, updated_at FROM users WHERE login_id = :login_id"
+                    "created_at, updated_at FROM "
+                    f"{self.table_name} WHERE login_id = :login_id"
                 ),
                 {"login_id": login_id},
             )
@@ -31,7 +39,8 @@ class UserRepository:
             self.connection.execute(
                 text(
                     "SELECT id, login_id, password_hash, email, role, is_active, "
-                    "created_at, updated_at FROM users WHERE id = :user_id"
+                    "created_at, updated_at FROM "
+                    f"{self.table_name} WHERE id = :user_id"
                 ),
                 {"user_id": user_id},
             )
@@ -48,7 +57,8 @@ class UserRepository:
             with self.connection.begin():
                 self.connection.execute(
                     text(
-                        "INSERT INTO users (login_id, password_hash, email, role) "
+                        f"INSERT INTO {self.table_name} "
+                        "(login_id, password_hash, email, role) "
                         "VALUES (:login_id, :password_hash, :email, :role)"
                     ),
                     {

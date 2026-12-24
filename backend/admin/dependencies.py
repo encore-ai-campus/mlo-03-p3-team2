@@ -1,13 +1,19 @@
+from collections.abc import Iterator
 from secrets import compare_digest
 from typing import Annotated, cast
 
 from fastapi import Depends, Request, Security
 from fastapi.security import APIKeyHeader
+from sqlalchemy import Connection
 
 from app.core.config import Settings
 from app.core.errors import AppError
-from user.auth.dependencies import get_current_user
+from app.core.security import read_access_token
+from app.db.connection import Database
+from user.auth.dependencies import get_bearer_token
+from user.auth.repository import UserRepository
 from user.auth.schemas import UserResponse
+from user.auth.service import AuthService
 
 admin_signup_header = APIKeyHeader(
     name="X-Admin-Signup-Key",
@@ -33,9 +39,31 @@ def require_admin_signup_key(
         raise AppError(403, "ADMIN_SIGNUP_FORBIDDEN", "관리자 가입키를 확인해 주세요.")
 
 
+def get_admin_connection(request: Request) -> Iterator[Connection]:
+    database = cast(
+        Database,
+        getattr(request.app.state, "admin_database", request.app.state.database),
+    )
+    with database.connect() as connection:
+        yield connection
+
+
+def get_admin_auth_service(
+    request: Request,
+    connection: Annotated[Connection, Depends(get_admin_connection)],
+) -> AuthService:
+    settings = cast(Settings, request.app.state.settings)
+    return AuthService(UserRepository(connection, "admin_accounts"), settings)
+
+
 def require_admin(
-    user: Annotated[UserResponse, Depends(get_current_user)],
+    token: Annotated[str, Depends(get_bearer_token)],
+    service: Annotated[AuthService, Depends(get_admin_auth_service)],
 ) -> UserResponse:
+    _, token_role = read_access_token(token, service.settings)
+    if token_role != "admin":
+        raise AppError(403, "ADMIN_REQUIRED", "관리자 권한이 필요합니다.")
+    user = service.authenticate(token)
     if user.role != "admin":
         raise AppError(403, "ADMIN_REQUIRED", "관리자 권한이 필요합니다.")
     return user

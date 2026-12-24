@@ -7,13 +7,20 @@ from fastapi import Request
 from sqlalchemy import Connection, Engine, create_engine
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.core.config import Settings
+from app.core.config import DatabaseService, Settings
 from app.core.errors import AppError
 
 
 class Database:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        database_name: str | None = None,
+        service: DatabaseService | None = None,
+    ) -> None:
         self.settings = settings
+        self.database_name = database_name
+        self.service = service
         self._engine: Engine | None = None
         self._lock = Lock()
 
@@ -21,7 +28,9 @@ class Database:
         with self._lock:
             if self._engine is None:
                 try:
-                    url = self.settings.get_database_url()
+                    url = self.settings.get_database_url(
+                        self.database_name, self.service
+                    )
                 except ValueError as exc:
                     raise AppError(
                         503, "DATABASE_NOT_CONFIGURED", "DB 설정이 필요합니다."

@@ -5,6 +5,7 @@ from typing import Annotated, cast
 from anyio import CancelScope
 from fastapi import APIRouter, Path, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, SecretStr
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import Settings
 from app.live.broadcast_service import LiveBroadcastRegistry
@@ -117,7 +118,7 @@ async def relay_signaling(
             await websocket.close(code=1008, reason="이미 송출 중입니다.")
             return
         if broadcast_id is not None and participant.role == "publisher":
-            broadcasts.start(broadcast_id)
+            await run_in_threadpool(broadcasts.start, broadcast_id)
 
         tasks = [
             create_task(receive_signals(websocket, room, participant)),

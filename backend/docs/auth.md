@@ -26,7 +26,7 @@ python -m admin
 관리자 앱은 기존 `/api/admin`, `/api/admin/signup`, `/api/admin/me`와
 `/health`를 제공합니다. 기존 통합 앱에서도 같은 관리자 경로를 사용할 수 있습니다.
 
-`.env.example`을 참고해 `.env`의 `DB_*`와 `AUTH_SECRET_KEY`를 설정합니다.
+`.env.example`을 참고해 `.env`의 `DB_*`, 서비스별 `*_DB_*`와 `AUTH_SECRET_KEY`를 설정합니다.
 비밀키는 32자 이상의 무작위 문자열이어야 하며 모든 서버 인스턴스에 같은 값을
 설정합니다. 배포 서버에도 별도로 설정해야 합니다. `AUTH_TOKEN_EXPIRE_MINUTES`의
 기본값은 30분입니다. `DATABASE_URL`은 로컬 테스트 등에서 `DB_*`보다 우선합니다.
@@ -36,10 +36,12 @@ python -m admin
 JWT 서명키와 다른 값을 사용하고 가입이 허가된 사람에게만 전달합니다.
 설정하지 않으면 관리자 가입 요청을 503으로 거부합니다.
 
-DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니다.
+일반 회원 API는 `enshora_user.users`, 관리자 API는 `enshora_admin.admin_accounts`를 사용합니다.
+각 DB와 역할별 기존 계정 이관 SQL은 [서비스 DB 전환 안내](service-db-routing.md)에 있습니다.
 서버 시작 시 테이블·관리자를 자동 생성하지 않습니다. SQLAlchemy는 연결과
 파라미터 바인딩에만 사용하며 ORM 모델·Session·자동 생성 쿼리는 사용하지 않습니다.
-모든 조회·저장은 `user/auth/repository.py`의 명시적인 SQL문으로 실행합니다.
+일반 회원 조회·저장은 `user/auth/repository.py`, 관리자 조회·저장은 같은 저장소의
+`admin_accounts` 경로로 명시적인 SQL문을 실행합니다.
 동기 DB 작업과 Argon2 해시는 FastAPI 동기 의존성·라우터의 스레드 풀에서 실행합니다.
 
 빈 DB 설정과 기존 회원 데이터 이관 절차는 [MariaDB 마이그레이션 안내](mariadb-migrations.md)를 참고합니다.
@@ -87,7 +89,8 @@ DB는 Alembic 기준 리비전에서 정의한 `users` 테이블을 사용합니
 관리자 가입은 같은 JSON 형식으로 `POST /api/admin/signup`에 보내며, 가입키는
 `X-Admin-Signup-Key` 헤더로 전달합니다. 서버가 가입키를 확인하면 `role=admin`으로
 저장합니다. 키가 없거나 틀리면 403을 반환합니다. 두 가입 API의 아이디와 이메일은
-같은 테이블에서 중복을 검사합니다.
+각 API의 소유 DB 안에서 중복을 검사합니다. 분리 후에는 회원과 관리자 사이에 같은 아이디나 이메일을
+둘 다 등록할 수 있습니다.
 
 웹에서는 `https://admin.enshora.kro.kr/signup` 폼에 키를 입력합니다. Swagger를 쓸 경우
 Authorize의 `AdminSignupKey`에 입력합니다. 실제 가입키는 HTTPS로 보내며
@@ -121,9 +124,11 @@ Authorize의 `AdminSignupKey`에 입력합니다. 실제 가입키는 HTTPS로 �
 ```
 
 보호된 API에는 `Authorization: Bearer <access_token>` 헤더를 보냅니다. 토큰은 HS256으로
-서명하며 만료 시각·발급자·대상·사용자 번호·역할을 검증합니다. 보호된 요청마다 DB의
-최신 계정 활성 여부와 역할을 확인하므로 삭제·비활성화·역할 변경 이후에는 기존
-토큰을 사용할 수 없습니다. 사용자 토큰으로 관리자 API에 접근하면 403입니다.
+서명하며 만료 시각·발급자·대상·사용자 번호·역할을 검증합니다. 회원 API와 관리자 API는
+각자 소유 DB에서 최신 계정 활성 여부와 역할을 확인합니다. 삭제·비활성화·역할 변경 이후에는
+해당 DB를 조회하는 API에서 기존 토큰을 거부합니다. 사용자 토큰으로 관리자 API에 접근하면 403입니다.
+관리자 토큰은 별도 `admin_accounts`에 있으므로 회원 API의 `/api/me`에서는 유효하지 않습니다.
+실시간 채팅은 user DB 연결 없이 토큰 서명·만료만 확인합니다.
 로그아웃 시 클라이언트가 토큰을 삭제합니다. 서버의 개별 토큰 폐기·재발급 API는
 이번 범위에 포함되지 않습니다.
 

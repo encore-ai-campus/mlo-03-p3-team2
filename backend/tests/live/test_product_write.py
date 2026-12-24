@@ -12,7 +12,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
 from sqlalchemy import text
 
-from app.core.config import Settings
+from app.core.config import ProductDbLayout, Settings
 from user.main import create_app
 
 pytestmark = pytest.mark.anyio
@@ -46,31 +46,43 @@ def producer(monkeypatch: pytest.MonkeyPatch) -> Mock:
     return producer
 
 
+@pytest.fixture(params=["legacy", "split"])
+def product_layout(request: pytest.FixtureRequest) -> ProductDbLayout:
+    return "split" if request.param == "split" else "legacy"
+
+
 @pytest.fixture
-def app(producer: Mock, tmp_path: Path) -> FastAPI:
+def app(producer: Mock, tmp_path: Path, product_layout: ProductDbLayout) -> FastAPI:
     app = create_app(
         Settings(
             _env_file=None,
             database_url=SecretStr(f"sqlite:///{(tmp_path / 'write.db').as_posix()}"),
+            product_db_layout=product_layout,
             kafka_bootstrap_servers="kafka.test:9092",
             kafka_product_topic="product-events",
         )
     )
+    broadcast_table = (
+        "broadcast_catalog" if product_layout == "split" else "live_broadcasts"
+    )
+    product_broadcast_key = (
+        "" if product_layout == "split" else "broadcast_key TEXT NOT NULL, "
+    )
     with app.state.database.get_engine().begin() as connection:
         for statement in (
             (
-                "CREATE TABLE live_broadcasts (id INTEGER PRIMARY KEY, "
+                f"CREATE TABLE {broadcast_table} (id INTEGER PRIMARY KEY, "
                 "broadcast_key TEXT NOT NULL, title TEXT NOT NULL)"
             ),
             (
                 "CREATE TABLE live_products (id INTEGER PRIMARY KEY, "
                 "product_key TEXT NOT NULL UNIQUE, broadcast_id INTEGER NOT NULL, "
-                "broadcast_key TEXT NOT NULL, name TEXT NOT NULL, price INTEGER NOT NULL, "
+                f"{product_broadcast_key}name TEXT NOT NULL, price INTEGER NOT NULL, "
                 "description TEXT, image_url TEXT, "
                 "created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, "
                 "updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP)"
             ),
-            "INSERT INTO live_broadcasts VALUES (1, 'pasta', '파스타 방송')",
+            f"INSERT INTO {broadcast_table} VALUES (1, 'pasta', '파스타 방송')",
         ):
             connection.execute(text(statement))
     return app
@@ -95,17 +107,22 @@ def count_products(app: FastAPI) -> int:
 
 
 async def test_product_detail_lists_only_other_products_from_same_broadcast(
-    app: FastAPI, client: AsyncClient, producer: Mock
+    app: FastAPI, client: AsyncClient, producer: Mock, product_layout: ProductDbLayout
 ) -> None:
+    broadcast_table = (
+        "broadcast_catalog" if product_layout == "split" else "live_broadcasts"
+    )
+    key_column = "" if product_layout == "split" else ", broadcast_key"
+    key_value = "" if product_layout == "split" else ", :broadcast_key"
     with app.state.database.get_engine().begin() as connection:
         connection.execute(
-            text("INSERT INTO live_broadcasts VALUES (2, 'other', '다른 방송')")
+            text(f"INSERT INTO {broadcast_table} VALUES (2, 'other', '다른 방송')")
         )
         connection.execute(
             text(
                 "INSERT INTO live_products "
-                "(id, product_key, broadcast_id, broadcast_key, name, price) "
-                "VALUES (:id, :key, :broadcast_id, :broadcast_key, '상품', 12900)"
+                f"(id, product_key, broadcast_id{key_column}, name, price) "
+                f"VALUES (:id, :key, :broadcast_id{key_value}, '상품', 12900)"
             ),
             [
                 {
@@ -118,8 +135,14 @@ async def test_product_detail_lists_only_other_products_from_same_broadcast(
             ],
         )
 
-    response = await client.get(f"{PRODUCTS_PATH}/1")
+    search = await client.get(f"{PRODUCTS_PATH}/search", params={"q": "상품"})
+    assert search.status_code == 200
+    product = search.json()["items"][0]
+    assert product["id"] == 1
+    assert product["broadcast_key"] == "pasta"
+    response = await client.get(f"{PRODUCTS_PATH}/{product['id']}")
     assert response.status_code == 200
+    assert response.json()["broadcast_title"] == "파스타 방송"
     related = response.json()["related_products"]
     assert [item["id"] for item in related] == [3, 4, 5, 6]
     assert related[0] == {"id": 3, "name": "상품", "price": 12900, "image_url": None}

@@ -16,6 +16,9 @@ def test_database_environment_and_secret_redaction(
     monkeypatch.setenv("DB_NAME", "test_database")
     monkeypatch.setenv("DB_USER", "test_user")
     monkeypatch.setenv("DB_PASSWORD", "test@password:/%")
+    monkeypatch.setenv("ADMIN_DB_NAME", "enshora_admin")
+    monkeypatch.setenv("ADMIN_DB_USER", "enshora_admin_app")
+    monkeypatch.setenv("ADMIN_DB_PASSWORD", "admin@password:/%")
     monkeypatch.setenv(
         "AUTH_SECRET_KEY", "test-auth-secret-at-least-32-characters-long"
     )
@@ -29,8 +32,13 @@ def test_database_environment_and_secret_redaction(
     assert url.port == 3307
     assert url.database == "test_database"
     assert url.password == "test@password:/%"
+    admin_url = settings.get_database_url(settings.admin_db_name, service="admin")
+    assert admin_url.database == "enshora_admin"
+    assert admin_url.username == "enshora_admin_app"
+    assert admin_url.password == "admin@password:/%"
     assert "test@password:/%" not in repr(settings)
     assert "test@password:/%" not in str(url)
+    assert "admin@password:/%" not in repr(settings)
     assert "test-auth-secret-at-least-32-characters-long" not in repr(settings)
     assert "test-admin-signup-secret-at-least-32-characters" not in repr(settings)
 

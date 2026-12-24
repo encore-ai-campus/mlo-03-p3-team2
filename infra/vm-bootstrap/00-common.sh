@@ -58,9 +58,22 @@ else
     echo "127.0.1.1 ${VM_HOSTNAME}" >> /etc/hosts
 fi
 
-# 3. SSH 서비스 활성화 및 디스크 동기화
+# 3. SSH 서비스 활성화 (필요 시 Jenkins 배포용 root SSH 허용) 및 디스크 동기화
 echo "[3/3] SSH 서비스 활성화 확인..."
 systemctl enable --now ssh
+
+if [ "${ALLOW_ROOT_SSH:-false}" = "true" ]; then
+    echo "  - Jenkins 배포용 root SSH 로그인 허용 설정 (/etc/ssh/sshd_config.d/00-root-login.conf)..."
+    mkdir -p /etc/ssh/sshd_config.d
+    cat <<'EOF' > /etc/ssh/sshd_config.d/00-root-login.conf
+PermitRootLogin yes
+PasswordAuthentication yes
+EOF
+    chmod 644 /etc/ssh/sshd_config.d/00-root-login.conf
+    sshd -t
+    systemctl reload ssh || systemctl restart ssh
+fi
+
 sync
 
 echo ""

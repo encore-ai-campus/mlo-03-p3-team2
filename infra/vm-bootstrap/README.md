@@ -1,6 +1,6 @@
 # VM 자동 초기 세팅 가이드 (`infra/vm-bootstrap`)
 
-기본 VM 이미지(`schema-204.ovf`, 구글 드라이브 `mlo-03-p3-team2/vm-base-image`)를 VMware Workstation에 임포트한 뒤, **공통 네트워크·호스트명 세팅 + 역할별 서비스 설치**를 한 번에 자동화하는 스크립트 모음입니다.
+기본 VM 이미지(`basevm.ovf`, 구글 드라이브 `mlo-03-p3-team2/vm-base-image`)를 VMware Workstation에 임포트한 뒤, **공통 네트워크·호스트명 세팅 + 역할별 서비스 설치**를 한 번에 자동화하는 스크립트 모음입니다.
 
 > 비밀번호·인증서 등 비밀정보는 저장소 파일에 하드코딩하지 않고 실행 시 입력(`$env:VM_PASSWORD`, `-RoleEnv`)으로 전달합니다. 다만 초기 부트스트랩 특성상 `vmrun -gp` 인자를 통해 게스트 비밀번호가 전달되므로 신뢰된 개발/실습 호스트에서만 실행하고, 부트스트랩 이후에는 SSH 키 기반 접속을 권장합니다.
 
@@ -27,8 +27,8 @@ infra/vm-bootstrap/
 
 ## 1. 사전 준비 (기본 이미지 임포트)
 
-1. 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `schema-204.ovf`, `schema-204.mf`, `schema-204-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드합니다.
-2. VMware Workstation에서 `schema-204.ovf`를 열어 새 VM으로 임포트합니다.
+1. 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `basevm.ovf`, `basevm.mf`, `basevm-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드합니다.
+2. VMware Workstation에서 `basevm.ovf`를 열어 새 VM으로 임포트합니다.
 3. 필요 시 VM 사양(CPU/RAM)을 조정합니다. (네트워크 어댑터는 `-SwitchToBridged` 옵션이 자동으로 `Bridged`로 바꿉니다.)
 
 ---
@@ -57,12 +57,14 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 **HAProxy (`haproxy-01`)**
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
-    -VmxPath "...\HaProxy\HaProxy.vmx" `
+    -VmxPath "...\haproxy-01\haproxy-01.vmx" `
     -Ip "192.168.0.164" `
     -VmHostname "haproxy-01" `
     -Role "haproxy" `
+    -AllowRootSsh `
     -SwitchToBridged
 ```
+> Jenkins `sshPublisher`가 `root` 계정으로 배포하는 VM(`haproxy`, `nginx`, `fastapi`)에는 `-AllowRootSsh` 옵션을 함께 지정하세요. (Ubuntu 24.04 기본값이 `PermitRootLogin prohibit-password`이므로 `/etc/ssh/sshd_config.d/00-root-login.conf`로 허용합니다.)
 > SSL 인증서(`/etc/haproxy/certs/myserver.pem`, `admin.pem`)를 복사한 뒤 `cert-list.txt`를 만들고 기동합니다:
 > ```bash
 > printf '%s\n' /etc/haproxy/certs/myserver.pem /etc/haproxy/certs/admin.pem > /etc/haproxy/certs/cert-list.txt
@@ -82,6 +84,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
         SMB_USER        = "playdata"
         SMB_PASSWORD    = "<호스트_비밀번호>"
     } `
+    -AllowRootSsh `
     -SwitchToBridged
 ```
 
@@ -97,6 +100,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
         APP_MODULE   = "app.main:app"    # 일반: app.main:app / 관리자: admin.main:app / 영상: video.main:app
         SERVICE_NAME = "enshora-backend.service"
     } `
+    -AllowRootSsh `
     -SwitchToBridged
 ```
 > HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))의 분리 구조(`:8000` `enshora-backend.service`, `:8100` `enshora-admin.service`, `:8200` `enshora-video.service`, HAProxy 로컬 `:8000` 라이브)에 맞춰 `APP_PORT`·`APP_MODULE`·`SERVICE_NAME`을 지정해 필요한 유닛을 추가 등록할 수 있습니다.
@@ -161,7 +165,8 @@ VM 콘솔이나 SSH로 들어간 상태에서 스크립트만 따로 실행할 �
 
 ```bash
 sudo su - root
-bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
+# Jenkins 배포 대상 VM이면 ALLOW_ROOT_SSH=true 를 함께 지정
+ALLOW_ROOT_SSH=true bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
 bash roles/03-fastapi.sh
 ```
 
@@ -173,13 +178,15 @@ bash roles/03-fastapi.sh
 
 1. `/etc/netplan/50-cloud-init.yaml`에 고정 IP(`192.168.0.?/24`)와 게이트웨이(`192.168.0.1`) 작성 후 `netplan apply`
 2. `/etc/hostname`에 역할명(예: `fastapi-01`) 기록 및 `hostname` 즉시 반영
-3. `systemctl enable --now ssh`로 SSH 접속 활성화
+3. `systemctl enable --now ssh`로 SSH 접속 활성화 (`-AllowRootSsh` 또는 `ALLOW_ROOT_SSH=true` 지정 시 `/etc/ssh/sshd_config.d/00-root-login.conf`에 `PermitRootLogin yes`, `PasswordAuthentication yes` 추가 후 `sshd -t && systemctl reload ssh` 적용; 이후 옵션 없이 재실행해도 기존 파일은 유지됨)
 
 ---
 
 ## 5. 스펙 조정 옵션 (`-Cpu`, `-RamMB`)
 
-기본 OVF(`schema-204.ovf`)는 `1 vCPU / 2 GB RAM`입니다. ES·Kafka·영상 전용 FastAPI처럼 메모리가 더 필요한 VM은 실행 시 `-Cpu`, `-RamMB` 옵션을 함께 넘기면 자동으로 `.vmx`에 반영됩니다.
+기본 OVF(`basevm.ovf`)는 `1 vCPU / 2 GB RAM`입니다. ES·Kafka·영상 전용 FastAPI처럼 메모리가 더 필요한 VM은 실행 시 `-Cpu`, `-RamMB` 옵션을 함께 넘기면 자동으로 `.vmx`에 반영됩니다.
+
+> **실전 팁 (설치 속도 향상)**: 패키지 설치 중에는 `-Cpu 4 -RamMB 4096`처럼 스펙을 높여 빠르게 부트스트랩한 뒤, 설치 완료 후 VM을 정상 종료하고 운영 스펙(16 GB 호스트당 2대 기준 총 6 GB: `nginx`·`haproxy` 2C/2GB + `fastapi`·`db` 2C/4GB)으로 낮춰 재기동하면 Windows 호스트 여유 메모리를 충분히 확보할 수 있습니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
@@ -204,4 +211,8 @@ powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
 | **비대화형 `apt` 설치 중 `debconf` 경고/멈춤** | 모든 역할 스크립트에 `DEBIAN_FRONTEND=noninteractive`를 적용했습니다. |
 | **PowerShell `Start-Job`으로 병렬 실행 후 VM이 꺼지는 현상** | `Start-Job` 종료 시 하위 `vmware-vmx` 프로세스가 함께 종료될 수 있으므로, 운영 VM 부팅은 일반 PowerShell에서 직접 실행하세요. |
 | **FastAPI VM 디스크 부족 (`/srv/fastapi/releases` 누적)** | Jenkins 배포마다 `.venv` 포함 릴리스 폴더가 누적되므로 주기적으로 `current` 외 최근 2~3개만 남기고 정리합니다. |
+| **Windows `git` 체크아웃 시 `.sh`/설정 파일 CRLF 오류** | `.gitattributes`에 `eol=lf`를 고정하고 `bootstrap-vm.ps1`에서 게스트 전달 명령과 설정 파일의 `\r`을 자동 제거합니다. |
+| **Jenkins 배포 시 `Auth fail for methods 'publickey,password'`** | Ubuntu 24.04 기본값(`PermitRootLogin prohibit-password`)과 `sshd`의 선매칭(first-match) 규칙 때문입니다. Jenkins 배포 대상 VM(`haproxy`/`nginx`/`fastapi`)은 `-AllowRootSsh` 옵션을 지정하거나 `/etc/ssh/sshd_config.d/00-root-login.conf`에 `PermitRootLogin yes`·`PasswordAuthentication yes` 작성 후 `sshd -t && systemctl reload ssh`를 실행합니다(`root` 비밀번호가 설정되어 있어야 함). |
+| **호스트 재부팅 후 새 VM이 자동 시작되지 않음** | `VmwareAutostartService`가 참조하는 `C:\ProgramData\VMware\VMware Workstation\vmautostart.xml`에 새 `.vmx` 경로를 반영해 주세요. |
+| **신규 VM 초기 Jenkins 배포 시 `Select Target` 503 / 라벨 스킵** | 초기 빈 상태에서는 `/api/health`가 503을 반환하거나 최신 커밋에 배포 라벨이 없을 수 있습니다. Jenkins **Replay**에서 `env.SHOULD_DEPLOY = 'true'`로 변경하고, 백엔드 1차 콜드 스타트는 `Select Target` 스테이지의 `curl` 조회를 임시로 `env.TARGET = 'blue'`로 대체해 배포한 뒤, 2차 실행부터 원래 자동 감지로 나머지 슬롯을 채워 주세요. |
 

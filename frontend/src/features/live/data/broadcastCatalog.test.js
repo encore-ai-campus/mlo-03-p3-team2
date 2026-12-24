@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   appendTempShorts, applyLiveBroadcasts, applyTempShorts, broadcasts, channelOf, findBroadcast,
-  findBroadcastByRoute, loadLiveBroadcasts, loadMoreTempShorts, loadTempShorts,
+  findBroadcastByRoute, loadLiveBroadcasts, loadMoreTempShorts, loadTempShorts, tempShortsState,
 } from './broadcastCatalog.js'
 
 test('경로 번호와 기존 ID로 같은 방송을 찾는다', () => {
@@ -84,7 +84,11 @@ test('쇼츠 메타데이터가 있으면 제목·설명·채널·길이·지표
 
 test('쇼츠 요청이 실패하면 다음 방문에 다시 요청한다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
-  await loadTempShorts()
+  const pending = loadTempShorts()
+  assert.equal(tempShortsState.isLoading, true)
+  await pending
+  assert.equal(tempShortsState.isLoading, false)
+  assert.equal(tempShortsState.isLoaded, false)
   await loadTempShorts()
   assert.equal(fetch.mock.callCount(), 2)
 })
@@ -95,6 +99,8 @@ test('홈과 클립 상세가 한 번 요청한 쇼츠를 공유하고 loadMoreT
     { video_url: '/round-1.mp4' },
   ]))
   await Promise.all([loadTempShorts(), loadTempShorts()])
+  assert.equal(tempShortsState.isLoading, false)
+  assert.equal(tempShortsState.isLoaded, true)
   await loadTempShorts()
   assert.equal(fetch.mock.callCount(), 1)
   assert.equal(findBroadcastByRoute('301').video, '/round-1.mp4')

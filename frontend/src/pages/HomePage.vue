@@ -3,7 +3,9 @@ import { computed, ref, toRaw } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
-import { broadcasts, CATEGORIES, loadTempShorts } from '../features/live/data/broadcastCatalog'
+import {
+  broadcasts, CATEGORIES, loadTempShorts, tempShortsState,
+} from '../features/live/data/broadcastCatalog'
 import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
@@ -66,7 +68,24 @@ function selectCategory(id) {
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
     <ScrollRow :arrow-top="160">
-      <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
+      <template v-if="tempShortsState.isLoading && !tempShortsState.isLoaded">
+        <article
+          v-for="n in broadcasts.clip.length"
+          :key="`clip-sk-${n}`"
+          class="card card--clip card--skeleton"
+          aria-hidden="true"
+        >
+          <div class="card__thumb skeleton-box" />
+          <div class="card__body">
+            <div class="skeleton-line skeleton-line--title" />
+            <div class="skeleton-line skeleton-line--sub" />
+            <div class="skeleton-line skeleton-line--ch" />
+          </div>
+        </article>
+      </template>
+      <template v-else>
+        <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
+      </template>
     </ScrollRow>
   </section>
   <section id="replay" class="section container">

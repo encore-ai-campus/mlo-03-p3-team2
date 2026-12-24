@@ -91,15 +91,29 @@ export function applyTempShorts(clips, shorts) {
   })
 }
 
+export const tempShortsState = reactive({
+  isLoading: false,
+  isLoaded: false,
+})
+
 let tempShortsPromise
 export function loadTempShorts() {
-  tempShortsPromise ??= fetchTempShorts(undefined, {
-    shuffle: true,
-    limit: broadcasts.clip.length,
-  }).then((shorts) => {
-    if (!shorts.length) tempShortsPromise = undefined
-    else applyTempShorts(broadcasts.clip, shorts)
-  })
+  if (!tempShortsPromise) {
+    tempShortsState.isLoading = true
+    tempShortsPromise = fetchTempShorts(undefined, {
+      shuffle: true,
+      limit: broadcasts.clip.length,
+    }).then((shorts) => {
+      if (!shorts.length) {
+        tempShortsPromise = undefined
+      } else {
+        applyTempShorts(broadcasts.clip, shorts)
+        tempShortsState.isLoaded = true
+      }
+    }).finally(() => {
+      tempShortsState.isLoading = false
+    })
+  }
   return tempShortsPromise
 }
 

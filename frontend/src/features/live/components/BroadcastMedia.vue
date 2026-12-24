@@ -60,6 +60,7 @@ watch(video, (element, _, onCleanup) => {
   const stopPreview = () => {
     element.pause()
     element.currentTime = 0
+    element.load()
   }
   card.addEventListener('mouseenter', playPreview)
   card.addEventListener('mouseleave', stopPreview)
@@ -82,7 +83,7 @@ defineExpose({ video })
     :loop="shouldLoop"
     :muted="isMuted"
     playsinline
-    preload="metadata"
+    :preload="isPlayer ? 'metadata' : 'none'"
     @error="if (!isReplay) hasVideoError = true;"
   />
   <div

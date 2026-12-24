@@ -181,11 +181,11 @@ Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..."
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "mkdir -p /tmp/vm-bootstrap") | Out-Null
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
-$commonCmd = @"
+$commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
 printf '%s\n' '$escapedGuestPw' | sudo -S bash /tmp/vm-bootstrap/00-common.sh '$Ip' '$VmHostname' '$Gateway' > /tmp/vm-bootstrap/common.log 2>&1
-"@
+"@ -replace "`r", "")
 $commonRc = 0
 & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $commonCmd | Out-Null
 $commonRc = $LASTEXITCODE
@@ -242,12 +242,13 @@ if ($Role -ne "none") {
     }
     $envBlock = $envLines -join "`n"
 
-    $roleCmd = @"
+    $roleCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
+for f in /tmp/vm-bootstrap/haproxy.cfg /tmp/vm-bootstrap/nginx.conf /tmp/vm-bootstrap/default; do [ -f "`$f" ] && sed -i 's/\r$//' "`$f"; done
 chmod +x /tmp/vm-bootstrap/$roleFile
 $envBlock
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > /tmp/vm-bootstrap/role.log 2>&1
-"@
+"@ -replace "`r", "")
     & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $roleCmd | Out-Null
     $roleRc = $LASTEXITCODE
 

@@ -1,1 +1,4 @@
 /infra/jenkins/** text eol=lf
+/infra/vm-bootstrap/**/*.sh text eol=lf
+/infra/haproxy/** text eol=lf
+/infra/nginx/** text eol=lf

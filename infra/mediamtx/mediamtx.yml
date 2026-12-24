@@ -1,0 +1,19 @@
+# WebRTC 송출(WHIP)과 시청(WHEP)만 사용한다. 적지 않은 값은 MediaMTX 기본값을 따른다.
+logLevel: info
+
+webrtc: true
+webrtcAddress: :8889
+webrtcLocalUDPAddress: :8189
+
+# 지표는 서버 안에서만 조회한다.
+metrics: true
+metricsAddress: 127.0.0.1:9998
+
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+paths:
+  all_others:

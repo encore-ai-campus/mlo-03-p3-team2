@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>MediaMTX 부하테스트</title>
+<video id="video" autoplay muted playsinline style="width: 100%"></video>
+<p id="status">연결 중</p>
+<script>
+// 주소의 role에 따라 WHIP으로 송출하거나 WHEP으로 시청한다.
+const query = new URLSearchParams(location.search)
+const isPublisher = query.get('role') === 'publisher'
+const video = document.getElementById('video')
+const status = document.getElementById('status')
+
+async function connect() {
+  const peer = new RTCPeerConnection()
+  peer.onconnectionstatechange = () => { status.textContent = peer.connectionState }
+  if (isPublisher) {
+    const media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+    video.srcObject = media
+    for (const track of media.getTracks()) peer.addTrack(track, media)
+    // P2P 측정과 같은 코덱을 쓴다.
+    const transceiver = peer.getTransceivers().find(({ sender }) => sender.track.kind === 'video')
+    const { codecs } = RTCRtpSender.getCapabilities('video')
+    transceiver.setCodecPreferences(codecs.filter(({ mimeType }) => /VP8|rtx/i.test(mimeType)))
+  } else {
+    peer.ontrack = ({ streams }) => { video.srcObject = streams[0] }
+    peer.addTransceiver('video', { direction: 'recvonly' })
+    peer.addTransceiver('audio', { direction: 'recvonly' })
+  }
+  await peer.setLocalDescription(await peer.createOffer())
+  if (peer.iceGatheringState !== 'complete') {
+    await new Promise((resolve) => {
+      peer.onicegatheringstatechange = () => peer.iceGatheringState === 'complete' && resolve()
+    })
+  }
+  const response = await fetch(`/${query.get('path')}/${isPublisher ? 'whip' : 'whep'}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/sdp' },
+    body: peer.localDescription.sdp,
+  })
+  if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
+  await peer.setRemoteDescription({ type: 'answer', sdp: await response.text() })
+}
+
+connect().catch((error) => { status.textContent = `실패: ${error.message}` })
+</script>

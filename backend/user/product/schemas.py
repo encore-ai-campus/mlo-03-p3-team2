@@ -1,111 +1,42 @@
-from datetime import datetime
-from typing import Annotated, Literal
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
-
-ProductKeyword = Annotated[
-    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)
-]
+from user.db import calc_sale_price
 
 
-class ProductUpdate(BaseModel):
-    """수정 가능한 값 전체를 교체합니다. 설명과 이미지를 비우려면 null을 보냅니다."""
-
-    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-
-    name: str = Field(min_length=1, max_length=160)
-    price: int = Field(ge=0, le=2_147_483_647)
-    description: str | None = Field(max_length=5000)
-    image_url: str | None = Field(max_length=2048, pattern=r"^(https?://|/)")
-
-
-class ProductCreate(ProductUpdate):
+class ProductInput(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
     product_key: str = Field(min_length=1, max_length=50)
-    broadcast_id: int = Field(ge=1, le=9_223_372_036_854_775_807)
-    description: str | None = Field(default=None, max_length=5000)
-    image_url: str | None = Field(
-        default=None, max_length=2048, pattern=r"^(https?://|/)"
-    )
+    channel_id: int = Field(gt=0)
+    name: str = Field(min_length=1, max_length=200)
+    image_url: str | None = Field(default=None, max_length=2048)
+    list_price: int = Field(ge=0, le=4294967295)
+    discount_rate: int = Field(default=0, ge=0, le=100)
+    stock_qty: int = Field(default=0, ge=0, le=4294967295)
+    is_free_shipping: bool = True
 
 
-class ProductDetail(BaseModel):
+class Product(ProductInput):
     id: int
-    product_key: str
-    broadcast_id: int
-    broadcast_key: str
-    broadcast_title: str
-    name: str
-    price: int
-    description: str | None
-    image_url: str | None
-    created_at: datetime
-    updated_at: datetime
+
+    @computed_field
+    @property
+    def sale_price(self) -> int:
+        return calc_sale_price(self.list_price, self.discount_rate)
 
 
-class RelatedProduct(BaseModel):
-    id: int
-    name: str
-    price: int
-    image_url: str | None
+class SearchProduct(Product):
+    broadcast_key: str | None
 
-
-class ProductDetailResponse(ProductDetail):
-    related_products: list[RelatedProduct]
-
-
-class ProductEvent(BaseModel):
-    op: Literal["c", "u"]
-    before: None = None
-    after: ProductDetail
-
-
-class ProductSearchItem(BaseModel):
-    id: int
-    product_key: str
-    broadcast_key: str
-    name: str
-    price: int
-    image_url: str | None
-
-
-class ProductSearchPage(BaseModel):
-    items: list[ProductSearchItem]
-    next_after_id: int | None
-    total_count: int
+    @computed_field
+    @property
+    def price(self) -> int:
+        return self.sale_price
 
 
 class ProductPage(BaseModel):
-    items: list[ProductSearchItem]
+    items: list[SearchProduct]
     next_after_id: int | None
 
 
-class BroadcastSearchItem(BaseModel):
-    id: int
-    broadcast_key: str
-    broadcast_title: str
-    video_title: str
-    playback_type: Literal["live", "replay"]
-
-
-class BroadcastSearchPage(BaseModel):
-    items: list[BroadcastSearchItem]
-    next_after_id: int | None
-
-
-class ProductSearchComparisonItem(BaseModel):
-    id: int
-    name: str
-    price: int
-    product_key: str | None = None
-    broadcast_key: str | None = None
-    broadcast_id: int | None = None
-    broadcast_title: str | None = None
-
-
-class ProductSearchComparison(BaseModel):
-    database: Literal["MariaDB", "Elasticsearch"]
-    search_type: Literal["LIKE", "MATCH"]
-    keyword: str
-    elapsed_ms: float
-    count: int
-    results: list[ProductSearchComparisonItem]
+class SearchPage(ProductPage):
+    total_count: int

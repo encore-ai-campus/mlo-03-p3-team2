@@ -100,12 +100,12 @@ mlo-03-p3-team2/
 
 ## 팀원
 
-| 이름 | GitHub |
-| --- | --- |
-| 조경호 | [naelonambul](https://github.com/naelonambul) |
-| 전희정 | [gmlwjd0055](https://github.com/gmlwjd0055) |
-| 이자연 | [naturedevworks](https://github.com/naturedevworks) |
-| 이세훈 | [hun117](https://github.com/hun117) |
+| 이름 | GitHub | 역할 |
+| --- | --- | --- |
+| 조경호 | [naelonambul](https://github.com/naelonambul) | 총괄 · 인프라 · 쇼츠/다시보기 백엔드 |
+| 전희정 | [gmlwjd0055](https://github.com/gmlwjd0055) | 서비스 백엔드 |
+| 이세훈 | [hun117](https://github.com/hun117) | 라이브 백엔드 |
+| 이자연 | [naturedevworks](https://github.com/naturedevworks) | 기획 · 프론트엔드 · 어드민 백엔드 |
 
 <br>
 

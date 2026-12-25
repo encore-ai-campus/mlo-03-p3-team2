@@ -9,11 +9,12 @@
 
 ## 1. 팀 역할 분담
 
-| 역할 | 인원 | 주 담당 영역 |
-| --- | :---: | --- |
-| **총괄 · 인프라 · 테크리드** | 1명 | 아키텍처·`SPEC.md` 기술 리뷰, `infra/`·Jenkins·DB·Kafka·ES·Mongo·Hadoop/Spark, 배포 승인 |
-| **백엔드 개발** | 2명 | `backend/user/`·`admin/`·`video/`·`live/` 구현, 프론트↔백엔드 API 연동, Raw SQL·테스트 |
-| **기획 · 프론트엔드** | 1명 | `INTENT.md` 작성, 화면·기능 요구사항 정리, `frontend/` UI·API 연동, 인수 조건(AC) 확인, 회의록·문서 관리 |
+| 이름 | GitHub ID | 역할 | 주 담당 영역 |
+| --- | --- | --- | --- |
+| **조경호** | `naelonambul` | **총괄 · 인프라 · 테크리드** *(쇼츠·다시보기 백엔드 겸직)* | 아키텍처·`SPEC.md` 기술 리뷰, `backend/video/`(쇼츠·다시보기), `infra/`·Jenkins·DB·Kafka·ES·Mongo·Hadoop/Spark, `R2`~`R4` 승인 |
+| **전희정** | `gmlwjd0055` | **서비스 백엔드** | `backend/user/` 핵심 커머스·회원·카탈로그·상품·채팅·주문 API, Raw SQL·테스트 |
+| **이세훈** | `hun117` | **라이브 백엔드** | `backend/live/`·스튜디오 송출·실시간 방송/미디어 API, Raw SQL·테스트 |
+| **이자연** | `naturedevworks` | **기획 · 프론트엔드 · 어드민 백엔드** | `INTENT.md` 작성, 화면·기능 요구사항 정리, `frontend/`(이용자·관리자 UI)·API 연동, `backend/admin/` 관리자 API, 인수 조건(AC) 확인, 회의록·문서 관리 |
 
 ---
 

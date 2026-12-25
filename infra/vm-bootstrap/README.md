@@ -18,7 +18,7 @@ infra/vm-bootstrap/
 │   ├── 03-fastapi.sh     # Python 3.14 (deadsnakes) + enshora-backend.service (user.main:app)
 │   ├── 04-db.sh          # MariaDB + 원격 접속 + DB/계정(비밀번호 동기화) + 빈 DB 스키마 자동 적용
 │   ├── 05-es.sh          # [선택/레거시] Elasticsearch 9.6.0 (v2 미사용)
-│   ├── 06-kafka.sh       # [선택/레거시] Kafka 3.9.2 (v2 미사용)
+│   ├── 06-kafka.sh       # [선택] Kafka 4.4.0 (KRaft, ZooKeeper 미사용) + Kafbat UI 1.5.1
 │   └── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
 └── README.md
 ```
@@ -98,7 +98,8 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -AllowRootSsh `
     -SwitchToBridged
 ```
-> 기본값은 `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/*` 전체를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
+> 기본값은 `APP_ROOT=/srv/fastapi`, `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/*` 전체를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
+> 같은 서버에 `admin`(`:8100`)·`video`(`:8200`)를 추가하거나 별도 라이브 서버에 `live`(`:8000`)를 띄울 때는 `APP_ROOT`, `APP_PORT`, `APP_MODULE`, `SERVICE_NAME`을 지정해 서비스별 디렉터리와 `.venv`를 분리할 수 있습니다(예: `APP_ROOT=/srv/fastapi/admin APP_PORT=8100 APP_MODULE=admin.main:app SERVICE_NAME=enshora-admin.service bash roles/03-fastapi.sh`).
 
 **MariaDB (`db-01`)**
 ```powershell
@@ -167,7 +168,7 @@ powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
 | **PowerShell 실행 정책 차단** (`이 시스템에서 스크립트를 실행할 수 없으므로...`) | `powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 ...`로 실행합니다. |
 | **기본 OVF가 NAT + `192.168.100.204` + SSH 꺼짐 상태** | `-SwitchToBridged`로 `ethernet0.connectionType = "bridged"`를 자동 적용하고, `00-common.sh`에서 netplan·`/etc/hostname`·`systemctl enable --now ssh`를 한 번에 처리합니다. |
 | **`mongod` 기동 직후 `ECONNREFUSED 127.0.0.1:27017`** | `07-mongo.sh`에 최대 20회(1초 간격) 응답 대기 루프와 최종 실패 검사를 추가했습니다. |
-| **외부망에서 `192.168.0.100:8888` 접속 불가 (Kafka 다운로드)** | `06-kafka.sh`가 내부 서버 접속 실패 시(`--timeout=5 --tries=2`) Apache 공식 미러(`archive.apache.org`)로 자동 대체 다운로드합니다. |
+| **Kafka 공식 다운로드 서버 접속 지연·실패** | `06-kafka.sh`가 `downloads.apache.org` 다운로드 실패 시(`--timeout=10 --tries=2`) `archive.apache.org`에서 자동 대체 다운로드합니다. |
 | **비대화형 `apt` 설치 중 `debconf` 경고/멈춤** | 모든 역할 스크립트에 `DEBIAN_FRONTEND=noninteractive`를 적용했습니다. |
 | **PowerShell `Start-Job`으로 병렬 실행 후 VM이 꺼지는 현상** | `Start-Job` 종료 시 하위 `vmware-vmx` 프로세스가 함께 종료될 수 있으므로, 운영 VM 부팅은 일반 PowerShell에서 직접 실행하세요. |
 | **FastAPI VM 디스크 부족 (`/srv/fastapi/releases` 누적)** | Jenkins 배포마다 `.venv` 포함 릴리스 폴더가 누적되므로 주기적으로 `current` 외 최근 2~3개만 남기고 정리합니다. |

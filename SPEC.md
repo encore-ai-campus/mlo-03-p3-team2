@@ -65,18 +65,11 @@
 
 ---
 
-## 5. 프론트엔드 ↔ 백엔드 `v2` 계약 불일치 목록 (팀 해결 과제)
+## 5. 프론트엔드 연동 현황 및 확인 원칙
 
-아래 항목은 **현재 프론트엔드 코드가 기대하는 API**와 **`backend/user/` 실제 구현**이 어긋나 있는 목록입니다. 세부 작업 순서는 [PLAN.md](PLAN.md)에서 팀 과제로 관리합니다.
-
-| 과제 ID | 기능 | 프론트엔드 현재 호출 | 백엔드 `v2` 현재 제공 | 불일치 내용 |
-| --- | --- | --- | --- | --- |
-| **T-01** | 라이브 방송 목록 | `GET /api/live/broadcasts` (`{ items }`) | `GET /api/broadcasts` (배열) | 경로 및 응답 구조 불일치 + 실패 시 `demoBroadcasts.js` 목업 폴백 |
-| **T-02** | 실시간 채팅 | WS `/api/live/broadcasts/{id}/chat` | REST `/api/broadcasts/{route_key}/chat` | 프로토콜(WS vs REST) 및 경로 불일치 |
-| **T-03** | 스튜디오 송출 | `POST /api/live/broadcasts` + WS `/api/live/broadcasts/{broadcastKey}/signaling` | `POST /api/studio/{route_key}/sessions/start` | 방송 생성 vs 기존 방송 세션 시작 의미 불일치, 시그널링 미구현 |
-| **T-04** | 장바구니 · 주문 | 브라우저 로컬 상태 (`useShop.js`) | `/api/cart*`, `/api/orders` 구현 완료 | 프론트엔드가 백엔드 API에 아직 미연동 |
-| **T-05** | 숏클립 목록 | `GET /api/temp/shorts` | 미등록 (`broadcasts.broadcast_type='clip'` 존재) | `video` 서비스 또는 `broadcasts` 기준 계약 확정 필요 |
-| **T-06** | 관리자 인증 | `POST /api/admin`, `/api/admin/signup`, `GET /api/admin/me` | 미등록 (`backend/admin/` 스타터) | `admin` 서비스 구현 및 HAProxy 라우팅 필요 |
+- `frontend/src/features/*/api/`에는 과거 `v1` 기준 경로·응답 형식이나 브라우저 로컬 상태·데모 폴백이 남아 있는 화면이 섞여 있습니다.
+- 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4절의 `backend/user/` 실제 엔드포인트(및 향후 `admin`·`video`·`live` 서비스)**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고, `docs/changes/`에서 계약을 합의한 뒤 수정합니다.
+- 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.
 
 ---
 

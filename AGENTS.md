@@ -12,7 +12,7 @@
 1. **[AGENTS.md](AGENTS.md)** (이 문서) — 항상 지켜야 할 개발·검증·승인 규칙
 2. **[INTENT.md](INTENT.md)** — 프로젝트 목적, 우선순위, 현재 범위 vs 제외 범위
 3. **[SPEC.md](SPEC.md)** — 현재 `v2` 실제 구현과 목표 아키텍처, API/DB 계약, 미해결 과제
-4. **[PLAN.md](PLAN.md)** — 현재 진행 중인 팀 과제 목록 및 마일스톤
+4. **[PLAN.md](PLAN.md)** — 팀 역할 분담 및 진행 중인 변경(`docs/changes/`) 인덱스
 5. **`docs/changes/<번호>-<작업명>/`** — 개별 기능·구조 변경의 `INTENT.md` → `SPEC.md` → `PLAN.md`
 
 - **문서 선행 원칙**: 기능 구현이나 구조 변경은 **`INTENT.md`(왜) → `SPEC.md`(무엇) → `PLAN.md`(어떻게)** 순으로 합의한 뒤 코드를 수정합니다.

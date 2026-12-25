@@ -88,6 +88,6 @@ Enshora(`v2`)는 **안정적인 실시간 라이브 쇼핑 경험**과 **데이�
 
 - 프로젝트 개요: [README.md](README.md)
 - 시스템 명세(현재 구현 vs 목표 구조): [SPEC.md](SPEC.md)
-- 현재 로드맵 및 팀 과제: [PLAN.md](PLAN.md)
+- 팀 역할 분담 및 진행 중인 변경 인덱스: [PLAN.md](PLAN.md)
 - 최근 의사결정 회의록: [meetings/2026-12-24.md](meetings/2026-12-24.md)
 - 성능·부하테스트 근거: [docs/05-load-tests.md](docs/05-load-tests.md)

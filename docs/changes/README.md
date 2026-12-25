@@ -4,7 +4,7 @@
 
 ```text
 docs/changes/
-└── 001-broadcast-list-api/
+└── 001-<작업명>/
     ├── INTENT.md   # 1단계: 기획자(또는 제안자) 작성 → 팀 합의
     ├── SPEC.md     # 2단계: 백엔드/총괄 작성 → 기술 리뷰 승인
     └── PLAN.md     # 3단계: 구현 담당자 작성 → 코드 수정 전 승인
@@ -19,7 +19,6 @@ docs/changes/
 ```markdown
 # <변경 제목> — 의도 (INTENT)
 
-- 과제 ID: T-01
 - 상태: 초안 / 승인됨
 - 작성자:
 

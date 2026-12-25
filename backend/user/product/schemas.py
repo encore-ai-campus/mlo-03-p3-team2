@@ -33,6 +33,11 @@ class SearchProduct(Product):
         return self.sale_price
 
 
+class ProductDetail(SearchProduct):
+    broadcast_title: str | None = None
+    related_products: list[SearchProduct] = []
+
+
 class ProductPage(BaseModel):
     items: list[SearchProduct]
     next_after_id: int | None

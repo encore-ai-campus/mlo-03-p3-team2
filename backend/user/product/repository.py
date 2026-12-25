@@ -38,6 +38,46 @@ def products(conn: Connection, after_id: int, limit: int, q: str = "") -> dict:
     return result
 
 
+def detail(conn: Connection, product_id: int) -> dict:
+    product = one(
+        conn,
+        """
+        SELECT   p.*
+               , b.id        AS broadcast_id
+               , b.route_key AS broadcast_key
+               , b.title     AS broadcast_title
+        FROM     products p
+        LEFT JOIN broadcast_products bp
+        ON       bp.product_id = p.id
+        LEFT JOIN broadcasts b
+        ON       b.id          = bp.broadcast_id
+        WHERE    p.id          = :product_id
+        ORDER BY bp.id
+        LIMIT    1
+        """,
+        product_id=product_id,
+    )
+    if product["broadcast_id"] is not None:
+        product["related_products"] = rows(
+            conn,
+            """
+            SELECT   p.*
+                   , :broadcast_key AS broadcast_key
+            FROM     broadcast_products bp
+            JOIN     products p
+            ON       p.id            = bp.product_id
+            WHERE    bp.broadcast_id = :broadcast_id
+            AND      bp.product_id  <> :product_id
+            ORDER BY bp.id
+            LIMIT    8
+            """,
+            broadcast_key=product["broadcast_key"],
+            broadcast_id=product["broadcast_id"],
+            product_id=product_id,
+        )
+    return product
+
+
 def save(
     conn: Connection, product: ProductInput, product_id: int | None = None
 ) -> dict:

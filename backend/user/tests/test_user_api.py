@@ -160,6 +160,23 @@ def test_search(client: TestClient) -> None:
             assert second["items"][0]["video_title"]
 
 
+def test_product_detail(client: TestClient) -> None:
+    response = client.get("/api/products/2")
+    assert response.status_code == 200
+    product = response.json()
+    assert product["id"] == 2
+    assert product["price"] == product["sale_price"]
+    assert product["broadcast_key"] == "116"
+    assert product["broadcast_title"] == "셰프의 식재료 3화 🥚 계란 with 장희은 셰프님"
+    assert [item["id"] for item in product["related_products"]] == [3]
+
+
+def test_product_not_found(client: TestClient) -> None:
+    response = client.get("/api/products/999999")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
 def test_cart_and_orders(member: TestClient) -> None:
     data = {
         "product_key": "test",

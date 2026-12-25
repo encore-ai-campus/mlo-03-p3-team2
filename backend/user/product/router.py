@@ -3,7 +3,7 @@ from fastapi import APIRouter
 from user.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
-from .schemas import Product, ProductInput, ProductPage, SearchPage
+from .schemas import Product, ProductDetail, ProductInput, ProductPage, SearchPage
 
 router = APIRouter(prefix="/products", tags=["상품"])
 
@@ -16,6 +16,11 @@ def products(conn: Conn, after_id: Cursor = 0, limit: Limit = 20) -> dict:
 @router.get("/search", response_model=SearchPage)
 def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> dict:
     return repository.products(conn, after_id, limit, q)
+
+
+@router.get("/{product_id}", response_model=ProductDetail)
+def detail(product_id: int, conn: Conn) -> dict:
+    return repository.detail(conn, product_id)
 
 
 @router.post("", response_model=Product, status_code=201)

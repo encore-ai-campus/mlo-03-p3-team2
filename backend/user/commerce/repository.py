@@ -2,8 +2,8 @@ from uuid import uuid4
 
 from sqlalchemy import Connection, text
 
-from app.core.errors import AppError
 from user.db import calc_sale_price
+from user.errors import AppError
 
 from .schemas import AddItem, Cart, CartItem
 

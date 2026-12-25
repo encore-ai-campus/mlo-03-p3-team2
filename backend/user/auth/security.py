@@ -6,8 +6,8 @@ from jwt import InvalidTokenError
 from pwdlib import PasswordHash
 from pwdlib.exceptions import UnknownHashError
 
-from app.core.config import Settings
-from app.core.errors import AppError
+from user.config import Settings
+from user.errors import AppError
 
 PASSWORD_HASHER = PasswordHash.recommended()
 

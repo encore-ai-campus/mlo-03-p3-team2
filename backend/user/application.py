@@ -7,14 +7,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from app.core.config import DeploymentColor, Settings
-from app.core.errors import register_error_handlers
-from app.db.connection import Database
 from user.auth.router import router as auth_router
 from user.broadcast.router import router as broadcast_router
 from user.catalog.router import router as catalog_router
 from user.chat.router import router as chat_router
 from user.commerce.router import router as commerce_router
+from user.config import DeploymentColor, Settings
+from user.db import Database
+from user.errors import register_error_handlers
 from user.product.router import router as product_router
 from user.studio.router import router as studio_router
 
@@ -26,7 +26,7 @@ class HealthResponse(BaseModel):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
-    database = Database(settings, database_name=settings.user_db_name, service="user")
+    database = Database(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -43,7 +43,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_origins=settings.cors_allowed_origins,
         allow_credentials=False,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "X-Admin-Signup-Key"],
+        allow_headers=["Authorization", "Content-Type"],
     )
     register_error_handlers(app)
     app.include_router(auth_router, prefix="/api")

@@ -9,8 +9,8 @@ from pydantic import SecretStr
 from sqlalchemy import create_engine, event
 from sqlalchemy.pool import StaticPool
 
-from app.core.config import Settings
 from user.application import create_app
+from user.config import Settings
 
 SQL = Path(__file__).parents[1] / "sql"
 DDL = (SQL / "001_schema.sql").read_text(encoding="utf8")

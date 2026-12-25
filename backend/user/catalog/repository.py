@@ -1,6 +1,6 @@
 from sqlalchemy import Connection, text
 
-from app.core.errors import AppError
+from user.errors import AppError
 
 
 def categories(conn: Connection) -> list[dict]:

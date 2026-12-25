@@ -1,8 +1,8 @@
 from sqlalchemy import Connection, bindparam, text
 
-from app.core.errors import AppError
 from user.catalog.repository import channel
 from user.db import page
+from user.errors import AppError
 
 SELECT_BROADCAST = """
     SELECT   b.*

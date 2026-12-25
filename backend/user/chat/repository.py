@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, text
 
-from app.core.errors import AppError
 from user.broadcast.repository import broadcast_id
+from user.errors import AppError
 
 MESSAGES = """
     SELECT   m.id

@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, text
 
-from app.core.errors import AppError
 from user.db import page
+from user.errors import AppError
 
 from .schemas import ProductInput
 

@@ -3,12 +3,12 @@ from typing import Annotated, cast
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.core.config import Settings
-from app.core.errors import AppError
 from user.auth.repository import UserRepository
 from user.auth.schemas import UserResponse
 from user.auth.service import AuthService
+from user.config import Settings
 from user.db import Conn
+from user.errors import AppError
 
 bearer = HTTPBearer(auto_error=False)
 

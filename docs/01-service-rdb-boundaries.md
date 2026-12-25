@@ -3,7 +3,7 @@
 MariaDB 서버 한 대에 논리 데이터베이스 네 개를 둔다. 각 FastAPI는 자기 데이터베이스
 계정으로 접속한다. 12월 24일 회의의 API 분리 방향과 `main`(`ff5f9a6`, PR #100)을
 기준으로, 구현된 화면과 API를 유지하는 데 필요한 테이블만 정의한다.
-[회의록](../meetings/2026-12-24.md) · [DB 생성 SQL 사용 범위](DB/README.md)
+[회의록](../meetings/2026-12-24.md) · [DB 생성 SQL 사용 범위](../scripts/db/README.md)
 
 DB와 테이블 생성 SQL만 있던 상태에서 네 API의 접속 설정, 서비스별 조회·쓰기 경로,
 기존 데이터 이관 SQL, 방송 이벤트 조회본 갱신 방향을 정리했다. 현재 `v2` 기본 스키마는
@@ -68,7 +68,7 @@ DB와 테이블 생성 SQL만 있던 상태에서 네 API의 접속 설정, 서�
 
 ## 3. 서비스 간 연결과 초기 이관
 
-1. 승인된 새 환경에 `docs/DB/001_create_service_databases.sql`로 DB와 테이블을 만든다.
+1. 승인된 새 환경에 `scripts/db/001_create_service_databases.sql`로 DB와 테이블을 만든다.
    초기 스키마는 SQL 파일로 관리한다. 서비스별 접속 계정에는 해당 DB의 필요한 권한만 별도로 부여한다.
 2. 기존 `users`를 역할별로 옮기고, `live_broadcasts`에서 실시간 DB의 원본과 기존·영상 서비스의
    방송 조회본을 만든다. 기존 `live_products`는 ID를 유지해 옮긴다. 방송 키는 `broadcast_catalog`에서
@@ -92,7 +92,7 @@ MongoDB 상품 상세는 현재 상품 ID를 사용해 조립한다. 상세에�
 `testdb-01`의 `enshora`(MariaDB 10.11.14)를 읽기 전용으로 조회했다. 기본 테이블은
 `users`, `live_products`, `live_broadcasts`, `live_videos`, `short_videos`, `chat_messages`
 총 6개다. `alembic_version` 테이블은 조회되지 않았으므로, `short_videos`가 있어도 어떤
-마이그레이션을 실제로 적용했는지는 확인할 수 없다. 새 DB의 기준 정의는 `docs/DB/`의 SQL로 관리한다.
+마이그레이션을 실제로 적용했는지는 확인할 수 없다. 새 DB의 기준 정의는 `scripts/db/`의 SQL로 관리한다.
 
 | 현재 기능 | 코드에서 확인한 테이블 | 실제 테스트 DB 대조 결과 |
 | --- | --- | --- |

@@ -2,7 +2,7 @@
 
 [001_create_service_databases.sql](001_create_service_databases.sql)은 `enshora`를 기준으로
 MariaDB 10.11용 DB 네 개와 테이블 아홉 개를 생성한다. [002_migrate_legacy_enshora.sql](002_migrate_legacy_enshora.sql)은 기존 행과 ID를 새 DB로 복사한다.
-[서비스별 설계와 실제 테스트 DB 대조 결과](../01-service-rdb-boundaries.md)
+[서비스별 설계와 실제 테스트 DB 대조 결과](../../docs/01-service-rdb-boundaries.md)
 
 | 서비스 | DB | 원본 테이블 | 조회용 테이블 |
 | --- | --- | --- | --- |
@@ -33,8 +33,8 @@ MariaDB 10.11용 DB 네 개와 테이블 아홉 개를 생성한다. [002_migrat
 3. 저장소 루트에서 두 SQL을 차례로 실행한다.
 
    ```sql
-   SOURCE docs/DB/001_create_service_databases.sql
-   SOURCE docs/DB/002_migrate_legacy_enshora.sql
+   SOURCE scripts/db/001_create_service_databases.sql
+   SOURCE scripts/db/002_migrate_legacy_enshora.sql
    ```
 
 4. 각 서비스 계정은 담당 DB에만 권한을 받는다. `.env`에는 `ADMIN_DB_*`, `LIVE_DB_*`,

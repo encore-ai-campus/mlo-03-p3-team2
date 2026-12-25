@@ -1,6 +1,6 @@
 # 라이브 영상 송출 개선: 상세 결과
 
-[라이브 영상 송출 개선: P2P와 MediaMTX 비교](enshora-live-stream-benchmark.md)의 전체 측정값이다. 측정 조건과 정상 판정
+[라이브 영상 송출 개선: P2P와 MediaMTX 비교](benchmark.md)의 전체 측정값이다. 측정 조건과 정상 판정
 기준은 본문과 같고, 값은 회차별 결과의 중앙값이다.
 
 ## 1. 시청자 수 증가
@@ -77,7 +77,7 @@ P2P 10명은 2회만 측정해 두 값의 평균을 적었다.
 | 60초 뒤 자동 복구된 시청자 | 5명 중 0명 |
 | 다시 송출하고 새로 접속한 뒤 | 5명 모두 재생 |
 
-![백엔드 재시작 순간](images/live-stream/s5-p2p-backend-restart.gif)
+![백엔드 재시작 순간](s5-p2p-backend-restart.gif)
 
 *백엔드를 끄는 순간 방송 화면이 대기 화면으로 바뀐다. 잠시 후 채팅은 다시 연결되지만 영상은
 돌아오지 않는다.*
@@ -97,7 +97,7 @@ P2P 자체의 한계가 아니라 구현에 따른 결과다. 서비스가 아�
 
 ## 다시 측정하는 방법
 
-송출 PC의 `C:\enshora-loadtest`에 [스크립트](../../tests/load/live_stream)의 `*.ps1`과 영상
+송출 PC의 `C:\enshora-loadtest`에 [스크립트](../../../tests/load/live_stream)의 `*.ps1`과 영상
 `sample-720p30.y4m`을 두고, 관리자 권한으로 `setup_sender.ps1`을 한 번 실행한다. 송출 PC는 화면이
 잠기지 않은 상태여야 한다. 측정을 마치면 `setup_sender.ps1 -Remove`로 예약 작업을 삭제한다.
 
@@ -116,9 +116,9 @@ python tests/load/live_stream/run.py --mode mediamtx --scenario s2-mtx --upload-
 python tests/load/live_stream/run.py --mode mediamtx --scenario s3-mtx --slow-mbps 1 --slow-loss 3 --stages 5
 ```
 
-MediaMTX 설정은 [infra/mediamtx](../../infra/mediamtx)에 있다.
+MediaMTX 설정은 [infra/mediamtx](../../../infra/mediamtx)에 있다.
 
 ## 원본 데이터
 
-[회차별 CSV](enshora-live-stream-rounds.csv)의 `scenario`는 `s1`이 시청자 수 증가, `s2`가 송출 회선 제한,
+[회차별 CSV](rounds.csv)의 `scenario`는 `s1`이 시청자 수 증가, `s2`가 송출 회선 제한,
 `s3`가 회선이 느린 시청자다.

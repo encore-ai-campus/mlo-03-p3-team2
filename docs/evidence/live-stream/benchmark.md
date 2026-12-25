@@ -11,7 +11,7 @@
 | 업로드 5Mbps에서 정상 시청자 | 1명 | 10명 (측정한 최대 인원) |
 | 회선이 느린 시청자 | 화질을 낮춰 계속 재생 | 화면이 멈춤 (남은 과제) |
 
-![P2P 8명과 MediaMTX 8명 비교](images/live-stream/s1-p2p-vs-mediamtx-8.gif)
+![P2P 8명과 MediaMTX 8명 비교](s1-p2p-vs-mediamtx-8.gif)
 
 *시청자가 똑같이 8명일 때, 왼쪽 P2P는 화면이 뚝뚝 끊기고 오른쪽 MediaMTX는 매끄럽게 재생된다.*
 
@@ -23,7 +23,7 @@ GIF는 본 측정과 별도로 녹화했다. GIF에 적힌 FPS는 녹화한 회�
 인코딩하고 업로드하므로, 시청자가 늘수록 송출 PC의 부담이 커진다. 시청자 8명에서 CPU가 100%에
 닿아 전원의 화면이 끊겼다.
 
-![P2P 1명과 8명 비교](images/live-stream/s1-p2p-1-vs-8.gif)
+![P2P 1명과 8명 비교](s1-p2p-1-vs-8.gif)
 
 *같은 P2P 방송이라도 1명이 볼 때(왼쪽)는 매끄럽지만, 8명이 보면(오른쪽) 끊긴다.*
 
@@ -66,15 +66,15 @@ P2P 1회차는 8명에서 FPS가 10 아래로 떨어져 10명을 측정하지 �
 
 ### 1. 시청자 수 증가
 
-![송출 PC 업로드](images/live-stream/s1-upload.png)
+![송출 PC 업로드](s1-upload.png)
 
 *P2P는 시청자가 늘수록 송출 PC가 보내는 양이 늘지만, MediaMTX는 항상 1명분만 보낸다.*
 
-![송출 PC CPU](images/live-stream/s1-cpu.png)
+![송출 PC CPU](s1-cpu.png)
 
 *P2P는 8명에서 CPU를 모두 써 버리지만, MediaMTX는 20명이 봐도 1명일 때와 비슷하다.*
 
-![시청 FPS](images/live-stream/s1-fps.png)
+![시청 FPS](s1-fps.png)
 
 *시청자가 보는 화면의 부드러움이다. P2P는 8명에서 크게 떨어지고, MediaMTX는 20명까지 30FPS를 유지한다.*
 
@@ -85,7 +85,7 @@ P2P 1회차는 8명에서 FPS가 10 아래로 떨어져 10명을 측정하지 �
 | 송출 업로드 | 13.8Mbps | 18.1Mbps | 2.7Mbps | 2.7Mbps |
 | 정상 회차 | 3/3 | **0/3** | **3/3** | 3/3 |
 
-[인원별 전체 결과 보기](enshora-live-stream-benchmark-details.md#1-시청자-수-증가)
+[인원별 전체 결과 보기](details.md#1-시청자-수-증가)
 
 - P2P는 정상 구간에서 시청자가 1명 늘 때마다 업로드 약 2.8Mbps, CPU 약 14%p가 늘었다.
 - P2P가 한계를 넘으면 일부가 아니라 전원의 화면이 끊겼다. 8명일 때 정상 시청자는 세 회차 모두
@@ -95,7 +95,7 @@ P2P 1회차는 8명에서 FPS가 10 아래로 떨어져 10명을 측정하지 �
 
 | P2P 8명 | MediaMTX 8명 |
 | --- | --- |
-| ![P2P 작업 관리자](images/live-stream/s1-p2p-8-taskmgr.png) | ![MediaMTX 작업 관리자](images/live-stream/s1-mediamtx-8-taskmgr.png) |
+| ![P2P 작업 관리자](s1-p2p-8-taskmgr.png) | ![MediaMTX 작업 관리자](s1-mediamtx-8-taskmgr.png) |
 
 *시청자 8명일 때 송출 PC의 작업 관리자다. P2P는 CPU가 100%에 붙어 있고 MediaMTX는 여유가 있다.
 오른쪽 그래프 끝의 급등은 화면을 캡처하면서 생긴 것으로, 측정값에는 포함되지 않는다.*
@@ -106,13 +106,13 @@ P2P 1회차는 8명에서 FPS가 10 아래로 떨어져 10명을 측정하지 �
 
 시청자 20명일 때 MediaMTX 서버는 53.8Mbps를 내보냈다.
 
-[미디어 서버 부하 전체 결과 보기](enshora-live-stream-benchmark-details.md#미디어-서버의-부하)
+[미디어 서버 부하 전체 결과 보기](details.md#미디어-서버의-부하)
 
 ### 2. 송출 회선 제한
 
 송출 Chrome의 업로드를 5Mbps로 제한했다.
 
-![시청자 1명이 받는 영상](images/live-stream/s2-bitrate.png)
+![시청자 1명이 받는 영상](s2-bitrate.png)
 
 *P2P는 시청자가 늘수록 1명이 받는 영상의 양이 줄어 화질이 떨어지고, MediaMTX는 그대로 유지된다.*
 
@@ -122,7 +122,7 @@ P2P 1회차는 8명에서 FPS가 10 아래로 떨어져 10명을 측정하지 �
 | 720p 유지 | 100% | **0%** | **100%** | 100% |
 | 정상 회차 | 3/3 | **0/3** | **3/3** | 3/3 |
 
-[인원별 전체 결과 보기](enshora-live-stream-benchmark-details.md#2-송출-회선-제한)
+[인원별 전체 결과 보기](details.md#2-송출-회선-제한)
 
 P2P는 한정된 업로드를 시청자가 나눠 가져 화질이 낮아졌다. FPS는 유지됐지만 5명일 때는 전원이
 540p 이하였다. 이 구간의 송출 CPU는 70% 미만이어서 CPU가 아닌 회선 때문에 생긴 한계다.
@@ -138,7 +138,7 @@ P2P는 한정된 업로드를 시청자가 나눠 가져 화질이 낮아졌다.
 | 나머지 4명 | 모두 정상 | 모두 정상 |
 | 송출 CPU | 71.4% | 24.3% |
 
-[전체 결과 보기](enshora-live-stream-benchmark-details.md#3-회선이-느린-시청자)
+[전체 결과 보기](details.md#3-회선이-느린-시청자)
 
 - P2P는 시청자마다 따로 인코딩해 느린 시청자에게만 화질을 360p로 낮춰 보냈다.
 - MediaMTX는 2.5Mbps 영상을 모두에게 그대로 보낸다. 느린 시청자는 다 받지 못해 화면이 멈췄지만
@@ -164,9 +164,9 @@ P2P는 한정된 업로드를 시청자가 나눠 가져 화질이 낮아졌다.
 - **송출 권한:** 허용된 사용자만 MediaMTX에 송출할 수 있게 한다.
 - **서버 한계 확인:** MediaMTX를 별도 장비에 두고 다시 측정한다.
 
-자세한 내용은 [정식 도입 때 확인할 사항](enshora-live-stream-benchmark-details.md#정식-도입-때-확인할-사항)에 정리했다.
+자세한 내용은 [정식 도입 때 확인할 사항](details.md#정식-도입-때-확인할-사항)에 정리했다.
 
 ## 더 보기
 
-- [다시 측정하는 방법](enshora-live-stream-benchmark-details.md#다시-측정하는-방법)
-- [회차별 CSV](enshora-live-stream-rounds.csv)
+- [다시 측정하는 방법](details.md#다시-측정하는-방법)
+- [회차별 CSV](rounds.csv)

@@ -87,13 +87,14 @@ mlo-03-p3-team2/
 │   ├── admin/        # 관리자 API (:8100, 스타터)
 │   ├── video/        # 숏클립·다시보기 API (:8200, 스타터)
 │   └── live/         # 라이브 송출·실시간 API (:8000 단독 서버, 스타터)
-├── frontend/         # Vue 3 + Vite
+├── frontend/         # Vue 3 + Vite (OpenDesign 명세서: DESIGN.md)
 │   └── src/
 │       ├── features/ # auth, live, ...
 │       ├── pages/
 │       └── shared/
 ├── infra/            # HAProxy, Nginx, Jenkinsfile, VM 부트스트랩 스크립트
-├── docs/             # 번호순 프로젝트 문서 (docs/README.md부터 읽기)
+├── scripts/          # 운영·데이터 스크립트 (db/, shorts/)
+├── docs/             # 번호순 프로젝트 문서 및 부하테스트 증거물 (docs/README.md부터 읽기)
 ├── meetings/         # 데일리 회의록
 └── AGENTS.md         # 개발 규칙
 ```

@@ -23,7 +23,7 @@ FastAPI 검색 엔드포인트를 통해 MariaDB와 Elasticsearch를 원본 29,7
 | 요청 패턴 | 가상 사용자 10·30·50명, 목표 사용자 수에 도달한 뒤 약 30초씩 각 3회 |
 | 지연 시간 | Locust에서 HTTP 요청을 보낸 시점부터 응답 본문을 받은 시점까지 측정 |
 
-[Locust 시나리오](../../tests/load/product_search.py)의 `--search-engine es`와
+[Locust 시나리오](../../../tests/load/product_search.py)의 `--search-engine es`와
 `--search-engine mariadb`를 각각 사용했다. 두 시나리오 모두 가상 사용자가 8개 키워드를
 같은 순서로 순환했다.
 
@@ -35,7 +35,7 @@ FastAPI 검색 엔드포인트를 통해 MariaDB와 Elasticsearch를 원본 29,7
 
 1차 증식 때 MariaDB `enshora`의 원본 중 초기 색인에 없던 27건과 합성 상품 70,204건을
 색인했다. 2차에는 합성 상품 100,000건을 더해 MariaDB의 200,000건과 구성을 맞췄다.
-합성 상품은 [검색 데이터 생성 스크립트](../../tests/load/seed_search.py)의 배치 생성
+합성 상품은 [검색 데이터 생성 스크립트](../../../tests/load/seed_search.py)의 배치 생성
 로직으로 준비했다. 적재할 때마다 문서 수와 합성 상품 수를 확인했다.
 
 MariaDB는 모든 단계에서 200,000건이 저장된 `enshora.live_products`를 조회했다.
@@ -84,9 +84,9 @@ P95가 88~170ms였다.
   순서가 달라질 수 있다.
 - 합성 상품을 추가하면서 전체 문서 수와 검색어 분포가 함께 달라졌다. 회차별 변동도
   있어 규모별 차이는 이번 데이터와 실행 환경에서의 관측값으로 해석한다.
-- [이전 검색 부하테스트](enshora-search-benchmark.md)는 상품명과 방송 제목을 함께
+- [이전 검색 부하테스트](legacy-benchmark.md)는 상품명과 방송 제목을 함께
   검색했다. 이번 API는 상품명을 검색하므로 두 문서의 측정 조건이 다르다.
 
-[Elasticsearch 회차별 CSV](enshora-search-api-elasticsearch-rounds.csv) ·
-[MariaDB 29,769·100,000건 회차별 CSV](enshora-search-api-mariadb-scoped-rounds.csv) ·
-[MariaDB 200,000건 회차별 CSV](enshora-search-api-mariadb-200000-rounds.csv)
+[Elasticsearch 회차별 CSV](elasticsearch-rounds.csv) ·
+[MariaDB 29,769·100,000건 회차별 CSV](mariadb-scoped-rounds.csv) ·
+[MariaDB 200,000건 회차별 CSV](mariadb-200000-rounds.csv)

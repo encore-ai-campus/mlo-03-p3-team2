@@ -10,6 +10,7 @@ Vue 3와 Vue Router로 만든 단일 페이지 앱입니다. 진입점은 `index
 | `src/features/auth/` | 로그인, 회원가입, 세션 |
 | `src/shared/` | 여러 기능이 함께 쓰는 컴포넌트, 컴포저블, 유틸 |
 | `src/styles/` | 전역 스타일 |
+| `DESIGN.md` | OpenDesign 기준 디자인 시스템 명세서 ([한글판](../docs/04-design-system.md)) |
 
 ## 실행
 

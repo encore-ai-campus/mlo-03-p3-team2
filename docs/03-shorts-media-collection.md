@@ -85,10 +85,10 @@
 
 ## 4. 백엔드·프론트엔드 연동 (`manifest.json`)
 
-- **환경변수** (`backend/.env.example` 참고):
+- **환경변수** (서비스별 `.env`에서 설정, 예: `backend/video/.env` 또는 `backend/user/.env`):
   - `TEMP_SHORTS_MANIFEST_PATH=/srv/media/shorts/pixabay/manifest.json`
   - `TEMP_SHORTS_MEDIA_BASE_URL=/media/shorts/pixabay`
-- **API 엔드포인트** (`backend/app/live/temp_shorts_router.py`):
+- **API 엔드포인트** (임시 쇼츠 서빙 기준):
   - `GET /api/temp/shorts` (선택 파라미터: `shuffle=true|false`, `limit=1..200`)
   - 응답 헤더에 `Cache-Control: no-store`를 설정해 캐싱을 방지하며, `shuffle=true`(기본값 `false`)와 `limit`를 조합하면 매 요청마다 무작위 목록을 받을 수 있습니다.
   - 매 요청마다 `manifest.json`을 읽으므로 `manifest.json`만 갱신하면 FastAPI 재시작 없이 즉시 반영됩니다.

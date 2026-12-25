@@ -54,15 +54,9 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 ![시스템 아키텍처](docs/images/architecture.png)
 
 - **요청 흐름(실선)**: HAProxy가 브라우저의 HTTPS 요청을 받습니다. Vue 화면 파일은
-  Nginx Blue/Green으로 보내고, API 요청은 경로에 따라 각 FastAPI 서비스로 전달합니다.
-- **서비스와 저장소**: 회원·상품 서비스는 회원과 상품 API 및 방송 검색을 담당합니다.
-  관리자(`/api/admin`), 다시보기·쇼츠(`/api/video`), 실시간 영상(`/api/live/`)은 별도 서비스가 담당합니다.
-  네 서비스는 각각 `enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live` 전용
-  MariaDB 서버를 사용합니다. Blue/Green 인스턴스는 각 서비스의 전용 DB를 공유합니다.
-  실시간 영상 서비스는 전용 FastAPI 인스턴스를 사용합니다.
-- **상품 데이터 연동 설계(점선)**: 상품과 Outbox 이벤트를 같은 트랜잭션에 저장합니다.
-  Outbox Relay가 이벤트를 Kafka의 `product-events` 토픽으로 보내면 상세 컨슈머가 MongoDB를,
-  검색 컨슈머가 Elasticsearch 색인을 갱신합니다. 상품 상세·검색 API 연결은 예정입니다.
+  Nginx Blue/Green으로 보내고, API 요청(`/api/*`)은 현재 FastAPI `user`(`:8000`) Blue/Green으로 전달합니다.
+- **서비스와 저장소**: `backend/`는 4개 독립 FastAPI 서비스로 구성됩니다. 시스템 전반·이용자 핵심 API(`user:8000`)가 현재 운영·Jenkins 자동 배포 대상이며, 관리자(`admin:8100`)·숏클립·다시보기(`video:8200`)는 같은 FastAPI Blue/Green 서버에서 서비스별 독립 `.venv`로 확장하고 라이브 송출(`live:8000`)은 HAProxy 서버에 단독 배포하는 구조입니다(현재 `admin`·`video`·`live`는 스타터 상태). 현재 `v2` 기본 스키마는 [backend/user/sql/001_schema.sql](backend/user/sql/001_schema.sql)(단일 `enshora` DB)이며, 향후 동일 MariaDB 서버 안에서 서비스별 논리 DB(`enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live`)로 분리하는 설계([docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md))를 따릅니다.
+- **데이터 파이프라인(점선)**: Hadoop + Kafka(4.4.0 KRaft, ZooKeeper 미사용) + Spark를 핵심 파이프라인으로 구성하며, MongoDB와 Elasticsearch(9.6.0) + Logstash(TLS 키스토어 연동)를 검색·로그·상세 저장소로 활용합니다.
 - **라이브 영상 전송 계획(점선)**: 송출 브라우저가 MediaMTX로 영상과 음성을 보내면,
   MediaMTX가 시청 브라우저로 WebRTC 스트림을 전달하도록 구성할 예정입니다.
 - **배포 흐름(점선)**: 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 합쳐지면 Jenkins가 해당
@@ -74,9 +68,10 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 | 구분 | 기술 |
 | --- | --- |
 | Frontend | Vue 3, Vue Router, Vite |
-| Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic |
+| Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy Core Raw SQL |
 | 실시간 | WebSocket(채팅), WebRTC(영상) |
-| Database | MariaDB |
+| Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 + Logstash |
+| Data Pipeline | Kafka 4.4 (KRaft), Hadoop, Spark |
 | Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
 | 협업 | GitHub, Discord 알림 |
 
@@ -86,21 +81,19 @@ Enshora는 이용자와 관리자 각각에게 필요한 정보를 제공합니�
 
 ```
 mlo-03-p3-team2/
-├── backend/          # FastAPI 서버
-│   ├── app/
-│   │   ├── auth/     # 회원가입·로그인
-│   │   ├── live/     # 라이브 방송·상품
-│   │   ├── core/     # 설정, 보안, 공통 예외
-│   │   └── db/       # DB 연결
-│   ├── migrations/   # Alembic
-│   ├── tests/
-│   └── docs/         # API 문서
+├── backend/          # 서비스별 독립 FastAPI (각 폴더별 requirements.txt·.env 관리)
+│   ├── README.md     # 백엔드 실행·검증 안내
+│   ├── user/         # 이용자·핵심 API (:8000, sql/001_schema.sql, tests/)
+│   ├── admin/        # 관리자 API (:8100, 스타터)
+│   ├── video/        # 숏클립·다시보기 API (:8200, 스타터)
+│   └── live/         # 라이브 송출·실시간 API (:8000 단독 서버, 스타터)
 ├── frontend/         # Vue 3 + Vite
 │   └── src/
 │       ├── features/ # auth, live, ...
 │       ├── pages/
 │       └── shared/
-├── docs/             # 프로젝트 문서·이미지
+├── infra/            # HAProxy, Nginx, Jenkinsfile, VM 부트스트랩 스크립트
+├── docs/             # 번호순 프로젝트 문서 (docs/README.md부터 읽기)
 ├── meetings/         # 데일리 회의록
 └── AGENTS.md         # 개발 규칙
 ```

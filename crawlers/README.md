@@ -9,7 +9,7 @@
 ```
 
 실제 적재는 `--dry-run`을 빼고 실행합니다. DB 설정과 `LIVE_PRODUCT_IMAGE_DIR`은
-`backend/.env` 또는 환경변수에서 읽습니다. 이미지 폴더는 절대 경로로 지정합니다.
+`backend/user/.env` 또는 환경변수에서 읽습니다. 이미지 폴더는 절대 경로로 지정합니다.
 
 상품마다 쇼핑몰의 대표 이미지 주소 1개를 `image_url`에 저장합니다. 이미지 파일은 내려받지 않으며,
 주소를 찾지 못한 상품은 이미지 폴더의 방송 공용 이미지를 사용합니다.
@@ -24,5 +24,3 @@ DB를 읽기만 하고 갱신할 개수를 보여줍니다. 오아시스는 상�
 .\.venv\Scripts\python.exe -m crawlers.import_cjthemarket --images-only --pages 7 --dry-run
 .\.venv\Scripts\python.exe -m crawlers.import_kurly --images-only --pages 45 --dry-run
 ```
-
-[컬리 적재 옵션](../backend/docs/live-kurly-import.md)

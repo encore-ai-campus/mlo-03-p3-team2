@@ -1,6 +1,6 @@
 # MongoDB 상품 이벤트 컨슈머
 
-FastAPI가 발행하는 [상품 이벤트](../../backend/docs/product-events.md)를 구독합니다.
+FastAPI가 Kafka 토픽(`product-events`)으로 발행하는 상품 이벤트를 구독합니다.
 등록·수정 이벤트의 `after` 전체를 `after.id`와 같은 값의 MongoDB `_id`로 upsert합니다.
 MongoDB 쓰기 성공을 확인하면 해당 메시지의 Kafka 오프셋을 동기 커밋합니다.
 

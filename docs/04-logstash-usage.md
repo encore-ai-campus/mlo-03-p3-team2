@@ -88,3 +88,23 @@ logstash -f "$HOME/logstash/pipeline_01.conf"
 - 쓰기 권한 오류가 나면 `type logstash`와 `ls -ld ~/logstash/{data,logs}`로
   실제 사용 경로와 소유자를 확인한다.
 - 문법 오류가 나면 `-t` 출력의 행과 열을 기준으로 따옴표와 중괄호 짝을 확인한다.
+
+---
+
+## Elasticsearch 9.6.0 TLS 연동 (`05-es.sh` 자동 구성)
+
+운영·테스트 VM(`192.168.0.170`)에서는 [infra/vm-bootstrap/roles/05-es.sh](../infra/vm-bootstrap/roles/05-es.sh)가 Elasticsearch 9.6.0과 Logstash를 함께 설치합니다. `ES_PASSWORD`를 함께 전달해 실행하면 HTTPS 키스토어 연동과 파이프라인 기동까지 자동으로 구성됩니다(`ES_PASSWORD` 미지정 시 파이프라인 생성·기동은 생략).
+
+- **인증서·비밀번호 관리**:
+  - Elasticsearch CA 인증서(`/etc/elasticsearch/certs/http_ca.crt`)를 `/etc/logstash/certs/http_ca.crt`(`logstash:logstash`, `0640`)로 복사합니다.
+  - `ES_PASSWORD`를 전달하면 `/etc/logstash/logstash.keystore`(`chmod 600`)에 저장해 파이프라인 설정 파일에 평문 비밀번호가 남지 않습니다.
+- **기본 파이프라인 (`/etc/logstash/conf.d/es-ingest.conf`, `ES_PASSWORD` 지정 시 생성)**:
+  - `http` 입력(`0.0.0.0:8088`, JSON 코덱)으로 이벤트를 받아 로컬 Elasticsearch(`https://127.0.0.1:9200`, `enshora-logs-%{+YYYY.MM.dd}`)에 적재합니다.
+- **동작 확인 (`ES_PASSWORD` 지정 후 기동 완료 기준)**:
+  ```bash
+  curl -fsS -X POST http://127.0.0.1:8088 \
+    -H 'Content-Type: application/json' \
+    -d '{"event":"smoke_test","status":"ok"}'
+  curl -fsS --cacert /etc/elasticsearch/certs/http_ca.crt \
+    -u elastic https://127.0.0.1:9200/enshora-logs-*/_count
+  ```

@@ -5,10 +5,10 @@ MariaDB 서버 한 대에 논리 데이터베이스 네 개를 둔다. 각 FastA
 기준으로, 구현된 화면과 API를 유지하는 데 필요한 테이블만 정의한다.
 [회의록](../meetings/2026-12-24.md) · [DB 생성 SQL 사용 범위](DB/README.md)
 
-DB와 테이블 생성 SQL만 있던 상태에서 `feat/product-detail-rdb-split` 브랜치에 네 API의
-접속 설정, 서비스별 조회·쓰기 경로, 기존 데이터 이관 SQL, 방송 이벤트 조회본 갱신을 추가했다.
-현재 운영·팀 testDB에는 적용하지 않았다. 실행 방법은
-[API별 DB 연결 안내](../backend/docs/service-db-routing.md)를 참고한다.
+DB와 테이블 생성 SQL만 있던 상태에서 네 API의 접속 설정, 서비스별 조회·쓰기 경로,
+기존 데이터 이관 SQL, 방송 이벤트 조회본 갱신 방향을 정리했다. 현재 `v2` 기본 스키마는
+[backend/user/sql/001_schema.sql](../backend/user/sql/001_schema.sql)(단일 `enshora` DB)이며,
+향후 동일 MariaDB 서버(`192.168.0.169`) 내에서 아래 4개 논리 DB로 분리해 적용한다.
 
 ## 1. 서비스별 소유권
 

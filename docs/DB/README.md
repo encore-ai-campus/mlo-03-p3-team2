@@ -2,7 +2,7 @@
 
 [001_create_service_databases.sql](001_create_service_databases.sql)은 `enshora`를 기준으로
 MariaDB 10.11용 DB 네 개와 테이블 아홉 개를 생성한다. [002_migrate_legacy_enshora.sql](002_migrate_legacy_enshora.sql)은 기존 행과 ID를 새 DB로 복사한다.
-[서비스별 설계와 실제 테스트 DB 대조 결과](../service-rdb-boundaries.md)
+[서비스별 설계와 실제 테스트 DB 대조 결과](../01-service-rdb-boundaries.md)
 
 | 서비스 | DB | 원본 테이블 | 조회용 테이블 |
 | --- | --- | --- | --- |

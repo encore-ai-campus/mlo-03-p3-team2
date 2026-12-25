@@ -33,7 +33,7 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | `/live/{방송 번호}` | 방송 시청. 스튜디오에서 켠 방송은 1번부터 번호를 받음 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
 | `/live/115`~`/live/117` | 상시 라이브. 서버 시각에 맞춰 같은 장면을 반복 재생 | `GET /media/live-loops/{파일명}.mp4` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |
-| `/studio` | 제목을 입력하고 새 라이브 송출. 로그인 불필요 | `POST /api/live/broadcasts`, [WebRTC 테스트](../backend/docs/live-webrtc.md) |
+| `/studio` | 제목을 입력하고 새 라이브 송출. 로그인 불필요 | `POST /api/live/broadcasts` |
 | `/login` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup` | 회원가입 | `POST /api/signup` |
 
@@ -49,8 +49,8 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 
 로컬에서 관리자 화면을 보려면 `frontend/.env.local`에 `VITE_ADMIN_HOST=admin.localhost`를 설정하고
 Vite를 다시 시작한 다음 `http://admin.localhost:5173/`을 엽니다. 이용자 화면은 `http://localhost:5173/`입니다.
-가입키는 운영 담당자에게 받아 폼에 직접 입력합니다. 서버 설정은
-[인증 API 문서](../backend/docs/auth.md)를 참고합니다.
+가입키는 운영 담당자에게 받아 폼에 직접 입력합니다. 백엔드 실행과 환경변수 설정은
+[백엔드 안내](../backend/README.md)를 참고합니다.
 
 검색과 상품 상세 화면의 상품 이름, 가격, 이미지는 `live_products` DB 응답을 그대로 표시합니다. 이미지 주소가 없거나 불러오지 못하면 연회색 배경 가운데에 Enshora 글자를 표시합니다.
 

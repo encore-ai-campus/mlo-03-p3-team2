@@ -13,7 +13,7 @@
 | --- | :---: | --- |
 | **총괄 · 인프라 · 테크리드** | 1명 | 아키텍처·`SPEC.md` 기술 리뷰, `infra/`·Jenkins·DB·Kafka·ES·Mongo·Hadoop/Spark, 배포 승인 |
 | **백엔드 개발** | 2명 | `backend/user/`·`admin/`·`video/`·`live/` 구현, 프론트↔백엔드 API 연동, Raw SQL·테스트 |
-| **기획** | 1명 | `INTENT.md` 작성, 화면·기능 요구사항 정리, 인수 조건(AC) 확인, 회의록·문서 관리 |
+| **기획 · 프론트엔드** | 1명 | `INTENT.md` 작성, 화면·기능 요구사항 정리, `frontend/` UI·API 연동, 인수 조건(AC) 확인, 회의록·문서 관리 |
 
 ---
 

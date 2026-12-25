@@ -6,26 +6,19 @@ import argparse
 import logging
 import re
 import time
-from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
-from app.core.errors import AppError
-from app.db.connection import Database
 from pydantic import ValidationError
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-from user.product.product_images import IMAGE_ROUTE, find_broadcast_image
+from sqlalchemy import Connection
+from user.db import Database
+from user.errors import AppError
 
-from crawlers.config import load_settings
-from crawlers.image_update import product_images, update_images
-from crawlers.storage import Product, clean_image_url, write_rows
-
-if TYPE_CHECKING:
-    from pathlib import Path
-
-    from sqlalchemy import Connection
+from scripts.crawlers.config import load_settings
+from scripts.crawlers.image_update import product_images, update_images
+from scripts.crawlers.storage import Product, clean_image_url
+from scripts.crawlers.storage import save_products as save_category_products
 
 ORIGIN = "https://www.cjthemarket.com"
 CATEGORY_PATH = "/the/product/category-product-list"
@@ -171,39 +164,16 @@ def collect_products(categories: list[str], pages: int) -> dict[str, list[Produc
 def save_products(
     connection: Connection,
     categories: dict[str, list[Product]],
-    image_dir: Path,
     *,
     copies: int | None = None,
 ) -> int:
-    rows: list[dict[str, str | int]] = []
-    for code, products in categories.items():
-        if not products:
-            continue
-        broadcast_id = BROADCAST_IDS[code]
-        broadcast_key = connection.execute(
-            text("SELECT broadcast_key FROM live_broadcasts WHERE id = :id FOR UPDATE"),
-            {"id": broadcast_id},
-        ).scalar_one_or_none()
-        if not broadcast_key:
-            raise ValueError(
-                f"live_broadcasts에서 방송 ID {broadcast_id}를 찾지 못했습니다."
-            )
-        find_broadcast_image(image_dir, broadcast_id)
-        broadcast_image_url = "/api/products" + IMAGE_ROUTE.format(
-            broadcast_id=broadcast_id
-        )
-        rows.extend(
-            {
-                "product_key": f"cjthemarket:{broadcast_id}:{product.source_id}",
-                "broadcast_id": broadcast_id,
-                "broadcast_key": broadcast_key,
-                "name": product.name,
-                "price": product.price,
-                "image_url": product.image_url or broadcast_image_url,
-            }
-            for product in products
-        )
-    return write_rows(connection, rows, copies)
+    return save_category_products(
+        connection,
+        categories,
+        copies=copies,
+        category_keys=BROADCAST_IDS,
+        source="cjthemarket",
+    )
 
 
 def main() -> int:
@@ -263,22 +233,18 @@ def main() -> int:
                     )
             return 0
 
-        settings = load_settings()
-        if settings.live_product_image_dir is None:
-            raise ValueError("LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정해 주세요.")
-        database = Database(settings)
+        database = Database(load_settings())
         try:
-            with database.get_engine().begin() as connection:
+            with database.connect() as connection, connection.begin():
                 count = save_products(
                     connection,
                     products,
-                    settings.live_product_image_dir,
                     copies=args.copies,
                 )
         finally:
             database.dispose()
         LOGGER.info("상품 %s개 적재 완료", count)
-    except (AppError, SQLAlchemyError, ValidationError):
+    except (AppError, ValidationError):
         LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
         return 1
     except (OSError, ValueError) as exc:

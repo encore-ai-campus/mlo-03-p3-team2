@@ -1,14 +1,11 @@
 import sys
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
-from app.core.config import Settings
-from app.main import create_app
-from httpx import ASGITransport, AsyncClient
+from sqlalchemy import Connection, text
 
-from crawlers import import_kurly
-from crawlers.import_kurly import Product, parse_card, save_products
+from scripts.crawlers import import_kurly
+from scripts.crawlers.import_kurly import Product, parse_card, save_products
 
 
 def test_parses_fixed_and_starting_sale_prices() -> None:
@@ -35,23 +32,21 @@ def test_keeps_only_storable_image_url(image_url: str, expected: str | None) -> 
     assert product.image_url == expected
 
 
-def test_saves_source_image_and_falls_back_to_broadcast_image(tmp_path: Path) -> None:
-    (tmp_path / "12_907_vegetable.png").touch()
-    connection = Mock()
-    connection.execute.return_value.scalar_one_or_none.return_value = 12
+def test_saves_source_image_and_falls_back_to_broadcast_image(conn: Connection) -> None:
     source_image = "https://image.test/1.jpg"
-
     save_products(
-        connection,
-        {"907": [Product("1", "감자", 3900, source_image), Product("2", "양파", 4900)]},
-        tmp_path,
+        conn,
+        {
+            "907": [
+                Product("1", "감자", 3900, source_image),
+                Product("2", "양파", 4900),
+            ],
+            "908": [Product("3", "사과", 5000)],
+        },
     )
-
-    rows = connection.execute.call_args.args[1]
-    assert [row["image_url"] for row in rows] == [
-        source_image,
-        "/api/products/images/12",
-    ]
+    assert conn.execute(
+        text("SELECT image_url FROM products ORDER BY id")
+    ).scalars().all() == [source_image, "https://image.test/1", None]
 
 
 def test_uses_lowest_valid_sale_price() -> None:
@@ -93,9 +88,9 @@ def test_newest_page_stops_at_first_existing_product(
     )
 
 
-def test_no_sql_insert_when_every_category_stops_immediately(tmp_path: Path) -> None:
+def test_no_sql_insert_when_every_category_stops_immediately() -> None:
     connection = Mock()
-    save_products(connection, {"907": [], "912": []}, tmp_path)
+    save_products(connection, {"907": [], "912": []})
     connection.execute.assert_not_called()
 
 
@@ -159,37 +154,36 @@ def test_full_page_range_skips_existing_and_keeps_following_product(
     assert not reached_existing
 
 
-def test_uses_real_broadcast_id_and_reuses_image_for_sql_insert(tmp_path: Path) -> None:
-    (tmp_path / "06_907_unused.png").touch()
-    (tmp_path / "12_907_vegetable.png").touch()
-    connection = Mock()
-    connection.execute.return_value.scalar_one_or_none.return_value = 12
-
+def test_reimport_preserves_source_image_and_display_order(conn: Connection) -> None:
     save_products(
-        connection,
-        {"907": [Product("123", "감자", 3900), Product("456", "양파", 4900)]},
-        tmp_path,
+        conn, {"907": [Product("123", "감자", 3900, "https://image.test/source")]}
     )
-
-    assert connection.execute.call_args_list[0].args[1] == {
-        "key": "KURLY_907_VEGETABLE"
+    save_products(
+        conn, {"907": [Product("456", "양파", 4900), Product("123", "햇감자", 4100)]}
+    )
+    assert import_kurly.load_existing_product_ids(conn, ["907", "908"]) == {
+        "907": {"123", "456"},
+        "908": set(),
     }
-    sql, rows = connection.execute.call_args.args
-    assert "INSERT INTO live_products" in str(sql)
-    assert [row["product_key"] for row in rows] == ["kurly:12:123", "kurly:12:456"]
-    assert [row["image_url"] for row in rows] == ["/api/products/images/12"] * 2
+    assert conn.execute(
+        text("""
+        SELECT   p.product_key
+               , p.name
+               , p.list_price
+               , p.image_url
+               , bp.display_order
+        FROM     products p
+        JOIN     broadcast_products bp
+        ON       bp.product_id   = p.id
+        WHERE    bp.broadcast_id = 1
+        ORDER BY bp.display_order
+    """)
+    ).all() == [
+        ("kurly:1:123", "햇감자", 4100, "https://image.test/source", 1),
+        ("kurly:1:456", "양파", 4900, "https://image.test/1", 2),
+    ]
 
 
-@pytest.mark.anyio
-async def test_serves_image_by_exact_broadcast_prefix(tmp_path: Path) -> None:
-    (tmp_path / "01_category.png").write_bytes(b"image one")
-    (tmp_path / "10_category.png").write_bytes(b"image ten")
-    app = create_app(Settings(live_product_image_dir=tmp_path))
-    async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
-    ) as client:
-        found = await client.get("/api/products/images/1")
-        missing = await client.get("/api/products/images/2")
-    assert found.status_code == 200
-    assert found.content == b"image one"
-    assert missing.status_code == 404
+def test_missing_broadcast_raises(conn: Connection) -> None:
+    with pytest.raises(ValueError, match="KURLY_909_SEAFOOD"):
+        save_products(conn, {"909": [Product("1", "생선", 3900)]})

@@ -3,11 +3,11 @@
 import logging
 from collections.abc import Callable, Iterable
 
-from app.db.connection import Database
 from sqlalchemy import Connection, text
+from user.db import Database
 
-from crawlers.config import load_settings
-from crawlers.storage import Product
+from scripts.crawlers.config import load_settings
+from scripts.crawlers.storage import Product
 
 LOGGER = logging.getLogger(__name__)
 
@@ -29,7 +29,7 @@ def load_broadcast_ids(
     broadcast_ids = {}
     for code, broadcast_key in category_keys.items():
         broadcast_id = connection.execute(
-            text("SELECT id FROM live_broadcasts WHERE broadcast_key = :key"),
+            text("SELECT id FROM broadcasts WHERE route_key = :key"),
             {"key": broadcast_key},
         ).scalar_one_or_none()
         if broadcast_id is None:
@@ -42,10 +42,20 @@ def load_stored_images(
     connection: Connection, source: str, broadcast_id: int
 ) -> dict[str, str | None]:
     prefix = f"{source}:{broadcast_id}:"
+    # 방송 썸네일은 원 상품 이미지가 없는 것으로 집계합니다.
     rows = connection.execute(
         text(
-            "SELECT product_key, image_url FROM live_products "
-            "WHERE broadcast_id = :broadcast_id AND product_key LIKE :pattern"
+            """
+            SELECT   p.product_key
+                   , NULLIF(p.image_url, b.thumbnail_url)
+            FROM     products p
+            JOIN     broadcast_products bp
+            ON       bp.product_id   = p.id
+            JOIN     broadcasts b
+            ON       b.id            = bp.broadcast_id
+            WHERE    bp.broadcast_id = :broadcast_id
+            AND      p.product_key LIKE :pattern
+            """
         ),
         {"broadcast_id": broadcast_id, "pattern": f"{prefix}%"},
     )
@@ -57,8 +67,11 @@ def save_images(
 ) -> None:
     connection.execute(
         text(
-            "UPDATE live_products SET image_url = :image_url "
-            "WHERE product_key = :product_key"
+            """
+            UPDATE   products
+            SET      image_url   = :image_url
+            WHERE    product_key = :product_key
+            """
         ),
         [
             {
@@ -82,13 +95,12 @@ def update_images(
     """카테고리마다 따로 저장해 중간에 실패해도 앞선 결과를 남깁니다."""
     database = Database(load_settings())
     try:
-        engine = database.get_engine()
         if broadcast_ids is None:
-            with engine.connect() as connection:
+            with database.connect() as connection:
                 broadcast_ids = load_broadcast_ids(connection, category_keys or {})
         for code in categories:
             broadcast_id = broadcast_ids[code]
-            with engine.connect() as connection:
+            with database.connect() as connection:
                 stored = load_stored_images(connection, source, broadcast_id)
             if not stored:
                 LOGGER.info("%s 카테고리에 저장된 상품이 없어 건너뜁니다.", code)
@@ -101,7 +113,7 @@ def update_images(
                 if source_id in stored and stored[source_id] != image_url
             }
             if changed and not dry_run:
-                with engine.begin() as connection:
+                with database.connect() as connection, connection.begin():
                     save_images(connection, source, broadcast_id, changed)
             missing = sum(
                 not (url or "").startswith("https://")

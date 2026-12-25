@@ -94,7 +94,7 @@ mlo-03-p3-team2/
 │       └── shared/
 ├── infra/            # 인프라 구성·배포 (infra/README.md부터 읽기: VM 부트스트랩·HAProxy·Nginx·MediaMTX·Jenkins)
 ├── pipeline/         # 데이터 파이프라인 워커·잡 (pipeline/README.md부터 읽기: MongoDB 컨슈머·Logstash, 향후 Hadoop·Spark)
-├── scripts/          # 운영·데이터 스크립트 (db/, shorts/)
+├── scripts/          # 운영·데이터 수집 스크립트 (crawlers/, db/, shorts/)
 ├── docs/             # 번호순 프로젝트 문서 및 부하테스트 증거물 (docs/README.md부터 읽기)
 ├── meetings/         # 데일리 회의록
 └── AGENTS.md         # 개발 규칙

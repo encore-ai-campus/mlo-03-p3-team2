@@ -10,14 +10,13 @@ from typing import TYPE_CHECKING
 from urllib.robotparser import RobotFileParser
 
 import httpx
-from app.core.errors import AppError
-from app.db.connection import Database
 from pydantic import ValidationError
-from sqlalchemy.exc import SQLAlchemyError
+from user.db import Database
+from user.errors import AppError
 
-from crawlers.config import load_settings
-from crawlers.image_update import update_images
-from crawlers.storage import Product, clean_image_url, save_products
+from scripts.crawlers.config import load_settings
+from scripts.crawlers.image_update import update_images
+from scripts.crawlers.storage import Product, clean_image_url, save_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -224,18 +223,12 @@ def main() -> int:
             )
             return 0
         if count:
-            settings = load_settings()
-            if settings.live_product_image_dir is None:
-                raise ValueError(
-                    "LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정해 주세요."
-                )
-            database = Database(settings)
+            database = Database(load_settings())
             try:
-                with database.get_engine().begin() as connection:
+                with database.connect() as connection, connection.begin():
                     save_products(
                         connection,
                         products,
-                        settings.live_product_image_dir,
                         copies=args.copies,
                         category_keys=CATEGORY_KEYS,
                         source="oasis",
@@ -243,7 +236,7 @@ def main() -> int:
             finally:
                 database.dispose()
         LOGGER.info("상품 %s개 적재 완료", count * (args.copies or 1))
-    except (AppError, SQLAlchemyError, ValidationError):
+    except (AppError, ValidationError):
         LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
         return 1
     except (OSError, ValueError, httpx.HTTPError) as exc:

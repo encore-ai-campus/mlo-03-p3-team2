@@ -6,22 +6,25 @@ import argparse
 import logging
 import re
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
-from app.core.errors import AppError
-from app.db.connection import Database
 from pydantic import ValidationError
-from sqlalchemy import Connection, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy import Connection
+from user.db import Database
+from user.errors import AppError
 
-from crawlers.config import load_settings
-from crawlers.image_update import product_images, update_images
-from crawlers.storage import Product, clean_image_url
-from crawlers.storage import save_products as save_category_products
+from scripts.crawlers.config import load_settings
+from scripts.crawlers.image_update import (
+    load_broadcast_ids,
+    load_stored_images,
+    product_images,
+    update_images,
+)
+from scripts.crawlers.storage import Product, clean_image_url
+from scripts.crawlers.storage import save_products as save_category_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -237,38 +240,24 @@ def collect_products(
 def load_existing_product_ids(
     connection: Connection, categories: list[str]
 ) -> dict[str, set[str]]:
-    existing_by_category = {}
-    for code in categories:
-        broadcast_key = CATEGORY_KEYS[code]
-        broadcast_id = connection.execute(
-            text("SELECT id FROM live_broadcasts WHERE broadcast_key = :key"),
-            {"key": broadcast_key},
-        ).scalar_one_or_none()
-        if broadcast_id is None:
-            raise ValueError(f"방송 키 {broadcast_key}를 찾지 못했습니다.")
-        prefix = f"kurly:{broadcast_id}:"
-        keys = connection.execute(
-            text(
-                "SELECT product_key FROM live_products "
-                "WHERE broadcast_id = :broadcast_id AND product_key LIKE :pattern"
-            ),
-            {"broadcast_id": broadcast_id, "pattern": f"{prefix}%"},
-        ).scalars()
-        existing_by_category[code] = {key.removeprefix(prefix) for key in keys}
-    return existing_by_category
+    ids = load_broadcast_ids(
+        connection, {code: CATEGORY_KEYS[code] for code in categories}
+    )
+    return {
+        code: set(load_stored_images(connection, "kurly", id_))
+        for code, id_ in ids.items()
+    }
 
 
 def save_products(
     connection: Connection,
     products: dict[str, list[Product]],
-    image_dir: Path,
     *,
     copies: int | None = None,
 ) -> None:
     save_category_products(
         connection,
         products,
-        image_dir,
         copies=copies,
         category_keys=CATEGORY_KEYS,
         source="kurly",
@@ -351,15 +340,11 @@ def main() -> int:
                 for product in items[:2]:
                     LOGGER.info("%s | %s | %s원", code, product.name, product.price)
         else:
-            settings = load_settings()
-            if settings.live_product_image_dir is None:
-                raise ValueError("LIVE_PRODUCT_IMAGE_DIR에 이미지 폴더를 설정하세요.")
-            database = Database(settings)
+            database = Database(load_settings())
             try:
-                engine = database.get_engine()
                 existing_by_category = {}
                 if args.copies is None and not args.update_existing:
-                    with engine.connect() as connection:
+                    with database.connect() as connection:
                         existing_by_category = load_existing_product_ids(
                             connection, categories
                         )
@@ -371,11 +356,10 @@ def main() -> int:
                     continue_past_existing=args.continue_past_existing,
                 )
                 if any(products.values()):
-                    with engine.begin() as connection:
+                    with database.connect() as connection, connection.begin():
                         save_products(
                             connection,
                             products,
-                            settings.live_product_image_dir,
                             copies=args.copies,
                         )
             finally:
@@ -384,8 +368,8 @@ def main() -> int:
                 "상품 %s건 적재 완료",
                 sum(map(len, products.values())) * (args.copies or 1),
             )
-    except (AppError, SQLAlchemyError, ValidationError):
-        LOGGER.error("DB 적재 실패. 접속 설정과 확장 스키마를 확인하세요.")
+    except (AppError, ValidationError):
+        LOGGER.error("DB 적재 실패. 접속 설정과 테이블 스키마를 확인하세요.")
         return 1
     except (OSError, ValueError) as exc:
         LOGGER.error("%s", exc)

@@ -13,12 +13,12 @@
         -SwitchToBridged
 
 .EXAMPLE
-    # 2) 공통 세팅 + FastAPI 역할까지 한 번에 설치
+    # 2) 공통 세팅 + v2 FastAPI 역할까지 한 번에 설치
     $env:VM_PASSWORD = "<비밀번호>"
     .\infra\vm-bootstrap\bootstrap-vm.ps1 `
-        -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\fastapi-03\fastapi-03.vmx" `
-        -Ip "192.168.0.173" `
-        -VmHostname "fastapi-live" `
+        -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\fastapi-01\fastapi-01.vmx" `
+        -Ip "192.168.0.167" `
+        -VmHostname "fastapi-01" `
         -Role "fastapi" `
         -SwitchToBridged
 #>
@@ -219,6 +219,13 @@ if ($Role -ne "none") {
     Write-Host "[3/4] 역할 스크립트($roleFile) 전송 및 실행..." -ForegroundColor Cyan
     Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$roleFile") | Out-Null
 
+    if ($Role -eq "db") {
+        $schemaSql = Join-Path $repoRoot "backend\user\sql\001_schema.sql"
+        if (Test-Path -LiteralPath $schemaSql -PathType Leaf) {
+            Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $schemaSql, "/tmp/vm-bootstrap/001_schema.sql") | Out-Null
+        }
+    }
+
     if ($Role -eq "haproxy") {
         $haproxyCfg = Join-Path (Join-Path $repoRoot "infra\haproxy") "haproxy.cfg"
         if (Test-Path -LiteralPath $haproxyCfg) {
@@ -248,7 +255,7 @@ if ($Role -ne "none") {
 
     $roleCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
-for f in /tmp/vm-bootstrap/haproxy.cfg /tmp/vm-bootstrap/nginx.conf /tmp/vm-bootstrap/default; do [ -f "`$f" ] && sed -i 's/\r$//' "`$f"; done
+for f in /tmp/vm-bootstrap/haproxy.cfg /tmp/vm-bootstrap/nginx.conf /tmp/vm-bootstrap/default /tmp/vm-bootstrap/001_schema.sql; do [ -f "`$f" ] && sed -i 's/\r$//' "`$f"; done
 chmod +x /tmp/vm-bootstrap/$roleFile
 $envBlock
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > /tmp/vm-bootstrap/role.log 2>&1

@@ -20,7 +20,7 @@ infra/jenkins/
 2. **Check Label**: `.github/workflows/merge-labels.yml`이 같은 저장소의 `main` 머지 커밋에 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `backend-frontend`, `none`) 태그를 `HEAD`에서 확인합니다.
    - 태그가 늦게 도착할 수 있어 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
    - 백엔드는 `backend` 또는 `backend-frontend`, 프론트엔드는 `frontend` 또는 `backend-frontend` 태그가 있을 때만 이후 단계를 실행합니다.
-   - 배포 대상 태그가 `HEAD` 커밋의 PR 번호·제목과 일치하면 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`으로 설정합니다.
+   - 배포 대상 태그의 PR 번호가 `HEAD` 커밋 메시지의 PR 번호와 일치하면 커밋 메시지에서 추출한 제목으로 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`으로 설정합니다.
 3. **Build / Package**: 배포 아티팩트(`release.tar`)를 만듭니다.
 4. **Select Target**: 현재 공개 응답의 운영 색상을 조회해 반대 슬롯(`blue` ↔ `green`)을 `env.TARGET`으로 정합니다.
 5. **Deploy**: Publish Over SSH로 비활성 슬롯에 배포합니다.
@@ -30,11 +30,11 @@ infra/jenkins/
 
 - **패키징**: `git archive --format=tar HEAD:backend > release.tar`
 - **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
-- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 7개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다.
+- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다. (`USER_DB_NAME`은 비워 두고 `DB_NAME=enshora` 단일 DB를 사용합니다.)
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
   - `/srv/fastapi/releases/deploy.XXXXXXXX`에 압축을 풀고 `.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
-  - `enshora-backend.service`의 실행 계정으로 `.venv` 생성 및 `requirements.txt` 설치 후 `/srv/fastapi/current` 심볼릭 링크를 교체하고 서비스를 재시작합니다.
-  - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`, 최초 1회 + 최대 10회 재시도)을 확인한 뒤 HAProxy 전환으로 넘어갑니다.
+  - `enshora-backend.service`(`user.main:app`, 포트 `8000`)의 `User=` 설정 계정(미지정·`root`이면 `nobody`로 폴백)으로 `.venv` 생성 및 `requirements.txt` 설치 후 소유권을 `root:root`로 맞추고 `/srv/fastapi/current` 심볼릭 링크 교체 및 서비스를 재시작합니다.
+  - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`)의 `status == "ok"` 및 `deployment_color == ${TARGET}`을 확인하고, 이어서 `http://127.0.0.1:8000/api/categories`가 HTTP 200 JSON 배열을 반환하는지(MariaDB 연결·스키마 정상 여부)까지 통과해야 HAProxy 전환으로 넘어갑니다.
   - Jenkins 작업 공간과 원격 임시 디렉터리의 `.env`, `release.tar`는 종료 시 삭제합니다.
 
 ## 3. 프론트엔드 (`frontend/Jenkinsfile`)

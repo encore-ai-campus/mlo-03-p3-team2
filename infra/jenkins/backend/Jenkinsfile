@@ -16,7 +16,7 @@ pipeline {
         HAPROXY_SSH = 'mlo-02-haproxy'
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-backend-env'
-        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY'
         APP_ROOT = '/srv/fastapi'
         SERVICE_NAME = 'enshora-backend.service'
         PYTHON_BIN = '/usr/bin/python3.14'
@@ -81,10 +81,7 @@ pipeline {
         stage('Package') {
             when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
-                sh '''
-git archive --format=tar --prefix=tests/load/ \\
-    --add-file=tests/load/product_detail_fanout.py --prefix= HEAD:backend > release.tar
-'''
+                sh 'git archive --format=tar HEAD:backend > release.tar'
             }
         }
 
@@ -174,7 +171,23 @@ install -d -o "\$user" -m 0755 "\$release/.venv"
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
 systemctl restart ${env.SERVICE_NAME}
-curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL}
+health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
+printf '%s' "\$health" | python3 -c '
+import json, sys
+health = json.load(sys.stdin)
+if health.get("status") != "ok" or health.get("deployment_color") != sys.argv[1]:
+    sys.exit("배포 상태 또는 색상이 일치하지 않습니다.")
+' '${env.TARGET}'
+python3 -c '
+import http.client, json, sys
+conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
+conn.request("GET", "/api/categories")
+response = conn.getresponse()
+if response.status != 200:
+    sys.exit(f"/api/categories 조회 실패 (HTTP {response.status})")
+if not isinstance(json.load(response), list):
+    sys.exit("/api/categories 응답이 JSON 배열이 아닙니다.")
+'
 """
                             )]
                         )])

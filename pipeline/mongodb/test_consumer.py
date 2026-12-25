@@ -6,8 +6,8 @@ from confluent_kafka import Consumer, KafkaError, Message, TopicPartition
 from pymongo.collection import Collection
 from pymongo.errors import ConnectionFailure
 
-from adapters.mongodb import consumer as worker
-from adapters.mongodb.consumer import consume
+from pipeline.mongodb import consumer as worker
+from pipeline.mongodb.consumer import consume
 
 
 def make_message(payload: bytes | None) -> Mock:

@@ -9,7 +9,7 @@ MongoDB 쓰기 성공을 확인하면 해당 메시지의 Kafka 오프셋을 동
 저장소 루트에서 의존성을 설치합니다.
 
 ```sh
-python -m pip install -r adapters/mongodb/requirements.txt
+python -m pip install -r pipeline/mongodb/requirements.txt
 ```
 
 실행 환경에 다음 변수를 설정합니다. 인증 정보가 포함된 URI는 비밀값으로 주입합니다.
@@ -24,7 +24,7 @@ python -m pip install -r adapters/mongodb/requirements.txt
 | `KAFKA_CONSUMER_GROUP_ID` | 컨슈머 그룹. 기본값 `enshora-products-mongodb`. |
 
 ```sh
-python -m adapters.mongodb.consumer
+python -m pipeline.mongodb.consumer
 ```
 
 새 컨슈머 그룹은 토픽에 남아 있는 가장 오래된 이벤트부터 읽습니다. 메시지 검증,

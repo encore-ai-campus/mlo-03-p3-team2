@@ -4,9 +4,16 @@ from user.catalog.repository import channel
 from user.db import one, page, rows
 
 SELECT_BROADCAST = """
-    SELECT b.*, c.code AS category, ch.name, ch.avatar_url, ch.avatar_emoji
-    FROM broadcasts b JOIN categories c ON c.id=b.category_id
-    JOIN channels ch ON ch.id=b.channel_id
+    SELECT   b.*
+           , c.code          AS category
+           , ch.name
+           , ch.avatar_url
+           , ch.avatar_emoji
+    FROM     broadcasts b
+    JOIN     categories c
+    ON       c.id  = b.category_id
+    JOIN     channels ch
+    ON       ch.id = b.channel_id
 """
 
 
@@ -21,14 +28,18 @@ def broadcasts(
     sql = (
         SELECT_BROADCAST
         + """
-        WHERE (:kind IS NULL OR b.broadcast_type=:kind)
-          AND (:category IS NULL OR c.code=:category)
-          AND (:featured IS NULL OR b.is_featured=:featured)
-        ORDER BY b.view_count DESC, b.id
-    """
+            WHERE    (:kind IS NULL OR b.broadcast_type = :kind)
+            AND      (:category IS NULL OR c.code = :category)
+            AND      (:featured IS NULL OR b.is_featured = :featured)
+            ORDER BY b.view_count DESC
+                   , b.id
+        """
     )
     if limit is not None:
-        sql += " LIMIT :size OFFSET :offset"
+        sql += """
+            LIMIT    :size
+            OFFSET   :offset
+        """
     items = rows(
         conn,
         sql,
@@ -54,10 +65,14 @@ def attach_tags(conn: Connection, items: list[dict]) -> None:
     by_id = {item["id"]: item for item in items}
     for item in items:
         item["tags"] = []
-    sql = text("""SELECT broadcast_id,tag_name FROM broadcast_tags
-                WHERE broadcast_id IN :ids ORDER BY display_order,id""").bindparams(
-        bindparam("ids", expanding=True)
-    )
+    sql = text("""
+        SELECT   broadcast_id
+               , tag_name
+        FROM     broadcast_tags
+        WHERE    broadcast_id IN :ids
+        ORDER BY display_order
+               , id
+    """).bindparams(bindparam("ids", expanding=True))
     for tag in conn.execute(sql, {"ids": list(by_id)}):
         by_id[tag.broadcast_id]["tags"].append(tag.tag_name)
 
@@ -68,9 +83,14 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
         item["representative_product"] = None
         item["products"] = []
     sql = text("""
-        SELECT bp.broadcast_id,bp.display_order,p.* FROM broadcast_products bp
-        JOIN products p ON p.id=bp.product_id
-        WHERE bp.broadcast_id IN :ids AND (:include_all OR bp.display_order=0)
+        SELECT   bp.broadcast_id
+               , bp.display_order
+               , p.*
+        FROM     broadcast_products bp
+        JOIN     products p
+        ON       p.id            = bp.product_id
+        WHERE    bp.broadcast_id IN :ids
+        AND      (:include_all OR bp.display_order = 0)
         ORDER BY bp.display_order
     """).bindparams(bindparam("ids", expanding=True))
     for product in conn.execute(
@@ -83,7 +103,9 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
 
 
 def detail(conn: Connection, route_key: str) -> dict:
-    item = one(conn, SELECT_BROADCAST + " WHERE b.route_key=:key", key=route_key)
+    item = one(
+        conn, SELECT_BROADCAST + "    WHERE    b.route_key = :key", key=route_key
+    )
     item["channel"] = channel(conn, item["channel_id"])
     attach_tags(conn, [item])
     attach_products(conn, [item], True)
@@ -94,8 +116,12 @@ def detail(conn: Connection, route_key: str) -> dict:
 def broadcast_id(conn: Connection, route_key: str, live_only: bool = False) -> int:
     return one(
         conn,
-        """SELECT id FROM broadcasts WHERE route_key=:key
-                    AND (:live_only=0 OR broadcast_type='live')""",
+        """
+        SELECT   id
+        FROM     broadcasts
+        WHERE    route_key = :key
+        AND      (:live_only = 0 OR broadcast_type = 'live')
+        """,
         key=route_key,
         live_only=live_only,
     )["id"]
@@ -104,8 +130,11 @@ def broadcast_id(conn: Connection, route_key: str, live_only: bool = False) -> i
 def like_count(conn: Connection, item_id: int) -> int:
     return int(
         conn.scalar(
-            text("""SELECT COALESCE(SUM(tap_count), 0) FROM broadcast_likes
-                                   WHERE broadcast_id=:id"""),
+            text("""
+                SELECT   COALESCE(SUM(tap_count), 0)
+                FROM     broadcast_likes
+                WHERE    broadcast_id = :id
+            """),
             {"id": item_id},
         )
     )
@@ -114,8 +143,15 @@ def like_count(conn: Connection, item_id: int) -> int:
 def like(conn: Connection, route_key: str, user_id: int) -> int:
     item_id = broadcast_id(conn, route_key)
     conn.execute(
-        text("""INSERT INTO broadcast_likes (broadcast_id,user_id) VALUES (:id,:user)
-                         ON DUPLICATE KEY UPDATE tap_count = tap_count + 1"""),
+        text("""
+            INSERT INTO broadcast_likes (broadcast_id
+                                       , user_id
+                                        )
+            VALUES      (:id
+                       , :user
+                        )
+            ON DUPLICATE KEY UPDATE tap_count = tap_count + 1
+        """),
         {"id": item_id, "user": user_id},
     )
     return like_count(conn, item_id)
@@ -125,12 +161,18 @@ def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:
     items = rows(
         conn,
         """
-        SELECT id,route_key AS broadcast_key,title AS broadcast_title,
-               COALESCE(video_title,title) AS video_title,broadcast_type AS playback_type
-        FROM broadcasts WHERE broadcast_type IN ('live','replay') AND id>:cursor
-          AND (title LIKE :pattern OR video_title LIKE :pattern)
-        ORDER BY id LIMIT :size
-    """,
+        SELECT   id
+               , route_key                    AS broadcast_key
+               , title                        AS broadcast_title
+               , COALESCE(video_title, title) AS video_title
+               , broadcast_type               AS playback_type
+        FROM     broadcasts
+        WHERE    broadcast_type IN ('live', 'replay')
+        AND      id             > :cursor
+        AND      (title LIKE :pattern OR video_title LIKE :pattern)
+        ORDER BY id
+        LIMIT    :size
+        """,
         cursor=after_id,
         pattern=f"%{q.strip()}%",
         size=limit + 1,

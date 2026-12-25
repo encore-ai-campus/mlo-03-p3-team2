@@ -23,9 +23,18 @@ class UserRepository:
         row = (
             self.connection.execute(
                 text(
-                    "SELECT id, login_id, password_hash, email, role, is_active, "
-                    "created_at, updated_at FROM "
-                    f"{self.table_name} WHERE login_id = :login_id"
+                    f"""
+                    SELECT   id
+                           , login_id
+                           , password_hash
+                           , email
+                           , role
+                           , is_active
+                           , created_at
+                           , updated_at
+                    FROM     {self.table_name}
+                    WHERE    login_id = :login_id
+                    """
                 ),
                 {"login_id": login_id},
             )
@@ -38,9 +47,18 @@ class UserRepository:
         row = (
             self.connection.execute(
                 text(
-                    "SELECT id, login_id, password_hash, email, role, is_active, "
-                    "created_at, updated_at FROM "
-                    f"{self.table_name} WHERE id = :user_id"
+                    f"""
+                    SELECT   id
+                           , login_id
+                           , password_hash
+                           , email
+                           , role
+                           , is_active
+                           , created_at
+                           , updated_at
+                    FROM     {self.table_name}
+                    WHERE    id = :user_id
+                    """
                 ),
                 {"user_id": user_id},
             )
@@ -57,9 +75,18 @@ class UserRepository:
             with self.connection.begin():
                 self.connection.execute(
                     text(
-                        f"INSERT INTO {self.table_name} "
-                        "(login_id, password_hash, email, role) "
-                        "VALUES (:login_id, :password_hash, :email, :role)"
+                        f"""
+                        INSERT INTO {self.table_name} (login_id
+                                                     , password_hash
+                                                     , email
+                                                     , role
+                                                      )
+                        VALUES      (:login_id
+                                   , :password_hash
+                                   , :email
+                                   , :role
+                                    )
+                        """
                     ),
                     {
                         "login_id": login_id,

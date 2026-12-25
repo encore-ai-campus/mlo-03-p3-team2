@@ -17,7 +17,7 @@ infra/vm-bootstrap/
 │   ├── 02-nginx.sh       # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
 │   ├── 03-fastapi.sh     # Python 3.14 (deadsnakes) + enshora-backend.service (user.main:app)
 │   ├── 04-db.sh          # MariaDB + 원격 접속 + DB/계정(비밀번호 동기화) + 빈 DB 스키마 자동 적용
-│   ├── 05-es.sh          # [선택/레거시] Elasticsearch 9.6.0 (v2 미사용)
+│   ├── 05-es.sh          # [선택] Elasticsearch 9.6.0 + analysis-nori + Logstash (ES_PASSWORD 지정 시 ES TLS 연동)
 │   ├── 06-kafka.sh       # [선택] Kafka 4.4.0 (KRaft, ZooKeeper 미사용) + Kafbat UI 1.5.1
 │   └── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
 └── README.md

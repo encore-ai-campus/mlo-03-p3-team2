@@ -36,7 +36,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 - **판매**: 라이브 구간별 판매량, 매출 분석
 
 > 현재 `backend/user/`에 7개 도메인 29개 `v2` API와 16개 테이블 스키마가 구현되어 있으며,
-> 프론트엔드↔백엔드 `v2` 계약 연동과 `admin`·`video`·`live` 서비스 확장은 [PLAN.md](PLAN.md) 과제로 진행 중입니다.
+> 프론트엔드↔백엔드 `v2` 계약 연동과 `admin`·`video`·`live` 서비스 확장은 [docs/changes/](docs/changes/README.md) 절차([PLAN.md](PLAN.md) 인덱스)에 따라 진행합니다.
 
 <br>
 

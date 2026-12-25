@@ -12,13 +12,12 @@ from urllib.robotparser import RobotFileParser
 
 from pydantic import ValidationError
 from sqlalchemy import Connection
-from user.db import Database
-from user.errors import AppError
 
-from scripts.crawlers.config import load_settings
-from scripts.crawlers.image_update import product_images, update_images
-from scripts.crawlers.storage import Product, clean_image_url
-from scripts.crawlers.storage import save_products as save_category_products
+from .config import CrawlerError, load_settings
+from .db import Database
+from .image_update import product_images, update_images
+from .storage import Product, clean_image_url
+from .storage import save_products as save_category_products
 
 ORIGIN = "https://www.cjthemarket.com"
 CATEGORY_PATH = "/the/product/category-product-list"
@@ -244,7 +243,7 @@ def main() -> int:
         finally:
             database.dispose()
         LOGGER.info("상품 %s개 적재 완료", count)
-    except (AppError, ValidationError):
+    except (CrawlerError, ValidationError):
         LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
         return 1
     except (OSError, ValueError) as exc:

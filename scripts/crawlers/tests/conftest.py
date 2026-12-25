@@ -1,20 +1,17 @@
-import sys
 from collections.abc import Iterator
-from pathlib import Path
 
 import pytest
 from sqlalchemy import Connection, text
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-
-from scripts.crawlers import image_update  # noqa: E402
-from user.config import Settings  # noqa: E402
-from user.db import Database  # noqa: E402
+from scripts.crawlers import image_update
+from scripts.crawlers.config import Settings
+from scripts.crawlers.db import Database
 
 
 @pytest.fixture
 def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
-    db = Database(Settings(_env_file=None, database_url="sqlite://"))
+    settings = Settings(_env_file=None, db_url="sqlite://")
+    db = Database(settings)
     with db.connect() as conn, conn.begin():
         conn.execute(
             text("""
@@ -61,7 +58,7 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
         )
     with monkeypatch.context() as patch:
         patch.setattr(image_update, "Database", lambda settings: db)
-        patch.setattr(image_update, "load_settings", lambda: db.settings)
+        patch.setattr(image_update, "load_settings", lambda: settings)
         patch.setattr(db, "dispose", lambda: None)
         yield db
     db.dispose()

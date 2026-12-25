@@ -11,12 +11,11 @@ from urllib.robotparser import RobotFileParser
 
 import httpx
 from pydantic import ValidationError
-from user.db import Database
-from user.errors import AppError
 
-from scripts.crawlers.config import load_settings
-from scripts.crawlers.image_update import update_images
-from scripts.crawlers.storage import Product, clean_image_url, save_products
+from .config import CrawlerError, load_settings
+from .db import Database
+from .image_update import update_images
+from .storage import Product, clean_image_url, save_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -236,7 +235,7 @@ def main() -> int:
             finally:
                 database.dispose()
         LOGGER.info("상품 %s개 적재 완료", count * (args.copies or 1))
-    except (AppError, ValidationError):
+    except (CrawlerError, ValidationError):
         LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
         return 1
     except (OSError, ValueError, httpx.HTTPError) as exc:

@@ -4,13 +4,13 @@ from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import Engine, text
-from user.db import Database
 
 from scripts.crawlers import (
     import_cjthemarket,
     import_kurly,
     import_oasis,
 )
+from scripts.crawlers.db import Database
 from scripts.crawlers.storage import Product
 
 SOURCE_IMAGE = "https://image.test/new.jpg"
@@ -46,7 +46,7 @@ def engine(database: Database) -> Engine:
                     """),
                     {"id": id_, "product_id": product_id, "number": number},
                 )
-    return database.get_engine()
+    return database.engine
 
 
 def read_rows(engine: Engine) -> dict[str, tuple[str, int, str | None]]:

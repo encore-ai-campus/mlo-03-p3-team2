@@ -4,10 +4,10 @@ import logging
 from collections.abc import Callable, Iterable
 
 from sqlalchemy import Connection, text
-from user.db import Database
 
-from scripts.crawlers.config import load_settings
-from scripts.crawlers.storage import Product
+from .config import load_settings
+from .db import Database
+from .storage import Product
 
 LOGGER = logging.getLogger(__name__)
 

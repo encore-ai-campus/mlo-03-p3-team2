@@ -13,18 +13,17 @@ from urllib.robotparser import RobotFileParser
 
 from pydantic import ValidationError
 from sqlalchemy import Connection
-from user.db import Database
-from user.errors import AppError
 
-from scripts.crawlers.config import load_settings
-from scripts.crawlers.image_update import (
+from .config import CrawlerError, load_settings
+from .db import Database
+from .image_update import (
     load_broadcast_ids,
     load_stored_images,
     product_images,
     update_images,
 )
-from scripts.crawlers.storage import Product, clean_image_url
-from scripts.crawlers.storage import save_products as save_category_products
+from .storage import Product, clean_image_url
+from .storage import save_products as save_category_products
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -368,7 +367,7 @@ def main() -> int:
                 "상품 %s건 적재 완료",
                 sum(map(len, products.values())) * (args.copies or 1),
             )
-    except (AppError, ValidationError):
+    except (CrawlerError, ValidationError):
         LOGGER.error("DB 적재 실패. 접속 설정과 테이블 스키마를 확인하세요.")
         return 1
     except (OSError, ValueError) as exc:

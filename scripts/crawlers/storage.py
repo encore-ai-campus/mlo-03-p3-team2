@@ -6,7 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy import Connection, bindparam, text
 
-from scripts.crawlers.product_import_copies import iter_test_rows
+from .product_import_copies import iter_test_rows
 
 LOGGER = logging.getLogger(__name__)
 MAX_IMAGE_URL_LENGTH = 2048

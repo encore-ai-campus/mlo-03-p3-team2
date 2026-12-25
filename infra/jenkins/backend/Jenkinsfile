@@ -17,6 +17,7 @@ pipeline {
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-backend-env'
         REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY'
+        SERVICE_DIR = 'user'
         APP_ROOT = '/srv/fastapi'
         SERVICE_NAME = 'enshora-backend.service'
         PYTHON_BIN = '/usr/bin/python3.14'
@@ -81,7 +82,7 @@ pipeline {
         stage('Package') {
             when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
-                sh 'git archive --format=tar HEAD:backend > release.tar'
+                sh """git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar"""
             }
         }
 
@@ -150,21 +151,21 @@ chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
 
 umask 077
-sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/.env"
-printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/.env"
+sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
+printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"
 umask 022
 
 user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
 if [ -z "\$user" ] || [ "\$user" = root ] || [ "\$user" = 0 ]; then
     user=nobody
 else
-    chown "\$user" "\$release/.env"
+    chown "\$user" "\$release/${env.SERVICE_DIR}/.env"
 fi
 install -d -o "\$user" -m 0755 "\$release/.venv"
 (
     cd "\$release"
     runuser -u "\$user" -- ${env.PYTHON_BIN} -m venv .venv
-    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r requirements.txt
+    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r ${env.SERVICE_DIR}/requirements.txt
     chown -hR root:root .venv
 )
 

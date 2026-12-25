@@ -28,12 +28,12 @@ infra/jenkins/
 
 ## 2. 백엔드 (`backend/Jenkinsfile`)
 
-- **패키징**: `git archive --format=tar HEAD:backend > release.tar`
+- **패키징**: `git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar` (기본 `SERVICE_DIR=user`; 해당 서비스 폴더만 패키징)
 - **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
 - **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다. (`USER_DB_NAME`은 비워 두고 `DB_NAME=enshora` 단일 DB를 사용합니다.)
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
-  - `/srv/fastapi/releases/deploy.XXXXXXXX`에 압축을 풀고 `.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
-  - `enshora-backend.service`(`user.main:app`, 포트 `8000`)의 `User=` 설정 계정(미지정·`root`이면 `nobody`로 폴백)으로 `.venv` 생성 및 `requirements.txt` 설치 후 소유권을 `root:root`로 맞추고 `/srv/fastapi/current` 심볼릭 링크 교체 및 서비스를 재시작합니다.
+  - `${APP_ROOT}/releases/deploy.XXXXXXXX`(기본 `/srv/fastapi`)에 압축을 풀고 `${SERVICE_DIR}/.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
+  - `enshora-backend.service`(`user.main:app`, 포트 `8000`)의 `User=` 설정 계정(미지정·`root`이면 `nobody`로 폴백)으로 서비스별 `.venv` 생성 및 `${SERVICE_DIR}/requirements.txt` 설치 후 소유권을 `root:root`로 맞추고 `${APP_ROOT}/current` 심볼릭 링크 교체 및 서비스를 재시작합니다.
   - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`)의 `status == "ok"` 및 `deployment_color == ${TARGET}`을 확인하고, 이어서 `http://127.0.0.1:8000/api/categories`가 HTTP 200 JSON 배열을 반환하는지(MariaDB 연결·스키마 정상 여부)까지 통과해야 HAProxy 전환으로 넘어갑니다.
   - Jenkins 작업 공간과 원격 임시 디렉터리의 `.env`, `release.tar`는 종료 시 삭제합니다.
 

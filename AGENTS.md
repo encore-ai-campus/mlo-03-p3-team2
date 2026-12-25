@@ -8,7 +8,7 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 한 줄씩 실행합니다
 
 ```text
 # backend/ (의존성 설치 — ruff, pytest, httpx는 별도 설치)
-python -m pip install -r requirements.txt
+python -m pip install -r user/requirements.txt
 
 # backend/ (개발 서버)
 python -m uvicorn user.main:app --reload --port 8000
@@ -27,7 +27,7 @@ npm run build
 
 ## 2. 핵심 작업 기준 (항상 따를 것)
 
-- **작업 범위**: 백엔드 핵심 서비스는 `backend/user/` 안에서 자립적으로 개발하며(`config.py`·`errors.py`·`db.py`·`auth/security.py` 포함), `backend/admin/`·`video/`·`live/`는 신규 작업을 위한 기본 FastAPI 스타터(`main.py`) 상태로 두고 해당 서비스 작업 요청 시 구현한다. `backend/migrations/`·`backend/tests/`는 별도 요청이 있을 때만 수정한다.
+- **작업 범위**: 백엔드 핵심 서비스는 `backend/user/` 안에서 자립적으로 개발하며(`config.py`·`errors.py`·`db.py`·`auth/security.py` 포함), `backend/admin/`·`video/`·`live/`는 신규 작업을 위한 기본 FastAPI 스타터(`main.py`) 상태로 두고 해당 서비스 작업 요청 시 구현한다. `backend/` 루트에는 `README.md`만 두고, `requirements.txt`와 `.env`(`.env.example`)는 각 서비스 폴더 안에서 독립 관리한다.
 - **서비스 범위**: 라이브 커머스 핵심 기능(`홈·라이브·숏클립·다시보기·검색·인증·장바구니/주문·스튜디오`)에 집중한다.
 - **백엔드 아키텍처**: FastAPI + Pydantic v2 + SQLAlchemy Core(`Connection`, `text()`) Raw SQL로 작성한다. 호출 흐름은 `router → repository` 직접 호출을 기본으로 하며, `auth/`만 `service.py`·`dependencies.py`를 둔다.
 - **DB 접근·보안**: 모든 SQL은 `backend/user/db.py`의 `Conn` 커넥션에서 SQLAlchemy Core 표준 `conn.execute(text(...), params)`와 `:param` 바인딩으로 직접 실행하고(`.mappings()`, `.first()`, `.scalar()`), 커서 페이지네이션은 `page()`를 사용한다. MariaDB 10.11 단독(인메모리 SQLite 테스트) 기준으로 동작하게 유지한다.
@@ -62,7 +62,7 @@ npm run build
   LIMIT    1
   ```
 - **DB 스키마를 바꿀 때**: `backend/user/sql/001_schema.sql`을 갱신하고(테스트 데이터 변경 시 `002_demo_seed.sql` 포함), 기존 16개 테이블의 `id` (`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at` (`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 유지한다.
-- **환경변수를 바꿀 때**: `backend/.env.example` 또는 `frontend/.env.example`에 키와 설명을 함께 갱신한다.
+- **환경변수를 바꿀 때**: `backend/<서비스>/.env.example`(예: `backend/user/.env.example`) 또는 `frontend/.env.example`에 키와 설명을 함께 갱신한다.
 - **네이밍을 정할 때**: 식별자는 영어, 주석·문서·커밋은 한국어로 쓴다. Python·DB·JSON은 `snake_case`, 클래스·Vue 컴포넌트는 `PascalCase`, JS·컴포저블은 `camelCase` / `use`+`camelCase`, 상수는 `UPPER_SNAKE_CASE`, 불리언은 `is_`·`has_` 접두사를 쓴다. API URL은 `/api/` + `kebab-case` 복수 명사를 기본으로 한다(기존 `/api/cart`·`/api/login` 등 예외 유지).
 - **새 스크립트·폴더를 만들 때**: 저장소 루트의 `/scripts/`만 Git 추적 대상이며, 하위 `scripts/`와 `lib/`는 `.gitignore` 대상임을 확인한다.
 

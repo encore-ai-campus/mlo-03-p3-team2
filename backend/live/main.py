@@ -4,7 +4,7 @@ import uvicorn
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-PORT = 8300
+PORT = 8000
 
 
 class HealthResponse(BaseModel):

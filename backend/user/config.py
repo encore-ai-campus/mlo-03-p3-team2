@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, SecretStr
@@ -9,7 +10,9 @@ DeploymentColor = Literal["blue", "green", "local"]
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env", extra="ignore", env_ignore_empty=True
+        env_file=Path(__file__).resolve().parent / ".env",
+        extra="ignore",
+        env_ignore_empty=True,
     )
 
     deployment_color: DeploymentColor = "local"

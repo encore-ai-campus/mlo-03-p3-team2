@@ -39,7 +39,7 @@ class UserRepository:
                 {"login_id": login_id},
             )
             .mappings()
-            .one_or_none()
+            .first()
         )
         return UserRecord.model_validate(row) if row is not None else None
 
@@ -63,7 +63,7 @@ class UserRepository:
                 {"user_id": user_id},
             )
             .mappings()
-            .one_or_none()
+            .first()
         )
         return UserRecord.model_validate(row) if row is not None else None
 

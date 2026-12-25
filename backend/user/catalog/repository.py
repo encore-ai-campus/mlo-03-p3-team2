@@ -1,39 +1,42 @@
 from sqlalchemy import Connection, text
 
-from user.db import one, rows
+from app.core.errors import AppError
 
 
 def categories(conn: Connection) -> list[dict]:
-    return rows(
-        conn,
-        """
+    sql = """
         SELECT   *
         FROM     categories
         ORDER BY display_order
                , id
-        """,
-    )
+        """
+    return [dict(row) for row in conn.execute(text(sql)).mappings()]
 
 
 def keywords(conn: Connection) -> list[dict]:
-    return rows(
-        conn,
-        """
+    sql = """
         SELECT   *
         FROM     popular_keywords
         WHERE    is_active
         ORDER BY display_order
                , id
-        """,
-    )
+        """
+    return [dict(row) for row in conn.execute(text(sql)).mappings()]
 
 
 def channel(conn: Connection, channel_id: int) -> dict:
-    result = one(conn, "SELECT * FROM channels WHERE id = :id", id=channel_id)
-    result["follower_count"] = conn.scalar(
+    row = (
+        conn.execute(text("SELECT * FROM channels WHERE id = :id"), {"id": channel_id})
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+    result = dict(row)
+    result["follower_count"] = conn.execute(
         text("SELECT COUNT(*) FROM channel_follows WHERE channel_id = :id"),
         {"id": channel_id},
-    )
+    ).scalar()
     return result
 
 

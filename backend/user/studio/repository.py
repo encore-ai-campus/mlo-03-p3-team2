@@ -1,13 +1,22 @@
 from sqlalchemy import Connection, text
 
+from app.core.errors import AppError
 from user.broadcast.repository import broadcast_id
-from user.db import one
 
 from .schemas import SessionUpdate
 
 
 def session(conn: Connection, session_id: int) -> dict:
-    return one(conn, "SELECT * FROM studio_sessions WHERE id = :id", id=session_id)
+    row = (
+        conn.execute(
+            text("SELECT * FROM studio_sessions WHERE id = :id"), {"id": session_id}
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+    return dict(row)
 
 
 def start(conn: Connection, route_key: str) -> dict:

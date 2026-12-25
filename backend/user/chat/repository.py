@@ -1,7 +1,7 @@
 from sqlalchemy import Connection, text
 
+from app.core.errors import AppError
 from user.broadcast.repository import broadcast_id
-from user.db import one, rows
 
 MESSAGES = """
     SELECT   m.id
@@ -17,17 +17,16 @@ MESSAGES = """
 
 def recent(conn: Connection, route_key: str) -> list[dict]:
     room = broadcast_id(conn, route_key, live_only=True)
-    return rows(
-        conn,
+    sql = (
         MESSAGES
         + """
             WHERE    m.broadcast_id = :id
             ORDER BY m.sent_at DESC
                    , m.id DESC
             LIMIT    60
-        """,
-        id=room,
-    )[::-1]
+        """
+    )
+    return [dict(row) for row in conn.execute(text(sql), {"id": room}).mappings()][::-1]
 
 
 def send(conn: Connection, route_key: str, user_id: int, body: str) -> dict:
@@ -45,4 +44,13 @@ def send(conn: Connection, route_key: str, user_id: int, body: str) -> dict:
         """),
         {"id": room, "user": user_id, "body": body},
     )
-    return one(conn, MESSAGES + "    WHERE    m.id = :id", id=result.lastrowid)
+    row = (
+        conn.execute(
+            text(MESSAGES + "    WHERE    m.id = :id"), {"id": result.lastrowid}
+        )
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+    return dict(row)

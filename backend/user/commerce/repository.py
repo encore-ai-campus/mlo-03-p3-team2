@@ -3,7 +3,7 @@ from uuid import uuid4
 from sqlalchemy import Connection, text
 
 from app.core.errors import AppError
-from user.db import calc_sale_price, rows
+from user.db import calc_sale_price
 
 from .schemas import AddItem, Cart, CartItem
 
@@ -31,7 +31,7 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
     if lock:
         sql += " FOR UPDATE"
     items = []
-    for row in rows(conn, sql, user=user_id):
+    for row in conn.execute(text(sql), {"user": user_id}).mappings():
         price = calc_sale_price(row["list_price"], row["discount_rate"])
         items.append(
             CartItem(**row, sale_price=price, line_total=price * row["quantity"])
@@ -98,24 +98,19 @@ def change(
 
 
 def orders(conn: Connection, user_id: int, order_id: int | None = None) -> list[dict]:
-    records = rows(
-        conn,
-        """
+    sql = """
         SELECT   *
         FROM     orders
         WHERE    user_id = :user
         AND      (:id IS NULL OR id = :id)
         ORDER BY id DESC
-        """,
-        user=user_id,
-        id=order_id,
-    )
+        """
+    params = {"user": user_id, "id": order_id}
+    records = [dict(row) for row in conn.execute(text(sql), params).mappings()]
     by_id = {order["id"]: order for order in records}
     for order in records:
         order["items"] = []
-    for item in rows(
-        conn,
-        """
+    sql = """
         SELECT   i.*
         FROM     order_items i
         JOIN     orders o
@@ -123,11 +118,9 @@ def orders(conn: Connection, user_id: int, order_id: int | None = None) -> list[
         WHERE    o.user_id = :user
         AND      (:id IS NULL OR o.id = :id)
         ORDER BY i.id
-        """,
-        user=user_id,
-        id=order_id,
-    ):
-        by_id[item["order_id"]]["items"].append(item)
+        """
+    for item in conn.execute(text(sql), params).mappings():
+        by_id[item["order_id"]]["items"].append(dict(item))
     return records
 
 

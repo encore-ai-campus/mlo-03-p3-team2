@@ -1,8 +1,8 @@
 from collections.abc import Iterator
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import Depends, Query, Request
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError
@@ -23,17 +23,6 @@ Conn = Annotated[Connection, Depends(get_conn, scope="function")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[int, Query(ge=0)]
 Keyword = Annotated[str, Query(min_length=1, max_length=80, pattern=r"\S")]
-
-
-def rows(conn: Connection, sql: str, **params: Any) -> list[dict]:
-    return [dict(row) for row in conn.execute(text(sql), params).mappings()]
-
-
-def one(conn: Connection, sql: str, **params: Any) -> dict:
-    row = conn.execute(text(sql), params).mappings().first()
-    if row is None:
-        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
-    return dict(row)
 
 
 def page(items: list[dict], limit: int) -> dict:

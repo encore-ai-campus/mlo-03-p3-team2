@@ -1,15 +1,14 @@
 from sqlalchemy import Connection, text
 
-from user.db import one, page, rows
+from app.core.errors import AppError
+from user.db import page
 
 from .schemas import ProductInput
 
 
 def products(conn: Connection, after_id: int, limit: int, q: str = "") -> dict:
     pattern = f"%{q.strip()}%"
-    items = rows(
-        conn,
-        """
+    sql = """
         SELECT   p.*
                , (SELECT   b.route_key
                   FROM     broadcast_products bp
@@ -24,24 +23,24 @@ def products(conn: Connection, after_id: int, limit: int, q: str = "") -> dict:
         AND      p.id   > :cursor
         ORDER BY p.id
         LIMIT    :size
-        """,
-        pattern=pattern,
-        cursor=after_id,
-        size=limit + 1,
-    )
+        """
+    items = [
+        dict(row)
+        for row in conn.execute(
+            text(sql), {"pattern": pattern, "cursor": after_id, "size": limit + 1}
+        ).mappings()
+    ]
     result = page(items, limit)
     if q:
-        result["total_count"] = conn.scalar(
+        result["total_count"] = conn.execute(
             text("SELECT COUNT(*) FROM products WHERE name LIKE :pattern"),
             {"pattern": pattern},
-        )
+        ).scalar()
     return result
 
 
 def detail(conn: Connection, product_id: int) -> dict:
-    product = one(
-        conn,
-        """
+    sql = """
         SELECT   p.*
                , b.id        AS broadcast_id
                , b.route_key AS broadcast_key
@@ -54,13 +53,13 @@ def detail(conn: Connection, product_id: int) -> dict:
         WHERE    p.id          = :product_id
         ORDER BY bp.id
         LIMIT    1
-        """,
-        product_id=product_id,
-    )
+        """
+    row = conn.execute(text(sql), {"product_id": product_id}).mappings().first()
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+    product = dict(row)
     if product["broadcast_id"] is not None:
-        product["related_products"] = rows(
-            conn,
-            """
+        sql = """
             SELECT   p.*
                    , :broadcast_key AS broadcast_key
             FROM     broadcast_products bp
@@ -70,11 +69,15 @@ def detail(conn: Connection, product_id: int) -> dict:
             AND      bp.product_id  <> :product_id
             ORDER BY bp.id
             LIMIT    8
-            """,
-            broadcast_key=product["broadcast_key"],
-            broadcast_id=product["broadcast_id"],
-            product_id=product_id,
-        )
+            """
+        params = {
+            "broadcast_key": product["broadcast_key"],
+            "broadcast_id": product["broadcast_id"],
+            "product_id": product_id,
+        }
+        product["related_products"] = [
+            dict(row) for row in conn.execute(text(sql), params).mappings()
+        ]
     return product
 
 
@@ -122,4 +125,11 @@ def save(
             """),
             values | {"id": product_id},
         )
-    return one(conn, "SELECT * FROM products WHERE id = :id", id=product_id)
+    row = (
+        conn.execute(text("SELECT * FROM products WHERE id = :id"), {"id": product_id})
+        .mappings()
+        .first()
+    )
+    if row is None:
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+    return dict(row)

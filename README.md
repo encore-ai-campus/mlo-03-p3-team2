@@ -92,7 +92,7 @@ mlo-03-p3-team2/
 │       ├── features/ # auth, live, ...
 │       ├── pages/
 │       └── shared/
-├── infra/            # HAProxy, Nginx, Jenkinsfile, VM 부트스트랩 스크립트
+├── infra/            # 인프라 구성·배포 (infra/README.md부터 읽기: VM 부트스트랩·HAProxy·Nginx·MediaMTX·Jenkins)
 ├── scripts/          # 운영·데이터 스크립트 (db/, shorts/)
 ├── docs/             # 번호순 프로젝트 문서 및 부하테스트 증거물 (docs/README.md부터 읽기)
 ├── meetings/         # 데일리 회의록

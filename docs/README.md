@@ -22,5 +22,6 @@
 - 백엔드 서비스 구성(`user`·`admin`·`video`·`live`): [backend/README.md](../backend/README.md)
 - 프론트엔드 실행·화면 안내: [frontend/README.md](../frontend/README.md) · OpenDesign 명세서: [frontend/DESIGN.md](../frontend/DESIGN.md)
 - DB 생성·이관 SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md)
+- 인프라 구축·운영 순서 안내: [infra/README.md](../infra/README.md)
 - VM 자동 초기 세팅(`00-common.sh` ~ `07-mongo.sh`, ES+Logstash 포함): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
 - Jenkins 블루-그린 배포 스크립트: [infra/jenkins/README.md](../infra/jenkins/README.md)

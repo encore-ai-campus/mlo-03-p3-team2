@@ -1,0 +1,60 @@
+# Enshora 인프라 안내 (`infra/`)
+
+이 폴더는 VM 초기 세팅부터 네트워크·미디어 설정, Jenkins 블루-그린 배포 파이프라인까지 Enshora 인프라 구성 요소를 모아 둔 곳입니다.
+
+> `infra/` 하위 폴더명은 Jenkins Pipeline Script Path(`infra/jenkins/*/Jenkinsfile`), `bootstrap-vm.ps1`, `.gitattributes` 등이 직접 참조하므로 경로 안정성을 위해 컴포넌트 이름 그대로 유지합니다. 아래 번호 순서대로 살펴보면 전체 인프라를 처음부터 끝까지 구축·운영할 수 있습니다.
+
+---
+
+## 구축·운영 순서
+
+1. **[1단계: VM 초기 세팅 (`vm-bootstrap/`)](vm-bootstrap/README.md)**
+   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `07-mongo.sh`로 역할별 서비스를 자동 설치합니다.
+   - Windows 호스트에서 [bootstrap-vm.ps1](vm-bootstrap/bootstrap-vm.ps1)로 실행하거나, 리눅스 VM 내부에서 셸 스크립트를 직접 실행할 수 있습니다.
+2. **2단계: 네트워크 · 웹 · 미디어 설정**
+   - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/*` ↔ 프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
+   - **[nginx/](nginx/nginx.conf)**: 프론트엔드 정적 파일 및 쇼츠 SMB 마운트 서빙 설정 스냅샷 ([sites-available/default](nginx/sites-available/default), `02-nginx.sh`가 자동 반영)
+   - **[mediamtx/](mediamtx/mediamtx.yml)**: 라이브 WebRTC 송출(WHIP)·시청(WHEP) 전용 서버 설정 및 systemd 유닛 ([mediamtx.service](mediamtx/mediamtx.service))
+3. **[3단계: CI/CD 블루-그린 배포 (`jenkins/`)](jenkins/README.md)**
+   - GitHub `main` 머지 시 배포 라벨(`backend`·`frontend`)을 감지해 비활성 슬롯에 배포하고 [switch.sh](jenkins/switch.sh)로 HAProxy 트래픽을 무중단 전환합니다.
+   - 백엔드: [jenkins/backend/Jenkinsfile](jenkins/backend/Jenkinsfile) / 프론트엔드: [jenkins/frontend/Jenkinsfile](jenkins/frontend/Jenkinsfile)
+
+---
+
+## 폴더 구조
+
+```text
+infra/
+├── README.md                 # 이 안내 문서
+├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~07)
+├── haproxy/                  # 2단계: HAProxy 블루-그린 라우팅 설정 스냅샷
+├── nginx/                    # 2단계: Nginx 정적·쇼츠 미디어 설정 스냅샷
+├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청 설정 및 systemd 유닛
+└── jenkins/                  # 3단계: Jenkins 블루-그린 배포 파이프라인 및 switch.sh
+```
+
+---
+
+## 서버 구성 및 IP 맵 (`192.168.0.0/24`)
+
+| 구분 | 호스트명 | IP | 역할 / 포트 | 부트스트랩 역할 |
+| --- | --- | --- | --- | --- |
+| 엣지 · 라이브 | `haproxy-01` | `192.168.0.164` | HAProxy (`:80`/`:443`), `live` 단독 서버 (`:8000`, 스타터·추가 배포 대상) | `01-haproxy.sh`, `03-fastapi.sh` (옵션 지정) |
+| 웹 (Blue/Green) | `nginx-01` / `nginx-02` | `192.168.0.165` / `.166` | Nginx (`:80`), 프론트엔드 정적 파일 · 쇼츠 SMB 서빙 | `02-nginx.sh` |
+| API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000` 기본), `admin` (`:8100`)·`video` (`:8200`)는 스타터·서비스별 `.venv` 분리 확장 | `03-fastapi.sh` |
+| 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, 운영 `enshora` DB) | `04-db.sh` |
+| 테스트 DB | `testdb-01` | `192.168.0.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
+| 검색 · 로그 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`) + Logstash (`:8088`, TLS 키스토어 연동) | `05-es.sh` |
+| 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
+| 메시징 | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`, ZooKeeper 미사용) + Kafbat UI (`:8080`) | `06-kafka.sh` |
+| CI/CD | `jenkins` | `192.168.0.251` | Jenkins 블루-그린 배포 서버 | — |
+
+> 비밀번호·TLS 인증서·SSH 키 등 비밀정보는 저장소에 포함하지 않으며, 부트스트랩 실행 인자·Jenkins Credentials로 주입하거나(TLS 인증서는 부트스트랩 후 서버에 별도 복사) 관리합니다.
+
+---
+
+## 관련 문서
+
+- 블루-그린 무중단 배포 및 라이브 운영 원칙: [docs/02-live-zero-downtime-deploy.md](../docs/02-live-zero-downtime-deploy.md)
+- 서비스별 논리 RDB 분리 기준: [docs/01-service-rdb-boundaries.md](../docs/01-service-rdb-boundaries.md)
+- 전체 문서 목차: [docs/README.md](../docs/README.md)

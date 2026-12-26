@@ -25,8 +25,8 @@ CHARTS = (
     ("s2-bitrate", "s2", "view_mbps_median", "시청자 1명이 받는 영상 (Mbps)",
      "송출 Chrome 업로드 5Mbps 제한 · 높을수록 좋음", 3, 0.5),
 )  # fmt: skip
-WIDTH, HEIGHT = 720, 400
-LEFT, RIGHT, TOP, BOTTOM = 56, 110, 92, 52
+WIDTH, HEIGHT = 720, 480
+LEFT, RIGHT, TOP, BOTTOM = 60, 170, 130, 76
 Points = list[tuple[int, float]]
 
 
@@ -63,21 +63,21 @@ def draw(
         return TOP + plot_height * (1 - value / top)
 
     parts = [
-        f'<text x="{LEFT - 32}" y="30" class="title">{title}</text>',
-        f'<text x="{LEFT - 32}" y="52" class="note">{note}</text>',
+        f'<text x="16" y="36" class="title">{title}</text>',
+        f'<text x="16" y="66" class="note">{note}</text>',
     ]
     for index in range(round(top / step) + 1):
         value = index * step
         parts.append(
             f'<line x1="{LEFT}" x2="{WIDTH - RIGHT}" y1="{y(value)}" y2="{y(value)}" '
             f'stroke="{"#bbbbbb" if index == 0 else "#ececec"}"/>'
-            f'<text x="{LEFT - 8}" y="{y(value) + 4}" text-anchor="end" class="tick">{value:g}</text>'
+            f'<text x="{LEFT - 8}" y="{y(value) + 7}" text-anchor="end" class="tick">{value:g}</text>'
         )
     for viewers in sorted(
         {viewers for points in series.values() for viewers, _ in points}
     ):
         parts.append(
-            f'<text x="{x(viewers)}" y="{HEIGHT - BOTTOM + 20}" text-anchor="middle" '
+            f'<text x="{x(viewers)}" y="{HEIGHT - BOTTOM + 28}" text-anchor="middle" '
             f'class="tick">{viewers}</text>'
         )
     parts.append(
@@ -86,28 +86,28 @@ def draw(
     )
     for index, (mode, points) in enumerate(series.items()):
         name, color = SERIES[mode]
-        legend_x = WIDTH - RIGHT - 170 + index * 70
+        legend_x = LEFT + 8 + index * 90
         path = " ".join(f"{x(viewers):.1f},{y(value):.1f}" for viewers, value in points)
         parts.append(
-            f'<circle cx="{legend_x}" cy="76" r="5" fill="{color}"/>'
-            f'<text x="{legend_x + 10}" y="80" class="tick">{name}</text>'
-            f'<polyline points="{path}" fill="none" stroke="{color}" stroke-width="2" '
+            f'<circle cx="{legend_x}" cy="98" r="7" fill="{color}"/>'
+            f'<text x="{legend_x + 14}" y="105" class="tick">{name}</text>'
+            f'<polyline points="{path}" fill="none" stroke="{color}" stroke-width="3" '
             'stroke-linejoin="round" stroke-linecap="round"/>'
         )
         parts += [
-            f'<circle cx="{x(viewers):.1f}" cy="{y(value):.1f}" r="5" fill="{color}" '
+            f'<circle cx="{x(viewers):.1f}" cy="{y(value):.1f}" r="7" fill="{color}" '
             'stroke="#ffffff" stroke-width="2"/>'
             for viewers, value in points
         ]
         viewers, value = points[-1]
         parts.append(
-            f'<text x="{x(viewers) + 10:.1f}" y="{y(value) + 4:.1f}" class="label">'
+            f'<text x="{x(viewers) + 14:.1f}" y="{y(value) + 7:.1f}" class="label">'
             f"{name} {value:.3g}</text>"
         )
     return (
         "<style>body{margin:0;background:#fff}text{font-family:'Malgun Gothic',sans-serif;"
-        "fill:#191919}.title{font-size:18px;font-weight:700}.note,.tick{font-size:12px;"
-        "fill:#666}.label{font-size:12px;font-weight:700}</style>"
+        "fill:#191919}.title{font-size:28px;font-weight:700}.note,.tick{font-size:20px;"
+        "fill:#666}.label{font-size:21px;font-weight:700}</style>"
         f'<svg width="{WIDTH}" height="{HEIGHT}">{"".join(parts)}</svg>'
     )
 

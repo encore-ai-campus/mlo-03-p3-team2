@@ -1,6 +1,6 @@
 # 라이브 영상 송출 개선: 상세 결과
 
-[라이브 영상 송출 개선: P2P와 MediaMTX 비교](enshora-live-stream-benchmark.md)의 전체 측정값이다. 측정 조건과 정상 판정
+[라이브 영상 송출 개선: MediaMTX 도입](enshora-live-stream-benchmark.md)의 전체 측정값이다. 측정 조건과 정상 판정
 기준은 본문과 같고, 값은 회차별 결과의 중앙값이다.
 
 ## 1. 시청자 수 증가

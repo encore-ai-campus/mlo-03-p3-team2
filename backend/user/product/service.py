@@ -4,6 +4,7 @@ from app.core.config import ProductDbLayout
 from app.core.errors import AppError
 from app.db.connection import Database
 from user.product.elasticsearch_repository import ElasticsearchProductRepository
+from user.product.fanout_repository import count_fanout_rows
 from user.product.product_events import ProductEventPublisher
 from user.product.repository import (
     BroadcastRepository,
@@ -12,6 +13,7 @@ from user.product.repository import (
 )
 from user.product.schemas import (
     BroadcastSearchPage,
+    FanoutResponse,
     ProductCreate,
     ProductDetail,
     ProductDetailResponse,
@@ -110,6 +112,14 @@ class BroadcastSearchService:
             items=items,
             next_after_id=items[-1].id if len(matches) > limit else None,
         )
+
+
+def get_fanout(database: Database, product_id: int) -> FanoutResponse:
+    with database.connect() as connection:
+        row_count = count_fanout_rows(connection, product_id)
+    if row_count == 0:
+        raise AppError(404, "PRODUCT_NOT_FOUND", "상품 상세 조회 결과가 없습니다.")
+    return FanoutResponse(product_id=product_id, row_count=row_count)
 
 
 def compare_mariadb_search(

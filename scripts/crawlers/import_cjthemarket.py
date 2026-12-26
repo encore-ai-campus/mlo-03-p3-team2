@@ -1,0 +1,256 @@
+"""CJ더마켓 공개 카테고리의 일반 판매가를 라이브 상품으로 적재합니다."""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import re
+import time
+from urllib.parse import parse_qs, urlsplit
+from urllib.request import Request, urlopen
+from urllib.robotparser import RobotFileParser
+
+from pydantic import ValidationError
+from sqlalchemy import Connection
+
+from .config import CrawlerError, load_settings
+from .db import Database
+from .image_update import product_images, update_images
+from .storage import Product, clean_image_url
+from .storage import save_products as save_category_products
+
+ORIGIN = "https://www.cjthemarket.com"
+CATEGORY_PATH = "/the/product/category-product-list"
+USER_AGENT = "EnshoraProductImporter"
+BROADCAST_IDS = dict(
+    zip(
+        (
+            "0036",
+            "0040",
+            "0057",
+            "0038",
+            "0041",
+            "0043",
+            "0042",
+            "0044",
+            "0048",
+            "0049",
+            "0045",
+            "0047",
+            "0061",
+            "0006",
+            "0062",
+        ),
+        range(17, 32),
+        strict=True,
+    )
+)
+CARDS = ".product__wrap--category .product__item[data-product-id]"
+PAGE_BUTTON = ".btn__paging-no"
+CARD_DATA = """cards => cards.map(card => [
+    card.dataset.productId,
+    card.querySelector(".product__name")?.textContent ?? "",
+    card.querySelector(".product__price--info .discount__price--number")?.textContent ?? "",
+    card.querySelector("img.thumbnail")?.src ?? "",
+])"""
+LOGGER = logging.getLogger(__name__)
+
+
+def parse_card(
+    source_id: str, name: str, sale_price: str, image_url: str = ""
+) -> Product | None:
+    name = " ".join(name.split())
+    sale_price = sale_price.strip()
+    if not name or not re.fullmatch(r"[0-9]{1,20}", source_id):
+        return None
+    if not re.fullmatch(r"[0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3}", sale_price):
+        return None
+    price = int(sale_price.replace(",", ""))
+    if price > 2_147_483_647:
+        return None
+    return Product(source_id, name[:160], price, clean_image_url(image_url))
+
+
+def collect_products(categories: list[str], pages: int) -> dict[str, list[Product]]:
+    try:
+        from playwright.sync_api import Error as BrowserError
+        from playwright.sync_api import sync_playwright
+    except ImportError as exc:
+        raise ValueError("Playwright와 Chrome을 설치해 주세요.") from exc
+
+    robots = RobotFileParser()
+    with urlopen(
+        Request(f"{ORIGIN}/robots.txt", headers={"User-Agent": USER_AGENT}), timeout=15
+    ) as response:
+        robots.parse(response.read().decode("utf-8-sig").splitlines())
+    delay = max(1, int(robots.crawl_delay(USER_AGENT) or 0))
+    result = {}
+    with sync_playwright() as playwright:
+        try:
+            browser = playwright.chromium.launch(channel="chrome", timeout=20000)
+        except BrowserError as exc:
+            raise ValueError("Chrome을 실행할 수 없습니다.") from exc
+        page = browser.new_page(locale="ko-KR")
+        for code in categories:
+            url = f"{ORIGIN}{CATEGORY_PATH}?ctgrId={code}"
+            if not robots.can_fetch(USER_AGENT, url):
+                raise ValueError(
+                    f"robots.txt에서 CJ더마켓 카테고리 {code} 접근을 제한합니다."
+                )
+            products: dict[str, Product] = {}
+            try:
+                time.sleep(delay)
+                response = page.goto(url, wait_until="domcontentloaded", timeout=20000)
+                location = urlsplit(page.url)
+                if (
+                    response is None
+                    or not response.ok
+                    or location.netloc != urlsplit(ORIGIN).netloc
+                    or location.path != CATEGORY_PATH
+                    or parse_qs(location.query).get("ctgrId") != [code]
+                ):
+                    raise ValueError(f"CJ더마켓 카테고리 {code}에 접근하지 못했습니다.")
+                cards = page.locator(CARDS).filter(visible=True)
+                cards.first.wait_for(timeout=15000)
+                for number in range(1, pages + 1):
+                    records = cards.evaluate_all(CARD_DATA)
+                    parsed = [
+                        product for row in records if (product := parse_card(*row))
+                    ]
+                    if not parsed:
+                        raise ValueError(
+                            f"{code} 카테고리 {number}페이지에 일반 판매가가 없습니다."
+                        )
+                    products.update((product.source_id, product) for product in parsed)
+                    LOGGER.info(
+                        "%s 카테고리 %s페이지 상품 %s개, 제외 %s개",
+                        code,
+                        number,
+                        len(parsed),
+                        len(records) - len(parsed),
+                    )
+                    if number == pages:
+                        break
+                    next_page = page.locator(PAGE_BUTTON).and_(
+                        page.get_by_role("button", name=str(number + 1), exact=True)
+                    )
+                    if not next_page.is_visible():
+                        break
+                    time.sleep(delay)
+                    next_page.click(timeout=15000)
+                    page.wait_for_function(
+                        """({selector, number, previous}) => {
+                            const active = document.querySelector(".btn__paging-no[aria-current=page]");
+                            const first = document.querySelector(selector);
+                            return active?.textContent.trim() === number &&
+                                first && first.dataset.productId !== previous;
+                        }""",
+                        arg={
+                            "selector": CARDS,
+                            "number": str(number + 1),
+                            "previous": records[0][0],
+                        },
+                        timeout=15000,
+                    )
+            except BrowserError as exc:
+                raise ValueError(
+                    f"CJ더마켓 카테고리 {code} 목록을 읽지 못했습니다."
+                ) from exc
+            result[code] = list(products.values())
+    return result
+
+
+def save_products(
+    connection: Connection,
+    categories: dict[str, list[Product]],
+    *,
+    copies: int | None = None,
+) -> int:
+    return save_category_products(
+        connection,
+        categories,
+        copies=copies,
+        category_keys=BROADCAST_IDS,
+        source="cjthemarket",
+    )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--category", action="append", choices=BROADCAST_IDS)
+    parser.add_argument(
+        "--pages", type=int, default=1, help="카테고리별 최대 페이지 수"
+    )
+    parser.add_argument(
+        "--dry-run", action="store_true", help="DB에 연결하지 않고 수집 결과 확인"
+    )
+    parser.add_argument(
+        "--images-only",
+        action="store_true",
+        help="저장된 상품의 이미지 주소만 갱신",
+    )
+    parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
+    args = parser.parse_args()
+    if args.copies is not None and args.copies < 1:
+        parser.error("--copies는 1 이상이어야 합니다.")
+    if args.pages < 1:
+        parser.error("--pages는 1 이상이어야 합니다.")
+    if args.images_only and args.copies is not None:
+        parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+    try:
+        categories = list(dict.fromkeys(args.category or BROADCAST_IDS))
+        if args.images_only:
+            update_images(
+                "cjthemarket",
+                categories,
+                lambda code, _: product_images(
+                    collect_products([code], args.pages)[code]
+                ),
+                broadcast_ids=BROADCAST_IDS,
+                dry_run=args.dry_run,
+            )
+            return 0
+        products = collect_products(categories, args.pages)
+        if args.dry_run:
+            if args.copies is not None:
+                count = sum(map(len, products.values()))
+                LOGGER.info(
+                    "상품 %s개 × %s = 테스트 행 %s개 적재 예정",
+                    count,
+                    args.copies,
+                    count * args.copies,
+                )
+            for code, items in products.items():
+                for product in items[:2]:
+                    LOGGER.info(
+                        "%s | 방송 %s | %s | %s원",
+                        code,
+                        BROADCAST_IDS[code],
+                        product.name,
+                        product.price,
+                    )
+            return 0
+
+        database = Database(load_settings())
+        try:
+            with database.connect() as connection, connection.begin():
+                count = save_products(
+                    connection,
+                    products,
+                    copies=args.copies,
+                )
+        finally:
+            database.dispose()
+        LOGGER.info("상품 %s개 적재 완료", count)
+    except (CrawlerError, ValidationError):
+        LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
+        return 1
+    except (OSError, ValueError) as exc:
+        LOGGER.error("%s", exc)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

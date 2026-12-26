@@ -1,12 +1,3 @@
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.core.security import (
-    create_access_token,
-    dummy_password_hash,
-    hash_password,
-    read_access_token,
-    verify_password,
-)
 from user.auth.repository import DuplicateAccountError, UserRepository
 from user.auth.schemas import (
     LoginRequest,
@@ -15,6 +6,15 @@ from user.auth.schemas import (
     TokenResponse,
     UserResponse,
 )
+from user.auth.security import (
+    create_access_token,
+    dummy_password_hash,
+    hash_password,
+    read_access_token,
+    verify_password,
+)
+from user.config import Settings
+from user.errors import AppError
 
 
 class AuthService:

@@ -16,11 +16,12 @@ pipeline {
         HAPROXY_SSH = 'mlo-02-haproxy'
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-backend-env'
-        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY'
+        SERVICE_DIR = 'user'
         APP_ROOT = '/srv/fastapi'
         SERVICE_NAME = 'enshora-backend.service'
         PYTHON_BIN = '/usr/bin/python3.14'
-        ADMIN_SERVICE_NAME = 'enshora-admin.service'
+        LOCAL_HEALTH_URL = 'http://127.0.0.1:8000/health'
     }
 
     stages {
@@ -81,10 +82,7 @@ pipeline {
         stage('Package') {
             when { expression { env.SHOULD_DEPLOY == 'true' } }
             steps {
-                sh '''
-git archive --format=tar --prefix=tests/load/ \\
-    --add-file=tests/load/product_detail_fanout.py --prefix= HEAD:backend > release.tar
-'''
+                sh """git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar"""
             }
         }
 
@@ -153,42 +151,44 @@ chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
 
 umask 077
-sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/.env"
-printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/.env"
+sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
+printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"
 umask 022
 
 user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
 if [ -z "\$user" ] || [ "\$user" = root ] || [ "\$user" = 0 ]; then
     user=nobody
 else
-    chown "\$user" "\$release/.env"
+    chown "\$user" "\$release/${env.SERVICE_DIR}/.env"
 fi
 install -d -o "\$user" -m 0755 "\$release/.venv"
 (
     cd "\$release"
     runuser -u "\$user" -- ${env.PYTHON_BIN} -m venv .venv
-    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r requirements.txt
+    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r ${env.SERVICE_DIR}/requirements.txt
     chown -hR root:root .venv
 )
 
-systemctl cat ${env.ADMIN_SERVICE_NAME} >/dev/null
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
-systemctl restart ${env.SERVICE_NAME} ${env.ADMIN_SERVICE_NAME}
-for port in 8000 8100; do
-    if ! health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 "http://127.0.0.1:\$port/health"); then
-        echo "\$port 포트의 헬스체크에 실패했습니다." >&2
-        exit 1
-    fi
-    printf '%s\\n' "\$health" | python3 -c '
-import json
-import sys
-
+systemctl restart ${env.SERVICE_NAME}
+health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
+printf '%s' "\$health" | python3 -c '
+import json, sys
 health = json.load(sys.stdin)
 if health.get("status") != "ok" or health.get("deployment_color") != sys.argv[1]:
-    sys.exit(f"{sys.argv[2]} 포트의 배포 상태 또는 색상이 일치하지 않습니다.")
-' '${env.TARGET}' "\$port"
-done
+    sys.exit("배포 상태 또는 색상이 일치하지 않습니다.")
+' '${env.TARGET}'
+python3 -c '
+import http.client, json, sys
+conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=5)
+conn.request("GET", "/api/categories")
+response = conn.getresponse()
+if response.status != 200:
+    sys.exit(f"/api/categories 조회 실패 (HTTP {response.status})")
+if not isinstance(json.load(response), list):
+    sys.exit("/api/categories 응답이 JSON 배열이 아닙니다.")
+'
 """
                             )]
                         )])

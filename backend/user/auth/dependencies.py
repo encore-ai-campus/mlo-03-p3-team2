@@ -2,21 +2,18 @@ from typing import Annotated, cast
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import Connection
 
-from app.core.config import Settings
-from app.core.errors import AppError
-from app.db.connection import get_connection
 from user.auth.repository import UserRepository
 from user.auth.schemas import UserResponse
 from user.auth.service import AuthService
+from user.config import Settings
+from user.db import Conn
+from user.errors import AppError
 
 bearer = HTTPBearer(auto_error=False)
 
 
-def get_auth_service(
-    request: Request, connection: Annotated[Connection, Depends(get_connection)]
-) -> AuthService:
+def get_auth_service(request: Request, connection: Conn) -> AuthService:
     return AuthService(
         UserRepository(connection), cast(Settings, request.app.state.settings)
     )
@@ -35,3 +32,6 @@ def get_current_user(
     service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> UserResponse:
     return service.authenticate(token)
+
+
+CurrentUser = Annotated[UserResponse, Depends(get_current_user)]

@@ -109,3 +109,8 @@ class ProductSearchComparison(BaseModel):
     elapsed_ms: float
     count: int
     results: list[ProductSearchComparisonItem]
+
+
+class FanoutResponse(BaseModel):
+    product_id: int
+    row_count: int

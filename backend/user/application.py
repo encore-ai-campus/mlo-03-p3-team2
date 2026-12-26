@@ -13,6 +13,7 @@ from app.db.connection import Database
 from app.live.events import BroadcastEventConsumer
 from user.auth.router import router as auth_router
 from user.product.elasticsearch_repository import ElasticsearchProductRepository
+from user.product.fanout_router import router as fanout_router
 from user.product.product_events import ProductEventPublisher
 from user.product.router import router as product_router
 from user.product.search_router import router as search_router
@@ -66,6 +67,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, include_in_schema=False)
     app.include_router(product_router, prefix="/api")
     app.include_router(search_router, prefix="/api")
+    app.include_router(fanout_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

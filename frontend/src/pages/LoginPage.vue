@@ -11,7 +11,7 @@ const router = useRouter()
 const { login } = useSession()
 const notice = computed(() => 'registered' in route.query
   ? '회원가입이 완료됐어요. 로그인해 주세요.'
-  : '')
+  : productReturnPath() ? '상품을 담으려면 로그인해 주세요.' : '')
 const errorNotice = computed(() => isAdminSite && route.query.unavailable === '1'
   ? '관리자 권한을 확인할 수 없습니다. 잠시 후 다시 로그인해 주세요.'
   : '')
@@ -32,9 +32,15 @@ const fields = [
   },
 ]
 
+function productReturnPath() {
+  const path = route.query.returnTo
+  if (isAdminSite || typeof path !== 'string' || !/^\/products\/\d+(?:[?#]|$)/.test(path)) return null
+  return path
+}
+
 async function submit(values, signal) {
   await login(values, signal)
-  await router.push('/')
+  await router.push(productReturnPath() ?? '/')
 }
 </script>
 

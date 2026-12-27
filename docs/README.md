@@ -10,6 +10,7 @@
 4. **[04-design-system.md](04-design-system.md)** — Enshora 디자인 시스템 및 UI 아키텍처 명세서 (한글판, OpenDesign 영문 기준서: [frontend/DESIGN.md](../frontend/DESIGN.md))
 5. **[05-load-tests.md](05-load-tests.md)** — 라이브 송출·검색 API·v1 상품 상세 부하테스트 요약 및 증거물 안내
 6. **[06-user-api-integration.md](06-user-api-integration.md)** — 사용자 API 29개의 화면 연동 현황, 불일치와 로컬 확인 방법
+7. **[07-user-api-frontend-handoff.md](07-user-api-frontend-handoff.md)** — 주문·카탈로그·채널 API의 요청·응답 예시와 오류 처리
 
 ## 하위 폴더
 

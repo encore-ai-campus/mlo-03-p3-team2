@@ -14,7 +14,7 @@ const props = defineProps({ id: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
 const { user } = useSession()
-const { addProductToCart, addToCart, openMemberCart, isAddingProduct } = useShop()
+const { addProductToCart, addToCart, openMemberCart, isCartMutating } = useShop()
 const { showToast } = useToast()
 const detail = ref(null)
 const status = ref('loading')
@@ -185,7 +185,7 @@ function buyNow() {
             <button
               class="product-detail__cart"
               type="button"
-              :disabled="isSoldOut || (!demo && isAddingProduct)"
+              :disabled="isSoldOut || (!demo && isCartMutating)"
               @click="putInCart"
             >장바구니 담기</button>
             <button
@@ -228,7 +228,11 @@ function buyNow() {
 
     <div v-if="status === 'ready' && product" class="product-detail__mobile-buy">
       <div><span>총 상품 금액</span><strong>{{ formatNumber(price * quantity) }}원</strong></div>
-      <button type="button" :disabled="isSoldOut" @click="putInCart">
+      <button
+        type="button"
+        :disabled="isSoldOut || (!demo && isCartMutating)"
+        @click="putInCart"
+      >
         {{ isSoldOut ? '품절' : '장바구니 담기' }}
       </button>
     </div>

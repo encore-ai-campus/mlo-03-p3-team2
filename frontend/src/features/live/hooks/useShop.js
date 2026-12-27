@@ -1,7 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
-import { addCartItem, fetchCart } from '../api/cart'
+import { addCartItem, deleteCartItem, fetchCart, updateCartItem } from '../api/cart'
 import { formatNumber } from '../../../shared/format'
 import { useToast } from '../../../shared/hooks/useToast'
 import { channelOf, findBroadcast } from '../data/broadcastCatalog'
@@ -15,14 +15,17 @@ const isMemberCart = ref(false)
 const memberCart = ref(null)
 const isCartLoading = ref(false)
 const cartError = ref('')
-const isAddingProduct = ref(false)
+const isCartMutating = ref(false)
 const { user, logout } = useSession()
 let cartRequest = 0
+let cartMutation = 0
 
 watch(() => user.value?.login_id, () => {
   cartRequest += 1
+  cartMutation += 1
   memberCart.value = null
   isCartLoading.value = false
+  isCartMutating.value = false
   cartError.value = ''
   if (isMemberCart.value) isCartOpen.value = false
 }, { flush: 'sync' })
@@ -44,6 +47,7 @@ async function openMemberCart() {
   if (!token) return
   isMemberCart.value = true
   isCartOpen.value = true
+  if (isCartMutating.value) return
   isCartLoading.value = true
   cartError.value = ''
   const request = ++cartRequest
@@ -104,35 +108,75 @@ function addToCart(itemId, idx, quantity = 1) {
   })
 }
 
-async function addProductToCart(productId, quantity) {
+async function submitCartChange(send, failureMessage) {
   const token = readSession()?.access_token
   if (!token) return 'login'
-  if (isAddingProduct.value) return
-  isAddingProduct.value = true
+  if (isCartMutating.value) return
+
+  // 변경이 시작되면 그보다 먼저 시작한 조회 응답은 버린다.
+  cartRequest += 1
+  isCartLoading.value = false
+  isCartMutating.value = true
+  cartError.value = ''
+  const mutation = ++cartMutation
   try {
-    const result = await addCartItem(token, productId, quantity)
-    if (!isCurrentSession(token)) return
+    const result = await send(token)
+    if (mutation !== cartMutation || !isCurrentSession(token)) return
     if (result.status === 401) {
       logout()
       return 'login'
     }
     if (!result.ok || !Array.isArray(result.data?.items)) throw new Error()
-    // 추가 이전 스냅샷을 반환하는 조회 응답은 무시한다.
-    cartRequest += 1
-    isCartLoading.value = false
-    cartError.value = ''
     memberCart.value = result.data
-    showToast('장바구니에 담았어요', { label: '보러가기', onClick: openMemberCart })
+    return 'saved'
   } catch {
-    if (isCurrentSession(token)) {
-      showToast('담기 결과를 확인하지 못했어요. 장바구니를 확인해 주세요.', {
-        label: '장바구니 확인',
-        onClick: openMemberCart,
-      })
+    if (mutation === cartMutation && isCurrentSession(token)) {
+      cartError.value = failureMessage
+      return 'failed'
     }
   } finally {
-    isAddingProduct.value = false
+    if (mutation === cartMutation) isCartMutating.value = false
   }
+}
+
+async function addProductToCart(productId, quantity) {
+  const message = '담기 결과를 확인하지 못했어요. 장바구니를 확인해 주세요.'
+  const result = await submitCartChange((token) => addCartItem(token, productId, quantity), message)
+  if (result === 'saved') {
+    showToast('장바구니에 담았어요', { label: '보러가기', onClick: openMemberCart })
+  }
+  if (result === 'failed') {
+    showToast(message, { label: '장바구니 확인', onClick: openMemberCart })
+  }
+  return result
+}
+
+async function editMemberCart(send, failureMessage) {
+  if (isCartLoading.value || cartError.value) return
+  const result = await submitCartChange(send, failureMessage)
+  if (result === 'login') {
+    logout()
+    isCartOpen.value = false
+    showToast('다시 로그인한 뒤 장바구니를 열어 주세요.')
+  }
+}
+
+function changeMemberQuantity(productId, delta) {
+  const item = memberRows.value.find((row) => row.key === productId)
+  if (!item) return
+  const quantity = clampQuantity(item.qty + delta)
+  if (quantity === item.qty) return
+  return editMemberCart(
+    (token) => updateCartItem(token, productId, quantity),
+    '수량 변경 결과를 확인하지 못했어요.',
+  )
+}
+
+function removeMemberItem(productId) {
+  return editMemberCart(
+    (token) => deleteCartItem(token, productId),
+    '상품 삭제 결과를 확인하지 못했어요.',
+  )
 }
 
 function changeQuantity(key, delta) {
@@ -150,7 +194,7 @@ export function useShop() {
   return {
     cartRows, cartTotal, isCartOpen,
     addToCart, addProductToCart, openMemberCart,
-    memberCart, memberRows, isMemberCart, isCartLoading, cartError, isAddingProduct,
-    changeQuantity, removeFromCart,
+    memberCart, memberRows, isMemberCart, isCartLoading, isCartMutating, cartError,
+    changeQuantity, removeFromCart, changeMemberQuantity, removeMemberItem,
   }
 }

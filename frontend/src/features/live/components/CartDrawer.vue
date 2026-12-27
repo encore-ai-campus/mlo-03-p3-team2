@@ -14,9 +14,22 @@ const route = useRoute()
 const { showToast } = useToast()
 const {
   cartRows, cartTotal, isCartOpen, changeQuantity, removeFromCart,
-  memberCart, memberRows, isMemberCart, isCartLoading, cartError, openMemberCart,
+  memberCart, memberRows, isMemberCart, isCartLoading, isCartMutating, cartError, openMemberCart,
+  changeMemberQuantity, removeMemberItem,
 } = useShop()
 const rows = computed(() => isMemberCart.value ? memberRows.value : cartRows.value)
+const memberActionsDisabled = computed(() => isMemberCart.value
+  && (isCartLoading.value || isCartMutating.value || Boolean(cartError.value)))
+
+function adjustQuantity(key, delta) {
+  if (isMemberCart.value) changeMemberQuantity(key, delta)
+  else changeQuantity(key, delta)
+}
+
+function removeItem(key) {
+  if (isMemberCart.value) removeMemberItem(key)
+  else removeFromCart(key)
+}
 
 const close = () => { isCartOpen.value = false }
 const checkout = () => showToast('데모 버전이라 실제 결제는 진행되지 않아요 🙂')
@@ -42,12 +55,13 @@ watch(() => route.path, close)
       </header>
       <div class="drawer__body">
         <p v-if="isMemberCart && isCartLoading" role="status">장바구니를 불러오는 중이에요.</p>
+        <p v-if="isMemberCart && isCartMutating" role="status">장바구니를 저장하는 중이에요.</p>
         <div v-if="isMemberCart && cartError" role="alert">
           <p>{{ cartError }}</p>
           <button type="button" @click="openMemberCart">다시 조회</button>
         </div>
         <EmptyState
-          v-if="!rows.length && (!isMemberCart || (!isCartLoading && !cartError))"
+          v-if="!rows.length && !memberActionsDisabled"
           icon="🛍️"
           title="장바구니가 비어 있어요"
           description="라이브에서 마음에 드는 상품을 담아보세요"
@@ -60,23 +74,32 @@ watch(() => route.path, close)
             <p class="citem__price">
               <b>{{ formatNumber(row.total) }}원</b>
             </p>
-            <p v-if="isMemberCart">수량 {{ row.qty }}개</p>
-            <div v-else class="qty">
-              <button type="button" aria-label="수량 빼기" @click="changeQuantity(row.key, -1)">
+            <div class="qty">
+              <button
+                type="button"
+                aria-label="수량 빼기"
+                :disabled="memberActionsDisabled || (isMemberCart && row.qty <= 1)"
+                @click="adjustQuantity(row.key, -1)"
+              >
                 −
               </button>
               <span>{{ row.qty }}</span>
-              <button type="button" aria-label="수량 더하기" @click="changeQuantity(row.key, 1)">
+              <button
+                type="button"
+                aria-label="수량 더하기"
+                :disabled="memberActionsDisabled || (isMemberCart && row.qty >= 99)"
+                @click="adjustQuantity(row.key, 1)"
+              >
                 +
               </button>
             </div>
           </div>
           <button
-            v-if="!isMemberCart"
             class="citem__del"
             type="button"
             aria-label="삭제"
-            @click="removeFromCart(row.key)"
+            :disabled="memberActionsDisabled"
+            @click="removeItem(row.key)"
           >
             <AppIcon name="close" />
           </button>

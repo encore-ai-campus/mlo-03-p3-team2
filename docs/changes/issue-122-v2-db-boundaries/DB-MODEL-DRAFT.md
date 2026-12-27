@@ -4,6 +4,8 @@
 
 이 문서는 현재 v2 단일 스키마를 네 서비스 DB로 나눌 때의 제안이다. 운영 DB를 조회하거나 변경하지 않았고, DDL도 만들거나 실행하지 않았다. v1 테이블을 적은 기존 docs/01-service-rdb-boundaries.md는 이 문서와 별도로 보존한다.
 
+**초기 데이터 방침:** 새 서비스 DB와 테이블은 빈 상태로 시작한다. 기존 v1·현재 단일 DB의 회원·상품·방송·주문 행은 복사하지 않는다. 기존 DB를 수정하거나 삭제하는 작업도 이 초안에 포함하지 않는다. 따라서 기존 행의 ID 매핑과 데이터 이관은 1차 범위가 아니며, 새 데이터는 새 ID로 생성한다.
+
 ## 1. 기준과 권장 구조
 
 - 처음에는 MariaDB 한 인스턴스 안에 admin, user, live, video 논리 DB 네 개를 둔다. 네 개의 물리 MariaDB 서버를 만드는 뜻은 아니다.
@@ -58,10 +60,18 @@ flowchart LR
 
 | 논리 DB | 원본 테이블 | 현재 v2 SQL에서 확인한 역할·조정점 |
 |---|---|---|
-| enshora_admin | admin_accounts (신규) | 로그인 ID, 이메일, password_hash, 관리자 role, is_active, 시각. users의 admin 행을 옮기는 방법과 ID 보존을 정한다. |
+| enshora_admin | admin_accounts (신규) | 로그인 ID, 이메일, password_hash, 관리자 role, is_active, 시각. 기존 users의 admin 행은 복사하지 않는다. 첫 관리자 계정 생성 방법을 정한다. |
 | enshora_user | users, channels, channel_follows, products, carts, cart_items, orders, order_items, popular_keywords | 일반 회원·채널·상품·재고·장바구니·주문. 채널을 user가 소유한다는 #119 제안과 맞춘다. popular_keywords는 1차에 user 검색 설정으로 두되 담당 확정이 필요하다. |
 | enshora_live | categories, broadcasts, broadcast_tags, broadcast_products, broadcast_likes, chat_messages, studio_sessions | 방송 운영·방송과 상품 연결·실시간 상호작용. user_id, channel_id, product_id는 외부 서비스 ID가 된다. |
-| enshora_video | live_videos, short_videos (v2 SQL에 없음) | 다시보기와 쇼츠 메타데이터의 원본. 현재·기존 DB와 API에서 실제 컬럼, ID, 미디어 URL을 대조한 뒤 DDL을 정한다. |
+| enshora_video | live_videos, short_videos (v2 SQL에 없음) | 다시보기와 쇼츠 메타데이터의 원본. 기존 코드·스키마를 컬럼 설계의 참고로만 확인하고 기존 행은 복사하지 않는다. |
+
+### 빈 DB 시작에 필요한 초기 기준정보
+
+- 관리자 DB도 비어 있으므로 첫 관리자를 만들 안전한 부트스트랩 방법이 필요하다. 기본 비밀번호를 SQL이나 저장소에 넣지 않는다.
+- 상품 등록 화면에는 채널 선택이 있고 방송 생성에는 카테고리가 필요하다. 새 user DB의 channels와 live DB의 categories가 모두 비어 있으면 상품·방송을 만들 수 없다. 첫 채널·카테고리를 seed로 넣을지, 별도 관리 API/화면으로 만들지 합의한다.
+- users, products, broadcasts, broadcast_products, carts, orders는 기존 행 없이 시작한다. 상품과 방송 연결은 새로 생성된 ID로 동작한다.
+- Elasticsearch 색인과 MongoDB 상품 상세 문서도 처음에는 비어 있다. 원본 상품이 등록된 뒤 초기 적재 또는 이벤트 흐름으로 채운다.
+- 기존 DB의 보관·폐기 시점은 새 DB 설치와 별도 결정이다. 새 스키마를 만든다고 기존 DB를 자동으로 지우지 않는다.
 
 ### 현재 v2 테이블 필드 요약
 
@@ -88,7 +98,7 @@ flowchart LR
 
 ### v2 테이블 이동 시 주의할 참조
 
-- users의 role은 현재 user/admin 값을 함께 허용한다. 분리 시 일반 계정은 users에, 관리자 계정은 admin_accounts에 둔다. 두 DB의 ID가 겹칠 수 있으므로 JWT 주체와 로그에는 admin/user 종류를 포함한다.
+- 현재 users의 role은 user/admin 값을 함께 허용한다. 새 빈 스키마에서는 users에 일반 회원만 만들고 admin_accounts는 별도 부트스트랩한다. 기존 ID를 유지하지 않으므로 두 DB의 숫자 ID가 겹칠 수 있다. JWT 주체와 로그에는 admin/user 종류를 포함한다.
 - products는 user 소유다. #119의 비활성화 범위를 위해 is_active를 추가하는 안이며, 행과 ID는 보존한다. 같은 서비스의 cart_items.product_id와 order_items.product_id FK는 유지한다.
 - broadcasts와 broadcast_products는 live 소유다. broadcast_products.product_id는 user 상품 ID를 저장하지만 서비스 간 FK는 제거하고 live가 user API로 상품 존재·활성 상태를 확인한다.
 - user의 cart_items.source_broadcast_id와 order_items.source_broadcast_id는 live 방송 ID를 보관한다. DB 간 FK 없이 ID만 저장하고, 요청 시 live 방송의 유효성을 확인한다.
@@ -108,24 +118,24 @@ flowchart LR
 
 상품 상세에서 어느 필드를 MongoDB에 포함할지와 가격·재고 허용 지연, 라이브·다시보기·쇼츠 각각에 MongoDB 문서가 필요한지는 #122에서 병목·화면 기준을 보고 결정한다.
 
-## 4. 이관 전 결정할 항목
+## 4. 초기 구성 전 결정할 항목
 
 1. 네 서비스 각각의 원본 테이블과 DB 계정 권한
-2. admin_accounts 분리 뒤 로그인 ID·이메일 중복 허용 범위와 기존 ID·password_hash 이관 방식
+2. 첫 관리자 계정 생성 방법, 로그인 ID·이메일 중복 허용 범위, 초기 채널·카테고리 seed 방식
 3. channel/category 소유권 및 서비스 간 입력 검증 API
 4. broadcasts의 live/replay/clip과 video URL·duration 책임, 기존 검색·상세 API 호환 경로
 5. products.is_active가 고객 검색·상세·장바구니·주문·진행 중 방송 연결에 미치는 규칙
 6. MariaDB 원본 → Elasticsearch 네 유형 인덱스, MongoDB 상품 상세 문서의 필드·갱신 지연·초기 적재
 7. 이벤트 발행자·소비자, Outbox 적용, CDC 또는 폴링, 중복·재처리·장애 복구
-8. 기존 행·ID·FK 매핑과 검증, 쓰기 전환, 롤백 및 원본 DB 보존 기간
+8. 빈 스키마 설치·초기 데이터 검증, API 연결 확인, 롤백 및 기존 DB 보관·폐기 시점
 
 ## 5. 다음 작업
 
 | 단계 | 결과물 | 담당 |
 |---|---|---|
 | 1 | 이 초안에서 테이블 주인과 위 결정 항목 합의 | admin·user·live·video 백엔드, DB·인프라, 기획·프론트 |
-| 2 | 합의된 ERD와 데이터 사전, 서비스별 MariaDB DDL/마이그레이션 초안 | DB 설계·서비스 백엔드 |
-| 3 | 각 서비스 계정 권한·연결 설정, 이관·검증·복구 시나리오 | 백엔드·인프라·DB |
+| 2 | 합의된 ERD와 데이터 사전, 빈 서비스 DB용 MariaDB DDL/스키마 마이그레이션 초안 | DB 설계·서비스 백엔드 |
+| 3 | 서비스 계정 권한·연결 설정, 첫 관리자·채널·카테고리 준비, 설치 검증·복구 시나리오 | 백엔드·인프라·DB |
 | 4 | 검색·상세 API와 화면 응답 계약을 검증 후 Elasticsearch/MongoDB 연결 범위 결정 | 검색·상품 상세 담당 |
 
 1차 설계 리뷰가 끝나기 전에는 운영 DB에 DDL을 실행하지 않는다. 실제 스키마 변경은 프로젝트 마이그레이션 규칙과 기존 Alembic 구성 여부를 확인해 작성한다.

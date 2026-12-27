@@ -6,15 +6,13 @@ import { useToast } from '../shared/hooks/useToast'
 import { getProduct } from '../features/live/api/catalog'
 import { relatedDemoProducts, findDemoProduct } from '../features/live/data/productDetail'
 import { useRoute, useRouter } from 'vue-router'
-import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
-const { user } = useSession()
-const { addProductToCart, addToCart, openMemberCart, isCartMutating } = useShop()
+const { addProductToCart, addToCart, isCartMutating } = useShop()
 const { showToast } = useToast()
 const detail = ref(null)
 const status = ref('loading')
@@ -195,9 +193,6 @@ function buyNow() {
               @click="buyNow"
             >{{ isSoldOut ? '품절' : '바로 구매' }}</button>
           </div>
-          <button v-if="!demo && user" type="button" @click="openMemberCart">
-            회원 장바구니 보기
-          </button>
           <p class="product-detail__checkout-note">결제는 데모 단계이며 실제 주문은 접수되지 않습니다.</p>
         </div>
       </div>

@@ -1,0 +1,28 @@
+# Enshora 문서 안내 (`docs/`)
+
+이 폴더의 문서는 **번호 순서대로 읽으면 Enshora의 데이터 모델·배포·미디어 파이프라인·디자인 시스템·부하테스트 결과를 한 번에 파악**할 수 있도록 정리되어 있습니다.
+
+## 읽는 순서
+
+1. **[01-service-rdb-boundaries.md](01-service-rdb-boundaries.md)** — 동일 MariaDB 서버 안에서 서비스별 논리 DB를 나누는 RDB 설계 기준 (SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md), 현재 `v2` 기준 스키마: [backend/user/sql/001_schema.sql](../backend/user/sql/001_schema.sql))
+2. **[02-live-zero-downtime-deploy.md](02-live-zero-downtime-deploy.md)** — 블루-그린 무중단 배포 및 라이브(WebSocket/WebRTC) 운영 원칙 (상세 파이프라인: [infra/jenkins/README.md](../infra/jenkins/README.md))
+3. **[03-shorts-media-collection.md](03-shorts-media-collection.md)** — 쇼츠 미디어 수집·메타데이터·Nginx SMB 서빙 구성 (수집 스크립트: `scripts/shorts/`)
+4. **[04-design-system.md](04-design-system.md)** — Enshora 디자인 시스템 및 UI 아키텍처 명세서 (한글판, OpenDesign 영문 기준서: [frontend/DESIGN.md](../frontend/DESIGN.md))
+5. **[05-load-tests.md](05-load-tests.md)** — 라이브 송출·검색 API·v1 상품 상세 부하테스트 요약 및 증거물 안내
+6. **[06-user-api-integration.md](06-user-api-integration.md)** — 사용자 API 29개의 화면 연동 현황, 불일치와 로컬 확인 방법
+
+## 하위 폴더
+
+- **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
+- **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
+
+## 함께 보면 좋은 저장소 문서
+
+- 프로젝트 개요: [README.md](../README.md)
+- 개발 규칙 및 검증 명령: [AGENTS.md](../AGENTS.md)
+- 백엔드 서비스 구성(`user`·`admin`·`video`·`live`): [backend/README.md](../backend/README.md)
+- 프론트엔드 실행·화면 안내: [frontend/README.md](../frontend/README.md) · OpenDesign 명세서: [frontend/DESIGN.md](../frontend/DESIGN.md)
+- DB 생성·이관 SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md)
+- 인프라 구축·운영 순서 안내: [infra/README.md](../infra/README.md)
+- VM 자동 초기 세팅(`00-common.sh` ~ `07-mongo.sh`, ES+Logstash 포함): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
+- Jenkins 블루-그린 배포 스크립트: [infra/jenkins/README.md](../infra/jenkins/README.md)

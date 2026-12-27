@@ -1,0 +1,66 @@
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL, make_url
+
+DeploymentColor = Literal["blue", "green", "local"]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=Path(__file__).resolve().parent / ".env",
+        extra="ignore",
+        env_ignore_empty=True,
+    )
+
+    deployment_color: DeploymentColor = "local"
+    cors_allowed_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
+    )
+
+    database_url: SecretStr | None = None
+    db_host: str | None = None
+    db_port: int = Field(default=3306, ge=1, le=65535)
+    db_name: str | None = None
+    db_user: str | None = None
+    db_password: SecretStr | None = None
+    user_db_name: str | None = None
+    user_db_user: str | None = None
+    user_db_password: SecretStr | None = None
+
+    auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
+    auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
+    auth_token_issuer: str = "enshora-api"
+    auth_token_audience: str = "enshora-web"
+
+    def get_database_url(self) -> URL:
+        if self.database_url is not None:
+            url = make_url(self.database_url.get_secret_value())
+            if url.get_backend_name() not in ("mysql", "mariadb"):
+                return url
+            return url.set(
+                database=self.user_db_name or url.database,
+                username=self.user_db_user or url.username,
+                password=(
+                    self.user_db_password.get_secret_value()
+                    if self.user_db_password is not None
+                    else url.password
+                ),
+            )
+
+        database = self.user_db_name or self.db_name
+        username = self.user_db_user or self.db_user
+        password = self.user_db_password or self.db_password
+        if not self.db_host or not database or not username or not password:
+            raise ValueError("DB 접속 정보가 설정되지 않았습니다.")
+        return URL.create(
+            "mysql+pymysql",
+            username=username,
+            password=password.get_secret_value(),
+            host=self.db_host,
+            port=self.db_port,
+            database=database,
+            query={"charset": "utf8mb4"},
+        )

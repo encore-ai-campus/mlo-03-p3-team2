@@ -1,0 +1,5 @@
+pydantic-settings==2.16.4
+SQLAlchemy==2.0.59
+PyMySQL[rsa]==1.2.4
+httpx
+playwright

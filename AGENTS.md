@@ -1,148 +1,128 @@
-# AGENTS.md — mlo-03-p3-team2
+# AGENTS.md — Enshora 개발 규칙 (저장소 헌법)
 
-AI 에이전트와 팀원이 이 저장소에서 따르는 규칙입니다. **(제안)** 은 팀 확정 전 항목입니다.
+이 문서는 사람(총괄·초보 백엔드 2명·초보 기획/프론트 1명)과 AI 에이전트가 **항상 지켜야 하는 최소 핵심 규칙**입니다.
+**초보자도 바로 읽고 고칠 수 있는 짧은 코드와 명확한 Raw SQL**을 최우선 기준으로 삼습니다.
 
-## 1. 프로젝트
+---
 
-| 도메인 | 내용 | 백엔드 | 프론트 |
-|---|---|---|---|
-| 냉장고 | 바코드 상품 저장, 식재료 기반 레시피 추천 | `backend/app/refrigerator/` | `frontend/src/features/refrigerator/` |
-| 채팅 | 홈쇼핑 생방송 채팅 감성 분석 | `backend/app/chat/` | `frontend/src/features/chat/` |
-| 라이브 | 영상 처리, 판매 예측(ML) | `backend/app/live/` | `frontend/src/features/live/` |
+## 1. 작업 시작과 문서 우선순위 (SDLC 흐름)
 
-- **백엔드**: Python, FastAPI, Pydantic v2, SQLAlchemy 2.x, Alembic
-- **프론트**: Vue 3 + Vue Router + Vite (JavaScript)
-- **DB**: MariaDB, Redis
-- **인프라**: HAProxy(SSL) → Nginx → FastAPI, DB는 별도 VM
+작업을 시작하기 전에 아래 순서로 기준 문서를 확인합니다.
 
-## 2. 에이전트 원칙
+1. **[AGENTS.md](AGENTS.md)** (이 문서) — 항상 지켜야 할 개발·검증·작업 안전 규칙
+2. **[INTENT.md](INTENT.md)** — 프로젝트 목적, 우선순위, 현재 범위 vs 제외 범위
+3. **[SPEC.md](SPEC.md)** — 현재 `v2` 실제 구현과 목표 아키텍처, API/DB 계약, 미해결 과제
+4. **[PLAN.md](PLAN.md)** — 팀 역할 분담 및 진행 중인 변경(`docs/changes/`) 인덱스
+5. **`docs/changes/<번호>-<작업명>/`** — 개별 기능·구조 변경의 `INTENT.md` → `SPEC.md` → `PLAN.md`
 
-- 수정 전에 관련 코드와 테스트를 확인한다. 요구사항이나 결정 배경을 확인할 때 관련 회의록(`meetings/`)을 참고한다.
-- 요청에 필요한 코드, 설정, 테스트, 문서는 도메인이나 폴더에 관계없이 함께 수정할 수 있다. 무관한 변경은 하지 않는다.
-- 기존 코드 스타일을 따르고, 차이가 작업 결과나 유지보수에 영향을 줄 때만 알린다.
-- 일반적인 구현 세부 사항은 기존 관례에 따라 결정한다. 미정인 주요 설계 결정은 사용자에게 확인한다.
-- 변경 범위에 맞춰 검증한다. 기존 오류와 이번 변경으로 발생한 오류를 구분하고, 실행하지 못한 검사는 이유를 보고한다.
-- 비밀정보(`.env`, DB 비밀번호, 인증서, 웹훅 URL)는 커밋·출력하지 않는다.
-- 팀 VM과 공용 DB는 기존 권한 안에서 조회할 수 있다. 서비스 중단이나 데이터 손실 위험이 있는 변경, 데이터 삭제, `--force` push는 사전 승인을 받는다.
+- **역할 맞춤 협업 안내 (비차단)**: 작업 속도를 늦추지 않도록 역할 확인을 이유로 작업을 멈추지 않습니다. 작업 시작 시 로컬 `git config user.name`·`user.email`을 [PLAN.md](PLAN.md) 팀원 표와 먼저 대조해 현재 작업자를 파악하고, Git 설정이 없거나 모호할 때만 요청 맥락으로 추정해 바로 진행합니다. 우리 팀은 별도의 외부 리뷰어·타인 승인 절차 없이 각자 담당 영역을 자율적으로 구현·배포하며, 다른 담당자 영역과 겹치거나 문제가 생겼을 때 공유·협업할 내용을 함께 안내합니다.
+  - **기획·프론트·어드민(이자연)**: `INTENT.md`·요구사항·인수 조건(AC) 정리와 `frontend/`·`backend/admin/` 구현을 돕고, 다른 백엔드 서비스(`user`·`live`·`video`)와 계약이 겹치면 해당 담당자와 공유할 내용이나 GitHub 이슈로 넘길 내용을 함께 정리합니다.
+  - **서비스·라이브 백엔드(전희정·이세훈)**: `docs/changes/` 정리·구현·Raw SQL·검증 실행을 돕고, 화면·정책 연동이 필요하면 기획·프론트(이자연)와 공유할 내용을, 공용 DB·인프라 영향이나 장애 위험이 있으면 총괄(조경호)과 공유할 내용을 함께 정리합니다.
+  - **총괄·인프라(조경호)**: 아키텍처·`backend/video/`·`infra/`·파이프라인 작업과 장애·충돌 해결(트러블슈팅)을 간결하게 지원합니다.
+- **문서 선행 원칙**: 기능 구현이나 구조 변경은 **`INTENT.md`(왜) → `SPEC.md`(무엇) → `PLAN.md`(어떻게)** 순으로 짧게 정리해 **현재 작업자(사용자)의 확인·승인**을 받은 뒤 코드를 수정합니다(외부 리뷰어·타인 승인 대기는 없음).
+- **불일치 발견 시**: 문서와 실제 코드가 다르면 임의로 추측하지 말고 차이를 먼저 보고해 기준을 확인합니다.
+- **최소 변경 원칙**: 요청 범위를 벗어난 리팩터링이나 불필요한 파일 생성은 하지 않습니다.
 
-## 3. 구조
+---
 
-```
-backend/app/
-├── main.py
-├── core/          # 설정, 보안, 로깅, 공통 예외
-├── db/            # DB 세션, Base 모델, Redis
-└── <도메인>/       # chat, live, refrigerator
-    ├── router.py      # 요청·응답만
-    ├── schemas.py     # Pydantic
-    ├── models.py      # SQLAlchemy
-    ├── service.py     # 비즈니스 로직
-    ├── repository.py  # DB 접근
-    └── ml/            # (필요 시) 모델 로딩·추론
-backend/migrations/    # Alembic
-backend/tests/<도메인>/
+## 2. 작업 위험도(Tier)와 기록·승인 기준
 
-frontend/src/
-├── features/<도메인>/{api,components,hooks}/
-├── pages/
-├── shared/        # (제안) 공용 컴포넌트·훅·유틸
-└── styles/
-```
+우리 팀은 별도의 외부 리뷰어·타인 승인 절차 없이 각자 담당 영역을 자율적으로 구현·배포합니다. 대신 에이전트는 **위험도에 맞춰 필요한 기록을 남기고, 현재 작업자(사용자 본인)의 확인·승인**을 받아 진행합니다.
 
-- 백엔드 호출 방향: `router → service → repository`. 도메인끼리는 `service`만 호출한다.
-- 프론트 서버 호출은 `features/*/api/`에서만 한다. 기능끼리 공유할 것은 `shared/`로 옮긴다.
+| 등급 | 예시 | 필요한 기록 | 작업자 승인 · 공유 기준 |
+| :---: | --- | --- | --- |
+| **R0** | 코드 분석, 질문 답변(읽기 전용) | 없음 | 승인 불필요, 바로 진행 |
+| **R1** | 오타 수정, 단순 문서 보완, 작은 버그·스타일 수정 | PR/커밋에 이유·검증 요약 | 자체 검증 후 진행 |
+| **R2** | 일반 기능 추가, 프론트↔백엔드 API 연동, 새 엔드포인트 | `docs/changes/`에 `INTENT`·`SPEC`·`PLAN` | **작업자 확인·승인** 후 구현 (API/화면이 겹치는 담당자에게 공유) |
+| **R3** | 인증/권한, 주문/결제, DB 스키마 변경, 서비스 분리, Kafka/실시간 송출, Jenkins/HAProxy 설정 | `docs/changes/` 3종 + **데이터 호환성·롤백 절차** | **작업자 명시적 승인** 후 구현 (공용 DB·인프라 영향 시 팀에 공유) |
+| **R4** | 운영 DB 변경·데이터 삭제, `--force` push | 실행 절차 + 복구 확인 | **파괴적 작업 — 실행 전 작업자 본인 직접 승인 필수(에이전트 임의 실행 금지)** |
 
-## 4. 네이밍
+---
 
-| 대상 | 규칙 | 예시 |
-|---|---|---|
-| Python 변수·함수·파일 | `snake_case` | `get_recipe()`, `recipe_service.py` |
-| 클래스, Vue 컴포넌트 | `PascalCase` | `RecipeResponse`, `IngredientCard.vue` |
-| JS 변수·함수 | `camelCase` | `fetchRecipes()` |
-| Vue 컴포저블 | `use` + `camelCase` | `useChatMessages.js` |
-| 상수·환경변수 | `UPPER_SNAKE_CASE` | `MAX_RETRY`, `DATABASE_URL` |
-| DB 테이블(복수형)·컬럼 | `snake_case` | `chat_messages.created_at` |
-| JSON 필드 | `snake_case` | `{"ingredient_id": 1}` |
-| API URL | `kebab-case`, 복수 명사 | `/api/v1/recipe-items/{id}` |
-| Git 브랜치 | `타입/kebab-case` | `feat/barcode-scan` |
+## 3. 아키텍처 · 코드 · SQL 규칙
 
-- 불리언은 `is_`, `has_`로 시작한다.
-- 백엔드와 프론트 사이 JSON은 `snake_case` 그대로 쓴다.
+### 백엔드 (`backend/`)
+- **서비스 독립성**: `backend/` 루트에는 `README.md`만 두고, `user/`·`admin/`·`video/`·`live/` 각 폴더가 자신의 `requirements.txt`와 `.env`(`.env.example`)를 독립 관리합니다.
+- **기술 스택과 흐름**: FastAPI + Pydantic v2 + SQLAlchemy Core(`Connection`, `text()`) Raw SQL로 작성합니다. 호출 흐름은 `router → repository` 직접 호출을 기본으로 하며, `auth/`만 `service.py`·`dependencies.py`를 둡니다.
+- **DB 접근**: `backend/user/`의 모든 SQL은 `backend/user/db.py`의 `Conn`에서 `conn.execute(text(...), params)`와 `:param` 바인딩으로 실행하고, 커서 페이지네이션은 `page()`를 사용합니다. MariaDB 10.11(테스트는 인메모리 SQLite) 호환을 유지합니다.
+- **코드 기본기**: 모든 Python 함수에 타입 힌트를 적고, 라우터는 `response_model`을 지정합니다. 로그는 `logging`, 에러는 `backend/user/errors.py`의 `AppError`, 인증 필수 API는 `user: CurrentUser`, 설정은 `backend/user/config.py`를 사용합니다.
+- **Raw SQL 정렬**: 다중 절 SQL(`backend/user/*/repository.py`, `backend/user/sql/*.sql`)은 `backend/user/product/repository.py`와 동일한 **좌측 거터 정렬 + 선행 쉼표(`, `) + `=` 정렬**을 따릅니다.
 
-## 5. 코딩 규칙
-
-**공통**: Python 4칸, JS·Vue 2칸 들여쓰기, 한 줄 100자, UTF-8·LF. 식별자는 영어, 주석·문서·커밋은 한국어.
-
-**Python / FastAPI**
-- ruff(포맷·린트), mypy(제안), 모든 함수에 타입 힌트
-- 라우터는 `response_model`을 쓰고 Pydantic 스키마로 반환한다.
-- 설정은 `app/core/config.py`(pydantic-settings)에서만 읽는다.
-- 영상 처리·모델 추론 같은 무거운 작업은 이벤트 루프 밖에서 돌린다.
-- `print` 대신 `logging`. 에러 응답은 `{"error": {"code": "...", "message": "..."}}` 형식으로 통일한다.
-
-**Vue / JavaScript**
-- API 주소는 `VITE_API_BASE_URL`로 받는다.
-
-**DB / Redis**
-- 스키마 변경은 Alembic 마이그레이션으로만 한다.
-- 모든 테이블에 `id`, `created_at`, `updated_at`을 둔다.
-- SQL은 MariaDB를 기준으로 작성한다.
-- Redis 키는 `도메인:대상:id` 형식으로 쓰고 TTL을 둔다.
-
-**ML / 데이터**
-- 모델 파일·영상·대용량 데이터는 git에 올리지 않는다. 받는 방법은 `docs/`에 적는다.
-- 채팅 데이터의 닉네임 등 개인정보는 가명 처리 후 저장한다.
-
-## 6. 작업 절차
-
-1. 복잡하거나 영향 범위가 큰 작업은 간략한 계획을 공유한다. 별도 승인이 필요한 경우가 아니면 바로 진행한다.
-2. 변경을 작게 유지하고 동작이 바뀌면 관련 테스트를 추가하거나 갱신한다.
-3. 코드 변경 시 7장을 참고해 관련 린트, 타입 검사, 테스트를 실행한다. 문서만 변경하면 내용과 형식을 확인한다.
-4. 주요 변경 사항, 검증 결과, 남은 문제를 간략히 보고한다. 파일 목록은 필요할 때만 포함한다.
-
-**Git**
-- CI/CD 배포 과정에서 GitHub API를 호출하지 않는다.
-- `main` 직접 커밋 금지. 브랜치를 만들고 PR로 합친다.
-- PR은 `.github/PULL_REQUEST_TEMPLATE.md` 양식으로 작성한다.
-- PR 라벨은 기존 라벨 중 해당하는 것만 붙인다.
-  - `backend`, `frontend`: 머지 후 해당 영역을 운영 서버에 배포해야 할 때만 머지 전에 붙인다. 둘 다 배포하면 둘 다 붙이고, 문서 수정처럼 배포가 필요 없으면 둘 다 붙이지 않는다.
-  - `blue`, `green`: 해당 배포 환경을 변경할 때만 붙인다.
-- 커밋: `타입(범위): 한국어 설명`. 예: `feat(refrigerator): 바코드 등록 API 추가`
-  - 타입 예시: `feat` `fix` `refactor` `docs` `test` `chore`
-  - 범위 예시: `chat` `live` `refrigerator` `core` `db` `frontend` `infra`
-- push와 PR은 Discord 알림을 보낼 수 있다. 중간 커밋은 필요에 따라 정리한다.
-- PR 전에는 변경 범위에 맞는 검증 결과를 확인한다. 환경변수가 바뀌면 `.env.example`을, API가 바뀌면 관련 문서를 갱신한다. DB 스키마가 바뀌면 Alembic 마이그레이션과 `downgrade`를 작성한다.
-
-## 7. 개발 환경
-
-**명령어**
-
-```bash
-# backend/ (pip)
-python -m pip install -r requirements.txt
-python -m uvicorn app.main:app --reload
-# ruff, mypy, pytest, httpx는 requirements.txt에 없으므로 별도로 설치한다.
-python -m ruff format . && python -m ruff check . && python -m mypy app && python -m pytest tests -q
-
-# frontend/ (npm)
-npm install
-npm run dev
-npm run test && npm run build
+```sql
+SELECT   p.*
+       , b.route_key AS broadcast_key
+       , b.title     AS broadcast_title
+FROM     products p
+LEFT JOIN broadcast_products bp
+ON       bp.product_id = p.id
+LEFT JOIN broadcasts b
+ON       b.id          = bp.broadcast_id
+WHERE    p.id          = :product_id
+ORDER BY bp.id
+LIMIT    1
 ```
 
-**테스트**
-- 백엔드: pytest + httpx `AsyncClient`, `backend/tests/<도메인>/test_*.py`
-- 프론트: `node --test`, 대상 파일 옆 `*.test.js`
-- ML 모델은 테스트에서 가짜 모델로 바꾼다. 실패하는 테스트를 지우거나 skip하지 않는다.
+### 프론트엔드 (`frontend/`)
+- Vue 3 + Vue Router + Vite(JS)로 작성하며, API 호출은 `frontend/src/features/*/api/`에 두고 `frontend/src/shared/api.js`와 `VITE_API_BASE_URL`을 사용합니다.
+- 운영 화면에서 API 실패를 데모 목업으로 몰래 덮지 말고, 로딩·빈 상태·오류 상태를 구분합니다.
 
-**환경변수**: `.env`는 커밋하지 않고 `.env.example`에 키와 설명만 적는다.
+### 파이프라인 · 크롤러 (`pipeline/`, `scripts/`)
+- `scripts/crawlers/`는 별도 VM 단독 실행을 전제로 하므로 `backend/`를 직접 import하지 않습니다.
+- `pipeline/` 워커(Kafka 컨슈머 등)는 저장 성공 확인 후 오프셋을 커밋하는 원칙을 유지합니다.
+- 저장소 루트의 `/scripts/`만 Git 추적 대상이며, 하위 `scripts/`와 `lib/`는 `.gitignore` 대상입니다.
 
-**`.gitignore` 주의**: `[Ss]cripts`, `[Ll]ib` 규칙 때문에 `scripts/`, `lib/` 폴더가 무시된다. 이런 폴더를 만들기 전에 규칙을 고친다.
+### 네이밍과 언어
+- 식별자는 영어, 주석·문서·커밋은 한국어로 작성합니다.
+- Python·DB·JSON: `snake_case` / 클래스·Vue 컴포넌트: `PascalCase` / JS·컴포저블: `camelCase` (`use`+`camelCase`) / 상수: `UPPER_SNAKE_CASE` / 불리언: `is_`·`has_` 접두사.
+- API URL은 `/api/` + `kebab-case` 복수 명사를 기본으로 합니다(기존 `/api/cart`·`/api/login` 등 예외 유지).
 
-**Codex**
-- 일반적인 개발 작업과 네트워크 조회는 자율적으로 수행한다. 2장의 승인 대상 작업과 운영 환경 변경 등 되돌리기 어려운 작업은 사전 승인을 받는다.
+---
 
-**MCP**
-- 작업 목적에 맞는 MCP와 도구를 선택하고 기존 접근 권한과 보안 정책을 준수한다. 토큰은 환경변수로 전달한다.
-- GitHub PR은 사용자가 명시적으로 병합을 요청한 경우에만 병합한다.
-- 로컬 개발 DB는 개발과 테스트를 위해 읽고 쓸 수 있다. 2장의 승인 기준을 따른다.
+## 4. DB 스키마 · API · 환경변수 변경 규칙
+
+- **DB 스키마(`v2` 기준)**: 현재 권위 있는 스키마는 `backend/user/sql/001_schema.sql`입니다(`v1` 레거시 테이블은 사용하지 않음). 테이블 변경 시 `id`(`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at`(`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 지키고, 테스트 시드(`002_demo_seed.sql`)와 기존 데이터 호환성·크롤러(`scripts/crawlers/storage.py`) 영향을 함께 확인합니다.
+- **API 계약 변경**: 요청/응답 형식을 바꿀 때는 제공자(백엔드) 테스트와 소비자(프론트엔드/워커) 영향을 같이 확인하고, 완료 후 [SPEC.md](SPEC.md)를 갱신합니다.
+- **환경변수 변경**: 새 키를 추가·변경하면 해당 서비스의 `.env.example`(`backend/<서비스>/.env.example`, `frontend/.env.example`, `scripts/crawlers/.env.example`)에 키와 설명을 함께 반영합니다.
+
+---
+
+## 5. 영역별 실행 및 검증 명령 (수정 후 필수 실행)
+
+Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합니다.
+
+| 수정 영역 | 작업 디렉터리 | 필수 검증 명령 |
+| --- | --- | --- |
+| **백엔드** (`backend/`) | `backend/` | `python -m ruff format --check user admin video live`<br>`python -m ruff check user admin video live`<br>`python -m pytest user/tests -q` |
+| **프론트엔드** (`frontend/`) | `frontend/` | `npm run test`<br>`npm run build` |
+| **크롤러** (`scripts/crawlers/`) | 저장소 루트 | `python -m ruff format --check scripts/crawlers`<br>`python -m ruff check scripts/crawlers`<br>`python -m pytest scripts/crawlers/tests -q` |
+| **파이프라인** (`pipeline/mongodb/`) | 저장소 루트 | `python -m ruff check pipeline/mongodb`<br>`python -m pytest pipeline/mongodb/test_consumer.py -q` |
+| **인프라 셸** (`infra/`) | 저장소 루트 | `bash -n <수정한_스크립트.sh>` (실행 금지, 문법 검증만) |
+
+- **개발 서버 실행**: `backend/`에서 `python -m uvicorn user.main:app --reload --port 8000` / `frontend/`에서 `npm run dev`
+- `tests/load/`는 별도 실험용 부하테스트 도구이므로 일반 PR 회귀 테스트로 실행하지 않습니다.
+
+---
+
+## 6. 보안과 운영 보호
+
+- 비밀번호·토큰·인증서·실제 `.env` 파일은 절대 저장소에 커밋하지 않으며, 로그 출력 시 마스킹합니다.
+- 대용량 영상 파일(`.mp4` 등)은 저장소에 커밋하지 않고 별도 미디어 경로로 관리합니다.
+- 데이터 삭제, 운영 DB 변경, `--force` push 등 복구가 어려운 파괴적 작업은 에이전트가 임의로 실행하지 않고 반드시 작업자 본인의 직접 확인을 받습니다.
+
+---
+
+## 7. Git · 커밋 · PR 워크플로
+
+- **브랜치**: 항상 `타입/kebab-case` 피처 브랜치에서 작업하고 PR로 병합합니다(예: `feat/broadcast-list-api`).
+- **커밋**: `타입(범위): 한국어 설명` 형식을 따릅니다.
+  - 타입: `feat|fix|refactor|style|docs|test|chore`
+  - 범위: `user|admin|video|live|auth|broadcast|catalog|chat|commerce|product|studio|frontend|pipeline|crawler|infra|docs`
+- **PR**: `.github/PULL_REQUEST_TEMPLATE.md`를 작성하고, 변경이 `docs/changes/` 작업이면 해당 `INTENT`/`SPEC`/`PLAN` 링크를 함께 적습니다. 배포 라벨(`backend`·`frontend`)은 운영(`main`) 배포가 필요할 때만 붙입니다.
+
+---
+
+## 8. 완료 기준과 폐쇄 루프 학습
+
+- 작업 완료 보고 전, 위 5장의 해당 영역 검증을 실행하고 **통과 결과·미실행 사유·남은 이슈**를 간략히 남깁니다.
+- 반복될 수 있는 버그는 회귀 테스트로 남기고, 성능 측정·장애 기록은 `docs/evidence/`에 남겨 다음 `INTENT.md`의 근거로 연결합니다.
+- 팀 전체가 반복해서 겪는 저장소 공통 실수만 이 `AGENTS.md`에 짧은 규칙으로 추가합니다.

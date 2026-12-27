@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# 역할: ZooKeeper + Kafka 3.9.2 + Kafbat UI 1.5.1 설치 (단일 노드 기준)
-# 참고: 수업 문서 01. 카프카 서버 설치.txt
+# 역할: Kafka 4.4.0 (KRaft 단일 노드) + Kafbat UI 1.5.1 설치
 # 선택 환경변수:
-#   VM_IP          (필수 권장 — advertised.listeners에 사용, 미지정 시 ens33 IP 자동 감지)
-#   BROKER_ID      (기본: 1)
-#   ZK_HOST        (기본: 127.0.0.1)
-#   KAFKA_TGZ_URL  (기본: http://192.168.0.100:8888/01.%20doc/08.%20Kafka%20%ea%b8%b0%eb%b0%98%20%ec%8b%a4%ec%8b%9c%ea%b0%84%20%eb%a9%94%ec%8b%9c%ec%a7%95/%ec%8b%a4%ec%8a%b5/kafka_2.13%2d3.9.2.tgz)
+#   VM_IP          (기본 경로의 인터페이스에서 자동 감지, 실패 시 ens33 사용)
+#   NODE_ID        (기본: 1)
+#   KAFKA_VERSION  (기본: 4.4.0)
+#   KAFKA_TGZ_URL  (기본: Apache 공식 다운로드 주소)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -15,49 +14,83 @@ if [ "$(id -u)" -ne 0 ]; then
     exit 1
 fi
 
-VM_IP="${VM_IP:-$(ip -4 -o addr show ens33 | awk '{print $4}' | cut -d/ -f1)}"
-BROKER_ID="${BROKER_ID:-1}"
-ZK_HOST="${ZK_HOST:-127.0.0.1}"
-KAFKA_TGZ_URL="${KAFKA_TGZ_URL:-http://192.168.0.100:8888/01.%20doc/08.%20Kafka%20%ea%b8%b0%eb%b0%98%20%ec%8b%a4%ec%8b%9c%ea%b0%84%20%eb%a9%94%ec%8b%9c%ec%a7%95/%ec%8b%a4%ec%8a%b5/kafka_2.13%2d3.9.2.tgz}"
-KAFKA_FALLBACK_URL="https://archive.apache.org/dist/kafka/3.9.2/kafka_2.13-3.9.2.tgz"
+if [ -z "${VM_IP:-}" ]; then
+    DEFAULT_IF="$(ip -4 route show default | awk 'NR == 1 {for (i=1; i<NF; i++) if ($i == "dev") print $(i+1)}')"
+    for IFACE in "${DEFAULT_IF}" ens33; do
+        [ -n "${IFACE}" ] || continue
+        VM_IP="$(ip -4 -o addr show dev "${IFACE}" scope global | awk 'NR == 1 {print $4}' | cut -d/ -f1)" || continue
+        [ -z "${VM_IP}" ] || break
+    done
+    if [ -z "${VM_IP}" ]; then
+        echo "[오류] IP 주소를 감지할 수 없습니다. VM_IP를 지정해 주세요."
+        exit 1
+    fi
+fi
+NODE_ID="${NODE_ID:-1}"
+KAFKA_VERSION="${KAFKA_VERSION:-4.4.0}"
+KAFKA_TGZ_URL="${KAFKA_TGZ_URL:-https://downloads.apache.org/kafka/${KAFKA_VERSION}/kafka_2.13-${KAFKA_VERSION}.tgz}"
+KAFKA_FALLBACK_URL="https://archive.apache.org/dist/kafka/${KAFKA_VERSION}/kafka_2.13-${KAFKA_VERSION}.tgz"
 
 echo "============================================================"
-echo "  [역할: kafka] ZooKeeper + Kafka 3.9.2 + Kafbat UI 1.5.1"
-echo "  IP=${VM_IP} | broker.id=${BROKER_ID} | ZK=${ZK_HOST}:2181"
+echo "  [역할: kafka] Kafka ${KAFKA_VERSION} (KRaft 단일 노드) + Kafbat UI 1.5.1"
+echo "  IP=${VM_IP} | node.id=${NODE_ID}"
 echo "============================================================"
 
-# 1. Java 17 (ZooKeeper/Kafka) 및 Java 25 (Kafbat UI) 설치
+# 1. Java 17 (Kafka) 및 Java 25 (Kafbat UI) 설치
 echo "[1/5] openjdk-17-jdk, openjdk-25-jdk, wget 설치..."
 apt-get update
 apt-get install -y openjdk-17-jdk openjdk-25-jdk wget
 
-# 2. Kafka 3.9.2 다운로드 및 /etc/zookeeper, /etc/kafka 배치
-echo "[2/5] kafka_2.13-3.9.2.tgz 다운로드 및 압축 해제..."
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "${TMP_DIR}"' EXIT
-if ! wget --timeout=5 --tries=2 -qO "${TMP_DIR}/kafka.tgz" "${KAFKA_TGZ_URL}"; then
-    echo "  - 내부 서버(${KAFKA_TGZ_URL}) 접속 불가 — Apache 공식 미러로 대체 다운로드합니다..."
-    wget -qO "${TMP_DIR}/kafka.tgz" "${KAFKA_FALLBACK_URL}"
-fi
-tar -zxf "${TMP_DIR}/kafka.tgz" -C "${TMP_DIR}"
-EXTRACTED_DIR="$(find "${TMP_DIR}" -maxdepth 1 -type d -name 'kafka_*' | head -n 1)"
+export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 
-if [ ! -d /etc/zookeeper ]; then
-    cp -a "${EXTRACTED_DIR}" /etc/zookeeper
-fi
-if [ ! -d /etc/kafka ]; then
-    cp -a "${EXTRACTED_DIR}" /etc/kafka
+# 2. 실행 파일이 없거나 버전이 다르면 기존 설치를 백업하고 교체
+echo "[2/5] Kafka ${KAFKA_VERSION} 설치 확인..."
+if [ ! -x /etc/kafka/bin/kafka-server-start.sh ] || [ ! -f "/etc/kafka/libs/kafka_2.13-${KAFKA_VERSION}.jar" ]; then
+    TMP_DIR="$(mktemp -d)"
+    trap 'rm -rf "${TMP_DIR}"' EXIT
+    if ! wget --timeout=10 --tries=2 -qO "${TMP_DIR}/kafka.tgz" "${KAFKA_TGZ_URL}"; then
+        echo "  - 다운로드 실패 — Apache 보관 서버에서 다시 다운로드합니다..."
+        wget -qO "${TMP_DIR}/kafka.tgz" "${KAFKA_FALLBACK_URL}"
+    fi
+    tar -zxf "${TMP_DIR}/kafka.tgz" -C "${TMP_DIR}"
+    EXTRACTED_DIR="${TMP_DIR}/kafka_2.13-${KAFKA_VERSION}"
+    [ -x "${EXTRACTED_DIR}/bin/kafka-server-start.sh" ]
+    if [ -d /etc/kafka ]; then
+        mv /etc/kafka "/etc/kafka.bak.$(date +%Y%m%d%H%M%S)"
+    fi
+    mv "${EXTRACTED_DIR}" /etc/kafka
 fi
 
-# 3. ZooKeeper 영구 데이터 디렉터리 및 서비스 등록
-echo "[3/5] zookeeper.service 등록 및 실행..."
-mkdir -p /var/lib/zookeeper /var/lib/kafka
-sed -i -E "s|^#?[[:space:]]*dataDir=.*|dataDir=/var/lib/zookeeper|" /etc/zookeeper/config/zookeeper.properties
+# 3. 단일 노드에서 브로커와 컨트롤러를 함께 실행
+echo "[3/5] KRaft 설정 및 저장소 초기화 확인..."
+mkdir -p /var/lib/kafka
+cat <<EOF > /etc/kafka/config/server.properties
+process.roles=broker,controller
+node.id=${NODE_ID}
+controller.quorum.bootstrap.servers=127.0.0.1:9093
+listeners=PLAINTEXT://0.0.0.0:9092,CONTROLLER://127.0.0.1:9093
+inter.broker.listener.name=PLAINTEXT
+advertised.listeners=PLAINTEXT://${VM_IP}:9092
+controller.listener.names=CONTROLLER
+listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+log.dirs=/var/lib/kafka
+offsets.topic.replication.factor=1
+transaction.state.log.replication.factor=1
+transaction.state.log.min.isr=1
+share.coordinator.state.topic.replication.factor=1
+share.coordinator.state.topic.min.isr=1
+EOF
 
-cat <<'EOF' > /etc/systemd/system/zookeeper.service
+if [ ! -f /var/lib/kafka/meta.properties ]; then
+    CLUSTER_ID="$(/etc/kafka/bin/kafka-storage.sh random-uuid)"
+    /etc/kafka/bin/kafka-storage.sh format --standalone -t "$CLUSTER_ID" -c /etc/kafka/config/server.properties
+fi
+
+# 4. Kafka 서비스 등록
+echo "[4/5] kafka.service 등록..."
+cat <<'EOF' > /etc/systemd/system/kafka.service
 [Unit]
-Description=Apache ZooKeeper
-Documentation=https://zookeeper.apache.org/doc/r3.8.8/
+Description=Apache Kafka broker and controller (KRaft)
 After=network-online.target
 Wants=network-online.target
 
@@ -66,36 +99,7 @@ Type=simple
 User=root
 Group=root
 Environment=JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-Environment=ZK_SERVER_HEAP=512
-ExecStart=/etc/zookeeper/bin/zookeeper-server-start.sh /etc/zookeeper/config/zookeeper.properties
-Restart=on-failure
-RestartSec=5
-SuccessExitStatus=143
-
-[Install]
-WantedBy=multi-user.target
-EOF
-
-# 4. Kafka server.properties 설정 및 서비스 등록
-echo "[4/5] Kafka server.properties 설정 및 kafka.service 등록..."
-PROP="/etc/kafka/config/server.properties"
-sed -i -E "s|^#?[[:space:]]*broker\.id=.*|broker.id=${BROKER_ID}|" "${PROP}"
-sed -i -E "s|^#?[[:space:]]*log\.dirs=.*|log.dirs=/var/lib/kafka|" "${PROP}"
-sed -i -E "s|^#?[[:space:]]*listeners=.*|listeners=PLAINTEXT://:9092|" "${PROP}"
-sed -i -E "s|^#?[[:space:]]*advertised\.listeners=.*|advertised.listeners=PLAINTEXT://${VM_IP}:9092|" "${PROP}"
-sed -i -E "s|^#?[[:space:]]*zookeeper\.connect=.*|zookeeper.connect=${ZK_HOST}:2181|" "${PROP}"
-
-cat <<'EOF' > /etc/systemd/system/kafka.service
-[Unit]
-Description=Apache Kafka broker (ZooKeeper mode)
-Documentation=https://kafka.apache.org/39/
-After=network-online.target zookeeper.service
-
-[Service]
-Type=simple
-User=root
-Group=root
-Environment=JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
+Environment="KAFKA_HEAP_OPTS=-Xms512M -Xmx1G"
 ExecStart=/etc/kafka/bin/kafka-server-start.sh /etc/kafka/config/server.properties
 Restart=on-failure
 RestartSec=5
@@ -109,13 +113,13 @@ EOF
 
 # 5. Kafbat UI 1.5.1 설치 및 서비스 등록
 echo "[5/5] Kafbat UI 1.5.1 설치 및 kafbat-ui.service 등록..."
-if [ ! -f /etc/kafka/api-v1.5.1.jar ]; then
-    wget -qO /etc/kafka/api-v1.5.1.jar.tmp \
+mkdir -p /etc/kafbat
+if [ ! -f /etc/kafbat/api-v1.5.1.jar ]; then
+    wget -qO /etc/kafbat/api-v1.5.1.jar.tmp \
         https://github.com/kafbat/kafka-ui/releases/download/v1.5.1/api-v1.5.1.jar
-    mv /etc/kafka/api-v1.5.1.jar.tmp /etc/kafka/api-v1.5.1.jar
+    mv /etc/kafbat/api-v1.5.1.jar.tmp /etc/kafbat/api-v1.5.1.jar
 fi
 
-mkdir -p /etc/kafbat
 cat <<EOF > /etc/kafbat/config.yml
 kafka:
   clusters:
@@ -137,7 +141,7 @@ Wants=network-online.target
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/lib/jvm/java-25-openjdk-amd64/bin/java -Xms256m -Xmx512m -Dspring.config.additional-location=/etc/kafbat/config.yml --add-opens java.rmi/javax.rmi.ssl=ALL-UNNAMED -jar /etc/kafka/api-v1.5.1.jar
+ExecStart=/usr/lib/jvm/java-25-openjdk-amd64/bin/java -Xms256m -Xmx512m -Dspring.config.additional-location=/etc/kafbat/config.yml --add-opens java.rmi/javax.rmi.ssl=ALL-UNNAMED -jar /etc/kafbat/api-v1.5.1.jar
 Restart=on-failure
 RestartSec=5
 SuccessExitStatus=143
@@ -147,14 +151,11 @@ WantedBy=multi-user.target
 EOF
 
 systemctl daemon-reload
-systemctl enable --now zookeeper
-sleep 3
-systemctl enable --now kafka
-sleep 3
-systemctl enable --now kafbat-ui
+systemctl enable kafka kafbat-ui
+systemctl restart kafka
+systemctl restart kafbat-ui
 
 echo ""
 echo "Kafka 스택 설치 완료!"
-echo "  - zookeeper : $(systemctl is-active zookeeper)"
 echo "  - kafka     : $(systemctl is-active kafka) (${VM_IP}:9092)"
 echo "  - kafbat-ui : $(systemctl is-active kafbat-ui) (http://${VM_IP}:8080)"

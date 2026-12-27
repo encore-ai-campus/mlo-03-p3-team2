@@ -10,9 +10,9 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-DOCS = Path(__file__).parents[3] / "docs" / "load-tests"
-ROUNDS_CSV = DOCS / "enshora-live-stream-rounds.csv"
-IMAGES = DOCS / "images" / "live-stream"
+DOCS = Path(__file__).parents[3] / "docs" / "evidence" / "live-stream"
+ROUNDS_CSV = DOCS / "rounds.csv"
+IMAGES = DOCS
 SERIES = {"p2p": ("P2P", "#257de0"), "mediamtx": ("MediaMTX", "#f47230")}
 # 파일 이름, 시나리오, 지표, 제목, 부제, y축 최댓값, y축 간격
 CHARTS = (

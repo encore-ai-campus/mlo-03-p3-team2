@@ -5,11 +5,16 @@ import { formatNumber } from '../shared/format'
 import { useToast } from '../shared/hooks/useToast'
 import { getProduct } from '../features/live/api/catalog'
 import { relatedDemoProducts, findDemoProduct } from '../features/live/data/productDetail'
+import { useRoute, useRouter } from 'vue-router'
+import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
-const { addProductToCart, addToCart } = useShop()
+const route = useRoute()
+const router = useRouter()
+const { user } = useSession()
+const { addProductToCart, addToCart, openMemberCart, isAddingProduct } = useShop()
 const { showToast } = useToast()
 const detail = ref(null)
 const status = ref('loading')
@@ -64,17 +69,21 @@ function adjustQuantity(delta) {
   quantity.value = Math.max(1, Math.min(99, quantity.value + delta))
 }
 
-function putInCart() {
+async function putInCart() {
   if (!product.value || isSoldOut.value) return
   if (demo.value) {
     addToCart(demo.value.broadcast.id, demo.value.index, quantity.value)
     return
   }
-  addProductToCart({ ...detail.value, img: detail.value.image_url }, channelName.value, quantity.value)
+  const returnTo = route.fullPath
+  const result = await addProductToCart(detail.value.id, quantity.value)
+  if (result === 'login' && route.fullPath === returnTo) {
+    await router.push({ path: '/login', query: { returnTo } })
+  }
 }
 
 function buyNow() {
-  putInCart()
+  if (demo.value) addToCart(demo.value.broadcast.id, demo.value.index, quantity.value)
   showToast('데모 화면에서는 실제 결제를 진행하지 않아요.')
 }
 </script>
@@ -176,7 +185,7 @@ function buyNow() {
             <button
               class="product-detail__cart"
               type="button"
-              :disabled="isSoldOut"
+              :disabled="isSoldOut || (!demo && isAddingProduct)"
               @click="putInCart"
             >장바구니 담기</button>
             <button
@@ -186,6 +195,9 @@ function buyNow() {
               @click="buyNow"
             >{{ isSoldOut ? '품절' : '바로 구매' }}</button>
           </div>
+          <button v-if="!demo && user" type="button" @click="openMemberCart">
+            회원 장바구니 보기
+          </button>
           <p class="product-detail__checkout-note">결제는 데모 단계이며 실제 주문은 접수되지 않습니다.</p>
         </div>
       </div>

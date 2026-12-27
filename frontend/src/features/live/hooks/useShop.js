@@ -1,4 +1,7 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { readSession } from '../../auth/data/session'
+import { useSession } from '../../auth/hooks/useSession'
+import { addCartItem, fetchCart } from '../api/cart'
 import { formatNumber } from '../../../shared/format'
 import { useToast } from '../../../shared/hooks/useToast'
 import { channelOf, findBroadcast } from '../data/broadcastCatalog'
@@ -8,6 +11,60 @@ import { createStoredLists } from '../data/storedLists'
 const { showToast } = useToast()
 const cart = ref([]) // [{ key, itemId, idx, qty }]
 const isCartOpen = ref(false)
+const isMemberCart = ref(false)
+const memberCart = ref(null)
+const isCartLoading = ref(false)
+const cartError = ref('')
+const isAddingProduct = ref(false)
+const { user, logout } = useSession()
+let cartRequest = 0
+
+watch(() => user.value?.login_id, () => {
+  cartRequest += 1
+  memberCart.value = null
+  isCartLoading.value = false
+  cartError.value = ''
+  if (isMemberCart.value) isCartOpen.value = false
+}, { flush: 'sync' })
+
+const memberRows = computed(() => (memberCart.value?.items ?? []).map((item) => ({
+  key: item.product_id,
+  product: item,
+  channel: { name: item.channel_name },
+  qty: item.quantity,
+  total: item.line_total,
+})))
+
+function isCurrentSession(token) {
+  return readSession()?.access_token === token
+}
+
+async function openMemberCart() {
+  const token = readSession()?.access_token
+  if (!token) return
+  isMemberCart.value = true
+  isCartOpen.value = true
+  isCartLoading.value = true
+  cartError.value = ''
+  const request = ++cartRequest
+  try {
+    const result = await fetchCart(token)
+    if (request !== cartRequest || !isCurrentSession(token)) return
+    if (result.status === 401) {
+      logout()
+      showToast('다시 로그인한 뒤 장바구니를 열어 주세요.')
+      return
+    }
+    if (!result.ok || !Array.isArray(result.data?.items)) throw new Error()
+    memberCart.value = result.data
+  } catch {
+    if (request === cartRequest && isCurrentSession(token)) {
+      cartError.value = '장바구니를 불러오지 못했어요.'
+    }
+  } finally {
+    if (request === cartRequest) isCartLoading.value = false
+  }
+}
 
 const { reload, update } = createStoredLists({
   'lo.cart': { get: () => cart.value, set: (values) => { cart.value = values } },
@@ -43,21 +100,39 @@ function addToCart(itemId, idx, quantity = 1) {
   })
   showToast('장바구니에 담았어요', {
     label: '보러가기',
-    onClick: () => { isCartOpen.value = true },
+    onClick: () => { isMemberCart.value = false; isCartOpen.value = true },
   })
 }
 
-function addProductToCart(product, channelName = '', quantity = 1) {
-  const key = `product:${product.id}`
-  update(() => {
-    const entry = cart.value.find((row) => row.key === key)
-    if (entry) entry.qty = clampQuantity(entry.qty + quantity)
-    else cart.value.push({ key, product, channelName, qty: clampQuantity(quantity) })
-  })
-  showToast('장바구니에 담았어요', {
-    label: '보러가기',
-    onClick: () => { isCartOpen.value = true },
-  })
+async function addProductToCart(productId, quantity) {
+  const token = readSession()?.access_token
+  if (!token) return 'login'
+  if (isAddingProduct.value) return
+  isAddingProduct.value = true
+  try {
+    const result = await addCartItem(token, productId, quantity)
+    if (!isCurrentSession(token)) return
+    if (result.status === 401) {
+      logout()
+      return 'login'
+    }
+    if (!result.ok || !Array.isArray(result.data?.items)) throw new Error()
+    // 추가 이전 스냅샷을 반환하는 조회 응답은 무시한다.
+    cartRequest += 1
+    isCartLoading.value = false
+    cartError.value = ''
+    memberCart.value = result.data
+    showToast('장바구니에 담았어요', { label: '보러가기', onClick: openMemberCart })
+  } catch {
+    if (isCurrentSession(token)) {
+      showToast('담기 결과를 확인하지 못했어요. 장바구니를 확인해 주세요.', {
+        label: '장바구니 확인',
+        onClick: openMemberCart,
+      })
+    }
+  } finally {
+    isAddingProduct.value = false
+  }
 }
 
 function changeQuantity(key, delta) {
@@ -74,7 +149,8 @@ function removeFromCart(key) {
 export function useShop() {
   return {
     cartRows, cartTotal, isCartOpen,
-    addToCart, addProductToCart,
+    addToCart, addProductToCart, openMemberCart,
+    memberCart, memberRows, isMemberCart, isCartLoading, cartError, isAddingProduct,
     changeQuantity, removeFromCart,
   }
 }

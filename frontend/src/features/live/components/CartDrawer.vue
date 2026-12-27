@@ -1,5 +1,5 @@
 <script setup>
-import { watch } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import EmptyState from '../../../shared/components/EmptyState.vue'
@@ -12,7 +12,11 @@ import ProductThumb from './ProductThumb.vue'
 
 const route = useRoute()
 const { showToast } = useToast()
-const { cartRows, cartTotal, isCartOpen, changeQuantity, removeFromCart } = useShop()
+const {
+  cartRows, cartTotal, isCartOpen, changeQuantity, removeFromCart,
+  memberCart, memberRows, isMemberCart, isCartLoading, cartError, openMemberCart,
+} = useShop()
+const rows = computed(() => isMemberCart.value ? memberRows.value : cartRows.value)
 
 const close = () => { isCartOpen.value = false }
 const checkout = () => showToast('데모 버전이라 실제 결제는 진행되지 않아요 🙂')
@@ -37,13 +41,18 @@ watch(() => route.path, close)
         </button>
       </header>
       <div class="drawer__body">
+        <p v-if="isMemberCart && isCartLoading" role="status">장바구니를 불러오는 중이에요.</p>
+        <div v-if="isMemberCart && cartError" role="alert">
+          <p>{{ cartError }}</p>
+          <button type="button" @click="openMemberCart">다시 조회</button>
+        </div>
         <EmptyState
-          v-if="!cartRows.length"
+          v-if="!rows.length && (!isMemberCart || (!isCartLoading && !cartError))"
           icon="🛍️"
           title="장바구니가 비어 있어요"
           description="라이브에서 마음에 드는 상품을 담아보세요"
         />
-        <div v-for="row in cartRows" :key="row.key" class="citem">
+        <div v-for="row in rows" :key="row.key" class="citem">
           <span class="citem__thumb"><ProductThumb :product="row.product" /></span>
           <div class="citem__info">
             <p class="citem__ch">{{ row.channel.name }}</p>
@@ -51,7 +60,8 @@ watch(() => route.path, close)
             <p class="citem__price">
               <b>{{ formatNumber(row.total) }}원</b>
             </p>
-            <div class="qty">
+            <p v-if="isMemberCart">수량 {{ row.qty }}개</p>
+            <div v-else class="qty">
               <button type="button" aria-label="수량 빼기" @click="changeQuantity(row.key, -1)">
                 −
               </button>
@@ -62,6 +72,7 @@ watch(() => route.path, close)
             </div>
           </div>
           <button
+            v-if="!isMemberCart"
             class="citem__del"
             type="button"
             aria-label="삭제"
@@ -71,7 +82,14 @@ watch(() => route.path, close)
           </button>
         </div>
       </div>
-      <footer v-if="cartRows.length" class="drawer__foot">
+      <footer v-if="isMemberCart && memberCart?.items.length" class="drawer__foot">
+        <dl class="sum">
+          <div><dt>상품 금액</dt><dd>{{ formatNumber(memberCart.subtotal) }}원</dd></div>
+          <div><dt>배송비</dt><dd>{{ formatNumber(memberCart.shipping_fee) }}원</dd></div>
+          <div><dt>합계</dt><dd>{{ formatNumber(memberCart.total_amount) }}원</dd></div>
+        </dl>
+      </footer>
+      <footer v-else-if="!isMemberCart && cartRows.length" class="drawer__foot">
         <dl class="sum">
           <div><dt>총 상품 금액</dt><dd>{{ cartTotal }}원</dd></div>
         </dl>

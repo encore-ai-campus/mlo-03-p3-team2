@@ -24,8 +24,9 @@ infra/vm-bootstrap/
 │   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
 │   ├── 09-debezium.sh          # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
 │   ├── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
-│   ├── 11-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
-│   └── 12-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
+│   ├── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 (WHIP/WHEP) + systemd 서비스
+│   ├── 12-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
+│   └── 13-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
 └── README.md
 ```
 
@@ -124,6 +125,18 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 > `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
 > `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
 
+**MediaMTX (`mediamtx-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\mediamtx-01\mediamtx-01.vmx" `
+    -Ip "192.168.0.173" `
+    -VmHostname "mediamtx-01" `
+    -Role "mediamtx" `
+    -Cpu 1 -RamMB 4096 `
+    -SwitchToBridged
+```
+> `infra/mediamtx/`의 설정과 systemd 유닛을 설치합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`를 사용합니다.
+
 **MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
 ```powershell
 # 사전 준비: VMware Workstation에서 각 MinIO VM에 저장소용 HDD(/dev/sdb)를 추가한 뒤 2대에 각각 실행
@@ -180,7 +193,7 @@ bash roles/03-fastapi.sh
 - `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash roles/10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
 - Windows에서는 `-Role kafka-sink`로 실행할 수 있으며, `kafka-01` RAM을 6 GB로 증설한 경우 `CONNECT_HEAP_OPTS="-Xms512m -Xmx1536m"`를 함께 전달해 Connect JVM 힙을 확장할 수 있습니다.
 
-### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`11-hadoop.sh`)
+### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`12-hadoop.sh`)
 
 기본값은 `Hadoop 3.4.3`, `Java 17`, `hadoop` 계정, `/opt/hadoop`, `/data/hadoop`, `fs.defaultFS=hdfs://<마스터>:9000`, `dfs.replication=2`, `dfs.blocksize=64MB`, YARN `2048MB / 2 vcores`이며, 환경변수(`HADOOP_VERSION`, `HDFS_RPC_PORT`, `YARN_NM_MEMORY_MB` 등)로 변경할 수 있습니다.
 
@@ -240,9 +253,9 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```
 > 게이트웨이 노드는 데몬을 띄우지 않고 `hdfs`·`yarn` 클라이언트(추후 `spark-submit`·`trino` CLI 확장)만 제공합니다.
 
-### 3-4. Spark 4.1.4 (YARN 연동 · History Server · 외부 셔플 서비스, `12-spark.sh`)
+### 3-4. Spark 4.1.4 (YARN 연동 · History Server · 외부 셔플 서비스, `13-spark.sh`)
 
-`11-hadoop.sh`로 HDFS/YARN 클러스터가 구성된 VM들에 역할별로 실행합니다(`core-site.xml`의 `fs.defaultFS`를 자동 감지).
+`12-hadoop.sh`로 HDFS/YARN 클러스터가 구성된 VM들에 역할별로 실행합니다(`core-site.xml`의 `fs.defaultFS`를 자동 감지).
 
 1. **워커 외부 셔플 서비스 (`spark-worker`, 포트 `7337`)** — 모든 워커 VM에 실행
 ```powershell

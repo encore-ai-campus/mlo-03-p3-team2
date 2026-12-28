@@ -1,0 +1,202 @@
+from unittest.mock import MagicMock
+from uuid import UUID
+
+import pytest
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+BASE = "/api/live/broadcasts"
+STUDIO = "/api/live/studio"
+CHAT = BASE + "/101/chat"
+
+
+def test_health(client: TestClient) -> None:
+    for url in ("/health", "/api/health", "/api/live/health"):
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response.json()["service"] == "live"
+        assert response.json()["status"] == "ok"
+    assert client.get("/api/broadcasts").status_code == 404
+
+
+def test_broadcasts(client: TestClient) -> None:
+    items = client.get(BASE).json()["items"]
+    assert len(items) == 17 and all(row["broadcast_type"] == "live" for row in items)
+    path = BASE + "?type=live&category=food&featured=true&limit=1"
+    assert client.get(path).json()["items"][0]["route_key"] == "106"
+    card = client.get(path + "&offset=1").json()["items"][0]
+    assert card["route_key"] == "102"
+    assert card["tags"] == ["산지직송", "한정수량"]
+    detail = client.get(BASE + "/102").json()
+    assert detail["products"][0] == card["representative_product"]
+    assert detail["channel"]["follower_count"] == 0
+    assert client.get(BASE + "/missing").status_code == 404
+
+
+def test_search(client: TestClient) -> None:
+    url = BASE + "/search"
+    params = {"q": "한우", "limit": 1}
+    first = client.get(url, params=params).json()
+    assert first["next_after_id"] == first["items"][0]["id"]
+    second = client.get(
+        url, params={**params, "after_id": first["next_after_id"]}
+    ).json()
+    assert second["items"][0]["id"] > first["next_after_id"]
+    assert second["items"][0]["playback_type"] in ("live", "replay")
+    assert client.get(url).status_code == 422
+
+
+def test_create(client: TestClient) -> None:
+    payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
+    for field in payload:
+        assert (
+            client.post(
+                BASE, json={k: v for k, v in payload.items() if k != field}
+            ).status_code
+            == 422
+        )
+    assert client.post(BASE, json={**payload, "channel_id": 99999}).status_code == 409
+    response = client.post(BASE, json=payload)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["title"] == "신규 방송" and data["started_at"] is None
+    key = UUID(data["route_key"])
+    assert key.version == 4 and key.hex == data["route_key"]
+    assert data == client.get(f"{BASE}/{key.hex}").json()
+    assert client.get(f"{BASE}/{key.hex}/chat").json() == []
+    session = client.post(f"{STUDIO}/{key.hex}/sessions/start")
+    assert session.json()["broadcast_id"] == data["id"]
+    second = client.post(BASE, json=payload).json()
+    assert second["id"] != data["id"]
+    assert second["route_key"] != data["route_key"]
+    results = client.get(BASE + "/search", params={"q": "신규 방송"}).json()
+    assert [item["broadcast_key"] for item in results["items"]] == [
+        data["route_key"],
+        second["route_key"],
+    ]
+
+
+def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
+    path = BASE + "/101/likes"
+    assert client.post(path).status_code == 401
+    client.headers["Authorization"] = "Bearer invalid"
+    assert client.post(path).status_code == 401
+    client.headers["Authorization"] = "Bearer " + token
+    for count in (1, 2):
+        assert client.post(path).json() == {"like_count": count}
+    assert client.get(BASE + "/101").json()["like_count"] == 2
+    user_api.return_value.status_code = 401
+    assert client.post(path).status_code == 401
+
+
+def test_read_only(client: TestClient, token: str) -> None:
+    client.app.state.settings.db_read_only = True
+    client.headers["Authorization"] = "Bearer " + token
+    assert client.get(BASE).status_code == 200
+    for url in [
+        BASE,
+        BASE + "/101/likes",
+        CHAT,
+        STUDIO + "/101/sessions/start",
+        STUDIO + "/sessions/1/end",
+    ]:
+        assert client.post(url, json={"body": "메시지"}).status_code == 503
+    assert client.patch(STUDIO + "/sessions/1", json={}).status_code == 503
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": token})
+        assert not ws.receive_json()["can_send"]
+        ws.send_json({"body": "금지"})
+        with pytest.raises(WebSocketDisconnect):
+            ws.receive_json()
+    assert client.get(CHAT).json() == []
+
+
+def test_chat(client: TestClient, token: str) -> None:
+    assert client.post(CHAT, json={"body": "안녕"}).status_code == 401
+    client.headers["Authorization"] = "Bearer " + token
+    for body in [" ", "a" * 61]:
+        assert client.post(CHAT, json={"body": body}).status_code == 422
+    with (
+        client.websocket_connect(CHAT) as guest,
+        client.websocket_connect(CHAT) as member,
+    ):
+        guest.send_json({"access_token": None})
+        assert guest.receive_json() == {"type": "ready", "can_send": False}
+        member.send_json({"access_token": token})
+        assert member.receive_json() == {"type": "ready", "can_send": True}
+        client.post(BASE + "/102/chat", json={"body": "다른 방"})
+        member.send_json({"body": " 안녕 "})
+        first = guest.receive_json()
+        assert first == member.receive_json()
+        assert first["body"] == "안녕" and first["login_id"] == "reader"
+        second = client.post(CHAT, json={"body": "반가워요"}).json()
+        assert (
+            guest.receive_json()
+            == member.receive_json()
+            == {"type": "message", **second}
+        )
+        assert client.get(CHAT).json() == [
+            {k: v for k, v in first.items() if k != "type"},
+            second,
+        ]
+    assert client.app.state.rooms == {}
+
+
+@pytest.mark.parametrize(
+    ("url", "token", "code"),
+    [(CHAT, "invalid", 4401), (BASE + "/301/chat", None, 1008)],
+)
+def test_chat_rejected(
+    client: TestClient, url: str, token: str | None, code: int
+) -> None:
+    with client.websocket_connect(url) as ws:
+        ws.send_json({"access_token": token})
+        with pytest.raises(WebSocketDisconnect) as error:
+            ws.receive_json()
+        assert error.value.code == code
+
+
+def test_guest_cannot_send(client: TestClient) -> None:
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert not ws.receive_json()["can_send"]
+        ws.send_json({"body": "비회원 메시지"})
+        with pytest.raises(WebSocketDisconnect) as error:
+            ws.receive_json()
+        assert error.value.code == 1008
+    assert client.get(CHAT).json() == []
+
+
+def test_chat_rechecks_inactive_user(
+    client: TestClient, token: str, user_api: MagicMock
+) -> None:
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": token})
+        assert ws.receive_json()["can_send"]
+        user_api.return_value.status_code = 401
+        ws.send_json({"body": "계정 비활성화 이후"})
+        with pytest.raises(WebSocketDisconnect) as error:
+            ws.receive_json()
+        assert error.value.code == 4401
+    assert client.get(CHAT).json() == []
+
+
+def test_studio(client: TestClient) -> None:
+    live = client.get("/api/live/studio/broadcasts").json()
+    assert len(live) == 17 and all(b["broadcast_type"] == "live" for b in live)
+    assert client.post("/api/live/studio/301/sessions/start").status_code == 404
+    started = client.post("/api/live/studio/101/sessions/start")
+    assert (
+        started.status_code == 201 and started.json()["stream_status"] == "publishing"
+    )
+    path = f"/api/live/studio/sessions/{started.json()['id']}"
+    changes = {"is_muted": True, "peak_viewer_connections": 10}
+    assert client.patch(path, json=changes).json()["is_muted"]
+    assert (
+        client.patch(path, json={"peak_viewer_connections": 2}).json()[
+            "peak_viewer_connections"
+        ]
+        == 10
+    )
+    ended = client.post(path + "/end").json()
+    assert ended["stream_status"] == "ended" and ended["ended_at"]

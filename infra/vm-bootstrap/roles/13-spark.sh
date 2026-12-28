@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 역할: Apache Spark 4.1.4 설치 (YARN 연동 — gateway / history / worker 셔플 서비스)
-# 사전 조건: 11-hadoop.sh로 Hadoop(HDFS/YARN)이 설치되어 있어야 합니다.
+# 사전 조건: 12-hadoop.sh로 Hadoop(HDFS/YARN)이 설치되어 있어야 합니다.
 # 사용법:
-#   sudo bash 12-spark.sh gateway   # gw-01: Spark 클라이언트 + spark-defaults.conf + HDFS spark-jars.zip 업로드
-#   sudo bash 12-spark.sh history   # master-01: Spark History Server (systemd, :18080)
-#   sudo bash 12-spark.sh worker    # worker-01/02: YARN 외부 셔플 서비스 JAR 배치 + yarn-site.xml 반영 + NM 재기동 (:7337)
+#   sudo bash 13-spark.sh gateway   # gw-01: Spark 클라이언트 + spark-defaults.conf + HDFS spark-jars.zip 업로드
+#   sudo bash 13-spark.sh history   # master-01: Spark History Server (systemd, :18080)
+#   sudo bash 13-spark.sh worker    # worker-01/02: YARN 외부 셔플 서비스 JAR 배치 + yarn-site.xml 반영 + NM 재기동 (:7337)
 #
 # 주요 환경변수:
 #   SPARK_ROLE            : gateway | history | worker (기본: $1 또는 gateway)
@@ -48,7 +48,7 @@ SPARK_OFFICIAL_URL="https://downloads.apache.org/spark/spark-${SPARK_VERSION}/sp
 SPARK_ARCHIVE_URL="https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz"
 
 if [[ ! -d "${HADOOP_CONF_DIR}" ]] || ! id -u hadoop >/dev/null 2>&1; then
-    echo "[오류] 먼저 11-hadoop.sh로 Hadoop과 hadoop 계정을 설치해 주세요."
+    echo "[오류] 먼저 12-hadoop.sh로 Hadoop과 hadoop 계정을 설치해 주세요."
     exit 1
 fi
 

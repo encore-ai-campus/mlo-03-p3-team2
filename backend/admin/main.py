@@ -1,29 +1,9 @@
-from typing import Literal
-
 import uvicorn
-from fastapi import FastAPI
-from pydantic import BaseModel
+
+from admin.application import create_app
 
 PORT = 8100
-
-
-class HealthResponse(BaseModel):
-    status: Literal["ok"] = "ok"
-    service: Literal["admin"] = "admin"
-
-
-def create_app() -> FastAPI:
-    app = FastAPI(title="Enshora Admin API")
-
-    @app.get("/health", response_model=HealthResponse)
-    @app.get("/api/health", response_model=HealthResponse)
-    def health() -> HealthResponse:
-        return HealthResponse()
-
-    return app
-
-
 app = create_app()
 
 if __name__ == "__main__":
-    uvicorn.run("admin.main:app", host="0.0.0.0", port=PORT)
+    uvicorn.run("admin.main:app", host="127.0.0.1", port=PORT)

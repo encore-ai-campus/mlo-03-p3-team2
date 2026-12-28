@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # 역할: Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 설치 (.txt 기준 디폴트)
 # 사용법:
-#   sudo bash 11-hadoop.sh master
-#   sudo bash 11-hadoop.sh worker
-#   sudo bash 11-hadoop.sh gateway
-#   sudo bash 11-hadoop.sh add-worker <워커_호스트명> <워커_IP>
+#   sudo bash 12-hadoop.sh master
+#   sudo bash 12-hadoop.sh worker
+#   sudo bash 12-hadoop.sh gateway
+#   sudo bash 12-hadoop.sh add-worker <워커_호스트명> <워커_IP>
 #
 # 주요 환경변수 (미지정 시 .txt 기본값 적용):
 #   HADOOP_ROLE          : master | worker | gateway | add-worker (기본: $1 또는 master)

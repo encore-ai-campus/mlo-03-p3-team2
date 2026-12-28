@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker)을 자동 설치합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -36,7 +36,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -100,7 +100,7 @@ $repoRoot = Split-Path (Split-Path $scriptDir -Parent) -Parent
 function Invoke-Vmrun([string[]]$VmArgs) {
     $out = & $vmrun @VmArgs
     if ($LASTEXITCODE -ne 0) {
-        throw "vmrun 실행 실패 (exit code: $LASTEXITCODE): $($VmArgs[0])"
+        throw "vmrun 실행 실패 (exit code: $LASTEXITCODE): $out"
     }
     return $out
 }
@@ -215,12 +215,13 @@ if ($Role -ne "none") {
         "minio"   = "08-minio.sh"
         "debezium"   = "09-debezium.sh"
         "kafka-sink" = "10-kafka-sink-plugins.sh"
-        "hadoop-master"  = "11-hadoop.sh"
-        "hadoop-worker"  = "11-hadoop.sh"
-        "hadoop-gateway" = "11-hadoop.sh"
-        "spark-gateway"  = "12-spark.sh"
-        "spark-history"  = "12-spark.sh"
-        "spark-worker"   = "12-spark.sh"
+        "mediamtx"       = "11-mediamtx.sh"
+        "hadoop-master"  = "12-hadoop.sh"
+        "hadoop-worker"  = "12-hadoop.sh"
+        "hadoop-gateway" = "12-hadoop.sh"
+        "spark-gateway"  = "13-spark.sh"
+        "spark-history"  = "13-spark.sh"
+        "spark-worker"   = "13-spark.sh"
     }
     $roleFile = $roleMap[$Role]
     $rolePath = Join-Path (Join-Path $scriptDir "roles") $roleFile
@@ -253,6 +254,13 @@ if ($Role -ne "none") {
         }
     }
 
+    if ($Role -eq "mediamtx") {
+        foreach ($name in @("mediamtx.yml", "mediamtx.service")) {
+            $file = Join-Path (Join-Path $repoRoot "infra\mediamtx") $name
+            Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $file, "/tmp/vm-bootstrap/$name") | Out-Null
+        }
+    }
+
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)
     $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'")
     if ($Role -eq "hadoop-master") {
@@ -277,7 +285,7 @@ if ($Role -ne "none") {
 
     $roleCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
-for f in /tmp/vm-bootstrap/haproxy.cfg /tmp/vm-bootstrap/nginx.conf /tmp/vm-bootstrap/default /tmp/vm-bootstrap/001_schema.sql; do [ -f "`$f" ] && sed -i 's/\r$//' "`$f"; done
+for f in /tmp/vm-bootstrap/haproxy.cfg /tmp/vm-bootstrap/nginx.conf /tmp/vm-bootstrap/default /tmp/vm-bootstrap/001_schema.sql /tmp/vm-bootstrap/mediamtx.yml /tmp/vm-bootstrap/mediamtx.service; do [ -f "`$f" ] && sed -i 's/\r$//' "`$f"; done
 chmod +x /tmp/vm-bootstrap/$roleFile
 $envBlock
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > /tmp/vm-bootstrap/role.log 2>&1

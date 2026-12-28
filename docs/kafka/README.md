@@ -16,7 +16,7 @@
 | **회원·상품·주문 (`user:8000`)** | 전희정 | 상품·주문 CDC 발행, 방송 로컬 조회본(`broadcast_catalog`)·MongoDB·ES 연동 | [user.md](user.md) |
 | **실시간 라이브 (`live:8000`)** | 이세훈 | 방송·채팅·좋아요·시청자 발행, 핫 파티션 방지, 상품 조회본 구독 | [live.md](live.md) |
 | **다시보기·쇼츠 (`video:8200`)** | 조경호 | MinIO 녹화 업로드 후 영상 자산 발행, 방송 조회본 구독 | [video.md](video.md) |
-| **관리자·대시보드 (`admin:8100`)** | 이자연 | 5초 이내 실시간 대시보드 컨슈머 + Spark/HDFS 이력 통계 조회 | [admin.md](admin.md) |
+| **관리자·대시보드 (`admin:8100`)** | 이자연 | 상품·방송·채팅·좋아요·주문 CDC 투영으로 5초 이내 대시보드 갱신 | [admin.md](admin.md) |
 
 ---
 
@@ -46,7 +46,7 @@ Debezium의 토픽 라우팅 SMT(`ByLogicalTableRouter`)를 붙이면 DB가 쪼�
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `S`, `U` |
 | `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `S`, `A` |
 | `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `S`, `A` |
-| `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | `S`, `A` |
+| `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | `S` |
 | `enshora.commerce.order.v1` | `user` | `order_id` | 2 | `delete` (7일) | `S`, `A` |
 | `enshora.commerce.order-item.v1` | `user` | `order_id` | 1 | `delete` (7일) | `S`, `A` |
 | `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S`, `U` |

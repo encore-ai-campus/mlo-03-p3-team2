@@ -1,0 +1,94 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+
+class Channel(BaseModel):
+    id: int
+    name: str
+    avatar_emoji: str | None
+    avatar_url: str | None
+
+
+class ChannelDetail(Channel):
+    follower_count: int
+
+
+class Product(BaseModel):
+    id: int
+    model_config = ConfigDict(str_strip_whitespace=True)
+    product_key: str = Field(min_length=1, max_length=50)
+    channel_id: int = Field(gt=0)
+    name: str = Field(min_length=1, max_length=200)
+    image_url: str | None = Field(default=None, max_length=2048)
+    list_price: int = Field(ge=0, le=4294967295)
+    discount_rate: int = Field(default=0, ge=0, le=100)
+    stock_qty: int = Field(default=0, ge=0, le=4294967295)
+    is_free_shipping: bool = True
+
+    @computed_field
+    @property
+    def sale_price(self) -> int:
+        return (self.list_price * (100 - self.discount_rate) + 500) // 1000 * 10
+
+
+class BroadcastCreate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=200)
+    channel_id: int = Field(gt=0)
+    category_id: int = Field(gt=0)
+
+
+BroadcastType = Literal["live", "clip", "replay"]
+
+
+class Broadcast(BaseModel):
+    id: int
+    route_key: str
+    channel_id: int
+    category_id: int
+    category: str
+    broadcast_type: BroadcastType
+    title: str
+    video_title: str | None
+    is_featured: bool
+    theme_color_primary: str | None
+    theme_color_secondary: str | None
+    thumbnail_url: str | None
+    video_url: str | None
+    notice_text: str | None
+    duration_sec: int | None
+    view_count: int
+    started_at: datetime | None
+    ended_at: datetime | None
+    channel: Channel
+    tags: list[str]
+    representative_product: Product | None
+
+
+class BroadcastList(BaseModel):
+    items: list[Broadcast]
+
+
+class BroadcastDetail(Broadcast):
+    channel: ChannelDetail
+    products: list[Product]
+    like_count: int
+
+
+class Likes(BaseModel):
+    like_count: int
+
+
+class SearchItem(BaseModel):
+    id: int
+    broadcast_key: str
+    broadcast_title: str
+    video_title: str
+    playback_type: Literal["live", "replay"]
+
+
+class SearchPage(BaseModel):
+    items: list[SearchItem]
+    next_after_id: int | None

@@ -1,27 +1,40 @@
-# MSA 전환 1차: Live 서비스 API 선분리 및 DB 후분리 — PLAN
+# 005 Live 서비스 분리와 MediaMTX 연동 계획
 
-- 위험도: R3 | 담당: 이세훈 (`backend/live/`, `:8000` on `.164`) | 상태: 초안
-- 전환 순서: **1차 선행** (`004`·`005`·`006` 완료 후 `007-msa-user-service` 진행)
-- 참고 가이드: [MSA-MIGRATION-GUIDE.md](../MSA-MIGRATION-GUIDE.md) · [docs/kafka/live.md](../../kafka/live.md) · [SPEC.md](../../../SPEC.md)
+- R3 · 이세훈 · 초안. 구현 전 작업자 명시 승인, 운영 DB 변경은 실행·복구 절차 확인 후 별도 승인(R4).
+- [MSA 전환 가이드](../MSA-MIGRATION-GUIDE.md)와 [004 검증 결과](../004-msa-video-service/REVIEW.md)를 따른다. 005·006 완료 후 007에서 User 원본을 정리한다.
+- `backend/user/`, 기존 `enshora` DB, `infra/jenkins/backend/Jenkinsfile`, `enshora-mariadb-source`는 변경하지 않는다. 서비스 간 Python import를 금지한다.
 
-## 1. 목적과 범위
-- 목적: `backend/user/` 원본과 기존 `enshora` DB 연결을 유지한 채 `backend/live/`에 독립 FastAPI(`/api/live/*`)를 먼저 구축(Phase 1)하고, 쓰기 소유권을 순차 인계한 뒤 `enshora_live` DB 분리와 Kafka 최종적 일관성으로 전환(Phase 2)한다.
-- 제외 범위: `backend/user/` 직접 수정, `user` 코드 Python `import`, 소유권 인계 전 `user`와 동일 테이블 동시 쓰기, 승인 없는 운영 DB 변경.
+## 1. Phase 1 — 공유 DB에서 API 분리
+- [Video](../../../backend/video/) 구조를 따라 `backend/live/`에 독립 FastAPI, 설정·DB·오류 처리, `requirements.txt`, `.env.example`, 테스트를 둔다.
+- 기존 DB는 읽기 전용으로 조회하고 쓰기는 테스트 DB에서 검증한다. 사용자 JWT는 공유 시크릿으로 Live에서 독립 검증한다.
+- `/api/live/broadcasts` 아래에 GET 목록·`/search`·`/{route_key}`, POST `/{route_key}/likes`, GET·POST·WS `/{route_key}/chat`을 제공한다.
+- `/api/live/studio/*`에 방송 조회·세션 시작·수정·종료를 이관한다. 방송 생성 POST `/api/live/broadcasts`와 WS 채팅은 신규 구현한다.
+- 프론트와 목록 `items`, 검색 `next_after_id`, 방송 생성 시 채널·카테고리 결정 방식, 공개 경로용 `route_key`와 내부 `id` 구분을 확정한다.
+- **AC-01** 단독 기동 후 `/health`, `/api/health`, `/api/live/health`와 API 계약·인증 테스트를 통과한다. 기존 P2P 시그널링은 복원하지 않는다.
 
-## 2. 변경 계약 · 인수 조건 (AC)
-- Phase 1 (공유 DB `enshora` + 쓰기 순차 인계): `GET /api/live/broadcasts`, `GET /api/live/broadcasts/search`(기존 `user` 경로 이관), `GET /api/live/broadcasts/{route_key}`, `POST /api/live/broadcasts/{route_key}/likes`, `GET/POST/WS /api/live/broadcasts/{route_key}/chat`, `/api/live/studio/*`. 사용자 JWT는 공유 시크릿으로 `live` 내부에서 독립 검증.
-- 주의(기존 경로 보호): `GET /api/live/broadcasts/search`는 현재 프론트엔드가 `user`로 호출 중이므로, `live` 검색 API 검증 전까지 HAProxy에서 `!legacy_search`로 보호한다.
-- Phase 2 (DB 분리 + Eventual Consistency): `enshora_live`로 6개 테이블(`broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `chat_messages`, `studio_sessions`) 분리. 상품 정보는 `enshora.catalog.product.v1` 구독(`enshora-live-product-catalog-v1`)으로 `product_catalog` 로컬 조회본에 멱등 UPSERT. 송출 시작·종료는 강한 일관성, 시청자·연결 상품은 최종적 일관성 적용.
-- AC-01: `backend/live/` 단독 기동 및 방송 조회·검색·좋아요·채팅·스튜디오 API 테스트 통과.
-- AC-02: 쓰기 인계 시 HAProxy 라우팅으로만 전환해 `broadcast_likes`·`chat_messages`·`studio_sessions` 단일 쓰기 원칙 준수(크롤러 `broadcast_products` 쓰기 경로도 API 전환 대상에 포함).
-- AC-03: Phase 2에서 `product_catalog` 중복·삭제(Tombstone) 이벤트 멱등 반영 및 DB 커밋 후 오프셋 커밋 검증.
+## 2. Phase 2 — 논리 DB와 Kafka 분리
+- `.162` PC의 MariaDB VM(`.169`)에 `enshora_live`만 생성한다. `backend/live/sql/001_schema.sql`에서 서비스 간 FK를 논리 ID로 바꾼다.
+- `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `chat_messages`, `studio_sessions`의 PK·경로 키를 보존하고 건수·체크섬을 대조한다.
+- `KAFKA_BOOTSTRAP_SERVERS=192.168.0.180:9092`. `enshora-live-product-catalog-v1` 그룹으로 `enshora.catalog.product.v1`을 구독해 `product_catalog`를 갱신한다.
+- 전환 전 채널·카테고리·채팅 표시명 조회 방식을 정하고 User 상품 상세에서 방송 연결을 확인한다. 회원 원본은 CDC에서 제외한다.
+- [Live Kafka 계약](../../kafka/live.md)에 따라 `enshora-live-mariadb-source`에 고유 `database.server.id`, `ByLogicalTableRouter`, `key.enforce.uniqueness=false`를 적용한다.
+- **AC-02** `(source_partition, source_offset)`으로 중복·역전을 방지하고 삭제·Tombstone은 `is_deleted=1`과 위치를 저장한다. 자동 커밋을 끄고 DB 커밋 성공 후에만 오프셋을 커밋한다.
 
-## 3. 수정 파일 · 검증 · 복구
-- 수정 파일: `backend/live/{main.py,application.py,config.py,db.py,requirements.txt,.env.example}`, `backend/live/{auth,broadcast,chat,studio}/`, `backend/live/tests/`, `scripts/crawlers/storage.py` (쓰기 전환 시), `infra/haproxy/haproxy.cfg` (검증 완료 후), `SPEC.md`
-- 검증 명령 (`backend/` 및 루트):
-  - `python -m ruff format --check user admin video live` / `python -m ruff check user admin video live`
-  - `python -m pytest live/tests -q` / `python -m pytest user/tests -q`
-  - 크롤러 수정 시(루트): `python -m ruff format --check scripts/crawlers` / `python -m ruff check scripts/crawlers` / `python -m pytest scripts/crawlers/tests -q`
-- 위험 / 복구 (R3):
-  - 데이터 호환성: `broadcasts.id` 등 기존 PK 보존, Debezium `ByLogicalTableRouter`(`key.enforce.uniqueness=false`) 유지. Phase 2 DB 분리 시 타 서비스 FK(`broadcast_products.product_id`, `broadcasts.channel_id` 등)는 논리 ID 참조 + 로컬 조회본으로 대체.
-  - 롤백: HAProxy에서 기존 호환 경로(`/api/broadcasts/*`, `/api/studio/*`, `/api/live/broadcasts/search`)를 `user`로 복구하고, 신규 `/api/live/*` 경로는 이전 `live` 배포본 복구 또는 비활성화. Phase 2 신규 DB 쓰기 시작 이후에는 역동기화 검증 후 복귀.
+## 3. 전용 VM 배포와 쓰기 전환
+- 가이드의 Live 배포 위치를 변경한다. `.163` PC에 HAProxy(`.164`)와 Kafka(`.180`)를 유지하고 MediaMTX VM(IP 미정, 초기 1 vCPU·RAM 4GB)을 추가한다.
+- 신규 VM에서 Live API(`:8000`, 워커 1개), MediaMTX, 녹화 업로더를 독립 프로세스로 운영한다. VM 준비·미디어 단독 검증은 Phase 1과 병행한다.
+- `infra/jenkins/live/Jenkinsfile`에 `live` 라벨, `enshora-live-env`, 배포 후 헬스 검사를 적용한다. `switch.sh`는 Live 미지원이므로 단일 VM에서 이전 릴리스로 복구한다.
+- `infra/haproxy/haproxy.cfg`에서 `is_api` 앞에 `is_live`를 두고 검색 검증 전까지 `!legacy_search`로 `/api/live/broadcasts/search`를 User에 유지한다. 반영 전 `haproxy -c`로 검사한다.
+- **AC-03** 기존 쓰기 중지 → 최종 차이 반영·대조 → 구·신규 쓰기 경로를 Live로 일원화한다. `scripts/crawlers/storage.py`의 `broadcast_products` 쓰기도 Live API로 전환한다.
+- 외부에서 `/api/live/health`와 방송 조회가 200을 반환하고 `/api/health`가 계속 User로 연결되는지 확인한다. 송출은 후속 검증 후 공개한다.
+
+## 4. 후속 작업 — 송출·녹화는 각각 별도 변경으로 진행
+- 송출자는 WHIP으로 한 번 송출하고 시청자는 WHEP으로 수신한다. `infra/mediamtx/`와 프론트에서 송출 권한·HTTPS·ICE·UDP 8189 도달성을 검증한다.
+- 송출 요청은 `idle`, 실제 수신 확인은 `publishing`, 종료 확정은 `ended`로 기록한다. 세션과 방송 시간은 한 트랜잭션으로 갱신하고 시청자 수와 상품 정보는 비동기로 반영한다.
+- 녹화는 H.264·Opus의 fMP4 재생을 먼저 검증한다. 재인코딩 없이 완료된 조각을 순서대로 관리하고 MinIO 업로드 실패 시 재시도한다.
+- [Video 계약](../../kafka/video.md)에 따라 전체 저장 확인 후 `POST /api/video/assets`로 `broadcast_id`를 연결해 다시보기를 한 번만 등록한다. API 재배포 중 영상 유지·녹화 재생·호스트 부하를 확인한다.
+
+## 5. 검증과 복구
+- `backend/`에서 `python -m ruff format --check user admin video live`, `python -m ruff check user admin video live`, `python -m pytest live/tests -q`, `python -m pytest user/tests -q`를 각각 실행한다.
+- 크롤러·프론트·인프라 변경 시 [AGENTS.md](../../../AGENTS.md) 5장의 검증을 추가한다. 완료 후 [SPEC](../../../SPEC.md)과 [VM 배치](../../08-infra-hardware.md)를 갱신하고 `REVIEW.md`에 결과를 남긴다.
+- 신규 DB 쓰기 전에는 기존 방송·스튜디오·검색 경로를 User로 복구하고 신규 경로를 닫는다. 쓰기 후에는 이전 Live 릴리스를 우선 복구하고, User 복귀는 쓰기 중지·역동기화 승인 및 대조 후 진행한다.

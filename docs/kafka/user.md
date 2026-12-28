@@ -19,7 +19,7 @@
 ## 2. 내가 소유·발행하는 토픽 (Debezium CDC)
 
 FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋 → Debezium CDC**로 자동 발행합니다.
-크롤러(`scripts/crawlers/storage.py`)가 `products`에 직접 INSERT/UPDATE해도 binlog에서 자동으로 잡힙니다.
+크롤러의 내부 User API는 `enshora_user.products`에 커밋합니다. [User 커넥터 예시](../../backend/user/sync/connector.example.json)는 기존 토픽·키를 유지합니다. 운영 전환 때 기존 커넥터의 상품·주문·주문상품 발행 범위를 정리한 뒤 새 소스를 연결합니다.
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
@@ -40,10 +40,12 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 | --- | --- | --- |
 | `enshora.catalog.product.v1` | `enshora-products-mongodb` | MongoDB `enshora.products` 상품 상세 문서 upsert |
 | `enshora.catalog.product.v1`<br>`enshora.live.broadcast.v1`<br>`enshora.video.asset.v1` | `enshora-es-search-v1` | Elasticsearch 상품·방송·영상 검색 색인 갱신 |
-| `enshora.live.broadcast.v1`<br>`enshora.live.broadcast-product.v1`<br>`enshora.video.asset.v1` | `enshora-user-broadcast-catalog-v1` | MSA 분리 후 `enshora_user` 내부에 `broadcast_catalog`·영상 조회본 유지 |
+| `enshora.live.broadcast.v1`<br>`enshora.live.broadcast-product.v1` | `enshora-user-broadcast-catalog-v1` | `enshora_user`의 `broadcast_catalog`·`broadcast_product_catalog` 갱신 |
 
 > **왜 `broadcast_catalog` 조회본을 두나요?**
-> DB가 `enshora_user`와 `enshora_live`로 나뉘면 `user` 서비스에서 `live` DB를 직접 `JOIN`할 수 없습니다. 대신 `enshora.live.broadcast.v1`을 구독해 자기 DB 안의 `broadcast_catalog`에 방송 제목·`route_key`·상태를 복사해 두고 로컬에서 조회합니다.
+> User는 로컬 조회본에서 방송 제목·`route_key`·상품 연결을 읽습니다. 연결 CDC의 Kafka 키는 방송 ID이며, 조회본 행은 이벤트 본문의 연결 ID로 식별합니다.
+
+- `backend/`에서 `python -m user.sync.broadcast_catalog`로 조회본 워커를 실행합니다. 기존 데이터가 있고 Kafka 보존 기간만으로 재구성이 어려우면 Live 쓰기를 잠시 멈추고 CDC가 최신 위치에 도달한 것을 확인합니다. [초기 조회본 SQL](../../backend/user/sql/006_bootstrap_live_catalog.sql)을 적용하고 해당 시점에 캡처한 토픽·파티션의 다음 오프셋으로 새 그룹을 초기화한 뒤 재개합니다.
 
 ---
 

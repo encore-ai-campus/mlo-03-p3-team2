@@ -44,3 +44,9 @@ python -m ruff check user admin video live
 python -m pytest user/tests -q
 python -m pytest live/tests -q
 ```
+
+## User 전용 DB
+
+- 격리 개발 DB에 `enshora_user`를 준비하고 [전용 DDL](user/sql/003_user_schema.sql)을 적용합니다. 개발 데이터가 필요하면 [전용 시드](user/sql/004_user_demo_seed.sql)를 적용합니다.
+- 기존 데이터 이관이 승인된 경우 [이관 SQL](user/sql/005_import_user.sql)을 빈 User 전용 DB에서 실행합니다. 원본과 대상의 PK·건수·스냅샷을 대조하고 [시퀀스 대조 SQL](user/sql/007_verify_user_import.sql)이 출력하는 보정문을 확인합니다.
+- User 실행 계정에는 `enshora_user` 권한만 부여합니다. 방송 조회본 설치와 소비자 실행은 [User Kafka 가이드](../docs/kafka/user.md)를 따릅니다.

@@ -1,60 +1,66 @@
+import json
 import sys
 from types import ModuleType
 from unittest.mock import Mock
 
+import httpx
 import pytest
-from sqlalchemy import Engine, text
+from pydantic import HttpUrl
 
 from scripts.crawlers import (
+    image_update,
     import_cjthemarket,
     import_kurly,
     import_oasis,
 )
-from scripts.crawlers.db import Database
+from scripts.crawlers.config import Settings
 from scripts.crawlers.storage import Product
 
-SOURCE_IMAGE = "https://image.test/new.jpg"
+SOURCE_IMAGE = "https://images.test/new.jpg"
 
 
 @pytest.fixture
-def engine(database: Database) -> Engine:
-    with database.connect() as connection, connection.begin():
-        for source, id_ in (
-            ("kurly", 1),
-            ("kurly", 2),
-            ("cjthemarket", 17),
-            ("oasis", 37),
-        ):
-            for number in (1, 2):
-                product_id = connection.execute(
-                    text("""
-                        INSERT INTO products (product_key, channel_id, name, list_price, image_url)
-                        SELECT   :key
-                               , channel_id
-                               , '옛 이름'
-                               , 100
-                               , thumbnail_url
-                        FROM     broadcasts
-                        WHERE    id = :id
-                    """),
-                    {"key": f"{source}:{id_}:{number}", "id": id_},
-                ).lastrowid
-                connection.execute(
-                    text("""
-                        INSERT INTO broadcast_products (broadcast_id, product_id, display_order)
-                        VALUES (:id, :product_id, :number)
-                    """),
-                    {"id": id_, "product_id": product_id, "number": number},
-                )
-    return database.engine
+def api_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
+    calls = []
+    settings = Settings(
+        _env_file=None,
+        user_api_base_url=HttpUrl("https://user.test"),
+        live_api_base_url=HttpUrl("https://live.test"),
+    )
+    monkeypatch.setattr(image_update, "load_settings", lambda: settings)
 
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/internal/crawler-broadcasts":
+            broadcast_id = int(request.url.params.get("broadcast_id", "37"))
+            return httpx.Response(
+                200,
+                json={
+                    "broadcast_id": broadcast_id,
+                    "channel_id": 1,
+                    "thumbnail_url": None,
+                    "product_ids": [1, 2],
+                },
+            )
+        if request.url.path == "/api/internal/crawler-products":
+            return httpx.Response(
+                200,
+                json=[
+                    {"source_id": "1", "product_id": 1, "image_url": None},
+                    {"source_id": "2", "product_id": 2, "image_url": None},
+                    {"source_id": "3", "product_id": 3, "image_url": None},
+                ],
+            )
+        assert request.method == "PATCH"
+        assert request.url.path == "/api/internal/crawler-product-images"
+        payload = json.loads(request.content)
+        calls.append(payload)
+        return httpx.Response(200, json={"matched_count": len(payload["items"])})
 
-def read_rows(engine: Engine) -> dict[str, tuple[str, int, str | None]]:
-    with engine.connect() as connection:
-        rows = connection.execute(
-            text("SELECT product_key, name, list_price, image_url FROM products")
-        )
-        return {key: (name, price, url) for key, name, price, url in rows}
+    def open_api(url: HttpUrl) -> httpx.Client:
+        return httpx.Client(base_url=str(url), transport=httpx.MockTransport(respond))
+
+    monkeypatch.setattr(image_update, "open_api", open_api)
+    return calls
 
 
 def run(
@@ -67,69 +73,56 @@ def run(
 
 
 @pytest.mark.parametrize(
-    ("crawler", "category", "prefix"),
-    [(import_kurly, "907", "kurly:1"), (import_cjthemarket, "0036", "cjthemarket:17")],
+    ("crawler", "category", "source", "broadcast_id"),
+    [
+        (import_kurly, "907", "kurly", 37),
+        (import_cjthemarket, "0036", "cjthemarket", 17),
+    ],
 )
-def test_changes_only_image_of_stored_products(
-    engine: Engine,
+def test_changes_only_images_of_linked_products(
     monkeypatch: pytest.MonkeyPatch,
     crawler: ModuleType,
     category: str,
-    prefix: str,
+    source: str,
+    broadcast_id: int,
+    api_calls: list[dict],
 ) -> None:
-    before = read_rows(engine)
-    products = [
-        Product("1", "새 이름", 999, SOURCE_IMAGE),
-        Product("2", "이미지 없음", 999),
-        Product("3", "새 상품", 999, SOURCE_IMAGE),
-    ]
     monkeypatch.setattr(
-        crawler, "collect_products", Mock(return_value={category: products})
+        crawler,
+        "collect_products",
+        Mock(
+            return_value={
+                category: [
+                    Product("1", "새 이름", 999, SOURCE_IMAGE),
+                    Product("2", "이미지 없음", 999),
+                    Product("3", "미연결", 999, SOURCE_IMAGE),
+                ]
+            }
+        ),
     )
-
     assert run(monkeypatch, crawler, category, "--dry-run") == 0
-    assert read_rows(engine) == before
+    assert api_calls == []
     assert run(monkeypatch, crawler, category) == 0
-    assert read_rows(engine) == {
-        **before,
-        f"{prefix}:1": ("옛 이름", 100, SOURCE_IMAGE),
-    }
+    assert api_calls == [
+        {
+            "source": source,
+            "broadcast_id": broadcast_id,
+            "items": [{"source_id": "1", "image_url": SOURCE_IMAGE}],
+        }
+    ]
 
 
 def test_oasis_builds_image_urls_without_reading_lists(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
+    monkeypatch: pytest.MonkeyPatch, api_calls: list[dict]
 ) -> None:
     collect_products = Mock()
     monkeypatch.setattr(import_oasis, "collect_products", collect_products)
-
     assert run(monkeypatch, import_oasis, "53") == 0
     collect_products.assert_not_called()
-    rows = read_rows(engine)
-    assert rows["oasis:37:1"] == (
-        "옛 이름",
-        100,
-        "https://oasisprodproduct.edge.naverncp.com/1/thumb/300",
+    assert {item["source_id"] for item in api_calls[0]["items"]} == {"1", "2"}
+    assert api_calls[0]["items"][0]["image_url"].startswith(
+        "https://oasisprodproduct.edge.naverncp.com/"
     )
-
-
-def test_keeps_finished_categories_when_later_one_fails(
-    engine: Engine, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(
-        import_kurly,
-        "collect_products",
-        Mock(
-            side_effect=[
-                {"907": [Product("1", "감자", 1, SOURCE_IMAGE)]},
-                ValueError("접근 실패"),
-            ]
-        ),
-    )
-
-    assert run(monkeypatch, import_kurly, "907", "--category", "908") == 1
-    rows = read_rows(engine)
-    assert rows["kurly:1:1"][2] == SOURCE_IMAGE
-    assert rows["kurly:2:1"][2] is None
 
 
 def test_rejects_test_copies(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from live.broadcast.crawler_router import router as crawler_router
+from live.broadcast.router import legacy_router
 from live.broadcast.router import router as broadcast_router
 from live.chat.router import router as chat_router
 from live.config import DeploymentColor, Settings
@@ -55,6 +57,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rooms = {}
     for router in (broadcast_router, chat_router, studio_router):
         app.include_router(router, prefix="/api/live")
+    for router in (legacy_router, chat_router, studio_router):
+        app.include_router(router, prefix="/api", include_in_schema=False)
+    if settings.crawler_api_enabled:
+        url = settings.get_database_url()
+        if url.get_backend_name() != "sqlite" and url.database != "enshora_live":
+            raise ValueError(
+                "크롤러 방송 연결은 enshora_live에서만 사용할 수 있습니다."
+            )
+        app.include_router(crawler_router)
 
     @app.get(
         "/api/live/health", response_model=HealthResponse, summary="배포 상태 확인"

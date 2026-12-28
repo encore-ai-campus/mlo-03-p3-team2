@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import sqlite3
 import time
 from typing import TYPE_CHECKING
 from urllib.robotparser import RobotFileParser
@@ -16,6 +17,7 @@ from .config import CrawlerError, load_settings
 from .db import Database
 from .image_update import update_images
 from .storage import Product, clean_image_url, save_products
+from .user_api import resume_product_batches, save_product_batches
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -208,6 +210,9 @@ def main() -> int:
                 dry_run=args.dry_run,
             )
             return 0
+        resumed = 0
+        if not args.dry_run and args.copies is None:
+            resumed = resume_product_batches(load_settings(), "oasis")
         products = collect_products(categories, args.start_page, args.pages)
         count = sum(map(len, products.values()))
         if args.dry_run:
@@ -221,11 +226,16 @@ def main() -> int:
                 count * (args.copies or 1),
             )
             return 0
-        if count:
-            database = Database(load_settings())
+        settings = load_settings()
+        if args.copies is None:
+            count = resumed + save_product_batches(
+                settings, "oasis", products, CATEGORY_KEYS
+            )
+        elif count:
+            database = Database(settings.for_test_copies())
             try:
                 with database.connect() as connection, connection.begin():
-                    save_products(
+                    count = save_products(
                         connection,
                         products,
                         copies=args.copies,
@@ -234,11 +244,11 @@ def main() -> int:
                     )
             finally:
                 database.dispose()
-        LOGGER.info("상품 %s개 적재 완료", count * (args.copies or 1))
-    except (CrawlerError, ValidationError):
-        LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
+        LOGGER.info("상품 %s개 적재 완료", count)
+    except ValidationError:
+        LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1
-    except (OSError, ValueError, httpx.HTTPError) as exc:
+    except (CrawlerError, OSError, ValueError, httpx.HTTPError, sqlite3.Error) as exc:
         LOGGER.error("%s", exc)
         return 1
     return 0

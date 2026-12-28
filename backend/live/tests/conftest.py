@@ -91,6 +91,7 @@ def client(user_api: MagicMock) -> Iterator[TestClient]:
         _env_file=None,
         database_url=SecretStr("sqlite://"),
         db_read_only=False,
+        crawler_api_enabled=True,
         auth_secret_key=SecretStr(KEY),
     )
     with TestClient(create_app(settings)) as api:

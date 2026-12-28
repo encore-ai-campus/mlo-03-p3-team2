@@ -80,7 +80,7 @@ LIMIT    1
 
 ## 4. DB 스키마 · API · 환경변수 변경 규칙
 
-- **DB 스키마(`v2` 기준)**: 현재 권위 있는 스키마는 `backend/user/sql/001_schema.sql`입니다(`v1` 레거시 테이블은 사용하지 않음). 테이블 변경 시 `id`(`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at`(`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 지키고, 테스트 시드(`002_demo_seed.sql`)와 기존 데이터 호환성·크롤러(`scripts/crawlers/storage.py`) 영향을 함께 확인합니다.
+- **User DB 스키마(`v2` 기준)**: `enshora_user`는 `backend/user/sql/003_user_schema.sql`과 테스트 시드 `004_user_demo_seed.sql`을 사용합니다. `001_schema.sql`·`002_demo_seed.sql`은 공유 DB 이관과 호환 테스트 기준입니다. 테이블 변경 시 `id`(`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at`(`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 지키고, 데이터 이관·CDC·크롤러 API 계약의 영향을 함께 확인합니다.
 - **API 계약 변경**: 요청/응답 형식을 바꿀 때는 제공자(백엔드) 테스트와 소비자(프론트엔드/워커) 영향을 같이 확인하고, 완료 후 [SPEC.md](SPEC.md)를 갱신합니다.
 - **환경변수 변경**: 새 키를 추가·변경하면 해당 서비스의 `.env.example`(`backend/<서비스>/.env.example`, `frontend/.env.example`, `scripts/crawlers/.env.example`)에 키와 설명을 함께 반영합니다.
 

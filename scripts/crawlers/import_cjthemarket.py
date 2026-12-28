@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import sqlite3
 import time
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
@@ -18,6 +19,7 @@ from .db import Database
 from .image_update import product_images, update_images
 from .storage import Product, clean_image_url
 from .storage import save_products as save_category_products
+from .user_api import resume_product_batches, save_product_batches
 
 ORIGIN = "https://www.cjthemarket.com"
 CATEGORY_PATH = "/the/product/category-product-list"
@@ -207,10 +209,13 @@ def main() -> int:
                 lambda code, _: product_images(
                     collect_products([code], args.pages)[code]
                 ),
-                broadcast_ids=BROADCAST_IDS,
+                category_keys=BROADCAST_IDS,
                 dry_run=args.dry_run,
             )
             return 0
+        resumed = 0
+        if not args.dry_run and args.copies is None:
+            resumed = resume_product_batches(load_settings(), "cjthemarket")
         products = collect_products(categories, args.pages)
         if args.dry_run:
             if args.copies is not None:
@@ -232,21 +237,23 @@ def main() -> int:
                     )
             return 0
 
-        database = Database(load_settings())
-        try:
-            with database.connect() as connection, connection.begin():
-                count = save_products(
-                    connection,
-                    products,
-                    copies=args.copies,
-                )
-        finally:
-            database.dispose()
+        settings = load_settings()
+        if args.copies is None:
+            count = resumed + save_product_batches(
+                settings, "cjthemarket", products, BROADCAST_IDS
+            )
+        else:
+            database = Database(settings.for_test_copies())
+            try:
+                with database.connect() as connection, connection.begin():
+                    count = save_products(connection, products, copies=args.copies)
+            finally:
+                database.dispose()
         LOGGER.info("상품 %s개 적재 완료", count)
-    except (CrawlerError, ValidationError):
-        LOGGER.error("DB 적재 실패. DB 연결 설정과 테이블 스키마를 확인해 주세요.")
+    except ValidationError:
+        LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1
-    except (OSError, ValueError) as exc:
+    except (CrawlerError, OSError, ValueError, sqlite3.Error) as exc:
         LOGGER.error("%s", exc)
         return 1
     return 0

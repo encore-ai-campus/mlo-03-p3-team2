@@ -161,10 +161,6 @@ def test_reimport_preserves_source_image_and_display_order(conn: Connection) -> 
     save_products(
         conn, {"907": [Product("456", "양파", 4900), Product("123", "햇감자", 4100)]}
     )
-    assert import_kurly.load_existing_product_ids(conn, ["907", "908"]) == {
-        "907": {"123", "456"},
-        "908": set(),
-    }
     assert conn.execute(
         text("""
         SELECT   p.product_key

@@ -1,8 +1,9 @@
 from pathlib import Path
 
-from pydantic import Field, SecretStr
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
+from sqlalchemy.exc import ArgumentError
 
 
 class CrawlerError(Exception):
@@ -22,6 +23,23 @@ class Settings(BaseSettings):
     db_name: str | None = None
     db_user: str | None = None
     db_password: SecretStr | None = None
+    user_api_base_url: HttpUrl | None = None
+    live_api_base_url: HttpUrl | None = None
+    crawler_journal_path: Path = Path.home() / ".enshora-crawler" / "pending.sqlite3"
+    crawler_test_db_url: SecretStr | None = None
+
+    def for_test_copies(self) -> "Settings":
+        if self.crawler_test_db_url is None:
+            raise CrawlerError("--copies에는 격리된 CRAWLER_TEST_DB_URL이 필요합니다.")
+        try:
+            url = make_url(self.crawler_test_db_url.get_secret_value())
+        except ArgumentError as exc:
+            raise CrawlerError("CRAWLER_TEST_DB_URL 형식을 확인해 주세요.") from exc
+        if url.get_backend_name() != "sqlite" and not (url.database or "").endswith(
+            "_test"
+        ):
+            raise CrawlerError("--copies는 SQLite 또는 _test DB에서 실행해 주세요.")
+        return self.model_copy(update={"db_url": self.crawler_test_db_url})
 
     def get_database_url(self) -> URL:
         if self.db_url:

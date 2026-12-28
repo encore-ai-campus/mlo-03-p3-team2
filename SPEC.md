@@ -30,7 +30,7 @@
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 브라우저 WebRTC 코드 + MediaMTX 설정·벤치마크 | `계획` | MediaMTX(WHIP/WHEP) + `live` 서비스 연동 |
 | 실시간 채팅 | `user` 서비스 REST 조회/작성 (`chat_messages` 저장) | `구현` | WebSocket 실시간 전송 정책 확정 후 연동 |
-| 데이터 파이프라인 | Kafka → MongoDB 상품 컨슈머 구현 ([pipeline/mongodb/](pipeline/mongodb/README.md)), Logstash 테스트 설정 | `구현`/`계획` | 상품 이벤트 발행기 연결 + ES Python 컨슈머 + Hadoop/Spark 잡 |
+| 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 완료 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh)), Logstash 테스트 설정 | `구현`/`계획` | 방송·주문·실시간 지표 커넥터/컨슈머 확장 + Hadoop/Spark 잡 |
 | 크롤러 | `v2` 스키마(`products`, `broadcast_products`) 독립 실행 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 별도 VM에서 단독 스케줄 실행 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + Jenkins (배포 전 테스트는 개발 머신 실행) | `구현` | 4개 서비스 라우팅 확장 및 PR 자동 CI 연동 |
 
@@ -108,8 +108,8 @@
 - **인프라 IP 맵 및 구축 순서**: [infra/README.md](infra/README.md) 기준 (`192.168.0.0/24`)
 - **무중단 배포 원칙**: [docs/02-live-zero-downtime-deploy.md](docs/02-live-zero-downtime-deploy.md) · [infra/jenkins/README.md](infra/jenkins/README.md)
 - **데이터 파이프라인**: [pipeline/README.md](pipeline/README.md)
-  - `pipeline/mongodb/consumer.py`: Kafka `product-events` → MongoDB `enshora.products` 동기화(구현·단위 테스트 완료, 백엔드 이벤트 발행기 연동은 후속 과제)
-  - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 Elasticsearch Python 컨슈머로 대체 예정)
+  - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v1` → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) E2E 검증 완료 (기존 `pipeline/mongodb/` Python 컨슈머 대체)
+  - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 제거 예정)
   - Hadoop · Spark: `pipeline/` 아래 역할별 잡으로 추가 예정
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)
   - 라이브 송출: P2P 8명(송출 CPU 99.6%, 11 FPS) → MediaMTX 20명(CPU 23.1%, 30 FPS)

@@ -49,10 +49,9 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 
 ## 4. 코드 작성·수정 시 꼭 챙길 주의사항
 
-1. **기존 MongoDB 컨슈머([pipeline/mongodb/consumer.py](../../pipeline/mongodb/consumer.py)) 보강 필요**
-   - 현재 코드는 `op in ("c", "u")`만 허용하고, 기본 토픽이 `product-events`입니다.
-   - Debezium을 붙이면 초기 적재 시 **`op="r"`(스냅샷)**, 삭제 시 **`op="d"`**, 컴팩션 삭제 시 **`value=None`(tombstone)**이 들어옵니다.
-   - 따라서 Debezium 연동 전 `r`은 upsert, `d`/`None`은 `delete_one({"_id": product_id})`로 처리하도록 보강하고, 환경변수를 `KAFKA_PRODUCT_TOPIC=enshora.catalog.product.v1`로 맞춥니다.
+1. **MongoDB / ES 동기화는 Kafka Connect Sink 커넥터가 자동 처리합니다**
+   - `enshora.catalog.product.v1`은 `kafka-connect(:8083)`의 **MongoDB Sink (`3.2.0`)**와 **Confluent ES Sink (`16.0.1`)**가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
+   - MongoDB Sink는 `UpdateOneDefaultStrategy`(`$set`) + `delete.on.null.values=true`를 사용하므로, MariaDB에서 가격·재고만 바뀌어도 MongoDB 전용 상세 필드(`detail_html` 등)가 보존되고 삭제 시 자동 제거됩니다.
 2. **결제·주문 금액 검증은 절대 조회본에 의존하지 않기**
    - `order_items`의 `product_name_snapshot`, `list_price_snapshot`, `discount_rate_snapshot`은 **주문 시점의 확정 스냅샷**으로 그대로 저장해야 합니다.
    - 이 덕분에 Kafka `order-item.v1`은 **두꺼운 메시지(Fat)**를 계속 유지해도 나중에 상품 가격이 바뀌었을 때 과거 매출이 틀어지지 않습니다.

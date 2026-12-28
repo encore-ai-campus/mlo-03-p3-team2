@@ -95,7 +95,6 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합�
 | **백엔드** (`backend/`) | `backend/` | `python -m ruff format --check user admin video live`<br>`python -m ruff check user admin video live`<br>`python -m pytest user/tests -q` |
 | **프론트엔드** (`frontend/`) | `frontend/` | `npm run test`<br>`npm run build` |
 | **크롤러** (`scripts/crawlers/`) | 저장소 루트 | `python -m ruff format --check scripts/crawlers`<br>`python -m ruff check scripts/crawlers`<br>`python -m pytest scripts/crawlers/tests -q` |
-| **파이프라인** (`pipeline/mongodb/`) | 저장소 루트 | `python -m ruff check pipeline/mongodb`<br>`python -m pytest pipeline/mongodb/test_consumer.py -q` |
 | **인프라 셸** (`infra/`) | 저장소 루트 | `bash -n <수정한_스크립트.sh>` (실행 금지, 문법 검증만) |
 
 - **개발 서버 실행**: `backend/`에서 `python -m uvicorn user.main:app --reload --port 8000` / `frontend/`에서 `npm run dev`

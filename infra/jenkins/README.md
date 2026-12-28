@@ -8,6 +8,7 @@
 infra/jenkins/
 ├── backend/Jenkinsfile   # user 백엔드(:8000) 블루-그린 배포 파이프라인
 ├── video/Jenkinsfile     # video 백엔드(:8200) 블루-그린 배포 파이프라인
+├── admin/               # 관리자 API(:8100) 배포 파이프라인과 systemd 유닛
 ├── frontend/Jenkinsfile  # 프론트엔드 블루-그린 배포 파이프라인
 ├── switch.sh             # HAProxy 런타임 맵 전환 및 파일 반영 스크립트
 └── README.md             # 이 안내 문서
@@ -46,13 +47,20 @@ infra/jenkins/
 - **검증 및 전환**: `enshora-video.service`(포트 `8200`) 재시작 후 `http://127.0.0.1:8200/health`(`service == "video"`, `deployment_color == ${TARGET}`)와 `GET /api/video/clips?limit=1` 통과 시 `bash switch.sh video ${TARGET}`으로 `/etc/haproxy/deploy-maps/video.map`을 전환합니다.
 - **최초 배포**: 활성 `video` 슬롯 응답이 없으면 자동으로 `blue` 슬롯을 대상으로 선택합니다.
 
-## 4. 프론트엔드 (`frontend/Jenkinsfile`)
+## 4. 관리자 백엔드 (`admin/Jenkinsfile`)
+
+- **배포 서버** — FastAPI Blue·Green 양쪽에 전용 `enshora-admin` 시스템 계정과 `/srv/fastapi-admin/releases` 경로를 준비하고 [관리자 systemd 유닛](admin/enshora-admin.service)을 등록합니다. 관리자 API의 `8100` 포트는 HAProxy에서 접근할 수 있어야 합니다.
+- **HAProxy** — 설정을 반영하기 전에 `/etc/haproxy/deploy-maps/admin.map` 파일을 `active blue`로 준비합니다. 파일의 소유권과 쓰기 권한은 기존 `video.map`을 따릅니다. `haproxy -c -f /etc/haproxy/haproxy.cfg`를 통과한 뒤 설정을 적용합니다.
+- **Jenkins** — Secret file `enshora-admin-env`에 `ADMIN_DATABASE_URL`, `ADMIN_SOURCE_DATABASE_URL`, `ADMIN_AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`를 등록합니다. 두 배포 슬롯에서 같은 값을 사용합니다. `infra/jenkins/admin/Jenkinsfile`을 실행하는 잡을 만들고 `admin` 머지 라벨로 배포합니다.
+- **전환 전후 확인** — 대상 슬롯에서 관리자 계정 DB와 원본 조회 DB 연결, 헬스 응답, 인증 없는 조회의 `401`을 확인합니다. HAProxy 전환 뒤에는 기본·관리자 호스트의 `/api/admin/health`와 이용자 `/api/health`를 확인합니다.
+
+## 5. 프론트엔드 (`frontend/Jenkinsfile`)
 
 - **빌드·패키징**: `cd frontend && npm ci && npm run build && tar -C dist -cf ../release.tar .`
 - **운영 색상 확인**: `https://enshora.kro.kr/`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 헤더의 `x-deployment-color`
 - **원격 설치 (`mlo-02-nginx-${TARGET}`)**: `release.tar`를 풀어 `rsync -r --chmod=D755,F644 dist/ /var/www/html/`로 반영하고 임시 파일을 정리합니다.
 
-## 5. HAProxy 전환 (`switch.sh`)
+## 6. HAProxy 전환 (`switch.sh`)
 
 ```bash
 bash switch.sh <backend|frontend|video|admin> <blue|green>

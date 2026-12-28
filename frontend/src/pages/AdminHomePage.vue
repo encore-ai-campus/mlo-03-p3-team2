@@ -2,6 +2,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
+import AdminDashboard from '../features/admin/components/AdminDashboard.vue'
 import { fetchBroadcastList } from '../features/admin/api/console.js'
 
 const route = useRoute()
@@ -70,6 +71,7 @@ function unavailable(action) {
     <AdminTopbar :active="isReplayPage ? 'replays' : 'live'" />
 
     <main class="admin-main">
+      <AdminDashboard v-if="!isReplayPage" />
       <div class="admin-page-head">
         <div>
           <p class="admin-eyebrow">ENSHORA CONSOLE</p>

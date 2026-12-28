@@ -1,0 +1,286 @@
+pipeline {
+    agent { label 'built-in' }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    triggers { githubPush() }
+
+    environment {
+        PUBLIC_HOST = 'enshora.kro.kr'
+        ADMIN_PUBLIC_HOST = 'admin.enshora.kro.kr'
+        PROXY_IP = '192.168.0.164'
+        HAPROXY_SSH = 'mlo-02-haproxy'
+        BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
+        BACKEND_ENV_CRED = 'enshora-admin-env'
+        REQUIRED_ENV_KEYS = 'ADMIN_DATABASE_URL ADMIN_SOURCE_DATABASE_URL ADMIN_AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
+        SERVICE_DIR = 'admin'
+        APP_ROOT = '/srv/fastapi-admin'
+        SERVICE_NAME = 'enshora-admin.service'
+        PYTHON_BIN = '/usr/bin/python3.14'
+        LOCAL_HEALTH_URL = 'http://127.0.0.1:8100/api/admin/health'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+            }
+        }
+
+        stage('Check Label') {
+            steps {
+                script {
+                    def tags = sh(returnStdout: true, script: '''
+                        set +x
+                        for attempt in $(seq 1 15); do
+                            if [ "$attempt" -gt 1 ]; then
+                                sleep 4
+                                git fetch --tags --force origin
+                            fi
+                            tags=$(git tag --points-at HEAD --list 'jenkins/merge/*/*')
+                            if [ -n "$tags" ]; then
+                                echo "$tags"
+                                break
+                            fi
+                        done
+                    ''').trim()
+                    def deployTags = tags.readLines().findAll {
+                        it ==~ 'jenkins/merge/[0-9]+/(.*-)?admin(-.*)?'
+                    }
+                    env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
+                    if (!tags) {
+                        echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
+                    } else if (!deployTags) {
+                        echo "admin 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
+                    } else {
+                        def message = sh(
+                            returnStdout: true, script: 'git log -1 --format=%s%n%b HEAD'
+                        ).trim().readLines()
+                        def subject = message[0] ?: ''
+                        def isMerge = subject.startsWith('Merge pull request #')
+                        def pr = deployTags.collect { it.split('/')[2] }.find { number ->
+                            isMerge ? subject.startsWith("Merge pull request #${number} from ") :
+                                subject.endsWith(" (#${number})")
+                        }
+                        if (pr) {
+                            def title = isMerge ? message.drop(1).find { it.trim() } :
+                                subject.substring(0, subject.lastIndexOf(' (#'))
+                            if (title) {
+                                currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Package') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                sh """git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar"""
+            }
+        }
+
+        stage('Select Target') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                script {
+                    def color = sh(returnStdout: true, script: '''#!/usr/bin/env bash
+set -eo pipefail
+health=$(curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' \\
+    "https://$PUBLIC_HOST/api/admin/health") || exit 0
+printf '%s' "$health" | python3 -c '
+import json, sys
+try:
+    health = json.load(sys.stdin)
+except ValueError:
+    sys.exit(0)
+if isinstance(health, dict) and health.get("service") == "admin":
+    print(health.get("deployment_color", ""))
+'
+''').trim()
+                    if (color in ['blue', 'green']) {
+                        env.TARGET = color == 'blue' ? 'green' : 'blue'
+                    } else {
+                        echo '활성 admin 슬롯을 확인할 수 없어 최초/복구 배포 대상인 blue 슬롯을 선택합니다.'
+                        env.TARGET = 'blue'
+                    }
+                }
+            }
+        }
+
+        stage('Deploy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                script {
+                    try {
+                        withCredentials([file(
+                            credentialsId: env.BACKEND_ENV_CRED, variable: 'BACKEND_ENV_FILE'
+                        )]) {
+                            sh '''
+set +x
+test -s "$BACKEND_ENV_FILE"
+python3 - "$BACKEND_ENV_FILE" <<'PY'
+import os
+import sys
+
+required = os.environ["REQUIRED_ENV_KEYS"]
+values = {}
+with open(sys.argv[1], encoding="utf-8-sig") as source:
+    for raw in source:
+        key, sep, value = raw.strip().removeprefix("export ").partition("=")
+        if sep:
+            values[key.strip()] = value.strip()
+missing = [key for key in required.split() if values.get(key, "") in ("", "''", '""')]
+if missing:
+    sys.exit(", ".join(missing))
+PY
+umask 077
+tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
+'''
+                        }
+                        sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
+                            configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
+                            verbose: true,
+                            transfers: [sshTransfer(
+                                sourceFiles: 'release.tar,.env',
+                                remoteDirectory: "admin-${env.BUILD_NUMBER}",
+                                flatten: true,
+                                execTimeout: 1200000,
+                                execCommand: """set -eu
+cd
+cd "admin-${env.BUILD_NUMBER}"
+trap 'rm -f -- release.tar .env; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
+release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
+chmod 755 "\$release"
+tar -xf release.tar -C "\$release" --no-same-owner
+
+umask 077
+sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
+printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"
+umask 022
+
+user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
+if [ -z "\$user" ] || [ "\$user" = root ] || [ "\$user" = 0 ]; then
+    echo '관리자 systemd 서비스의 실행 계정을 먼저 지정해 주세요.' >&2
+    exit 1
+fi
+chown "\$user" "\$release/${env.SERVICE_DIR}/.env"
+install -d -o "\$user" -m 0755 "\$release/.venv"
+(
+    cd "\$release"
+    runuser -u "\$user" -- ${env.PYTHON_BIN} -m venv .venv
+    runuser -u "\$user" -- .venv/bin/python -m pip install --no-cache-dir --no-input -r ${env.SERVICE_DIR}/requirements.txt
+    chown -hR root:root .venv
+)
+
+(
+    cd "\$release"
+    runuser -u "\$user" -- .venv/bin/python - <<'PY'
+from sqlalchemy import text
+
+from admin.config import Settings
+from admin.db import Database
+
+settings = Settings()
+for is_source, probes in (
+    (False, ("SELECT id FROM admin_accounts LIMIT 0",)),
+    (True, (
+        "SELECT id FROM products LIMIT 0",
+        "SELECT id FROM broadcasts LIMIT 0",
+        "SELECT id FROM orders LIMIT 0",
+    )),
+):
+    database = Database(settings, is_source=is_source)
+    try:
+        with database.connect() as conn:
+            for query in probes:
+                conn.execute(text(query))
+    except Exception:
+        raise SystemExit("관리자 계정 DB 또는 원본 조회 DB 연결을 확인해 주세요.") from None
+    finally:
+        database.dispose()
+PY
+)
+
+ln -s "\$release" "\$release.next"
+mv -Tf "\$release.next" ${env.APP_ROOT}/current
+systemctl restart ${env.SERVICE_NAME}
+health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
+printf '%s' "\$health" | python3 -c '
+import json, sys
+health = json.load(sys.stdin)
+if health.get("service") != "admin" or health.get("status") != "ok" or health.get("deployment_color") != sys.argv[1]:
+    sys.exit("서비스, 배포 상태 또는 색상이 일치하지 않습니다.")
+' '${env.TARGET}'
+python3 -c '
+from http.client import HTTPConnection
+
+connection = HTTPConnection("127.0.0.1", 8100, timeout=5)
+try:
+    connection.request("GET", "/api/admin/dashboard")
+    response = connection.getresponse()
+    if response.status != 401:
+        raise SystemExit(f"관리자 대시보드 인증 확인 실패 (HTTP {response.status})")
+finally:
+    connection.close()
+'
+"""
+                            )]
+                        )])
+                    } finally {
+                        sh(returnStatus: true, script: 'rm -f -- .env release.tar')
+                    }
+                }
+            }
+        }
+
+        stage('Switch HAProxy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                sh '''
+                    curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' "https://$PUBLIC_HOST/api/health" > /dev/null
+                '''
+                sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
+                    configName: env.HAPROXY_SSH,
+                    transfers: [sshTransfer(
+                        sourceFiles: 'infra/jenkins/switch.sh',
+                        remoteDirectory: "admin-${env.BUILD_NUMBER}",
+                        flatten: true,
+                        execCommand: """set -eu
+cd
+cd "admin-${env.BUILD_NUMBER}"
+trap 'rm -f -- switch.sh; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
+bash switch.sh admin ${env.TARGET}
+"""
+                    )]
+                )])
+            }
+        }
+
+        stage('Verify HAProxy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                sh '''
+set -eu
+for host in "$PUBLIC_HOST" "$ADMIN_PUBLIC_HOST"; do
+    health=$(curl -fsS --resolve "$host:443:$PROXY_IP" --noproxy '*' "https://$host/api/admin/health")
+    printf '%s' "$health" | python3 -c '
+import json, sys
+health = json.load(sys.stdin)
+if health.get("status") != "ok" or health.get("service") != "admin" or health.get("deployment_color") != sys.argv[1]:
+    raise SystemExit("HAProxy 관리자 서비스 또는 활성 슬롯이 일치하지 않습니다.")
+' "$TARGET"
+done
+curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' "https://$PUBLIC_HOST/api/health" > /dev/null
+'''
+            }
+        }
+    }
+}

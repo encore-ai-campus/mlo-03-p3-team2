@@ -22,7 +22,7 @@
 | 영역 | 현재 `v2` 실제 상태 | 상태 | 목표 아키텍처 |
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 7개 도메인 29개 API 구현 ([application.py](backend/user/application.py)) | `구현` | `user` 핵심 도메인 유지, `admin`/`video`/`live` 책임 점진 이관 |
-| 관리자 API (`admin:8100`) | `/health`, `/api/health`만 존재 ([admin/main.py](backend/admin/main.py)) | `스타터` | 관리자 인증·계정·대시보드 집계 API |
+| 관리자 API (`admin:8100`) | 독립 관리자 가입·로그인·계정 확인, 대시보드 및 상품·방송·주문 조회 ([admin/main.py](backend/admin/main.py)) | `구현` | Kafka 기반 대시보드 집계와 `enshora_admin` DB 분리 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` | 쓰기 인계와 MediaMTX 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
@@ -41,11 +41,11 @@
 | 서비스 폴더 | 기본 포트 | 배포 서버 | 현재 상태 | 향후 담당 범위 |
 | --- | :---: | --- | --- | --- |
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 29개 API 운영 구현 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
-| `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | 스타터 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
+| `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | E1 API·배포 설정 구현, 운영 반영 대기 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
 | `backend/live/` | `8000` | `.163` PC의 신규 MediaMTX VM 예정(IP 미정) | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
 
-- 저장소의 [HAProxy 설정](infra/haproxy/haproxy.cfg)은 Video 경로를 먼저 분기합니다. Live 전용 분기 전까지 `/api/live/broadcasts/search`는 User가 처리합니다.
+- [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. 나머지 API는 이용자 슬롯으로 전달합니다. Live 전용 분기 전까지 `/api/live/*`도 이용자 슬롯으로 갑니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
 
 ---
 
@@ -117,7 +117,9 @@
 | 채널 팔로우 · 좋아요 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` 로그인 필수 | 유지 |
 | 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`) | **인증 없음** | 관리자/판매자 권한 필수 여부 확정 필요 |
 | 스튜디오 세션 제어 (`/api/studio/*`) | **인증 없음** | 송출자/관리자 인증 및 소유권 검증 여부 확정 필요 |
-| 관리자 로그인·가입 (`/api/admin*`) | 미구현 | `backend/admin/` 가입키·역할 검증 정책 확정 필요 |
+| 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
+
+관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 페이지를 조회합니다. 대시보드의 결제 완료 건수와 금액은 `orders.status = 'paid'`를 기준으로 계산합니다. 관리자 계정은 `ADMIN_DATABASE_URL`에 저장하며, `ADMIN_SOURCE_DATABASE_URL`을 지정하면 네 조회 API는 별도 공유 원본 DB를 읽습니다. 팀 DB에서는 각각 `enshora_admin`과 `enshora`를 사용합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md)
 
 ---
 

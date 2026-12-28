@@ -27,4 +27,5 @@
 
 - `GET /api/admin/health`가 관리자 서비스명과 배포 색상을 반환합니다. 두 색상 테스트를 추가했고 관리자·이용자·영상 API 58개와 Ruff 검사를 통과했습니다.
 - [관리자 배포 설정](../../../infra/jenkins/README.md)에 Jenkinsfile, systemd 유닛, HAProxy 관리자 경로를 준비했습니다. Jenkinsfile의 셸 블록 7개는 `bash -n`으로 검사했습니다.
-- 운영 확인에서 기본 도메인의 이용자·영상 헬스는 `200`, 기본·관리자 도메인의 관리자 헬스는 `404`였습니다. Jenkins API는 `403`, 배포 서버의 등록된 SSH 키는 인증 거부를 반환했습니다. 운영 HAProxy 문법 검사·설정 적용과 관리자 로그인·조회 검증은 인증된 배포 환경에서 이어갑니다.
+- 운영 확인에서 기본 도메인의 이용자·영상 헬스는 `200`, 기본·관리자 도메인의 관리자 헬스는 `404`였습니다. Jenkins 인증 후 `mlo-02/admin` 잡과 폴더 범위의 `enshora-admin-env` Secret file을 등록했습니다. 잡은 운영 슬롯과 HAProxy 맵이 준비될 때까지 비활성 상태입니다.
+- 영상 배포 이력에서 Jenkins의 FastAPI Blue·HAProxy 연결을 확인했습니다. FastAPI의 관리자 systemd 유닛 설치, HAProxy 맵 생성·문법 검사·적용은 운영 배포 권한이 있는 세션에서 진행합니다. 관리자 앱은 별도의 첫 계정을 등록한 후 로그인과 조회를 검증합니다.

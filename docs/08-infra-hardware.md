@@ -103,7 +103,7 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-> 2026-12-26 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 예시입니다. 메모리·네트워크 부하가 큰 데이터/메시징 계층(`es-01`, `testdb-01`, `mongo-01`, `kafka-01`)은 32 GB RAM·1 Gbps 유선랜을 갖춘 고스펙 노드(`.8`)에 배치하고, 경량 웹/프록시/API 계층은 저스펙 노드(`.161`~`.163`)에 분산 배치했습니다.
+> 2026-12-28 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중입니다.
 
 | VM IP (끝자리) | VM 이름 | 역할 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|
@@ -113,9 +113,9 @@
 | `.167` | `fastapi-01` | 백엔드 API 서버 #1 | `.162` | 2 vCPU / 4 GB |
 | `.168` | `fastapi-02` | 백엔드 API 서버 #2 | `.161` | 2 vCPU / 4 GB |
 | `.169` | `db-01` | 서비스 MariaDB | `.163` | 2 vCPU / 4 GB |
-| `.170` | `es-01` | Elasticsearch / Logstash | `.8` | 2 vCPU / 8 GB |
+| `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
-| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.8` | 1 vCPU / 2 GB |
+| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
 | `.180` | `kafka-01` | Kafka (KRaft) | `.8` | 4 vCPU / 4 GB |
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:

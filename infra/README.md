@@ -44,7 +44,7 @@ infra/
 | API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000` 기본), `admin` (`:8100`)·`video` (`:8200`)는 스타터·서비스별 `.venv` 분리 확장 | `03-fastapi.sh` |
 | 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, 운영 `enshora` DB) | `04-db.sh` |
 | 테스트 DB | `testdb-01` | `192.168.0.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
-| 검색 · 로그 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`) + Logstash (`:8088`, TLS 키스토어 연동) | `05-es.sh` |
+| 검색 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`, `analysis-nori` 단독) | `05-es.sh` |
 | 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
 | 메시징 | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`, ZooKeeper 미사용) + Kafbat UI (`:8080`) | `06-kafka.sh` |
 | 오브젝트 스토리지 | 호스트 `.161` / `.162` | `192.168.0.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |

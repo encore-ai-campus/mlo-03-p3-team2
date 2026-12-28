@@ -76,15 +76,34 @@ def authenticate(state: State, token: str) -> Member:
         ) from exc
 
 
-def get_current_user(
-    request: Request,
-    credentials: Annotated[
-        HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
-    ],
-) -> Member:
+Credentials = Annotated[
+    HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
+]
+
+
+def get_current_user(request: Request, credentials: Credentials) -> Member:
     if credentials is None:
         raise AppError(401, "LOGIN_REQUIRED", "로그인이 필요합니다.")
     return authenticate(request.app.state, credentials.credentials)
 
 
 CurrentUser = Annotated[Member, Depends(get_current_user)]
+
+
+def require_admin(request: Request, credentials: Credentials) -> None:
+    if credentials is None:
+        raise AppError(401, "LOGIN_REQUIRED", "관리자 로그인이 필요합니다.")
+    # 관리자 토큰과 활성 상태는 Admin의 /me가 확인한다.
+    try:
+        response = request.app.state.admin_api.get(
+            "me", headers={"Authorization": f"Bearer {credentials.credentials}"}
+        )
+        if response.status_code in (401, 403):
+            raise AppError(
+                401, "INVALID_TOKEN", "유효한 관리자 로그인 정보가 필요합니다."
+            )
+        response.raise_for_status()
+    except httpx.HTTPError as exc:
+        raise AppError(
+            503, "ADMIN_UNAVAILABLE", "관리자 정보를 확인할 수 없습니다."
+        ) from exc

@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock
 from uuid import UUID
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
@@ -46,6 +47,29 @@ def test_search(client: TestClient) -> None:
     assert client.get(url).status_code == 422
 
 
+def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
+    calls = [
+        ("POST", BASE),
+        ("POST", STUDIO + "/101/sessions/start"),
+        ("PATCH", STUDIO + "/sessions/1"),
+        ("POST", STUDIO + "/sessions/1/end"),
+    ]
+    payload = {"title": "신규 방송", "channel_id": 1, "category_id": 2}
+
+    def statuses() -> set[int]:
+        return {client.request(m, url, json=payload).status_code for m, url in calls}
+
+    assert statuses() == {401}
+    admin_api.assert_not_called()
+    client.headers["Authorization"] = "Bearer user-token"
+    admin_api.return_value.status_code = 401
+    assert statuses() == {401}
+    admin_api.assert_called_with("me", headers={"Authorization": "Bearer user-token"})
+    admin_api.side_effect = httpx.ConnectError("연결 실패")
+    assert statuses() == {503}
+
+
+@pytest.mark.usefixtures("admin")
 def test_create(client: TestClient) -> None:
     payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
     for field in payload:
@@ -181,6 +205,7 @@ def test_chat_rechecks_inactive_user(
     assert client.get(CHAT).json() == []
 
 
+@pytest.mark.usefixtures("admin")
 def test_studio(client: TestClient) -> None:
     live = client.get("/api/live/studio/broadcasts").json()
     assert len(live) == 17 and all(b["broadcast_type"] == "live" for b in live)

@@ -45,6 +45,8 @@ def load_sqlite(db: Connection) -> None:
     seed = SEED.split("START TRANSACTION;")[1].replace("COMMIT;", "")
     copy = (LIVE_SQL / "002_import.sql").read_text(encoding="utf8")
     catalogs = (LIVE_SQL / "003_catalog.sql").read_text(encoding="utf8")
+    # 테스트는 원본 DB 하나로 두 User DB를 대신한다.
+    catalogs = catalogs.replace("enshora_user.", "enshora.")
     catalogs = catalogs.replace("ON DUPLICATE KEY UPDATE", "ON CONFLICT DO UPDATE SET")
     catalogs = re.sub(r"VALUES\((\w+)\)", r"excluded.\1", catalogs)
     db.executescript(

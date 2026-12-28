@@ -22,7 +22,8 @@ infra/vm-bootstrap/
 │   ├── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
 │   ├── 08-minio.sh       # [선택/VM용] MinIO 분산 오브젝트 스토리지 + 데이터 디스크 마운트(/mnt/data-01)
 │   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
-│   └── 09-debezium.sh    # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
+│   ├── 09-debezium.sh          # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
+│   └── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
 └── README.md
 ```
 
@@ -171,6 +172,11 @@ bash roles/03-fastapi.sh
 - 기존 ZooKeeper 모드 Kafka를 전환할 때는 토픽·오프셋을 확인하고 데이터가 있으면 Kafka의 ZooKeeper → KRaft 마이그레이션을 먼저 진행합니다. `06-kafka.sh`는 새 설치용으로 기존 설정을 다시 작성합니다.
 - Connect REST는 Kafka 서버의 `127.0.0.1:8083`에서 응답합니다. SSH로 접속해 `systemctl status kafka-connect`와 `curl -fsS http://127.0.0.1:8083/connector-plugins`로 확인합니다.
 - 실제 CDC를 시작하려면 캡처 대상 DB·테이블과 토픽 접두사를 정하고 MariaDB 커넥터를 별도로 등록합니다. 설치 스크립트는 Connect 워커와 플러그인까지 준비합니다.
+
+### 3-2. Kafka Connect Sink 플러그인 설치 (MongoDB + Elasticsearch 9.x)
+
+- `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash roles/10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
+- Windows에서는 `-Role kafka-sink`로 실행할 수 있으며, `kafka-01` RAM을 6 GB로 증설한 경우 `CONNECT_HEAP_OPTS="-Xms512m -Xmx1536m"`를 함께 전달해 Connect JVM 힙을 확장할 수 있습니다.
 
 ---
 

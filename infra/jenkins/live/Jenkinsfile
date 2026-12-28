@@ -11,7 +11,8 @@ pipeline {
     triggers { githubPush() }
 
     environment {
-        LIVE_SSH = 'mlo-02-mediamtx'
+        LIVE_HOST = 'root@192.168.0.173'
+        LIVE_SSH_CRED = 'enshora-live-ssh'
         BACKEND_ENV_CRED = 'enshora-live-env'
         REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY USER_API_BASE_URL KAFKA_BOOTSTRAP_SERVERS'
         SERVICE_DIR = 'live'
@@ -115,15 +116,7 @@ umask 077
 tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
 '''
                         }
-                        sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
-                            configName: env.LIVE_SSH,
-                            verbose: true,
-                            transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env',
-                                remoteDirectory: "live-${env.BUILD_NUMBER}",
-                                flatten: true,
-                                execTimeout: 1200000,
-                                execCommand: """set -eu
+                        writeFile file: 'deploy.sh', text: """set -eu
 cd
 cd "live-${env.BUILD_NUMBER}"
 trap 'rm -f -- release.tar .env; cd; rmdir -- "live-${env.BUILD_NUMBER}"' EXIT
@@ -158,10 +151,18 @@ if ! check; then
     exit 1
 fi
 """
-                            )]
-                        )])
+                        withCredentials([sshUserPrivateKey(
+                            credentialsId: env.LIVE_SSH_CRED, keyFileVariable: 'LIVE_SSH_KEY'
+                        )]) {
+                            sh '''
+set -- -i "$LIVE_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new
+ssh "$@" "$LIVE_HOST" "mkdir -p live-$BUILD_NUMBER"
+scp "$@" release.tar .env "$LIVE_HOST:live-$BUILD_NUMBER/"
+ssh -n "$@" "$LIVE_HOST" "$(cat deploy.sh)"
+'''
+                        }
                     } finally {
-                        sh(returnStatus: true, script: 'rm -f -- .env release.tar')
+                        sh(returnStatus: true, script: 'rm -f -- .env release.tar deploy.sh')
                     }
                 }
             }

@@ -42,6 +42,7 @@
 ## 배포 설정 (서버 반영 전)
 - `infra/jenkins/live/`에 단일 VM 배포 Jenkinsfile과 API·상품 동기화 systemd 유닛을, `haproxy.cfg`에 `is_live` 분기를 작성했다. 검색 경로는 User에 유지한다.
 - 셸 문법과 모의 실행으로 정상 배포, API·동기화 실패 시 직전 릴리스 복구를 확인했다. Jenkins 실행, systemd 유닛, `haproxy -c`는 서버 반영 때 검증한다.
+- `mediamtx-01`에 Python 3.14, `enshora-live` 계정, 배포 폴더, systemd 유닛을 설치하고 Jenkins에 `live` 작업(비활성)과 자격 증명을 등록했다. SSH 서버 전역 등록 권한이 없어 폴더의 SSH 키로 배포한다. Live는 아직 배포하지 않았다.
 
 ## 남은 작업
 - 프론트는 생성 폼에 채널과 카테고리를 추가하고 방송 URL에 응답의 `route_key`를 사용해야 한다. 방송 유형과 실제 송출 상태·동시 시청자 수를 구분해야 한다.

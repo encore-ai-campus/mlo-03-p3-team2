@@ -61,7 +61,7 @@ infra/jenkins/
 
 - **배포** — 새 릴리스를 설치하고 API와 상품 동기화 서비스를 재시작합니다. 헬스, 방송 목록, 상품 동기화 실행을 확인하고 실패하면 직전 릴리스로 되돌립니다. MediaMTX는 재시작하지 않습니다.
 - **서버 준비** — Python 3.14, `enshora-live` 시스템 계정, `/srv/fastapi-live/releases`를 만들고 `live/`의 systemd 유닛 2개를 등록·`enable`합니다.
-- **Jenkins 준비** — SSH 서버 `mlo-02-mediamtx`와 Secret file `enshora-live-env`를 등록합니다. 필수 키는 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `USER_API_BASE_URL`, `KAFKA_BOOTSTRAP_SERVERS`입니다. `USER_API_BASE_URL`은 `https://enshora.kro.kr/api`로 지정합니다.
+- **Jenkins 준비** — SSH 키 `enshora-live-ssh`와 Secret file `enshora-live-env`를 `mlo-02` 폴더 자격 증명에 등록합니다. Jenkins 관리자가 `.173`을 SSH 서버로 등록하면 다른 서비스처럼 `sshPublisher`로 바꿀 수 있습니다. 필수 키는 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `USER_API_BASE_URL`, `KAFKA_BOOTSTRAP_SERVERS`입니다. `USER_API_BASE_URL`은 `https://enshora.kro.kr/api`로 지정합니다.
 - **HAProxy** — 첫 배포 후 설정을 반영합니다. `/api/live/broadcasts/search`는 전환 전까지 User로 보냅니다.
 
 ## 6. 프론트엔드 (`frontend/Jenkinsfile`)

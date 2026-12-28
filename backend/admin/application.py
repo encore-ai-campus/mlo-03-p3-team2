@@ -26,11 +26,6 @@ class DeploymentHealthResponse(HealthResponse):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     database = Database(settings)
-    source_database = (
-        Database(settings, is_source=True)
-        if settings.admin_source_database_url is not None
-        else None
-    )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -38,13 +33,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             yield
         finally:
             await run_in_threadpool(database.dispose)
-            if source_database is not None:
-                await run_in_threadpool(source_database.dispose)
 
     app = FastAPI(title="Enshora Admin API", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
-    app.state.source_database = source_database
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

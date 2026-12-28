@@ -52,8 +52,8 @@ infra/jenkins/
 
 - **배포 서버** — FastAPI Blue·Green 양쪽에 전용 `enshora-admin` 시스템 계정과 `/srv/fastapi-admin/releases` 경로를 준비하고 [관리자 systemd 유닛](admin/enshora-admin.service)을 등록합니다. 관리자 API의 `8100` 포트는 HAProxy에서 접근할 수 있어야 합니다.
 - **HAProxy** — 설정을 반영하기 전에 `/etc/haproxy/deploy-maps/admin.map` 파일을 `active blue`로 준비합니다. 파일의 소유권과 쓰기 권한은 기존 `video.map`을 따릅니다. `haproxy -c -f /etc/haproxy/haproxy.cfg`를 통과한 뒤 설정을 적용합니다.
-- **Jenkins** — Secret file `enshora-admin-env`에 `ADMIN_DATABASE_URL`, `ADMIN_SOURCE_DATABASE_URL`, `ADMIN_AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`를 등록합니다. 두 배포 슬롯에서 같은 값을 사용합니다. `infra/jenkins/admin/Jenkinsfile`을 실행하는 잡을 만들고 `admin` 머지 라벨로 배포합니다.
-- **전환 전후 확인** — 대상 슬롯에서 관리자 계정 DB와 원본 조회 DB 연결, 헬스 응답, 인증 없는 조회의 `401`을 확인합니다. HAProxy 전환 뒤에는 기본·관리자 호스트의 `/api/admin/health`와 이용자 `/api/health`를 확인합니다.
+- **Jenkins** — Secret file `enshora-admin-env`에 `ADMIN_DATABASE_URL`, `ADMIN_AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`를 등록합니다. 두 배포 슬롯에서 같은 값을 사용합니다. `infra/jenkins/admin/Jenkinsfile`을 실행하는 잡을 만들고 `admin` 머지 라벨로 배포합니다.
+- **전환 전후 확인** — 대상 슬롯에서 관리자 DB 연결과 목록 초기 적재, 헬스 응답, 인증 없는 조회의 `401`을 확인합니다. HAProxy 전환 뒤에는 기본·관리자 호스트의 `/api/admin/health`와 이용자 `/api/health`를 확인합니다.
 
 ## 5. 라이브 백엔드 (`live/Jenkinsfile`)
 

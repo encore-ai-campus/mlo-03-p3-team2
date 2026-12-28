@@ -1,178 +1,58 @@
-from collections.abc import Callable
-from typing import Any
+import argparse
 
-from sqlalchemy import Connection, text
+from sqlalchemy import text
 
 from admin.config import Settings
 from admin.db import Database
 from admin.realtime.repository import is_initialized
 
-BATCH_SIZE = 1000
 
-
-def initialize_projection(admin_database: Database, source_database: Database) -> bool:
-    """Copy a source snapshot once so retained CDC records can replay safely."""
-    with admin_database.connect() as target:
-        if is_initialized(target):
+def initialize_projection(database: Database) -> bool:
+    """기존 집계를 보존하고 새 환경에서 Kafka 재생의 출발점을 만든다."""
+    with database.connect() as conn:
+        if is_initialized(conn):
             return False
-        bootstrap = target.execute(
-            text("SELECT id FROM admin_realtime_bootstrap WHERE id = 1")
-        ).first()
-        if bootstrap is None:
-            target.execute(
+        # 부분 초기화 데이터가 있으면 운영자가 확인한 후 복구한다.
+        for table in (
+            "admin_realtime_metrics",
+            "admin_realtime_offsets",
+            "admin_realtime_products",
+            "admin_realtime_broadcasts",
+            "admin_realtime_chat_messages",
+            "admin_realtime_likes",
+            "admin_realtime_orders",
+            "admin_realtime_order_items",
+        ):
+            if conn.execute(text(f"SELECT 1 FROM {table} LIMIT 1")).first():
+                raise RuntimeError("기존 집계 데이터가 있어 빈 초기화를 중단합니다.")
+        conn.execute(text("INSERT INTO admin_realtime_metrics (id) VALUES (1)"))
+        updated = conn.execute(
+            text(
+                "UPDATE admin_realtime_bootstrap SET initialized_at = CURRENT_TIMESTAMP WHERE id = 1"
+            )
+        )
+        if updated.rowcount == 0:
+            conn.execute(
                 text(
                     "INSERT INTO admin_realtime_bootstrap (id, initialized_at) "
-                    "VALUES (1, NULL)"
+                    "VALUES (1, CURRENT_TIMESTAMP)"
                 )
             )
-        with source_database.connect() as source:
-            _copy_rows(
-                source,
-                target,
-                "SELECT id, updated_at FROM products ORDER BY id",
-                "INSERT INTO admin_realtime_products "
-                "(product_id, is_deleted, updated_at) VALUES (:id, 0, :updated_at)",
-                lambda row: {"id": row["id"], "updated_at": row["updated_at"]},
-            )
-            _copy_rows(
-                source,
-                target,
-                "SELECT id, broadcast_type, updated_at FROM broadcasts ORDER BY id",
-                "INSERT INTO admin_realtime_broadcasts "
-                "(broadcast_id, broadcast_type, is_deleted, updated_at) "
-                "VALUES (:id, :broadcast_type, 0, :updated_at)",
-                lambda row: {
-                    "id": row["id"],
-                    "broadcast_type": row["broadcast_type"],
-                    "updated_at": row["updated_at"],
-                },
-            )
-            _copy_rows(
-                source,
-                target,
-                "SELECT id, broadcast_id, updated_at FROM chat_messages ORDER BY id",
-                "INSERT INTO admin_realtime_chat_messages "
-                "(message_id, broadcast_id, is_deleted, updated_at) "
-                "VALUES (:id, :broadcast_id, 0, :updated_at)",
-                lambda row: {
-                    "id": row["id"],
-                    "broadcast_id": row["broadcast_id"],
-                    "updated_at": row["updated_at"],
-                },
-            )
-            _copy_rows(
-                source,
-                target,
-                "SELECT broadcast_id, user_id, tap_count, updated_at "
-                "FROM broadcast_likes ORDER BY broadcast_id, user_id",
-                "INSERT INTO admin_realtime_likes "
-                "(broadcast_id, user_id, tap_count, is_deleted, updated_at) "
-                "VALUES (:broadcast_id, :user_id, :tap_count, 0, :updated_at)",
-                lambda row: dict(row),
-            )
-            _copy_rows(
-                source,
-                target,
-                "SELECT id, status, total_amount, updated_at FROM orders ORDER BY id",
-                "INSERT INTO admin_realtime_orders "
-                "(order_id, status, total_amount, is_deleted, updated_at) "
-                "VALUES (:id, :status, :total_amount, 0, :updated_at)",
-                lambda row: dict(row),
-            )
-            _copy_rows(
-                source,
-                target,
-                "SELECT id, order_id, source_broadcast_id, list_price_snapshot, "
-                "discount_rate_snapshot, quantity, updated_at FROM order_items ORDER BY id",
-                "INSERT INTO admin_realtime_order_items "
-                "(item_id, order_id, source_broadcast_id, list_price_snapshot, "
-                "discount_rate_snapshot, quantity, is_deleted, updated_at) "
-                "VALUES (:id, :order_id, :source_broadcast_id, :list_price_snapshot, "
-                ":discount_rate_snapshot, :quantity, 0, :updated_at)",
-                lambda row: dict(row),
-            )
-
-            metrics = dict(
-                source.execute(
-                    text(
-                        "SELECT (SELECT COUNT(*) FROM products) AS product_count, "
-                        "(SELECT COUNT(*) FROM broadcasts "
-                        "WHERE broadcast_type = 'live') AS broadcast_count, "
-                        "(SELECT COUNT(*) FROM chat_messages) AS chat_count, "
-                        "(SELECT COALESCE(SUM(tap_count), 0) FROM broadcast_likes) "
-                        "AS like_count, "
-                        "(SELECT COUNT(*) FROM orders) AS order_count, "
-                        "(SELECT COUNT(*) FROM orders WHERE status = 'paid') "
-                        "AS paid_order_count, "
-                        "(SELECT COALESCE(SUM(total_amount), 0) FROM orders "
-                        "WHERE status = 'paid') AS paid_order_amount"
-                    )
-                )
-                .mappings()
-                .one()
-            )
-        target.execute(
-            text(
-                "INSERT INTO admin_realtime_metrics "
-                "(id, product_count, broadcast_count, chat_count, like_count, "
-                "order_count, paid_order_count, paid_order_amount) "
-                "VALUES (1, :product_count, :broadcast_count, :chat_count, :like_count, "
-                ":order_count, :paid_order_count, :paid_order_amount)"
-            ),
-            metrics,
-        )
-        timestamp = (
-            "CURRENT_TIMESTAMP"
-            if target.dialect.name == "sqlite"
-            else "CURRENT_TIMESTAMP(6)"
-        )
-        target.execute(
-            text(
-                f"UPDATE admin_realtime_bootstrap SET initialized_at = {timestamp} "
-                "WHERE id = 1"
-            )
-        )
-        target.commit()
-    return True
-
-
-def _copy_rows(
-    source: Connection,
-    target: Connection,
-    select_sql: str,
-    insert_sql: str,
-    transform: Callable[[dict[str, Any]], dict[str, Any]],
-) -> int:
-    copied = 0
-    batch: list[dict[str, Any]] = []
-    result = source.execution_options(stream_results=True).execute(text(select_sql))
-    for source_row in result.mappings():
-        source_values = dict(source_row)
-        target_values = transform(source_values)
-        batch.append(target_values)
-        copied += 1
-        if len(batch) == BATCH_SIZE:
-            target.execute(text(insert_sql), batch)
-            batch.clear()
-    if batch:
-        target.execute(text(insert_sql), batch)
-    return copied
+        conn.commit()
+        return True
 
 
 def main() -> None:
-    settings = Settings()
-    admin_database = Database(settings)
-    source_database = (
-        Database(settings, is_source=True)
-        if settings.admin_source_database_url is not None
-        else admin_database
+    parser = argparse.ArgumentParser(
+        description="Admin 집계의 빈 기준선을 초기화합니다."
     )
+    parser.add_argument("--verified-kafka-snapshot", action="store_true", required=True)
+    parser.parse_args()
+    database = Database(Settings())
     try:
-        initialize_projection(admin_database, source_database)
+        initialize_projection(database)
     finally:
-        admin_database.dispose()
-        if source_database is not admin_database:
-            source_database.dispose()
+        database.dispose()
 
 
 if __name__ == "__main__":

@@ -35,12 +35,12 @@ def signing_key(settings: Settings) -> str:
     return settings.auth_secret_key.get_secret_value()
 
 
-def create_access_token(user_id: int, role: str, settings: Settings) -> str:
+def create_access_token(user_id: int, settings: Settings) -> str:
     now = datetime.now(UTC)
     return jwt.encode(
         {
             "sub": str(user_id),
-            "role": role,
+            "role": "user",
             "iat": now,
             "exp": now + timedelta(minutes=settings.auth_token_expire_minutes),
             "iss": settings.auth_token_issuer,
@@ -51,7 +51,7 @@ def create_access_token(user_id: int, role: str, settings: Settings) -> str:
     )
 
 
-def read_access_token(token: str, settings: Settings) -> tuple[int, str]:
+def read_access_token(token: str, settings: Settings) -> int:
     key = signing_key(settings)
     try:
         claims = jwt.decode(
@@ -71,14 +71,9 @@ def read_access_token(token: str, settings: Settings) -> tuple[int, str]:
         ):
             raise ValueError("잘못된 사용자 번호")
         user_id = int(subject)
-        if (
-            user_id <= 0
-            or user_id > 9223372036854775807
-            or not isinstance(role, str)
-            or role not in ("user", "admin")
-        ):
+        if user_id <= 0 or user_id > 9223372036854775807 or role != "user":
             raise ValueError("잘못된 인증 정보")
-        return user_id, role
+        return user_id
     except (InvalidTokenError, ValueError, TypeError) as exc:
         raise AppError(
             401, "INVALID_TOKEN", "유효한 로그인 정보가 필요합니다."

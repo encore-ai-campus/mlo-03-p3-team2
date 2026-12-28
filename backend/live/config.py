@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     # 운영 쓰기 인계 전에는 API에서 조회만 허용한다.
     db_read_only: bool = True
+    crawler_api_enabled: bool = False
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"

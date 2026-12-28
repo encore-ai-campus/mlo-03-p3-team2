@@ -17,7 +17,7 @@ def test_health(client: TestClient) -> None:
         assert response.status_code == 200
         assert response.json()["service"] == "live"
         assert response.json()["status"] == "ok"
-    assert client.get("/api/broadcasts").status_code == 404
+    assert client.get("/api/broadcasts").status_code == 200
 
 
 def test_broadcasts(client: TestClient) -> None:

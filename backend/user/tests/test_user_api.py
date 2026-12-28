@@ -1,9 +1,11 @@
 import re
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import Connection
 
 import httpx
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -12,15 +14,16 @@ from sqlalchemy.pool import StaticPool
 
 from user.application import create_app
 from user.config import Settings
+from user.sync.broadcast_catalog import BROADCAST_TOPIC, LINK_TOPIC, apply_event
 
 SQL = Path(__file__).parents[1] / "sql"
-DDL = (SQL / "001_schema.sql").read_text(encoding="utf8")
-SEED = (SQL / "002_demo_seed.sql").read_text(encoding="utf8")
+DDL = (SQL / "003_user_schema.sql").read_text(encoding="utf8")
+SEED = (SQL / "004_user_demo_seed.sql").read_text(encoding="utf8")
 
 
-def load_sqlite(db: Connection) -> None:
+def sqlite_schema(ddl: str) -> str:
     # 실제 스키마의 외래 키, 유일성, CHECK 제약을 유지합니다.
-    schema = DDL.replace(
+    schema = ddl.replace(
         "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY", "INTEGER PRIMARY KEY"
     )
     schema = schema.replace(" ON UPDATE CURRENT_TIMESTAMP(6)", "").replace(
@@ -29,10 +32,13 @@ def load_sqlite(db: Connection) -> None:
     schema = schema.replace("CHAR_LENGTH", "length")
     schema = re.sub(r",\n    KEY ix_[^\n,]+ \([^)]*\)", "", schema)
     schema = re.sub(r"UNIQUE KEY (\w+)", r"CONSTRAINT \1 UNIQUE", schema)
-    schema = re.sub(r" ENGINE=InnoDB[^;]+", "", schema)
+    return re.sub(r" ENGINE=InnoDB[^;]+", "", schema)
+
+
+def load_sqlite(db: Connection) -> None:
     db.executescript(
         "PRAGMA foreign_keys=ON;\n"
-        + schema
+        + sqlite_schema(DDL)
         + SEED.split("START TRANSACTION;")[1].replace("COMMIT;", "")
     )
 
@@ -54,7 +60,13 @@ def sqlite_sql(
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
-    app = create_app(Settings(_env_file=None, auth_secret_key=SecretStr("x" * 48)))
+    app = create_app(
+        Settings(
+            _env_file=None,
+            auth_secret_key=SecretStr("x" * 48),
+            crawler_api_enabled=True,
+        )
+    )
     engine = create_engine(
         "sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}
     )
@@ -67,20 +79,24 @@ def client() -> Iterator[TestClient]:
 
 
 def test_schema_and_seed(client: TestClient) -> None:
-    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 16
-    assert DDL.count("FOREIGN KEY") == 22
+    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 12
+    assert DDL.count("FOREIGN KEY") == 9
     assert (
         DDL.count("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
-        == 16
+        == 12
     )
-    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 16
+    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 12
     assert "unit_price_snapshot" not in DDL
     assert "INSERT INTO" not in DDL
     with client.app.state.database.connect() as conn:
+        columns = conn.exec_driver_sql("PRAGMA table_info(users)").all()
+        assert all(column[1] != "role" for column in columns)
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
         assert (
-            conn.exec_driver_sql("SELECT COUNT(*) FROM broadcast_products").scalar()
-            == 82
+            conn.exec_driver_sql(
+                "SELECT COUNT(*) FROM broadcast_product_catalog"
+            ).scalar()
+            == 4
         )
 
 
@@ -115,50 +131,235 @@ def test_auth_and_catalog(member: TestClient) -> None:
     assert member.delete(channel + "/follow").json()["follower_count"] == 0
 
 
+@pytest.mark.parametrize("has_legacy_column", [True, False])
+def test_user_role_contract(client: TestClient, has_legacy_column: bool) -> None:
+    if has_legacy_column:
+        with client.app.state.database.connect() as conn, conn.begin():
+            conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"
+            )
+    credentials = {"login_id": "role-test", "password": "test-password"}
+    account = client.post(
+        "/api/signup", json=credentials | {"email": "role@example.org"}
+    )
+    assert account.status_code == 201
+    assert account.json()["role"] == "user"
+    account_id = account.json()["id"]
+    logged_in = client.post("/api/login", json=credentials).json()
+    assert logged_in["user"]["role"] == "user"
+
+    settings = client.app.state.settings
+    key = settings.auth_secret_key.get_secret_value()
+    issued = jwt.decode(
+        logged_in["access_token"],
+        key,
+        algorithms=["HS256"],
+        issuer=settings.auth_token_issuer,
+        audience=settings.auth_token_audience,
+    )
+    assert issued["role"] == "user"
+    now = datetime.now(UTC)
+    old_claims = {
+        "sub": str(account_id),
+        "role": "user",
+        "iat": now - timedelta(minutes=1),
+        "exp": now + timedelta(minutes=20),
+        "iss": settings.auth_token_issuer,
+        "aud": settings.auth_token_audience,
+    }
+    old_token = jwt.encode(old_claims, key, algorithm="HS256")
+    for token in (old_token, logged_in["access_token"]):
+        result = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        assert result.status_code == 200
+        assert result.json()["role"] == "user"
+    denied = jwt.encode(old_claims | {"role": "admin"}, key, algorithm="HS256")
+    assert (
+        client.get("/api/me", headers={"Authorization": f"Bearer {denied}"}).status_code
+        == 401
+    )
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            "UPDATE users SET is_active = 0 WHERE id = ?", (account_id,)
+        )
+    assert (
+        client.get(
+            "/api/me", headers={"Authorization": f"Bearer {old_token}"}
+        ).status_code
+        == 401
+    )
+
+
 def test_guest(client: TestClient) -> None:
     assert client.get("/api/cart").status_code == 401
-    assert client.post("/api/broadcasts/101/likes").status_code == 401
-    assert client.get("/api/broadcasts/missing").status_code == 404
-    assert client.get("/api/broadcasts?type=upcoming").status_code == 422
+    assert client.get("/api/broadcasts").status_code == 404
+    assert client.get("/api/studio/broadcasts").status_code == 404
 
 
-def test_broadcast_and_chat(member: TestClient) -> None:
-    path = "/api/broadcasts/102"
-    feed = "/api/broadcasts?type=live&category=food&featured=true&limit=1"
-    assert member.get(feed).json()[0]["route_key"] == "106"
-    cards = member.get(feed + "&offset=1").json()
-    assert cards[0]["route_key"] == "102"
-    assert cards[0]["tags"] == ["산지직송", "한정수량"]
-    for count in (1, 2):
-        assert member.post(path + "/likes").json()["like_count"] == count
-    detail = member.get(path).json()
-    assert detail["like_count"] == 2
-    assert detail["products"][0] == cards[0]["representative_product"]
-    assert detail["channel"]["follower_count"] == 0
-    chat = path + "/chat"
-    for body in [" ", "a" * 61]:
-        assert member.post(chat, json={"body": body}).status_code == 422
-    message = member.post(chat, json={"body": " 안녕 "}).json()
-    assert message["login_id"] == "reader" and message["body"] == "안녕"
-    assert member.get(chat).json() == [message]
+CRAWLER_BATCH = "/api/internal/crawler-product-batches"
+CRAWLER_IMAGES = "/api/internal/crawler-product-images"
+
+
+@pytest.mark.parametrize("source", ["kurly", "cjthemarket", "oasis"])
+def test_crawler_batch_only_writes_user_product(
+    client: TestClient, source: str
+) -> None:
+    item = {"source_id": "new", "name": "수집 상품", "list_price": 3000}
+    payload = {
+        "source": source,
+        "broadcast_id": 101,
+        "channel_id": 1,
+        "thumbnail_url": "https://images.test/broadcast.jpg",
+        "items": [item],
+    }
+    response = client.post(CRAWLER_BATCH, json=payload)
+    assert response.status_code == 200
+    product_id = response.json()["items"][0]["product_id"]
+    path = f"/api/products/{product_id}"
+    assert client.get(path).json()["broadcast_key"] is None
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            "UPDATE products SET discount_rate=10, stock_qty=20, is_free_shipping=0 WHERE id=?",
+            (product_id,),
+        )
+    item.update(name="새 상품명", list_price=4500)
+    assert client.post(CRAWLER_BATCH, json=payload).json() == response.json()
+    product = client.get(path).json()
+    assert product["sale_price"] == 4050
+    assert product["stock_qty"] == 20
+    assert product["is_free_shipping"] is False
+    assert product["image_url"] == payload["thumbnail_url"]
+    assert client.get(
+        "/api/internal/crawler-products",
+        params={
+            "source": source,
+            "broadcast_id": 101,
+        },
+    ).json() == [
+        {
+            "source_id": "new",
+            "product_id": product_id,
+            "image_url": payload["thumbnail_url"],
+        }
+    ]
+
+
+def test_crawler_images_only_affects_linked_products(client: TestClient) -> None:
+    payload = {
+        "source": "kurly",
+        "broadcast_id": 101,
+        "channel_id": 1,
+        "items": [
+            {"source_id": source_id, "name": "수집 상품", "list_price": 3000}
+            for source_id in ("linked", "unlinked")
+        ],
+    }
+    linked, unlinked = client.post(CRAWLER_BATCH, json=payload).json()["items"]
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            "INSERT INTO broadcast_product_catalog (broadcast_id, product_id, source_partition, source_offset) VALUES (101, ?, 0, 0)",
+            (linked["product_id"],),
+        )
+    url = "https://images.test/new.jpg"
+    response = client.patch(
+        CRAWLER_IMAGES,
+        json={
+            "source": "kurly",
+            "broadcast_id": 101,
+            "items": [
+                {"source_id": row["source_id"], "image_url": url}
+                for row in (linked, unlinked)
+            ],
+        },
+    )
+    assert response.json() == {
+        "broadcast_id": 101,
+        "matched_count": 1,
+        "skipped_count": 1,
+    }
+    assert (
+        client.get(f"/api/products/{linked['product_id']}").json()["image_url"] == url
+    )
+    assert (
+        client.get(f"/api/products/{unlinked['product_id']}").json()["image_url"]
+        is None
+    )
+
+
+def test_crawler_default_disabled_and_batch_rollback(client: TestClient) -> None:
+    app = create_app(Settings(_env_file=None))
+    with TestClient(app) as disabled:
+        assert disabled.post(CRAWLER_BATCH, json={}).status_code == 404
+    item = {"source_id": "first", "name": "수집 상품", "list_price": 3000}
+    payload = {"source": "kurly", "broadcast_id": 101, "channel_id": 1, "items": [item]}
+    for changes, status in (
+        ({"channel_id": 999}, 409),
+        ({"items": [item, item]}, 422),
+        ({"items": [item | {"source_id": "a" * 50}]}, 422),
+        ({"items": [item | {"image_url": "http://images.test/a"}]}, 422),
+    ):
+        assert client.post(CRAWLER_BATCH, json=payload | changes).status_code == status
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql("""
+            CREATE TRIGGER crawler_test_fail BEFORE INSERT ON products
+            WHEN NEW.product_key = 'kurly:101:fail'
+            BEGIN SELECT RAISE(ABORT, 'test constraint'); END
+        """)
+    payload["items"] = [item, item | {"source_id": "fail"}]
+    assert client.post(CRAWLER_BATCH, json=payload).status_code == 409
+    assert (
+        client.get(
+            "/api/internal/crawler-products",
+            params={
+                "source": "kurly",
+                "broadcast_id": 101,
+            },
+        ).json()
+        == []
+    )
+
+
+def test_user_requires_dedicated_database() -> None:
+    settings = Settings(
+        _env_file=None, database_url=SecretStr("mysql+pymysql://test@localhost/enshora")
+    )
+    with pytest.raises(ValueError, match="enshora_user"):
+        settings.get_database_url()
+    settings.user_db_name = "enshora_user"
+    assert settings.get_database_url().database == "enshora_user"
+
+
+def test_broadcast_projection_uses_row_id_and_ignores_replayed_updates(
+    client: TestClient,
+) -> None:
+    with client.app.state.database.connect() as conn, conn.begin():
+        broadcast = {"id": 999, "route_key": "from-live", "title": "Live 방송"}
+        assert apply_event(conn, BROADCAST_TOPIC, {"op": "c", "after": broadcast}, 0, 1)
+        link = {"id": 1000, "broadcast_id": 999, "product_id": 1}
+        second = link | {"id": 1001, "product_id": 4}
+        assert apply_event(conn, LINK_TOPIC, {"op": "c", "after": link}, 0, 2)
+        assert apply_event(conn, LINK_TOPIC, {"op": "c", "after": second}, 0, 3)
+        assert apply_event(conn, LINK_TOPIC, {"op": "d", "before": link}, 0, 4)
+        assert not apply_event(conn, LINK_TOPIC, None, 0, 5)
+        assert not apply_event(conn, LINK_TOPIC, {"op": "u", "after": link}, 0, 2)
+        assert conn.exec_driver_sql(
+            "SELECT id, is_deleted FROM broadcast_product_catalog WHERE broadcast_id=999 ORDER BY id"
+        ).all() == [(1000, 1), (1001, 0)]
 
 
 def test_search(client: TestClient) -> None:
     assert client.get("/api/products?limit=1").json()["next_after_id"] == 1
-    for path in ["/api/products/search", "/api/live/broadcasts/search"]:
-        params = {"q": "한우", "limit": 1}
-        first = client.get(path, params=params).json()
-        assert first["next_after_id"] == first["items"][0]["id"]
-        second = client.get(
-            path, params={**params, "after_id": first["next_after_id"]}
-        ).json()
-        assert second["items"][0]["id"] > first["next_after_id"]
-        if path.startswith("/api/products"):
-            assert first["total_count"] == second["total_count"] >= 2
-            assert first["items"][0]["broadcast_key"]
-        else:
-            assert first["items"][0]["playback_type"] in ("live", "replay")
-            assert second["items"][0]["video_title"]
+    first = client.get("/api/products/search", params={"q": "한우", "limit": 1}).json()
+    second = client.get(
+        "/api/products/search",
+        params={
+            "q": "한우",
+            "limit": 1,
+            "after_id": first["next_after_id"],
+        },
+    ).json()
+    assert first["items"][0]["id"] < second["items"][0]["id"]
+    assert first["total_count"] == second["total_count"] == 2
+    assert first["items"][0]["broadcast_key"] == "115"
 
 
 def test_product_detail(client: TestClient) -> None:
@@ -185,6 +386,7 @@ def product_payload() -> dict:
         "channel_id": 1,
         "list_price": 2010,
         "discount_rate": 50,
+        "stock_qty": 99,
     }
 
 
@@ -286,22 +488,12 @@ def test_checkout_rollback(member: TestClient) -> None:
     assert member.get("/api/cart").json()["items"][0]["quantity"] == 1
 
 
-def test_studio(client: TestClient) -> None:
-    live = client.get("/api/studio/broadcasts").json()
-    assert len(live) == 17 and all(b["broadcast_type"] == "live" for b in live)
-    assert client.post("/api/studio/301/sessions/start").status_code == 404
-    started = client.post("/api/studio/101/sessions/start")
-    assert (
-        started.status_code == 201 and started.json()["stream_status"] == "publishing"
-    )
-    path = f"/api/studio/sessions/{started.json()['id']}"
-    changes = {"is_muted": True, "peak_viewer_connections": 10}
-    assert client.patch(path, json=changes).json()["is_muted"]
-    assert (
-        client.patch(path, json={"peak_viewer_connections": 2}).json()[
-            "peak_viewer_connections"
-        ]
-        == 10
-    )
-    ended = client.post(path + "/end").json()
-    assert ended["stream_status"] == "ended" and ended["ended_at"]
+def test_checkout_uses_current_user_stock(member: TestClient) -> None:
+    member.post("/api/cart/items", json={"product_id": 1, "quantity": 2})
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql("UPDATE products SET stock_qty = 1 WHERE id = 1")
+    result = member.post("/api/orders")
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "INSUFFICIENT_STOCK"
+    assert member.get("/api/orders").json() == []
+    assert member.get("/api/cart").json()["items"][0]["quantity"] == 2

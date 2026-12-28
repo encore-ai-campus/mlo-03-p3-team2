@@ -35,12 +35,20 @@ class Settings(BaseSettings):
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"
     admin_api_base_url: str = "https://enshora.kro.kr/api/admin"
+    crawler_api_enabled: bool = False
+    kafka_bootstrap_servers: str = "192.168.0.180:9092"
+    kafka_broadcast_group_id: str = "enshora-user-broadcast-catalog-v1"
 
     def get_database_url(self) -> URL:
         if self.database_url is not None:
             url = make_url(self.database_url.get_secret_value())
-            if url.get_backend_name() not in ("mysql", "mariadb"):
+            if url.get_backend_name() == "sqlite":
                 return url
+            if (
+                url.get_backend_name() not in ("mysql", "mariadb")
+                or (self.user_db_name or url.database) != "enshora_user"
+            ):
+                raise ValueError("User 전용 DB인 enshora_user를 지정해 주세요.")
             return url.set(
                 database=self.user_db_name or url.database,
                 username=self.user_db_user or url.username,
@@ -51,10 +59,12 @@ class Settings(BaseSettings):
                 ),
             )
 
-        database = self.user_db_name or self.db_name
+        database = self.user_db_name or self.db_name or "enshora_user"
         username = self.user_db_user or self.db_user
         password = self.user_db_password or self.db_password
-        if not self.db_host or not database or not username or not password:
+        if database != "enshora_user":
+            raise ValueError("User 전용 DB인 enshora_user를 지정해 주세요.")
+        if not self.db_host or not username or not password:
             raise ValueError("DB 접속 정보가 설정되지 않았습니다.")
         return URL.create(
             "mysql+pymysql",

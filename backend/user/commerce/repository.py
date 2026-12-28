@@ -17,6 +17,7 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
                , p.image_url
                , p.list_price
                , p.discount_rate
+               , p.stock_qty
                , ch.name               AS channel_name
         FROM     carts c
         JOIN     cart_items i
@@ -32,6 +33,8 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
         sql += " FOR UPDATE"
     items = []
     for row in conn.execute(text(sql), {"user": user_id}).mappings():
+        if lock and row["quantity"] > row["stock_qty"]:
+            raise AppError(409, "INSUFFICIENT_STOCK", "상품 재고가 부족합니다.")
         price = calc_sale_price(row["list_price"], row["discount_rate"])
         items.append(
             CartItem(**row, sale_price=price, line_total=price * row["quantity"])
@@ -41,6 +44,19 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
 
 
 def add(conn: Connection, user_id: int, item: AddItem) -> Cart:
+    if (
+        item.source_broadcast_id is not None
+        and not conn.execute(
+            text("""
+            SELECT   1
+            FROM     broadcast_catalog
+            WHERE    id         = :id
+            AND      is_deleted = 0
+        """),
+            {"id": item.source_broadcast_id},
+        ).scalar()
+    ):
+        raise AppError(409, "DATA_CONFLICT", "방송 정보를 확인해 주세요.")
     conn.execute(
         text("""
             INSERT INTO carts (user_id)

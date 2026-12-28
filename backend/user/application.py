@@ -9,15 +9,13 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from user.auth.router import router as auth_router
-from user.broadcast.router import router as broadcast_router
 from user.catalog.router import router as catalog_router
-from user.chat.router import router as chat_router
 from user.commerce.router import router as commerce_router
 from user.config import DeploymentColor, Settings
 from user.db import Database
 from user.errors import register_error_handlers
+from user.product.crawler_router import router as crawler_router
 from user.product.router import router as product_router
-from user.studio.router import router as studio_router
 
 
 class HealthResponse(BaseModel):
@@ -55,13 +53,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router, include_in_schema=False)
     for router in (
         catalog_router,
-        broadcast_router,
         product_router,
-        chat_router,
         commerce_router,
-        studio_router,
     ):
         app.include_router(router, prefix="/api")
+    if settings.crawler_api_enabled:
+        app.include_router(crawler_router, prefix="/api")
 
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")

@@ -7,6 +7,7 @@ from live.db import Conn, Cursor, Keyword, Limit, require_writable
 
 from . import repository
 from .schemas import (
+    Broadcast,
     BroadcastCreate,
     BroadcastDetail,
     BroadcastList,
@@ -16,6 +17,7 @@ from .schemas import (
 )
 
 router = APIRouter(tags=["방송"], prefix="/broadcasts")
+legacy_router = APIRouter(prefix="/broadcasts", include_in_schema=False)
 
 
 @router.get("", response_model=BroadcastList)
@@ -58,3 +60,29 @@ def detail(route_key: str, conn: Conn) -> dict:
 )
 def like(route_key: str, user: CurrentUser, conn: Conn) -> Likes:
     return Likes(like_count=repository.like(conn, route_key, user.id))
+
+
+@legacy_router.get("", response_model=list[Broadcast])
+def legacy_broadcasts(
+    conn: Conn,
+    broadcast_type: Annotated[BroadcastType | None, Query(alias="type")] = None,
+    category: str | None = None,
+    featured: bool | None = None,
+    limit: Limit = 20,
+    offset: Cursor = 0,
+) -> list[dict]:
+    return repository.broadcasts(
+        conn, broadcast_type, category, featured, limit, offset
+    )
+
+
+legacy_router.add_api_route(
+    "/{route_key}", detail, methods=["GET"], response_model=BroadcastDetail
+)
+legacy_router.add_api_route(
+    "/{route_key}/likes",
+    like,
+    methods=["POST"],
+    response_model=Likes,
+    dependencies=[Depends(require_writable)],
+)

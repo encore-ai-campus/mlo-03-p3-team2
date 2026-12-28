@@ -11,10 +11,12 @@ def products(conn: Connection, after_id: int, limit: int, q: str = "") -> dict:
     sql = """
         SELECT   p.*
                , (SELECT   b.route_key
-                  FROM     broadcast_products bp
-                  JOIN     broadcasts b
+                  FROM     broadcast_product_catalog bp
+                  JOIN     broadcast_catalog b
                   ON       b.id          = bp.broadcast_id
                   WHERE    bp.product_id = p.id
+                  AND      bp.is_deleted = 0
+                  AND      b.is_deleted  = 0
                   ORDER BY bp.id
                   LIMIT    1
                  )   AS broadcast_key
@@ -46,13 +48,17 @@ def detail(conn: Connection, product_id: int) -> dict:
                , b.route_key AS broadcast_key
                , b.title     AS broadcast_title
         FROM     products p
-        LEFT JOIN broadcast_products bp
-        ON       bp.product_id = p.id
-        LEFT JOIN broadcasts b
-        ON       b.id          = bp.broadcast_id
+        LEFT JOIN broadcast_catalog b
+        ON       b.id          = (SELECT   bp.broadcast_id
+                                  FROM     broadcast_product_catalog bp
+                                  JOIN     broadcast_catalog active
+                                  ON       active.id      = bp.broadcast_id
+                                  WHERE    bp.product_id  = p.id
+                                  AND      bp.is_deleted  = 0
+                                  AND      active.is_deleted = 0
+                                  ORDER BY bp.id
+                                  LIMIT    1)
         WHERE    p.id          = :product_id
-        ORDER BY bp.id
-        LIMIT    1
         """
     row = conn.execute(text(sql), {"product_id": product_id}).mappings().first()
     if row is None:
@@ -62,11 +68,12 @@ def detail(conn: Connection, product_id: int) -> dict:
         sql = """
             SELECT   p.*
                    , :broadcast_key AS broadcast_key
-            FROM     broadcast_products bp
+            FROM     broadcast_product_catalog bp
             JOIN     products p
             ON       p.id            = bp.product_id
             WHERE    bp.broadcast_id = :broadcast_id
             AND      bp.product_id  <> :product_id
+            AND      bp.is_deleted   = 0
             ORDER BY bp.id
             LIMIT    8
             """

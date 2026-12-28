@@ -3,8 +3,6 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
 
-Role = Literal["user", "admin"]
-
 
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -28,17 +26,20 @@ class SignupRequest(LoginRequest):
         return value.lower()
 
 
-class UserResponse(BaseModel):
+class UserIdentity(BaseModel):
     id: int
     login_id: str
     email: str
-    role: Role
     is_active: bool
     created_at: datetime
     updated_at: datetime
 
 
-class UserRecord(UserResponse):
+class UserResponse(UserIdentity):
+    role: Literal["user"] = "user"
+
+
+class UserRecord(UserIdentity):
     password_hash: SecretStr = Field(repr=False)
 
     def public(self) -> UserResponse:

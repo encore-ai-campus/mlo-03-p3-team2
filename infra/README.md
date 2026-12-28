@@ -9,7 +9,7 @@
 ## 구축·운영 순서
 
 1. **[1단계: VM 초기 세팅 (`vm-bootstrap/`)](vm-bootstrap/README.md)**
-   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `08-minio.sh`로 역할별 서비스를 자동 설치합니다.
+   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `13-spark.sh`로 역할별 서비스를 자동 설치합니다.
    - Windows 호스트에서 [bootstrap-vm.ps1](vm-bootstrap/bootstrap-vm.ps1)로 실행하거나, 리눅스 VM 내부에서 셸 스크립트를 직접 실행할 수 있습니다.
 2. **2단계: 네트워크 · 웹 · 미디어 설정**
    - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/*` ↔ 프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
@@ -26,7 +26,7 @@
 ```text
 infra/
 ├── README.md                 # 이 안내 문서
-├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~08)
+├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~13)
 ├── haproxy/                  # 2단계: HAProxy 블루-그린 라우팅 설정 스냅샷
 ├── nginx/                    # 2단계: Nginx 정적·쇼츠 미디어 설정 스냅샷
 ├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청 설정 및 systemd 유닛
@@ -47,7 +47,10 @@ infra/
 | 테스트 DB | `testdb-01` | `192.168.0.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
 | 검색 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`, `analysis-nori` 단독) | `05-es.sh` |
 | 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
-| 메시징 | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`, ZooKeeper 미사용) + Kafbat UI (`:8080`) | `06-kafka.sh` |
+| 메시징 · CDC | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`), Kafbat UI (`:8080`), Debezium Connect (`:8083`, Mongo/ES Sink) | `06-kafka.sh`, `09-debezium.sh`, `10-kafka-sink-plugins.sh` |
+| 데이터 레이크 (GW) | `gw-01` | `192.168.0.181` | Hadoop 3.4.3 · Spark 4.1.4 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `12-hadoop.sh`, `13-spark.sh` |
+| 데이터 레이크 (Master) | `master-01` | `192.168.0.182` | HDFS NameNode (`:9000`/`:9870`), YARN RM (`:8032`/`:8088`), Spark History (`:18080`) | `12-hadoop.sh`, `13-spark.sh` |
+| 데이터 레이크 (Worker) | `worker-01` / `worker-02` | `192.168.0.183` / `.184` | HDFS DataNode (`:9866`), YARN NM (`:8042`), Spark 외부 셔플 (`:7337`) | `12-hadoop.sh`, `13-spark.sh` |
 | 오브젝트 스토리지 | 호스트 `.161` / `.162` | `192.168.0.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |
 | CI/CD | `jenkins` | `192.168.0.251` | Jenkins 블루-그린 배포 서버 | — |
 

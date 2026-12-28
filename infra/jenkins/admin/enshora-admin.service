@@ -1,0 +1,16 @@
+[Unit]
+Description=Enshora Admin API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=enshora-admin
+Group=enshora-admin
+WorkingDirectory=/srv/fastapi-admin/current
+ExecStart=/srv/fastapi-admin/current/.venv/bin/python -B -m uvicorn admin.main:app --host 0.0.0.0 --port 8100
+Restart=on-failure
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

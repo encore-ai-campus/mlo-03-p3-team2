@@ -11,20 +11,20 @@
 - Admin 목록의 원본 조회는 상품·주문을 User, 방송을 Live에서 받도록 별도 서비스 계약을 확정한 뒤 전환한다. 기존 Admin Kafka 대시보드의 토픽과 집계 정의를 유지한다.
 
 ## DB · CDC 계약
-- `enshora_user` 원본 10개: `users`, `categories`, `channels`, `channel_follows`, `products`, `popular_keywords`, `carts`, `cart_items`, `orders`, `order_items`. 독립 DDL·시드를 작성한다. 과거 데이터 이관이 필요한 경우에만 승인된 일회성 이관에서 `enshora`를 원본으로 읽는다.
+- `enshora_user` 원본 10개: `users`, `categories`, `channels`, `channel_follows`, `products`, `popular_keywords`, `carts`, `cart_items`, `orders`, `order_items`. 독립 DDL을 적용해 빈 DB로 시작한다. 기존 `enshora`·v1 데이터(회원·상품·장바구니·주문·주문상품 등)와 PK(`products.id`, `orders.id` 포함), AUTO_INCREMENT 값은 이관·보존하지 않는다. [#122](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/122) 초기 데이터 기준에 맞춘 작업자 결정(2026-12-28)이다. 기존 DB는 보관하고 수정·삭제하지 않는다.
 - 배포된 User 서비스의 DB 연결·권한은 `enshora_user`로 제한한다. 개발 통합 검증도 독립 테스트 DB에서 진행한다. 공용 `enshora`에 연결하는 중간 배포나 자동 폴백은 사용하지 않는다.
-- 방송 원본 6개는 Live 소유로 유지한다. `cart_items.source_broadcast_id`·`order_items.source_broadcast_id`는 기존 숫자 ID를 보존하고 서비스 간 FK를 제거한다. User 내부 FK와 가격·재고 트랜잭션은 유지한다.
+- 방송 원본 6개는 Live 소유로 유지한다. `cart_items.source_broadcast_id`·`order_items.source_broadcast_id`는 새 주문·장바구니에서 현재 Live의 숫자 ID를 논리 참조하고 서비스 간 FK를 제거한다. 과거 장바구니·주문 행은 가져오지 않는다. User 내부 FK와 가격·재고 트랜잭션은 유지한다.
 - `broadcast_catalog`·`broadcast_product_catalog`은 방송과 연결의 읽기 전용 복사본이다. Live CDC의 방송과 연결 이벤트를 기존 토픽에서 받아, 연결은 Kafka 키인 방송 ID와 별개로 행 ID로 식별한다. 삭제·재처리를 처리하고 DB 저장 후 오프셋을 커밋한다.
-- 이관 시 조회본의 초기 데이터와 CDC 시작 위치를 맞춘다. Video 조회본은 User API에서 실제로 필요한 계약이 확인되는 경우 추가한다.
-- 상품·주문·주문상품 CDC 발행을 `enshora_user`로 옮긴다. 기존 토픽·키·스키마를 유지하고 새 DB 쓰기 전에 기존 발행 범위와 신규 소스가 겹치지 않도록 확인한다. Live 상품 조회본, Admin 집계, MongoDB·Elasticsearch 소비를 함께 검증한다.
+- 새 DB의 초기 기준정보(채널·카테고리)는 별도 등록하며 이미 새 DB에서 만든 기준정보는 재사용한다. 운영에서 개발용 데모 시드·`005_import_user.sql`·`007_verify_user_import.sql`은 실행하지 않는다. 조회본은 새 Live 원본과 초기 CDC 위치를 맞춘다. Video 조회본은 User API에서 실제로 필요한 계약이 확인되는 경우 추가한다.
+- 상품·주문·주문상품 CDC 발행을 `enshora_user`로 옮긴다. 기존 토픽·키·스키마를 유지하고 새 DB 쓰기 전에 기존 발행 범위와 신규 소스가 겹치지 않도록 확인한다. 새 ID가 과거 ID와 우연히 겹칠 수 있으므로 기존 Kafka 이벤트·오프셋·MongoDB/ES 문서·Admin 집계가 신규 데이터와 섞이지 않는 초기화/전환 경계를 팀과 확정하고 검증한다. 기존 데이터 삭제나 토픽 초기화는 이 계획으로 실행하지 않는다. Live 상품 조회본, Admin 집계, MongoDB·Elasticsearch 소비를 함께 검증한다.
 - 크롤러는 [008 개정 계약](../008-crawler-user-api/PLAN.md)에 따라 User 상품 API와 Live 방송 연결 API를 사용한다. 일반 적재 및 이미지 조회·갱신에 DB 접속이 필요 없어야 한다.
 
 ## 구현 · 인수 조건 · 복구
-1. 현재 경로와 소비자를 대조하고 격리 MariaDB 10.11에 User 전용 DDL·이관 SQL·시드를 검증한다. 기존 ID, AUTO_INCREMENT, 건수·체크섬, 주문 스냅샷을 비교한다.
+1. 현재 경로와 소비자를 대조하고 격리 MariaDB 10.11에서 User 전용 DDL의 빈 초기 상태, 신규 PK 자동 발급·FK·주문 스냅샷을 검증한다. 운영 전환 전에는 신규 DB에 기존 회원·상품·장바구니·주문 데이터가 유입되지 않았는지 확인한다. 기존 데이터나 시퀀스 대조·이관은 하지 않는다.
 2. User 상품 API는 처음부터 `enshora_user`를 사용한다. Live의 방송 연결 API·쓰기 인계와 Admin 조회 전환을 검증한 뒤 008 크롤러를 활성화하고, 구·신규 공개 경로를 대조한 후 User에서 이관 완료된 라우터를 제거한다.
 3. 운영 전환은 별도 승인 후 진행한다. 장애 시 쓰기를 중지하고 `enshora_user`에서 검증한 호환 릴리스·백업으로 복구한다. 신규 쓰기 이후 데이터 복원이 필요하면 복구 전 변경분을 보관하고 대조한 뒤 재개한다.
-- AC-01: 회원·카탈로그·상품·장바구니·주문의 공개 계약과 상품 방송 링크를 보존한다. 주문 가격·재고 검증, 스냅샷, 기존 PK를 검증한다.
+- AC-01: 회원·카탈로그·상품·장바구니·주문의 공개 계약과 상품 방송 링크를 보존한다. 주문 가격·재고 검증, 스냅샷, 빈 초기 상태 및 신규 ID 자동 발급을 검증한다.
 - AC-02: User 계정에 `enshora_user` 권한만 부여하고 공용 DB가 없는 환경에서 정상 기동·조회·쓰기를 검증한다. 방송·채팅·스튜디오 경로는 Live에서 동작하며 방송 연결은 Live만 쓴다.
-- AC-03: 이관 전후 상품·주문 CDC와 소비자, 크롤러의 상품 성공·연결 실패·재시도를 팀 테스트 환경에서 검증한다.
+- AC-03: 빈 DB 전환 이후 신규 상품·주문 CDC와 소비자, 크롤러의 상품 성공·연결 실패·재시도를 팀 테스트 환경에서 검증한다.
 - 수정 대상: `backend/user/`, 소비자·라우팅 계약, [008](../008-crawler-user-api/PLAN.md), `SPEC.md`. Live 인계는 이세훈, Admin·화면은 이자연, DB·CDC·배포는 조경호와 맞춘다.
-- 검증: `backend/`에서 Ruff 포맷·린트와 `python -m pytest user/tests -q`. 변경한 서비스·크롤러·프론트와 이관 전후 팀 테스트 검증 결과를 REVIEW에 남긴다.
+- 검증: `backend/`에서 Ruff 포맷·린트와 `python -m pytest user/tests -q`. 변경한 서비스·크롤러·프론트와 빈 DB 전환 전후 팀 테스트 검증 결과를 REVIEW에 남긴다.

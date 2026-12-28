@@ -44,15 +44,14 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 
 ![시스템 아키텍처](docs/images/architecture.svg)
 
-- **요청 흐름(실선)**: HAProxy가 브라우저의 HTTPS 요청을 받습니다. Vue 화면 파일은
-  Nginx Blue/Green으로 보내고, API 요청(`/api/*`)은 현재 FastAPI `user`(`:8000`) Blue/Green으로 전달합니다.
-- **서비스와 저장소**: `backend/`는 4개 독립 FastAPI 서비스로 구성됩니다. 시스템 전반·이용자 핵심 API(`user:8000`)가 현재 운영·Jenkins 자동 배포 대상이며, 관리자(`admin:8100`)·숏클립·다시보기(`video:8200`)는 같은 FastAPI Blue/Green 서버에서 서비스별 독립 `.venv`로 확장하고 라이브 송출(`live:8000`)은 HAProxy 서버에 단독 배포하는 구조입니다(현재 `admin`·`video`·`live`는 스타터 상태). 현재 `v2` 기본 스키마는 [backend/user/sql/001_schema.sql](backend/user/sql/001_schema.sql)(단일 `enshora` DB, 16개 테이블)이며, 향후 동일 MariaDB 서버 안에서 `v2` 기준으로 4개 논리 DB(`enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live`)를 분리할 예정입니다([SPEC.md](SPEC.md), `v1` 참고 설계: [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)).
-- **데이터 파이프라인(점선)**: Hadoop + Kafka(4.4.0 KRaft, ZooKeeper 미사용) + Spark를 핵심 파이프라인으로 구성하며, MongoDB와 Elasticsearch(9.6.0) + Logstash(TLS 키스토어 연동)를 검색·로그·상세 저장소로 활용합니다.
-- **라이브 영상 전송 계획(점선)**: 송출 브라우저가 MediaMTX로 영상과 음성을 보내면,
-  MediaMTX가 시청 브라우저로 WebRTC 스트림을 전달하도록 구성할 예정입니다.
-- **배포 흐름(점선)**: 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 합쳐지면 Jenkins가 해당
-  영역을 빌드해 운영 중이 아닌 쪽 서버에 배포합니다. 이후 HAProxy가 새 버전으로 트래픽을
-  전환합니다.
+그림은 서비스 분리와 데이터 처리를 포함한 목표 구조를 보여줍니다. 현재 구현 범위는 [SPEC.md](SPEC.md)에서 확인할 수 있습니다.
+
+- **웹 요청과 API** — HAProxy가 HTTPS를 받으면 Vue 화면은 Nginx Blue/Green이 제공합니다. 현재 API 요청은 FastAPI `user` Blue/Green으로 들어갑니다. 분리 후에는 `/api/admin`을 관리자 서비스, `/api/video`를 다시보기·쇼츠 서비스, `/api/live/`를 전용 라이브 서비스로 보냅니다. `/api/live/broadcasts/search`와 나머지 API는 `user`가 처리합니다.
+- **서비스별 저장소** — 현재 `v2`는 단일 MariaDB `enshora`의 16개 테이블을 사용합니다. 목표 구조에서는 각 서비스가 `enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live` 중 자신의 DB를 사용하며, 같은 서비스의 Blue와 Green은 해당 DB를 공유합니다. [v2 스키마](backend/user/sql/001_schema.sql)
+- **변경 데이터와 조회용 저장소** — Debezium이 MariaDB의 변경 내역(binlog)을 Kafka로 전달합니다. 컨슈머는 이 변경을 받아 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송 검색 색인을 갱신합니다. 그림은 조회 API가 이 저장소를 사용하는 방향을 보여줍니다.
+- **데이터 적재와 집계** — Spark Structured Streaming이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. Spark Batch가 데이터를 검증하고 중복을 제거해 Silver를 만들고, 다시 집계해 Gold를 만듭니다. 관리자 대시보드는 관리자 DB에 반영된 집계 결과를 조회합니다.
+- **라이브와 다시보기** — MediaMTX가 송출 영상과 음성을 받아 시청 브라우저에 WebRTC로 전달하는 구조입니다. 녹화 영상은 업로더를 거쳐 MinIO에 저장하고 다시보기·쇼츠에 활용합니다.
+- **Blue/Green 배포** — 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 병합되면 Jenkins가 현재 트래픽을 받지 않는 쪽에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다.
 
 ### 기술 스택
 
@@ -61,8 +60,8 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 | Frontend | Vue 3, Vue Router, Vite |
 | Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy Core Raw SQL |
 | 실시간 | 채팅(현재 REST 구현, WebSocket 전환 검토 중), WebRTC(영상, MediaMTX 전환 예정) |
-| Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 + Logstash |
-| Data Pipeline | Kafka 4.4 (KRaft), Hadoop, Spark |
+| Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 |
+| Data Pipeline | Debezium CDC, Kafka 4.4 (KRaft), Spark Structured Streaming, Spark Batch, HDFS |
 | Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
 | 협업 | GitHub, Discord 알림 |
 

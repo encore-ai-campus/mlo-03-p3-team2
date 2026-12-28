@@ -17,7 +17,7 @@ pipeline {
         HAPROXY_SSH = 'mlo-02-haproxy'
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-admin-env'
-        REQUIRED_ENV_KEYS = 'ADMIN_DATABASE_URL ADMIN_SOURCE_DATABASE_URL ADMIN_AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
+        REQUIRED_ENV_KEYS = 'ADMIN_DATABASE_URL ADMIN_AUTH_SECRET_KEY ADMIN_SIGNUP_KEY'
         SERVICE_DIR = 'admin'
         APP_ROOT = '/srv/fastapi-admin'
         SERVICE_NAME = 'enshora-admin.service'
@@ -149,20 +149,20 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
                             verbose: true,
                             transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env,infra/jenkins/admin/enshora-admin.service,infra/jenkins/admin/enshora-admin-realtime.service',
+                                sourceFiles: 'release.tar,.env,infra/jenkins/admin/enshora-admin.service,infra/jenkins/admin/enshora-admin-realtime.service,infra/jenkins/admin/enshora-admin-lists.service',
                                 remoteDirectory: "admin-${env.BUILD_NUMBER}",
                                 flatten: true,
                                 execTimeout: 1200000,
                                 execCommand: """set -eu
 cd
 cd "admin-${env.BUILD_NUMBER}"
-trap 'rm -f -- release.tar .env enshora-admin.service enshora-admin-realtime.service; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
+trap 'rm -f -- release.tar .env enshora-admin.service enshora-admin-realtime.service enshora-admin-lists.service; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
 release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
 
 umask 077
-sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
+sed -E '/^[[:space:]]*(export[[:space:]]+)?(DEPLOYMENT_COLOR|ADMIN_SOURCE_DATABASE_URL)[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
 printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"
 umask 022
 
@@ -189,11 +189,16 @@ from sqlalchemy import text
 
 from admin.config import Settings
 from admin.db import Database
+from admin.realtime.lists import is_ready
 
 settings = Settings()
 database = Database(settings)
 try:
     with database.connect() as conn:
+        for table in ("admin_accounts", "admin_list_entries", "admin_list_offsets"):
+            conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
+        if not is_ready(conn):
+            raise SystemExit("관리자 목록의 스냅샷과 Kafka 적재 상태를 먼저 확인하세요.")
         row = conn.execute(
             text("SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1")
         ).first()
@@ -202,30 +207,15 @@ try:
 except SystemExit:
     raise
 except Exception:
-    raise SystemExit("관리자 DB 연결, 조회 권한 및 002_admin_realtime.sql 적용 여부를 확인하세요.") from None
+    raise SystemExit("관리자 DB 연결, 조회 권한 및 관리자 집계·목록 DDL 적용 여부를 확인하세요.") from None
 finally:
     database.dispose()
-for is_source, probes in (
-    (False, ("SELECT id FROM admin_accounts LIMIT 0",)),
-    (True, (
-        "SELECT id FROM products LIMIT 0",
-        "SELECT id FROM broadcasts LIMIT 0",
-        "SELECT id FROM orders LIMIT 0",
-    )),
-):
-    database = Database(settings, is_source=is_source)
-    try:
-        with database.connect() as conn:
-            for query in probes:
-                conn.execute(text(query))
-    except Exception:
-        raise SystemExit("관리자 계정 DB 또는 원본 조회 DB 연결을 확인해 주세요.") from None
-    finally:
-        database.dispose()
+
 PY
 )
 
 install -o root -g root -m 0644 enshora-admin-realtime.service /etc/systemd/system/enshora-admin-realtime.service
+install -o root -g root -m 0644 enshora-admin-lists.service /etc/systemd/system/enshora-admin-lists.service
 systemctl daemon-reload
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
@@ -233,6 +223,9 @@ systemctl restart ${env.SERVICE_NAME}
 systemctl enable enshora-admin-realtime.service
 systemctl restart enshora-admin-realtime.service
 systemctl is-active --quiet enshora-admin-realtime.service
+systemctl enable enshora-admin-lists.service
+systemctl restart enshora-admin-lists.service
+systemctl is-active --quiet enshora-admin-lists.service
 health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
 printf '%s' "\$health" | python3 -c '
 import json, sys

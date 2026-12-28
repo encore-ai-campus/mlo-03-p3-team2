@@ -49,22 +49,37 @@ class FakeKafkaMessage:
         return self._offset
 
 
-def seed_database(database: Database, *, include_admin: bool = True) -> None:
-    schema = (BACKEND / "user/sql/001_schema.sql").read_text(encoding="utf-8")
-    if include_admin:
-        schema += (BACKEND / "admin/sql/001_admin_accounts.sql").read_text(
-            encoding="utf-8"
+def seed_database(database: Database) -> None:
+    schema = "".join(
+        (BACKEND / "admin/sql" / name).read_text(encoding="utf-8")
+        for name in (
+            "001_admin_accounts.sql",
+            "002_admin_realtime.sql",
+            "003_admin_lists.sql",
         )
-        schema += (BACKEND / "admin/sql/002_admin_realtime.sql").read_text(
-            encoding="utf-8"
-        )
-    seed = (BACKEND / "user/sql/002_demo_seed.sql").read_text(encoding="utf-8")
+    )
     with database.connect() as conn:
-        conn.connection.driver_connection.executescript(
-            "PRAGMA foreign_keys=ON;\n"
-            + sqlite_schema(schema)
-            + seed.split("START TRANSACTION;")[1].replace("COMMIT;", "")
-        )
+        conn.connection.driver_connection.executescript(sqlite_schema(schema))
+
+
+def list_message(
+    topic: str, offset: int, db: str, table: str, **payload: object
+) -> FakeKafkaMessage:
+    return FakeKafkaMessage(
+        topic, 0, offset, {"source": {"db": db, "table": table}, **payload}
+    )
+
+
+def product_row(row_id: int) -> dict:
+    return {
+        "id": row_id,
+        "product_key": f"p{row_id}",
+        "channel_id": 1,
+        "name": "상품",
+        "list_price": 1000,
+        "discount_rate": 0,
+        "stock_qty": 2,
+    }
 
 
 def sqlite_schema(schema: str) -> str:
@@ -90,7 +105,23 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         )
     )
     seed_database(app.state.database)
-    initialize_projection(app.state.database, app.state.database)
+    initialize_projection(app.state.database)
+    for row_id in (1, 2):
+        process_message(
+            app.state.database,
+            list_message(
+                "enshora.catalog.product.v1",
+                row_id,
+                "enshora_user",
+                "products",
+                op="r",
+                after=product_row(row_id),
+            ),
+            lists=True,
+        )
+    with app.state.database.connect() as conn:
+        conn.execute(text("INSERT INTO admin_list_ready (id) VALUES (1)"))
+        conn.commit()
     with TestClient(app) as api:
         yield api
 
@@ -203,15 +234,8 @@ def test_reads_require_admin_and_preserve_pagination(client: TestClient) -> None
     ).json()
     assert all(item["id"] > first_id for item in result["items"])
     assert client.get("/api/admin/products?limit=0", headers=headers).status_code == 422
-    with client.app.state.database.connect() as conn:
-        expected_orders = conn.execute(
-            text(
-                "SELECT COUNT(*), COALESCE(SUM(total_amount), 0) FROM orders WHERE status = 'paid'"
-            )
-        ).one()
     dashboard = client.get("/api/admin/dashboard", headers=headers).json()
-    assert dashboard["paid_order_count"] == expected_orders[0]
-    assert dashboard["paid_order_amount"] == expected_orders[1]
+    assert dashboard["paid_order_count"] == dashboard["paid_order_amount"] == 0
 
 
 def test_realtime_chat_and_like_duplicates_do_not_inflate_counts(
@@ -350,49 +374,28 @@ def test_realtime_order_item_duplicate_updates_one_projection_row(
 
 
 def test_bootstrap_creates_projection_and_only_runs_once(tmp_path: Path) -> None:
-    source_database = Database(
-        Settings(
-            _env_file=None,
-            admin_database_url=f"sqlite:///{(tmp_path / 'source.db').as_posix()}",
-        )
-    )
-    admin_database = Database(
+    database = Database(
         Settings(
             _env_file=None,
             admin_database_url=f"sqlite:///{(tmp_path / 'admin.db').as_posix()}",
         )
     )
-    seed_database(source_database, include_admin=False)
-
-    ddl = (BACKEND / "admin/sql/002_admin_realtime.sql").read_text(encoding="utf-8")
-    with admin_database.connect() as conn:
-        conn.connection.driver_connection.executescript(sqlite_schema(ddl))
-    assert initialize_projection(admin_database, source_database)
-    assert not initialize_projection(admin_database, source_database)
-    with admin_database.connect() as conn:
-        row = conn.execute(
-            text(
-                "SELECT product_count, broadcast_count, chat_count, like_count, "
-                "order_count FROM admin_realtime_metrics WHERE id = 1"
-            )
-        ).one()
-        initialized_at = conn.execute(
-            text("SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1")
-        ).scalar_one()
-    with source_database.connect() as conn:
-        source_metrics = conn.execute(
-            text(
-                "SELECT (SELECT COUNT(*) FROM products), "
-                "(SELECT COUNT(*) FROM broadcasts WHERE broadcast_type = 'live'), "
-                "(SELECT COUNT(*) FROM chat_messages), "
-                "(SELECT COALESCE(SUM(tap_count), 0) FROM broadcast_likes), "
-                "(SELECT COUNT(*) FROM orders)"
-            )
-        ).one()
-    assert tuple(row) == tuple(source_metrics)
-    assert initialized_at is not None
-    source_database.dispose()
-    admin_database.dispose()
+    seed_database(database)
+    assert initialize_projection(database)
+    with database.connect() as conn:
+        conn.execute(
+            text("UPDATE admin_realtime_metrics SET order_count = 7 WHERE id = 1")
+        )
+        conn.commit()
+    assert not initialize_projection(database)
+    with database.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT order_count FROM admin_realtime_metrics")
+            ).scalar_one()
+            == 7
+        )
+    database.dispose()
 
 
 def test_worker_commits_projection_before_replayed_kafka_offset(
@@ -410,7 +413,7 @@ def test_worker_commits_projection_before_replayed_kafka_offset(
             "body": "worker test",
             "sent_at": now,
             "created_at": now,
-            "updated_at": now,
+            "updated_at": 1_000_000,
         },
     }
     message = FakeKafkaMessage("enshora.live.chat.v1", 2, 99, value)
@@ -455,27 +458,110 @@ def test_deployment_health_color(color: str, monkeypatch: pytest.MonkeyPatch) ->
         }
 
 
-def test_separate_admin_and_source_databases(tmp_path: Path) -> None:
-    admin_url = f"sqlite:///{(tmp_path / 'admin.db').as_posix()}"
-    source_url = f"sqlite:///{(tmp_path / 'source.db').as_posix()}"
-    app = create_app(
+def test_admin_rejects_other_mariadb_schema() -> None:
+    with pytest.raises(ValueError, match="enshora_admin"):
         Settings(
-            _env_file=None,
-            admin_database_url=admin_url,
-            admin_source_database_url=source_url,
-            admin_signup_key=SIGNUP_KEY,
-            ADMIN_AUTH_SECRET_KEY=SIGNING_KEY,
-        )
+            _env_file=None, admin_database_url="mysql+pymysql://admin@db/enshora"
+        ).get_database_url()
+
+
+def test_list_snapshot_and_changes_without_source_database(client: TestClient) -> None:
+    signup(client)
+    headers = login(client)
+    database = client.app.state.database
+    product_topic = "enshora.catalog.product.v1"
+    broadcast_topic = "enshora.live.broadcast.v1"
+    order_topic = "enshora.commerce.order.v1"
+    with database.connect() as conn:
+        conn.execute(text("DELETE FROM admin_list_ready"))
+        conn.commit()
+    assert client.get("/api/admin/orders", headers=headers).status_code == 503
+    assert client.get("/api/admin/dashboard", headers=headers).status_code == 200
+
+    messages = [
+        list_message(
+            product_topic, 3, "enshora", "products", op="r", after=product_row(99)
+        ),
+        list_message(
+            product_topic,
+            5,
+            "enshora_user",
+            "products",
+            op="u",
+            after=product_row(1) | {"stock_qty": 5},
+        ),
+        list_message(
+            product_topic, 4, "enshora_user", "products", op="d", before={"id": 1}
+        ),
+        list_message(
+            product_topic, 6, "enshora_user", "products", op="d", before={"id": 2}
+        ),
+        list_message(
+            broadcast_topic,
+            1,
+            "enshora_live",
+            "broadcasts",
+            op="r",
+            after={
+                "id": 10,
+                "route_key": "a",
+                "channel_id": 1,
+                "title": "라이브",
+                "started_at": 1_000_000,
+                "ended_at": None,
+                "broadcast_type": "live",
+            },
+        ),
+        list_message(
+            broadcast_topic,
+            2,
+            "enshora_live",
+            "broadcasts",
+            op="r",
+            after={"id": 11, "broadcast_type": "replay"},
+        ),
+        list_message(
+            order_topic,
+            1,
+            "enshora_user",
+            "orders",
+            op="r",
+            after={
+                "id": 20,
+                "order_number": "TEST",
+                "status": "pending",
+                "total_amount": 1000,
+                "created_at": 0,
+                "paid_at": None,
+            },
+        ),
+    ]
+    for message in messages:
+        process_message(database, message, lists=True)
+        process_message(database, message, lists=True)
+
+    bad = list_message(
+        order_topic, 2, "enshora_user", "orders", op="u", after={"id": 20}
     )
-    ddl = (BACKEND / "admin/sql/001_admin_accounts.sql").read_text(encoding="utf-8")
-    ddl += (BACKEND / "admin/sql/002_admin_realtime.sql").read_text(encoding="utf-8")
-    with app.state.database.connect() as conn:
-        conn.connection.driver_connection.executescript(sqlite_schema(ddl))
-    seed_database(app.state.source_database, include_admin=False)
-    initialize_projection(app.state.database, app.state.source_database)
-    with TestClient(app) as api:
-        signup(api)
-        headers = login(api)
-        assert api.get("/api/admin/me", headers=headers).status_code == 200
-        for path in ("dashboard", "products", "broadcasts", "orders"):
-            assert api.get(f"/api/admin/{path}", headers=headers).status_code == 200
+    with pytest.raises(KeyError):
+        process_message(database, bad, lists=True)
+    with database.connect() as conn:
+        assert (
+            conn.execute(
+                text("SELECT last_offset FROM admin_list_offsets WHERE topic = :topic"),
+                {"topic": order_topic},
+            ).scalar_one()
+            == 1
+        )
+        conn.execute(text("INSERT INTO admin_list_ready (id) VALUES (1)"))
+        conn.commit()
+
+    def items(entity: str) -> list[dict]:
+        response = client.get(f"/api/admin/{entity}", headers=headers)
+        assert response.status_code == 200
+        return response.json()["items"]
+
+    assert items("products") == [product_row(1) | {"stock_qty": 5}]
+    assert items("broadcasts")[0]["started_at"] == "1970-01-01T00:00:01"
+    assert len(items("broadcasts")) == 1
+    assert items("orders")[0]["order_number"] == "TEST"

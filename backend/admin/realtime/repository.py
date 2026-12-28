@@ -28,7 +28,7 @@ TOPIC_HANDLERS = {
 
 def apply_event(conn: Connection, event: RealtimeEvent) -> bool:
     """Apply one event and advance its partition checkpoint atomically."""
-    if not _claim_offset(conn, event):
+    if not claim_offset(conn, event):
         return False
 
     if event.value is not None:
@@ -62,15 +62,14 @@ def apply_event(conn: Connection, event: RealtimeEvent) -> bool:
     return True
 
 
-def _claim_offset(conn: Connection, event: RealtimeEvent) -> bool:
-    statement = (
-        "INSERT OR IGNORE INTO admin_realtime_offsets "
-        if conn.dialect.name == "sqlite"
-        else "INSERT IGNORE INTO admin_realtime_offsets "
-    )
+def claim_offset(
+    conn: Connection, event: RealtimeEvent, *, lists: bool = False
+) -> bool:
+    table = "admin_list_offsets" if lists else "admin_realtime_offsets"
+    statement = "INSERT OR IGNORE" if conn.dialect.name == "sqlite" else "INSERT IGNORE"
     result = conn.execute(
         text(
-            statement
+            f"{statement} INTO {table} "
             + "(topic, partition_id, last_offset, event_time_ms) "
             + "VALUES (:topic, :partition_id, :offset, :event_time_ms)"
         ),
@@ -87,7 +86,7 @@ def _claim_offset(conn: Connection, event: RealtimeEvent) -> bool:
     lock = " FOR UPDATE" if conn.dialect.name != "sqlite" else ""
     row = conn.execute(
         text(
-            "SELECT last_offset FROM admin_realtime_offsets "
+            f"SELECT last_offset FROM {table} "
             "WHERE topic = :topic AND partition_id = :partition_id" + lock
         ),
         {"topic": event.topic, "partition_id": event.partition},
@@ -100,7 +99,7 @@ def _claim_offset(conn: Connection, event: RealtimeEvent) -> bool:
     )
     conn.execute(
         text(
-            "UPDATE admin_realtime_offsets SET last_offset = :offset, "
+            f"UPDATE {table} SET last_offset = :offset, "
             f"event_time_ms = :event_time_ms, processed_at = {timestamp} "
             "WHERE topic = :topic AND partition_id = :partition_id"
         ),

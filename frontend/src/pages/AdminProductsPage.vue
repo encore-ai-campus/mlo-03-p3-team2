@@ -2,12 +2,14 @@
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
-import { createProduct, fetchBroadcastList } from '../features/admin/api/console.js'
+import { createProduct, fetchBroadcastList, fetchProductChannels } from '../features/admin/api/console.js'
+import { readSession } from '../features/auth/data/session.js'
 import { useSession } from '../features/auth/hooks/useSession'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import { formatNumber } from '../shared/format.js'
 
 const broadcasts = ref([])
+const channels = ref([])
 const isLoading = ref(true)
 const error = ref('')
 const productKey = ref('')
@@ -28,13 +30,6 @@ const { user, syncSession } = useSession()
 const controller = new AbortController()
 onScopeDispose(() => controller.abort())
 
-const channels = computed(() => {
-  const byId = new Map()
-  for (const item of broadcasts.value) {
-    if (item.channel?.id && !byId.has(item.channel.id)) byId.set(item.channel.id, item.channel)
-  }
-  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, 'ko'))
-})
 const selectedChannel = computed(() => channels.value.find((item) => String(item.id) === channelId.value))
 const previewPrice = computed(() => {
   if (listPrice.value === '') return null
@@ -64,11 +59,12 @@ async function save() {
   try {
     await syncSession()
     controller.signal.throwIfAborted()
-    if (user.value?.role !== 'admin') {
+    const session = readSession()
+    if (user.value?.role !== 'admin' || !session) {
       await router.replace({ name: 'admin-login' })
       return
     }
-    saved.value = await createProduct(product, controller.signal)
+    saved.value = await createProduct(product, session.access_token, controller.signal)
   } catch (cause) {
     if (!controller.signal.aborted) {
       saveError.value = cause instanceof TypeError
@@ -97,12 +93,17 @@ function startNewProduct() {
 onMounted(async () => {
   isLoading.value = true
   try {
-    const pages = await Promise.all(['live', 'clip', 'replay'].map((type) => (
-      fetchBroadcastList(type, controller.signal)
-    )))
-    broadcasts.value = pages.flat()
-  } catch (cause) {
-    error.value = cause.message
+    const [channelResult, broadcastResult] = await Promise.allSettled([
+      fetchProductChannels(controller.signal),
+      fetchBroadcastList('live', controller.signal),
+    ])
+    if (controller.signal.aborted) return
+    if (channelResult.status === 'fulfilled') channels.value = channelResult.value
+    if (broadcastResult.status === 'fulfilled') broadcasts.value = broadcastResult.value
+    error.value = [channelResult, broadcastResult]
+      .filter(result => result.status === 'rejected')
+      .map(result => result.reason.message)
+      .join(' ')
   } finally {
     isLoading.value = false
   }
@@ -138,7 +139,7 @@ onMounted(async () => {
                 <option value="">{{ isLoading ? '채널 확인 중…' : '채널 선택' }}</option>
                 <option v-for="channel in channels" :key="channel.id" :value="String(channel.id)">{{ channel.name }}</option>
               </select>
-              <small v-if="!isLoading && !channels.length">방송 API에서 채널을 찾지 못했습니다.</small>
+              <small v-if="!isLoading && !channels.length">등록할 수 있는 상품 채널이 없습니다.</small>
             </label>
           </section>
 

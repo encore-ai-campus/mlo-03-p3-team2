@@ -4,7 +4,7 @@ from user.auth.dependencies import CurrentUser
 from user.db import Conn
 
 from . import repository
-from .schemas import Category, ChannelDetail, PopularKeyword
+from .schemas import Category, Channel, ChannelDetail, PopularKeyword
 
 router = APIRouter(tags=["카탈로그"])
 
@@ -17,6 +17,11 @@ def categories(conn: Conn) -> list[dict]:
 @router.get("/popular-keywords", response_model=list[PopularKeyword])
 def keywords(conn: Conn) -> list[dict]:
     return repository.keywords(conn)
+
+
+@router.get("/channels", response_model=list[Channel])
+def channels(conn: Conn) -> list[dict]:
+    return repository.channels(conn)
 
 
 @router.get("/channels/{channel_id}", response_model=ChannelDetail)

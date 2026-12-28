@@ -56,7 +56,7 @@
 | 도메인 | 라우터 파일 | 구현된 엔드포인트 |
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
-| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
+| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
 | 방송 | `backend/user/broadcast/router.py` | `GET /api/broadcasts`, `GET /api/broadcasts/{route_key}`, `POST /api/broadcasts/{route_key}/likes`, `GET /api/live/broadcasts/search` |
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 채팅 | `backend/user/chat/router.py` | `GET/POST /api/broadcasts/{route_key}/chat` |
@@ -115,7 +115,7 @@
 | --- | --- | --- |
 | 상품·방송·카탈로그 조회 | 비로그인 허용 | 유지 |
 | 채널 팔로우 · 좋아요 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` 로그인 필수 | 유지 |
-| 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`) | **인증 없음** | 관리자/판매자 권한 필수 여부 확정 필요 |
+| 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`) | **관리자 Bearer 토큰 필수** | User가 Admin `GET /api/admin/me`로 활성 관리자 여부를 확인한 뒤 User DB에 저장 |
 | 스튜디오 세션 제어 (`/api/studio/*`) | **인증 없음** | 송출자/관리자 인증 및 소유권 검증 여부 확정 필요 |
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 

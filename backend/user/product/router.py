@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from user.auth.dependencies import require_admin
 from user.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
@@ -23,11 +24,15 @@ def detail(product_id: int, conn: Conn) -> dict:
     return repository.detail(conn, product_id)
 
 
-@router.post("", response_model=Product, status_code=201)
+@router.post(
+    "", response_model=Product, status_code=201, dependencies=[Depends(require_admin)]
+)
 def create(product: ProductInput, conn: Conn) -> dict:
     return repository.save(conn, product)
 
 
-@router.put("/{product_id}", response_model=Product)
+@router.put(
+    "/{product_id}", response_model=Product, dependencies=[Depends(require_admin)]
+)
 def update(product_id: int, product: ProductInput, conn: Conn) -> dict:
     return repository.save(conn, product, product_id)

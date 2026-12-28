@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from sqlite3 import Connection
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -177,15 +178,69 @@ def test_product_not_found(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_cart_and_orders(member: TestClient) -> None:
-    data = {
+def product_payload() -> dict:
+    return {
         "product_key": "test",
         "name": "테스트",
         "channel_id": 1,
         "list_price": 2010,
         "discount_rate": 50,
     }
-    created = member.post("/api/products", json=data)
+
+
+def admin_lookup(request: httpx.Request) -> httpx.Response:
+    assert request.url.path == "/api/admin/me"
+    authorization = request.headers["Authorization"]
+    if authorization == "Bearer test-admin":
+        return httpx.Response(200, json={"role": "admin", "is_active": True})
+    if authorization == "Bearer inactive":
+        return httpx.Response(200, json={"role": "admin", "is_active": False})
+    if authorization == "Bearer unavailable":
+        return httpx.Response(503)
+    return httpx.Response(401)
+
+
+@pytest.fixture
+def admin_headers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[dict[str, str]]:
+    with httpx.Client(
+        base_url="https://admin.test/api/admin",
+        transport=httpx.MockTransport(admin_lookup),
+    ) as admin_api:
+        monkeypatch.setattr(client.app.state, "admin_api", admin_api)
+        yield {"Authorization": "Bearer test-admin"}
+
+
+def test_product_write_requires_admin(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    assert client.get("/api/channels").json()[0]["id"] > 0
+    for method, path in (("POST", "/api/products"), ("PUT", "/api/products/1")):
+        assert client.request(method, path, json=product_payload()).status_code == 401
+        result = client.request(
+            method,
+            path,
+            json=product_payload(),
+            headers={"Authorization": "Bearer member"},
+        )
+        assert result.status_code == 401
+    for token, expected in (("inactive", 403), ("unavailable", 503)):
+        denied = client.post(
+            "/api/products",
+            json=product_payload(),
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert denied.status_code == expected
+    created = client.post(
+        "/api/products", json=product_payload(), headers=admin_headers
+    )
+    assert created.status_code == 201
+
+
+def test_cart_and_orders(member: TestClient, admin_headers: dict[str, str]) -> None:
+    data = product_payload()
+    created = member.post("/api/products", json=data, headers=admin_headers)
     assert created.status_code == 201
     product = created.json()
     assert product["sale_price"] == 1010
@@ -210,7 +265,9 @@ def test_cart_and_orders(member: TestClient) -> None:
     assert member.get("/api/cart").json()["items"] == []
     assert member.post("/api/orders").status_code == 400
     updated = member.put(
-        f"/api/products/{product['id']}", json={**data, "list_price": 9000}
+        f"/api/products/{product['id']}",
+        json={**data, "list_price": 9000},
+        headers=admin_headers,
     )
     assert updated.json()["sale_price"] == 4500
     orders = member.get("/api/orders").json()

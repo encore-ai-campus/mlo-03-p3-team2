@@ -2,11 +2,18 @@
 -- 실행기는 첫 SQL 오류에서 중단하고 연결을 종료해야 합니다.
 START TRANSACTION;
 
+-- 기존 관리자 계정의 User 전환을 막습니다. 발견 시 이관을 중단합니다.
+CREATE TEMPORARY TABLE user_import_role_guard (
+    allowed INT NOT NULL CHECK (allowed = 1)
+);
+INSERT INTO user_import_role_guard (allowed)
+SELECT   CASE WHEN EXISTS (SELECT 1 FROM enshora.users WHERE BINARY role <> 'user') THEN 0 ELSE 1 END;
+DROP TEMPORARY TABLE user_import_role_guard;
+
 INSERT INTO users (id
        , login_id
        , email
        , password_hash
-       , role
        , is_active
        , created_at
        , updated_at)
@@ -14,7 +21,6 @@ SELECT   id
        , login_id
        , email
        , password_hash
-       , role
        , is_active
        , created_at
        , updated_at

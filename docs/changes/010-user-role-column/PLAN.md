@@ -1,6 +1,6 @@
 # User의 role 컬럼 제거 — PLAN
 
-- 위험도 R3 · 담당 전희정 · 상태 초안, 작업자 승인 대기
+- 위험도 R3 · 담당 전희정 · 상태 [구현·운영 스키마 적용 완료](REVIEW.md), 코드 배포 대기
 - 범위는 `enshora_user.users.role`과 이를 읽고 쓰는 User 코드다. [007 전용 DB](../007-msa-user-service/PLAN.md)의 Admin·Live 서비스 경계를 따르며, Live와 Admin의 코드·DB는 유지한다.
 
 ## 변경 계약

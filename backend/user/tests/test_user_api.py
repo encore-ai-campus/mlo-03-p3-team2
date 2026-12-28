@@ -1,9 +1,11 @@
 import re
 from collections.abc import Iterator
 from contextlib import closing
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from sqlite3 import Connection, connect
+from sqlite3 import Connection, IntegrityError, connect
 
+import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
@@ -87,6 +89,8 @@ def test_schema_and_seed(client: TestClient) -> None:
     assert "unit_price_snapshot" not in DDL
     assert "INSERT INTO" not in DDL
     with client.app.state.database.connect() as conn:
+        columns = conn.exec_driver_sql("PRAGMA table_info(users)").all()
+        assert all(column[1] != "role" for column in columns)
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
         assert (
             conn.exec_driver_sql(
@@ -99,7 +103,14 @@ def test_schema_and_seed(client: TestClient) -> None:
 def test_optional_import_preserves_ids_and_order_snapshot() -> None:
     old_ddl = (SQL / "001_schema.sql").read_text(encoding="utf8")
     seed = (SQL / "002_demo_seed.sql").read_text(encoding="utf8")
-    migration = (SQL / "005_import_user.sql").read_text(encoding="utf8")
+    migration = (
+        (SQL / "005_import_user.sql")
+        .read_text(encoding="utf8")
+        .replace("START TRANSACTION;", "BEGIN;")
+        .replace("DROP TEMPORARY TABLE", "DROP TABLE")
+        .replace("BINARY role", "role")
+        .replace("enshora.", "migration_source.")
+    )
     with closing(connect(":memory:")) as db:
         db.executescript(
             "PRAGMA foreign_keys=ON; ATTACH ':memory:' AS migration_source;"
@@ -120,11 +131,13 @@ def test_optional_import_preserves_ids_and_order_snapshot() -> None:
                 (id, order_id, product_id, source_broadcast_id, product_name_snapshot, list_price_snapshot, quantity)
             VALUES (89, 77, 1, 101, '이전 상품명', 4100, 1);
         """)
-        db.executescript(
-            migration.replace("START TRANSACTION;", "BEGIN;").replace(
-                "enshora.", "migration_source."
-            )
-        )
+        db.execute("UPDATE migration_source.users SET role = 'admin' WHERE id = 17")
+        with pytest.raises(IntegrityError):
+            db.executescript(migration)
+        db.rollback()
+        assert db.execute("SELECT COUNT(*) FROM users").fetchone() == (0,)
+        db.execute("UPDATE migration_source.users SET role = 'user' WHERE id = 17")
+        db.executescript(migration)
         for name in (
             "users",
             "categories",
@@ -137,10 +150,12 @@ def test_optional_import_preserves_ids_and_order_snapshot() -> None:
             "order_items",
             "popular_keywords",
         ):
+            columns = [column[1] for column in db.execute(f"PRAGMA table_info({name})")]
+            projection = ", ".join(columns)
             assert (
-                db.execute(f"SELECT * FROM {name} ORDER BY id").fetchall()
+                db.execute(f"SELECT {projection} FROM {name} ORDER BY id").fetchall()
                 == db.execute(
-                    f"SELECT * FROM migration_source.{name} ORDER BY id"
+                    f"SELECT {projection} FROM migration_source.{name} ORDER BY id"
                 ).fetchall()
             )
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
@@ -175,6 +190,64 @@ def test_auth_and_catalog(member: TestClient) -> None:
     for _ in range(2):
         assert member.post(channel + "/follow").json()["follower_count"] == 1
     assert member.delete(channel + "/follow").json()["follower_count"] == 0
+
+
+@pytest.mark.parametrize("has_legacy_column", [True, False])
+def test_user_role_contract(client: TestClient, has_legacy_column: bool) -> None:
+    if has_legacy_column:
+        with client.app.state.database.connect() as conn, conn.begin():
+            conn.exec_driver_sql(
+                "ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'user'"
+            )
+    credentials = {"login_id": "role-test", "password": "test-password"}
+    account = client.post(
+        "/api/signup", json=credentials | {"email": "role@example.org"}
+    )
+    assert account.status_code == 201
+    assert account.json()["role"] == "user"
+    account_id = account.json()["id"]
+    logged_in = client.post("/api/login", json=credentials).json()
+    assert logged_in["user"]["role"] == "user"
+
+    settings = client.app.state.settings
+    key = settings.auth_secret_key.get_secret_value()
+    issued = jwt.decode(
+        logged_in["access_token"],
+        key,
+        algorithms=["HS256"],
+        issuer=settings.auth_token_issuer,
+        audience=settings.auth_token_audience,
+    )
+    assert issued["role"] == "user"
+    now = datetime.now(UTC)
+    old_claims = {
+        "sub": str(account_id),
+        "role": "user",
+        "iat": now - timedelta(minutes=1),
+        "exp": now + timedelta(minutes=20),
+        "iss": settings.auth_token_issuer,
+        "aud": settings.auth_token_audience,
+    }
+    old_token = jwt.encode(old_claims, key, algorithm="HS256")
+    for token in (old_token, logged_in["access_token"]):
+        result = client.get("/api/me", headers={"Authorization": f"Bearer {token}"})
+        assert result.status_code == 200
+        assert result.json()["role"] == "user"
+    denied = jwt.encode(old_claims | {"role": "admin"}, key, algorithm="HS256")
+    assert (
+        client.get("/api/me", headers={"Authorization": f"Bearer {denied}"}).status_code
+        == 401
+    )
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            "UPDATE users SET is_active = 0 WHERE id = ?", (account_id,)
+        )
+    assert (
+        client.get(
+            "/api/me", headers={"Authorization": f"Bearer {old_token}"}
+        ).status_code
+        == 401
+    )
 
 
 def test_guest(client: TestClient) -> None:

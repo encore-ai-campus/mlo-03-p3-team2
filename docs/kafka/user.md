@@ -45,7 +45,7 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 > **왜 `broadcast_catalog` 조회본을 두나요?**
 > User는 로컬 조회본에서 방송 제목·`route_key`·상품 연결을 읽습니다. 연결 CDC의 Kafka 키는 방송 ID이며, 조회본 행은 이벤트 본문의 연결 ID로 식별합니다.
 
-- `backend/`에서 `python -m user.sync.broadcast_catalog`로 조회본 워커를 실행합니다. 기존 데이터가 있고 Kafka 보존 기간만으로 재구성이 어려우면 Live 쓰기를 잠시 멈추고 CDC가 최신 위치에 도달한 것을 확인합니다. [초기 조회본 SQL](../../backend/user/sql/006_bootstrap_live_catalog.sql)을 적용하고 해당 시점에 캡처한 토픽·파티션의 다음 오프셋으로 새 그룹을 초기화한 뒤 재개합니다.
+- `backend/`에서 `python -m user.sync.broadcast_catalog`로 조회본 워커를 실행합니다. 기존 데이터가 있고 Kafka 보존 기간만으로 재구성이 어려우면 Live 쓰기를 잠시 멈추고 CDC가 최신 위치에 도달한 것을 확인합니다. [초기 조회본 SQL](../../backend/user/sql/005_bootstrap_live_catalog.sql)을 적용하고 해당 시점에 캡처한 토픽·파티션의 다음 오프셋으로 새 그룹을 초기화한 뒤 재개합니다.
 
 ---
 

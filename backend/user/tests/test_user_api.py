@@ -1,9 +1,8 @@
 import re
 from collections.abc import Iterator
-from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from sqlite3 import Connection, IntegrityError, connect
+from sqlite3 import Connection
 
 import jwt
 import pytest
@@ -98,67 +97,6 @@ def test_schema_and_seed(client: TestClient) -> None:
             ).scalar()
             == 4
         )
-
-
-def test_optional_import_preserves_ids_and_order_snapshot() -> None:
-    old_ddl = (SQL / "001_schema.sql").read_text(encoding="utf8")
-    seed = (SQL / "002_demo_seed.sql").read_text(encoding="utf8")
-    migration = (
-        (SQL / "005_import_user.sql")
-        .read_text(encoding="utf8")
-        .replace("START TRANSACTION;", "BEGIN;")
-        .replace("DROP TEMPORARY TABLE", "DROP TABLE")
-        .replace("BINARY role", "role")
-        .replace("enshora.", "migration_source.")
-    )
-    with closing(connect(":memory:")) as db:
-        db.executescript(
-            "PRAGMA foreign_keys=ON; ATTACH ':memory:' AS migration_source;"
-            + sqlite_schema(old_ddl).replace(
-                "CREATE TABLE ", "CREATE TABLE migration_source."
-            )
-            + seed.split("START TRANSACTION;")[1]
-            .replace("INSERT INTO ", "INSERT INTO migration_source.")
-            .replace("COMMIT;", "")
-            + sqlite_schema(DDL)
-        )
-        db.executescript("""
-            INSERT INTO migration_source.users (id, login_id, email, password_hash)
-            VALUES (17, 'migration-reader', 'migration@example.org', 'fixture');
-            INSERT INTO migration_source.orders (id, order_number, user_id, total_amount)
-            VALUES (77, 'migration-order', 17, 4100);
-            INSERT INTO migration_source.order_items
-                (id, order_id, product_id, source_broadcast_id, product_name_snapshot, list_price_snapshot, quantity)
-            VALUES (89, 77, 1, 101, '이전 상품명', 4100, 1);
-        """)
-        db.execute("UPDATE migration_source.users SET role = 'admin' WHERE id = 17")
-        with pytest.raises(IntegrityError):
-            db.executescript(migration)
-        db.rollback()
-        assert db.execute("SELECT COUNT(*) FROM users").fetchone() == (0,)
-        db.execute("UPDATE migration_source.users SET role = 'user' WHERE id = 17")
-        db.executescript(migration)
-        for name in (
-            "users",
-            "categories",
-            "channels",
-            "channel_follows",
-            "products",
-            "carts",
-            "cart_items",
-            "orders",
-            "order_items",
-            "popular_keywords",
-        ):
-            columns = [column[1] for column in db.execute(f"PRAGMA table_info({name})")]
-            projection = ", ".join(columns)
-            assert (
-                db.execute(f"SELECT {projection} FROM {name} ORDER BY id").fetchall()
-                == db.execute(
-                    f"SELECT {projection} FROM migration_source.{name} ORDER BY id"
-                ).fetchall()
-            )
-        assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 
 
 @pytest.fixture

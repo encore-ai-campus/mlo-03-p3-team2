@@ -12,7 +12,7 @@
 ## 1. 기준 버전과 출발점
 
 - **기준 브랜치**: `v2` (운영 머지·자동 배포 기준 브랜치는 `main`)
-- **User DB 기준선**: [003_user_schema.sql](backend/user/sql/003_user_schema.sql) (`enshora_user` 원본 10개, 방송 조회본 2개). [001_schema.sql](backend/user/sql/001_schema.sql)은 기존 공유 DB 이관 기준입니다.
+- **User DB 기준선**: [003_user_schema.sql](backend/user/sql/003_user_schema.sql) (`enshora_user` 원본 10개, 방송 조회본 2개)으로 시작하며 공용 `enshora`의 데이터를 이관하지 않습니다. [001_schema.sql](backend/user/sql/001_schema.sql)은 기존 공유 DB의 호환 테스트 기준입니다.
 - **레거시(`v1`) 종료 선언**: 과거 `v1`의 6테이블 구조(`live_products`, `live_broadcasts`, `live_videos`, `short_videos`)와 `v1` 기반 이관 스크립트([scripts/db/002_migrate_legacy_enshora.sql](scripts/db/002_migrate_legacy_enshora.sql))는 **더 이상 기준이 아닙니다**. 향후 4개 논리 DB 분리는 **현재 `v2` 16개 테이블에서 직접 설계·분리**합니다.
 
 ---

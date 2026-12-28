@@ -15,7 +15,7 @@
 - 배포된 User 서비스의 DB 연결·권한은 `enshora_user`로 제한한다. 개발 통합 검증도 독립 테스트 DB에서 진행한다. 공용 `enshora`에 연결하는 중간 배포나 자동 폴백은 사용하지 않는다.
 - 방송 원본 6개는 Live 소유로 유지한다. `cart_items.source_broadcast_id`·`order_items.source_broadcast_id`는 새 주문·장바구니에서 현재 Live의 숫자 ID를 논리 참조하고 서비스 간 FK를 제거한다. 과거 장바구니·주문 행은 가져오지 않는다. User 내부 FK와 가격·재고 트랜잭션은 유지한다.
 - `broadcast_catalog`·`broadcast_product_catalog`은 방송과 연결의 읽기 전용 복사본이다. Live CDC의 방송과 연결 이벤트를 기존 토픽에서 받아, 연결은 Kafka 키인 방송 ID와 별개로 행 ID로 식별한다. 삭제·재처리를 처리하고 DB 저장 후 오프셋을 커밋한다.
-- 새 DB의 초기 기준정보(채널·카테고리)는 별도 등록하며 이미 새 DB에서 만든 기준정보는 재사용한다. 운영에서 개발용 데모 시드·`005_import_user.sql`·`007_verify_user_import.sql`은 실행하지 않는다. 조회본은 새 Live 원본과 초기 CDC 위치를 맞춘다. Video 조회본은 User API에서 실제로 필요한 계약이 확인되는 경우 추가한다.
+- 새 DB의 초기 기준정보(채널·카테고리)는 별도 등록하며 이미 새 DB에서 만든 기준정보는 재사용한다. 개발용 데모 시드는 격리 테스트에 사용한다. 공용 DB 이관·시퀀스 대조 SQL과 해당 회귀 테스트를 제거한다. Live 조회본 초기 적재가 필요한 경우 [초기 적재 SQL](../../../backend/user/sql/005_bootstrap_live_catalog.sql)로 새 Live 원본과 초기 CDC 위치를 맞춘다. Video 조회본은 User API에서 실제로 필요한 계약이 확인되는 경우 추가한다.
 - 상품·주문·주문상품 CDC 발행을 `enshora_user`로 옮긴다. 기존 토픽·키·스키마를 유지하고 새 DB 쓰기 전에 기존 발행 범위와 신규 소스가 겹치지 않도록 확인한다. 새 ID가 과거 ID와 우연히 겹칠 수 있으므로 기존 Kafka 이벤트·오프셋·MongoDB/ES 문서·Admin 집계가 신규 데이터와 섞이지 않는 초기화/전환 경계를 팀과 확정하고 검증한다. 기존 데이터 삭제나 토픽 초기화는 이 계획으로 실행하지 않는다. Live 상품 조회본, Admin 집계, MongoDB·Elasticsearch 소비를 함께 검증한다.
 - 크롤러는 [008 개정 계약](../008-crawler-user-api/PLAN.md)에 따라 User 상품 API와 Live 방송 연결 API를 사용한다. 일반 적재 및 이미지 조회·갱신에 DB 접속이 필요 없어야 한다.
 

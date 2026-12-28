@@ -13,10 +13,11 @@ SELECT_BROADCAST = """
            , ch.name
            , ch.avatar_url
            , ch.avatar_emoji
+           , ch.follower_count
     FROM     broadcasts b
-    JOIN     categories c
+    JOIN     category_catalog c
     ON       c.id  = b.category_id
-    JOIN     channels ch
+    JOIN     channel_catalog ch
     ON       ch.id = b.channel_id
 """
 
@@ -53,12 +54,7 @@ def broadcasts(
     }
     items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
     for item in items:
-        item["channel"] = {
-            "id": item["channel_id"],
-            "name": item["name"],
-            "avatar_url": item["avatar_url"],
-            "avatar_emoji": item["avatar_emoji"],
-        }
+        item["channel"] = channel(item)
     attach_tags(conn, items)
     attach_products(conn, items, False)
     return items
@@ -92,9 +88,10 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
                , bp.display_order
                , p.*
         FROM     broadcast_products bp
-        JOIN     products p
+        JOIN     product_catalog p
         ON       p.id            = bp.product_id
         WHERE    bp.broadcast_id IN :ids
+        AND      p.is_deleted     = 0
         AND      (:include_all OR bp.display_order = 0)
         ORDER BY bp.display_order
     """
@@ -108,20 +105,14 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
             item["representative_product"] = product
 
 
-def channel(conn: Connection, channel_id: int) -> dict:
-    row = (
-        conn.execute(text("SELECT * FROM channels WHERE id = :id"), {"id": channel_id})
-        .mappings()
-        .first()
-    )
-    if row is None:
-        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
-    result = dict(row)
-    result["follower_count"] = conn.execute(
-        text("SELECT COUNT(*) FROM channel_follows WHERE channel_id = :id"),
-        {"id": channel_id},
-    ).scalar()
-    return result
+def channel(item: dict) -> dict:
+    return {
+        "id": item["channel_id"],
+        "name": item["name"],
+        "avatar_url": item["avatar_url"],
+        "avatar_emoji": item["avatar_emoji"],
+        "follower_count": item["follower_count"],
+    }
 
 
 def detail(conn: Connection, route_key: str) -> dict:
@@ -136,7 +127,7 @@ def detail(conn: Connection, route_key: str) -> dict:
     if row is None:
         raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
     item = dict(row)
-    item["channel"] = channel(conn, item["channel_id"])
+    item["channel"] = channel(item)
     attach_tags(conn, [item])
     attach_products(conn, [item], True)
     item["like_count"] = like_count(conn, item["id"])
@@ -208,6 +199,18 @@ def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:
 
 
 def create(conn: Connection, payload: BroadcastCreate) -> dict:
+    exists = conn.execute(
+        text("""
+            SELECT   1
+            FROM     channel_catalog ch
+            JOIN     category_catalog c
+            ON       c.id  = :category_id
+            WHERE    ch.id = :channel_id
+        """),
+        payload.model_dump(),
+    ).scalar()
+    if not exists:
+        raise AppError(409, "DATA_CONFLICT", "채널 또는 카테고리를 확인해 주세요.")
     route_key = uuid4().hex
     conn.execute(
         text("""

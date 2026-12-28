@@ -1,5 +1,6 @@
 from sqlalchemy import Connection, text
 
+from live.auth.dependencies import Member
 from live.broadcast.repository import broadcast_id
 from live.errors import AppError
 
@@ -10,7 +11,7 @@ MESSAGES = """
            , m.sent_at
            , u.login_id
     FROM     chat_messages m
-    JOIN     users u
+    JOIN     chat_authors u
     ON       u.id = m.user_id
 """
 
@@ -29,7 +30,15 @@ def recent(conn: Connection, route_key: str) -> list[dict]:
     return [dict(row) for row in conn.execute(text(sql), {"id": room}).mappings()][::-1]
 
 
-def send(conn: Connection, room: int, user_id: int, body: str) -> dict:
+def send(conn: Connection, room: int, user: Member, body: str) -> dict:
+    conn.execute(
+        text("""
+            INSERT INTO chat_authors (id, login_id)
+            VALUES      (:id, :login_id)
+            ON DUPLICATE KEY UPDATE login_id = :login_id
+        """),
+        {"id": user.id, "login_id": user.login_id},
+    )
     result = conn.execute(
         text("""
             INSERT INTO chat_messages (broadcast_id
@@ -41,7 +50,7 @@ def send(conn: Connection, room: int, user_id: int, body: str) -> dict:
                        , :body
                         )
         """),
-        {"id": room, "user": user_id, "body": body},
+        {"id": room, "user": user.id, "body": body},
     )
     row = (
         conn.execute(

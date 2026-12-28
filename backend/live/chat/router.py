@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
 
-from live.auth.dependencies import CurrentUser, authenticate
+from live.auth.dependencies import CurrentUser, Member, authenticate
 from live.broadcast.repository import broadcast_id
 from live.db import Conn, Database, require_writable
 from live.errors import AppError
@@ -21,11 +21,11 @@ class Room:
         self.lock = asyncio.Lock()
 
     async def publish(
-        self, db: Database, room_id: int, user_id: int, body: str
+        self, db: Database, room_id: int, user: Member, body: str
     ) -> Message:
         # 단일 워커에서 같은 방송의 저장 순서와 전송 순서를 맞춘다.
         async with self.lock:
-            message = await run_in_threadpool(save_message, db, room_id, user_id, body)
+            message = await run_in_threadpool(save_message, db, room_id, user, body)
             event = {"type": "message", **message.model_dump(mode="json")}
             for client in self.clients.copy():
                 try:
@@ -35,9 +35,9 @@ class Room:
             return message
 
 
-def save_message(db: Database, room_id: int, user_id: int, body: str) -> Message:
+def save_message(db: Database, room_id: int, user: Member, body: str) -> Message:
     with db.connect() as conn:
-        return Message.model_validate(repository.send(conn, room_id, user_id, body))
+        return Message.model_validate(repository.send(conn, room_id, user, body))
 
 
 @router.get("", response_model=list[Message])
@@ -71,7 +71,7 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
     try:
         token = Join.model_validate_json(await websocket.receive_text()).access_token
         if token is not None:
-            await run_in_threadpool(authenticate, db, token)
+            await run_in_threadpool(authenticate, state, token)
         room_id = await run_in_threadpool(get_room_id, db, route_key)
         can_send = token is not None and not db.settings.db_read_only
         await websocket.send_json({"type": "ready", "can_send": can_send})
@@ -84,8 +84,8 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
                     await websocket.close(code=1008)
                     return
                 message = MessageInput.model_validate_json(raw)
-                user_id = await run_in_threadpool(authenticate, db, token)
-                await room.publish(db, room_id, user_id, message.body)
+                user = await run_in_threadpool(authenticate, state, token)
+                await room.publish(db, room_id, user, message.body)
         finally:
             room.clients.discard(websocket)
             if not room.clients and state.rooms.get(room_id) is room:

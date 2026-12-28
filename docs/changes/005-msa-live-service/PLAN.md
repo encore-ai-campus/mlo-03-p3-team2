@@ -1,6 +1,6 @@
 # 005 Live 서비스 분리와 MediaMTX 연동 계획
 
-- R3 · 이세훈 · [Phase 1 구현·검증 완료](REVIEW.md). Phase 2 이후는 미착수이며 운영 DB 변경은 실행·복구 절차 확인 후 별도 승인(R4).
+- R3 · 이세훈 · [Phase 2 DB·CDC 실서버 검증 완료](REVIEW.md). 운영 DB 생성·권한·스키마 적용과 테스트 4건 정리는 작업자 승인 후 진행했다. 운영 쓰기 인계는 대기 중이다.
 - [MSA 전환 가이드](../MSA-MIGRATION-GUIDE.md)와 [004 검증 결과](../004-msa-video-service/REVIEW.md)를 따른다. 005·006 완료 후 007에서 User 원본을 정리한다.
 - `backend/user/`, 기존 `enshora` DB, `infra/jenkins/backend/Jenkinsfile`, `enshora-mariadb-source`는 변경하지 않는다. 서비스 간 Python import를 금지한다.
 
@@ -16,7 +16,7 @@
 - `.162` PC의 MariaDB VM(`.169`)에 `enshora_live`만 생성한다. `backend/live/sql/001_schema.sql`에서 서비스 간 FK를 논리 ID로 바꾼다.
 - `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `chat_messages`, `studio_sessions`의 PK·경로 키를 보존하고 건수·체크섬을 대조한다.
 - `KAFKA_BOOTSTRAP_SERVERS=192.168.0.180:9092`. `enshora-live-product-catalog-v1` 그룹으로 `enshora.catalog.product.v1`을 구독해 `product_catalog`를 갱신한다.
-- 전환 전 채널·카테고리·채팅 표시명 조회 방식을 정하고 User 상품 상세에서 방송 연결을 확인한다. 회원 원본은 CDC에서 제외한다.
+- 채널·카테고리는 이관 SQL로 갱신하고 채팅 표시명은 User `/api/me`에서 확인한다. 회원 원본은 CDC에서 제외하고 User 상품 상세의 방송 연결을 확인한다.
 - [Live Kafka 계약](../../kafka/live.md)에 따라 `enshora-live-mariadb-source`에 고유 `database.server.id`, `ByLogicalTableRouter`, `key.enforce.uniqueness=false`를 적용한다.
 - **AC-02** `(source_partition, source_offset)`으로 중복·역전을 방지하고 삭제·Tombstone은 `is_deleted=1`과 위치를 저장한다. 자동 커밋을 끄고 DB 커밋 성공 후에만 오프셋을 커밋한다.
 

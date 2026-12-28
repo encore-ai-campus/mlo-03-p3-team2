@@ -24,7 +24,7 @@
 | 이용자 핵심 API (`user:8000`) | 7개 도메인 29개 API 구현 ([application.py](backend/user/application.py)) | `구현` | `user` 핵심 도메인 유지, `admin`/`video`/`live` 책임 점진 이관 |
 | 관리자 API (`admin:8100`) | `/health`, `/api/health`만 존재 ([admin/main.py](backend/admin/main.py)) | `스타터` | 관리자 인증·계정·대시보드 집계 API |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
-| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 공유 DB 조회 전용 ([live/application.py](backend/live/application.py)) | `구현` | `enshora_live` 분리와 MediaMTX 연동 |
+| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` | 쓰기 인계와 MediaMTX 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | 단일 `enshora` DB 16테이블 ([001_schema.sql](backend/user/sql/001_schema.sql)) | `구현` | 동일 MariaDB 내 4개 논리 DB(`enshora_user`/`admin`/`video`/`live`)로 `v2` 기준 분리 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
@@ -43,7 +43,7 @@
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 29개 API 운영 구현 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | 스타터 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
-| `backend/live/` | `8000` | `.163` PC의 신규 MediaMTX VM 예정(IP 미정) | Phase 1 단독 실행 검증 | 방송 상태·MediaMTX 연동, 채팅 |
+| `backend/live/` | `8000` | `.163` PC의 신규 MediaMTX VM 예정(IP 미정) | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
 
 - 저장소의 [HAProxy 설정](infra/haproxy/haproxy.cfg)은 Video 경로를 먼저 분기합니다. Live 전용 분기 전까지 `/api/live/broadcasts/search`는 User가 처리합니다.
 
@@ -65,15 +65,23 @@
 
 ---
 
-### 4.1. Live 독립 API 계약 ([005 Phase 1](docs/changes/005-msa-live-service/PLAN.md))
+### 4.1. Live 독립 API 계약 ([005 Phase 2](docs/changes/005-msa-live-service/PLAN.md))
 
-- Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 공유 DB에서는 기본값 `DB_READ_ONLY=true`로 쓰기 요청에 503을 반환합니다.
+- Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
 - `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회하며 실제 송출 여부와 동시 시청자 수는 MediaMTX 연동 범위입니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를 알리고, `{body}` 저장 후 같은 방송에 `message` 이벤트를 전송합니다. 단일 워커 기준입니다.
 - `/api/live/studio/*`는 위 User 스튜디오의 경로와 세션 동작을 유지합니다. 방송 생성과 세션 제어에는 별도 인증을 추가하지 않았습니다. 송출 권한과 실제 영상 연결은 후속 작업입니다.
+
+### 4.2. Live 데이터 계약
+- [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 기존 User가 아직 운영 쓰기를 담당합니다.
+- Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요를 발행합니다. 기존 User 소스와 같은 토픽을 사용하므로 두 서비스에서 동일 업무를 동시에 쓰지 않습니다.
+- [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v1`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
+- 채널·카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `channel_catalog`·`category_catalog`를 채웁니다. 변경 시 재실행해야 하며 팔로워 수는 마지막 갱신 시점의 값입니다.
+- Live JWT 검증 후 기존 User `GET /api/me`로 계정 상태와 표시명을 확인합니다. `chat_authors`는 채팅 작성자의 ID와 표시명만 저장하며 CDC에서 제외합니다.
+- 기존 User 상품 상세는 원본 방송 연결을 조회합니다. Live 전용 DB의 신규 상품 연결은 User 조회본 연동 전까지 자동으로 반영되지 않습니다.
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
@@ -92,8 +100,8 @@
 | 회원 · 계정 | `users` | `enshora_user` (관리자 계정은 `enshora_admin` 분리 검토) |
 | 카탈로그 · 검색어 | `categories`, `channels`, `channel_follows`, `popular_keywords` | `enshora_user` |
 | 상품 | `products` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
-| 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` / `enshora_video` / `enshora_user` 경계 확정 필요 |
-| 채팅 | `chat_messages` | `enshora_live` 또는 파이프라인 저장소 검토 |
+| 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` (영상 자산은 Video 소유) |
+| 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
 - **주의**: [scripts/crawlers/storage.py](scripts/crawlers/storage.py)가 `products`와 `broadcast_products`를 직접 읽고 씁니다. 상품·방송 연결 테이블을 변경할 때는 크롤러 테스트도 반드시 함께 검증해야 합니다.

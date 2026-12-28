@@ -57,4 +57,4 @@ def detail(route_key: str, conn: Conn) -> dict:
     "/{route_key}/likes", response_model=Likes, dependencies=[Depends(require_writable)]
 )
 def like(route_key: str, user: CurrentUser, conn: Conn) -> Likes:
-    return Likes(like_count=repository.like(conn, route_key, user))
+    return Likes(like_count=repository.like(conn, route_key, user.id))

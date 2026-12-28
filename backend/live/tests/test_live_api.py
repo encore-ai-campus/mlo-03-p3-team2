@@ -1,3 +1,4 @@
+from unittest.mock import MagicMock
 from uuid import UUID
 
 import pytest
@@ -75,7 +76,7 @@ def test_create(client: TestClient) -> None:
     ]
 
 
-def test_like_auth(client: TestClient, token: str) -> None:
+def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
     path = BASE + "/101/likes"
     assert client.post(path).status_code == 401
     client.headers["Authorization"] = "Bearer invalid"
@@ -84,8 +85,7 @@ def test_like_auth(client: TestClient, token: str) -> None:
     for count in (1, 2):
         assert client.post(path).json() == {"like_count": count}
     assert client.get(BASE + "/101").json()["like_count"] == 2
-    with client.app.state.database.connect() as conn:
-        conn.exec_driver_sql("UPDATE users SET is_active = 0 WHERE id = 1")
+    user_api.return_value.status_code = 401
     assert client.post(path).status_code == 401
 
 
@@ -167,12 +167,13 @@ def test_guest_cannot_send(client: TestClient) -> None:
     assert client.get(CHAT).json() == []
 
 
-def test_chat_rechecks_inactive_user(client: TestClient, token: str) -> None:
+def test_chat_rechecks_inactive_user(
+    client: TestClient, token: str, user_api: MagicMock
+) -> None:
     with client.websocket_connect(CHAT) as ws:
         ws.send_json({"access_token": token})
         assert ws.receive_json()["can_send"]
-        with client.app.state.database.connect() as conn:
-            conn.exec_driver_sql("UPDATE users SET is_active = 0 WHERE id = 1")
+        user_api.return_value.status_code = 401
         ws.send_json({"body": "계정 비활성화 이후"})
         with pytest.raises(WebSocketDisconnect) as error:
             ws.receive_json()

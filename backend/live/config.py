@@ -24,11 +24,16 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)
-    db_name: str | None = None
+    db_name: str = "enshora_live"
     db_user: str | None = None
     db_password: SecretStr | None = None
 
-    # 공유 DB를 사용하는 동안 쓰기는 테스트 DB에서만 검증한다.
+    kafka_bootstrap_servers: str = "192.168.0.180:9092"
+    kafka_product_topic: str = "enshora.catalog.product.v1"
+    kafka_product_group_id: str = "enshora-live-product-catalog-v1"
+    user_api_base_url: str = "http://127.0.0.1:8000/api"
+
+    # 운영 쓰기 인계 전에는 API에서 조회만 허용한다.
     db_read_only: bool = True
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
     auth_token_issuer: str = "enshora-api"

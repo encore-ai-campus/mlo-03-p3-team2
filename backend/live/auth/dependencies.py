@@ -1,13 +1,13 @@
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
+import httpx
 import jwt
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
-from sqlalchemy import text
+from starlette.datastructures import State
 
 from live.config import Settings
-from live.db import Database
 from live.errors import AppError
 
 
@@ -51,15 +51,29 @@ def read_access_token(token: str, settings: Settings) -> tuple[int, str]:
         ) from exc
 
 
-def authenticate(db: Database, token: str) -> int:
-    user_id, role = read_access_token(token, db.settings)
-    with db.connect() as conn:
-        row = conn.execute(
-            text("SELECT role, is_active FROM users WHERE id = :id"), {"id": user_id}
-        ).first()
-    if row is None or not row.is_active or row.role != role:
-        raise AppError(401, "INVALID_TOKEN", "유효한 로그인 정보가 필요합니다.")
-    return user_id
+class Member(NamedTuple):
+    id: int
+    login_id: str
+
+
+def authenticate(state: State, token: str) -> Member:
+    user_id, role = read_access_token(token, state.settings)
+    # 회원 원본은 User에 두고 기존 /me로 활성 상태와 표시명을 확인한다.
+    try:
+        response = state.user_api.get(
+            "me", headers={"Authorization": f"Bearer {token}"}
+        )
+        if response.status_code == 401:
+            raise AppError(401, "INVALID_TOKEN", "유효한 로그인 정보가 필요합니다.")
+        response.raise_for_status()
+        user = response.json()
+        if user["id"] != user_id or not user["is_active"] or user["role"] != role:
+            raise AppError(401, "INVALID_TOKEN", "유효한 로그인 정보가 필요합니다.")
+        return Member(user_id, user["login_id"])
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        raise AppError(
+            503, "USER_UNAVAILABLE", "회원 정보를 확인할 수 없습니다."
+        ) from exc
 
 
 def get_current_user(
@@ -67,10 +81,10 @@ def get_current_user(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))
     ],
-) -> int:
+) -> Member:
     if credentials is None:
         raise AppError(401, "LOGIN_REQUIRED", "로그인이 필요합니다.")
-    return authenticate(request.app.state.database, credentials.credentials)
+    return authenticate(request.app.state, credentials.credentials)
 
 
-CurrentUser = Annotated[int, Depends(get_current_user)]
+CurrentUser = Annotated[Member, Depends(get_current_user)]

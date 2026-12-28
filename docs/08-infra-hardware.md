@@ -1,6 +1,6 @@
 # 팀 인프라 하드웨어 현황 및 운용 제약 분석
 
-> 기준일: `2026-12-27` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 본 문서에서는 마지막 옥텟만 표기)
+> 기준일: `2026-12-28` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 본 문서에서는 마지막 옥텟만 표기)
 
 팀 프로젝트(Enshora)의 온프레미스 인프라 구성에 사용한 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 제약 사항, 그리고 노드별 VM 배치 현황을 정리한 문서입니다.
 
@@ -48,7 +48,7 @@
   - 제약: Windows **Pro 이상** 에디션 필요. 기존 VMware `.vmx` 및 `win-vmware-lab`(`vmrest`)과는 직접 호환되지 않으므로, 한 호스트에 VMware와 혼용하기보다 호스트 단위로 통일하는 편이 관리에 유리함.
 - **VMware Workstation (E-코어 쏠림 주의)**:
   - Windows 11에서 VMware 창이 백그라운드로 내려가면 스케줄러(Thread Director 피드백 포함)가 `vmware-vmx.exe`를 E-코어 위주로 배치하거나 Power Throttling(EcoQoS)을 적용하는 사례가 있음.
-  - 완화 옵션(워크로드별 검증 권장): AC 전원 연결 시 Windows 전원 모드 **최고 성능** 유지, 관리자 권한 실행, 관리자 PowerShell에서 `vmware-vmx.exe` Power Throttling 비활성화(`powercfg /powerthrottling disable /path "C:\Program Files (x86)\VMware\VMware Workstation\x64\vmware-vmx.exe"`).
+  - 완화 옵션(워크로드별 검증 권장): AC 전원 연결 시 Windows 전원 모드 **최고 성능** 유지, 관리자 권한 실행, 관리자 PowerShell에서 `vmware-vmx.exe` Power Throttling 비활성화(`powercfg /powerthrottling disable /path "C:\Program Files\VMware\VMware Workstation\x64\vmware-vmx.exe"` — 구버전은 `Program Files (x86)` 경로).
   - 게스트 OS는 P/E 코어를 구분하지 못하므로 VM당 vCPU 과할당을 피하고 워크로드에 맞는 적정 수준(예: 4~6 vCPU)으로 실측 조정 권장.
 - **Docker (환경별 동작 차이)**:
   - **Windows 호스트 Docker Desktop (WSL2 백엔드)**:
@@ -117,7 +117,11 @@
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
 | `.173` | `mediamtx-01` | MediaMTX (Live API·녹화 업로더 배치 예정) | `.163` | 1 vCPU / 4 GB |
-| `.180` | `kafka-01` | Kafka (KRaft) | `.163` | 4 vCPU / 4 GB |
+| `.180` | `kafka-01` | Kafka 4.4.0 (KRaft) + Kafbat UI + Debezium Connect (`:8083`, Mongo/ES Sink) | `.163` | 4 vCPU / 4 GB |
+| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `.8` | 2 vCPU / 2 GB |
+| `.182` | `master-01` | Hadoop 마스터 (NameNode `:9870`, ResourceManager `:8088`) + Spark History (`:18080`) | `.8` | 2 vCPU / 3 GB |
+| `.183` | `worker-01` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
+| `.184` | `worker-02` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
 
 - **계획** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)는 `mediamtx-01`(`.173`)에서 Live API·MediaMTX·녹화 업로더를 분리 실행합니다. 현재 MediaMTX만 설치했습니다.
 

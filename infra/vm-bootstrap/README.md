@@ -185,7 +185,7 @@ bash roles/03-fastapi.sh
 - `db-01` (`192.168.0.169`)에서는 MariaDB 설치 후 `sudo bash roles/09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 프롬프트에서 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
 - 새 `kafka-01`에서는 `06-kafka.sh`로 Kafka 4.4.0을 설치한 뒤 `sudo bash roles/09-debezium.sh connect`를 실행합니다. Windows에서는 Kafka가 설치된 VM에 `-Role debezium`을 지정할 수 있습니다. 기본 브로커 주소는 `VM_IP:9092` 또는 `127.0.0.1:9092`이며 `KAFKA_BOOTSTRAP_SERVERS`로 지정할 수 있습니다.
 - 기존 ZooKeeper 모드 Kafka를 전환할 때는 토픽·오프셋을 확인하고 데이터가 있으면 Kafka의 ZooKeeper → KRaft 마이그레이션을 먼저 진행합니다. `06-kafka.sh`는 새 설치용으로 기존 설정을 다시 작성합니다.
-- Connect REST는 Kafka 서버의 `127.0.0.1:8083`에서 응답합니다. SSH로 접속해 `systemctl status kafka-connect`와 `curl -fsS http://127.0.0.1:8083/connector-plugins`로 확인합니다.
+- Connect REST는 Kafka 서버의 `0.0.0.0:8083`에서 응답합니다(`rest.advertised.host.name`은 `VM_IP` 자동 반영). `systemctl status kafka-connect`와 `curl -fsS http://<KAFKA_IP>:8083/connector-plugins`로 확인합니다.
 - 실제 CDC를 시작하려면 캡처 대상 DB·테이블과 토픽 접두사를 정하고 MariaDB 커넥터를 별도로 등록합니다. 설치 스크립트는 Connect 워커와 플러그인까지 준비합니다.
 
 ### 3-2. Kafka Connect Sink 플러그인 설치 (MongoDB + Elasticsearch 9.x)

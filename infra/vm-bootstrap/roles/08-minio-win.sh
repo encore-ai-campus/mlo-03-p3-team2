@@ -82,11 +82,29 @@ if [ ! -f "${MINIO_EXE_POSIX}" ] || [ "${MINIO_REINSTALL}" = "true" ]; then
     if ! command -v go >/dev/null 2>&1; then
         if [ -x "/c/Program Files/Go/bin/go.exe" ]; then
             export PATH="/c/Program Files/Go/bin:${PATH}"
-        elif command -v winget.exe >/dev/null 2>&1; then
+        elif [ -x "${INSTALL_DIR_POSIX}/tools/go/bin/go.exe" ]; then
+            export PATH="${INSTALL_DIR_POSIX}/tools/go/bin:${PATH}"
+        elif [ "${IS_ADMIN}" = "true" ] && command -v winget.exe >/dev/null 2>&1; then
             echo "  - Go가 없어 winget으로 GoLang.Go 설치를 시도합니다..."
             MSYS_NO_PATHCONV=1 winget.exe install --id GoLang.Go -e --silent \
                 --accept-package-agreements --accept-source-agreements
             export PATH="/c/Program Files/Go/bin:${PATH}"
+        else
+            echo "  - Go가 없어 공식 포터블 Go(.zip)를 다운로드합니다..."
+            GO_VER="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1 | tr -d '\r')"
+            GO_ZIP_POSIX="${INSTALL_DIR_POSIX}/tools/${GO_VER}.windows-amd64.zip"
+            mkdir -p "${INSTALL_DIR_POSIX}/tools"
+            curl -fsSL -o "${GO_ZIP_POSIX}" "https://go.dev/dl/${GO_VER}.windows-amd64.zip"
+            rm -rf "${INSTALL_DIR_POSIX}/tools/go"
+            if command -v unzip >/dev/null 2>&1; then
+                unzip -q "${GO_ZIP_POSIX}" -d "${INSTALL_DIR_POSIX}/tools"
+            else
+                GO_ZIP_WIN="$(to_win_path "${GO_ZIP_POSIX}")"
+                TOOLS_DIR_WIN="$(to_win_path "${INSTALL_DIR_POSIX}/tools")"
+                powershell.exe -NoProfile -Command "Expand-Archive -LiteralPath '${GO_ZIP_WIN}' -DestinationPath '${TOOLS_DIR_WIN}' -Force"
+            fi
+            rm -f "${GO_ZIP_POSIX}"
+            export PATH="${INSTALL_DIR_POSIX}/tools/go/bin:${PATH}"
         fi
     fi
 

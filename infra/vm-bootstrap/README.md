@@ -24,7 +24,8 @@ infra/vm-bootstrap/
 │   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
 │   ├── 09-debezium.sh          # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
 │   ├── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
-│   └── 11-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
+│   ├── 11-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
+│   └── 12-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
 └── README.md
 ```
 
@@ -238,6 +239,35 @@ su - hadoop -c "hdfs dfsadmin -report"
     -SwitchToBridged
 ```
 > 게이트웨이 노드는 데몬을 띄우지 않고 `hdfs`·`yarn` 클라이언트(추후 `spark-submit`·`trino` CLI 확장)만 제공합니다.
+
+### 3-4. Spark 4.1.4 (YARN 연동 · History Server · 외부 셔플 서비스, `12-spark.sh`)
+
+`11-hadoop.sh`로 HDFS/YARN 클러스터가 구성된 VM들에 역할별로 실행합니다(`core-site.xml`의 `fs.defaultFS`를 자동 감지).
+
+1. **워커 외부 셔플 서비스 (`spark-worker`, 포트 `7337`)** — 모든 워커 VM에 실행
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-worker-01\hadoop-worker-01.vmx" `
+    -Ip "192.168.0.182" `
+    -VmHostname "worker-01" `
+    -Role "spark-worker"
+```
+2. **History Server (`spark-history`, 포트 `18080`)** — 마스터(또는 전용 노드)에 실행
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "master-01" `
+    -Role "spark-history"
+```
+3. **게이트웨이 클라이언트 (`spark-gateway`)** — `gw-01`에 실행 (`spark-defaults.conf` + HDFS `/apps/spark-jars.zip` 업로드)
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
+    -Ip "192.168.0.184" `
+    -VmHostname "gw-01" `
+    -Role "spark-gateway"
+```
 
 ---
 

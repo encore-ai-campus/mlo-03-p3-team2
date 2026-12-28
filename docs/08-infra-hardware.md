@@ -103,7 +103,7 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-> 2026-12-28 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중입니다.
+> 2026-12-28 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 역할 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|
@@ -116,7 +116,7 @@
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
-| `.180` | `kafka-01` | Kafka (KRaft) | `.8` | 4 vCPU / 4 GB |
+| `.180` | `kafka-01` | Kafka (KRaft) | `.163` | 4 vCPU / 4 GB |
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))

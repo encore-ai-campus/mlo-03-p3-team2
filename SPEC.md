@@ -23,7 +23,7 @@
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 7개 도메인 29개 API 구현 ([application.py](backend/user/application.py)) | `구현` | `user` 핵심 도메인 유지, `admin`/`video`/`live` 책임 점진 이관 |
 | 관리자 API (`admin:8100`) | `/health`, `/api/health`만 존재 ([admin/main.py](backend/admin/main.py)) | `스타터` | 관리자 인증·계정·대시보드 집계 API |
-| 영상 API (`video:8200`) | `/health`, `/api/health`만 존재 ([video/main.py](backend/video/main.py)) | `스타터` | 숏클립·다시보기 메타데이터·재생 목록 API |
+| 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | `/health`, `/api/health`만 존재 ([live/main.py](backend/live/main.py)) | `스타터` | 단독 서버(`.164`) 송출·시그널링·실시간 상태·채팅 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | 단일 `enshora` DB 16테이블 ([001_schema.sql](backend/user/sql/001_schema.sql)) | `구현` | 동일 MariaDB 내 4개 논리 DB(`enshora_user`/`admin`/`video`/`live`)로 `v2` 기준 분리 |
@@ -42,7 +42,7 @@
 | --- | :---: | --- | --- | --- |
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 29개 API 운영 구현 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | 스타터 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
-| `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | 스타터 | 숏클립·다시보기 메타데이터 및 재생 목록 |
+| `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
 | `backend/live/` | `8000` | `haproxy-01` (단독 서버 `.164`) | 스타터 | 라이브 방송 생성·상태, MediaMTX/시그널링, 실시간 채팅 |
 
 - 현재 [infra/haproxy/haproxy.cfg](infra/haproxy/haproxy.cfg)는 `/api/*` 전체를 `user:8000` Blue/Green으로만 보냅니다. `admin`·`video`·`live` 구현 시 경로별 라우팅 규칙을 함께 추가합니다.

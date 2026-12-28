@@ -157,14 +157,14 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
                             verbose: true,
                             transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env,infra/jenkins/admin/enshora-admin-realtime.service',
+                                sourceFiles: 'release.tar,.env,infra/jenkins/admin/enshora-admin.service,infra/jenkins/admin/enshora-admin-realtime.service',
                                 remoteDirectory: "admin-${env.BUILD_NUMBER}",
                                 flatten: true,
                                 execTimeout: 1200000,
                                 execCommand: """set -eu
 cd
 cd "admin-${env.BUILD_NUMBER}"
-trap 'rm -f -- release.tar .env enshora-admin-realtime.service; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
+trap 'rm -f -- release.tar .env enshora-admin.service enshora-admin-realtime.service; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
 release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
@@ -174,6 +174,8 @@ sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env
 printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"
 umask 022
 
+install -o root -g root -m 0644 enshora-admin.service /etc/systemd/system/enshora-admin.service
+systemctl daemon-reload
 user=\$(systemctl show -p User --value ${env.SERVICE_NAME})
 if [ -z "\$user" ] || [ "\$user" = root ] || [ "\$user" = 0 ]; then
     echo '관리자 systemd 서비스의 실행 계정을 먼저 지정해 주세요.' >&2
@@ -305,8 +307,11 @@ for host in "$PUBLIC_HOST" "$ADMIN_PUBLIC_HOST"; do
 import json, sys
 health = json.load(sys.stdin)
 if health.get("status") != "ok" or health.get("service") != "admin" or health.get("deployment_color") != sys.argv[1]:
-    raise SystemExit("HAProxy 관리자 서비스 또는 활성 슬롯이 일치하지 않습니다.")
-' "$TARGET"
+    raise SystemExit(
+        f"{sys.argv[2]} health mismatch: status={health.get('status')}, "
+        f"service={health.get('service')}, color={health.get('deployment_color')}"
+    )
+' "$TARGET" "$host"
 done
 curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' "https://$PUBLIC_HOST/api/health" > /dev/null
 '''

@@ -108,3 +108,18 @@ MongoDB 상품 상세는 현재 상품 ID를 사용해 조립한다. 상세에�
 `broadcast_products`, `product_options` 등은 이 테스트 DB에 없다. 동일 DB로 부하 시험용
 API를 띄우면 해당 쿼리에 필요한 테이블을 찾을 수 없다. 이번 대조는 스키마 메타데이터와
 소스 코드 기준이며, 사용자 데이터와 API 응답은 조회하지 않았다.
+
+## 5. 관리자 상품 등록 화면의 v2 DB 모델
+
+아래 현재 모델은 [v2 DDL](../backend/user/sql/001_schema.sql) 기준이다. 앞 절의 `live_products`는 과거 이관 설계와 팀 테스트 DB 대조에 해당한다. 이번 화면의 기준은 v2의 `products`와 `broadcast_products`다.
+
+| v2 테이블 | 현재 구조 | 관리자 등록 반영안 |
+| --- | --- | --- |
+| `channels` | `id`로 `products.channel_id`가 참조 | 관리자 선택 목록으로 채널 ID와 이름 제공 |
+| `products` | `id`, 고유 `product_key`, `channel_id`, `name`, `image_url`, `list_price`, `discount_rate`, `stock_qty`, `is_free_shipping`. 설명 컬럼 없음 | 선택 컬럼 `description` 추가 제안. 기존 행의 값은 `NULL` 허용. 최대 길이는 API 계약에서 확정하고 기존 상품 키와 ID 보존 |
+| `broadcasts` | 숫자 `id`와 주소에 쓰는 `route_key` | 화면이 보낸 방송 키를 서버에서 숫자 ID로 해석하고 라이브 상태 확인 |
+| `broadcast_products` | 방송과 상품의 다대다 관계. `(broadcast_id, product_id)`와 `(broadcast_id, display_order)` 각각 UNIQUE. `display_order = 0`을 대표 상품으로 읽음 | 연결 API가 정확한 상품 ID와 순서를 기록. 중복 재요청은 기존 연결 반환. 순서 배정과 동시 처리 규칙 협의 |
+
+상품은 방송 연결 없이 존재할 수 있다. 저장 후 방송을 붙일 때 같은 상품 ID를 재사용한다. 분리 목표에서는 상품 서비스가 상품 원본을, 라이브 서비스가 방송과 상품 연결을 관리하는 안을 검토한다. 서비스 DB 사이의 상품 참조는 직접 FK 대신 API 검증이나 합의된 조회 데이터로 처리한다.
+
+설명 컬럼 추가 시 기존 시드, 크롤러, 검색·상품 상세 응답과의 호환성을 검증한다. 되돌릴 때는 설명을 사용하는 앱과 API를 먼저 되돌리고, 새로 입력된 설명이 있으면 컬럼 데이터는 보존한다. [API 연결 요청과 검증 기준](changes/issue-119-admin-product-integration/SPEC.md)

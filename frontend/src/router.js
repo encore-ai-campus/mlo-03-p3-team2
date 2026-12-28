@@ -24,6 +24,9 @@ const router = createRouter({
   scrollBehavior,
   routes: isAdminSite ? [
     { path: '/', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
+    { path: '/broadcasts/:routeKey', component: () => import('./pages/AdminBroadcastPage.vue'), props: true, meta: { requiresAdmin: true } },
+    { path: '/replays', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
+    { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
     {
       path: '/login',
       name: 'admin-login',

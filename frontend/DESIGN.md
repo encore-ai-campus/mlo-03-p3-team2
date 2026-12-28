@@ -602,7 +602,10 @@ Each screen in `wireframe-v2.html` uses grayscale layout boxes (no final colors/
 #### `10_관리자_라이브상품`
 | Screen ID | Title | Source Path (`Proposed URL`) | Elements & Approval Status | Key States & Check Point |
 |---|---|---|---|---|
-| `UI-ADMIN-PRODUCT-01` | 3 라이브 상품 등록 | `/admin > 3. 라이브 상품` (`/admin/products` `[Proposed]`) | `[1]` 방송 선택 `[Decided]` · `[2]` 상품 검색·목록 `[Decided]` · `[3]` 연결·제외·노출 순서 `[Decided]` · `[4]` 대표상품 지정 (**연결된 상품 중에서만**) `[Decided]` · `[5]` 저장 전 검색 미리보기 `[Proposed]` · `[6]` 저장 결과·반영 범위 `[Proposed]` | States: 연결 상품 없음, 저장 실패. **CP**: 대표상품 수·마스터 등록 범위 `[TBD]` |
+| `UI-ADMIN-PRODUCT-01` | 상품 등록 | 관리자 도메인 `/products` | 대상 방송·채널 선택, 상품 입력과 미리보기, 상품 기본 정보 저장 | 설명은 미리보기 제공. 설명 저장·방송 연결·서버 관리자 권한 검증은 API 협의 중. [화면설계서](../docs/changes/issue-119-admin-product-integration/SCREEN.md) |
+
+- 데스크톱에서는 입력 폼과 미리보기를 나란히 두고, 좁은 화면에서는 폼 아래에 미리보기를 표시한다. 상품 설명은 선택 항목이다.
+- 기본 정보 저장과 방송 연결 결과를 화면에서 구분한다. 상품 ID가 발급된 뒤 연결만 실패하면 연결만 재시도하는 흐름으로 설계한다. [백엔드 API 연결 요청](../docs/changes/issue-119-admin-product-integration/SPEC.md)
 
 #### `11_관리자_레시피관리`
 | Screen ID | Title | Source Path (`Proposed URL`) | Elements & Approval Status | Key States & Check Point |

@@ -1,0 +1,38 @@
+import { requestJson } from '../../../shared/api.js'
+
+export async function createProduct(product, signal) {
+  const { status, data } = await requestJson('/products', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(product),
+    signal,
+  })
+  if (status === 409) throw new Error('이미 사용 중인 상품 키이거나 채널을 확인해야 합니다.')
+  if (status === 422) throw new Error('상품 입력값을 확인해 주세요.')
+  if (status !== 201 || !Number.isInteger(data?.id)) {
+    throw new Error('저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 상품 키로 등록 여부를 확인해 주세요.')
+  }
+  return data
+}
+
+export async function fetchBroadcastList(type, signal) {
+  const params = new URLSearchParams({ type, limit: '100', offset: '0' })
+  const { ok, data } = await requestJson(`/broadcasts?${params}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data)) throw new Error('방송 목록을 불러오지 못했어요.')
+  return data
+}
+
+export async function fetchBroadcastDetail(routeKey, signal) {
+  const { ok, data } = await requestJson(`/broadcasts/${encodeURIComponent(routeKey)}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !data?.route_key) throw new Error('방송 정보를 불러오지 못했어요.')
+  return data
+}
+
+export async function fetchRecentChat(routeKey, signal) {
+  const { ok, data } = await requestJson(`/broadcasts/${encodeURIComponent(routeKey)}/chat`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data)) throw new Error('최근 채팅을 불러오지 못했어요.')
+  return data
+}

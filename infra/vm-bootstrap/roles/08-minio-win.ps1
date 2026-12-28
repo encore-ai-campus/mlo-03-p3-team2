@@ -8,8 +8,8 @@
     powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\roles\08-minio-win.ps1 `
         -RootUser "admin" `
         -RootPassword "<MinIO_관리자_비밀번호>" `
-        -DataDirs @("C:\minio\data-01", "C:\minio\data-02") `
-        -Volumes "http://192.168.0.16{1...2}:9000/C:/minio/data-0{1...2}"
+        -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `
+        -Volumes "http://192.168.0.16{1...2}:9000/C:/enshora/minio/data-0{1...2}"
 #>
 
 [CmdletBinding()]
@@ -18,7 +18,7 @@ param(
 
     [string]$RootPassword = $env:MINIO_ROOT_PASSWORD,
 
-    [string]$InstallDir = $(if ($env:MINIO_INSTALL_DIR) { $env:MINIO_INSTALL_DIR } else { "C:\minio" }),
+    [string]$InstallDir = $(if ($env:MINIO_INSTALL_DIR) { $env:MINIO_INSTALL_DIR } else { "C:\enshora\minio" }),
 
     [string[]]$DataDirs = @(),
 

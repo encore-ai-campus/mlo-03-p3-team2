@@ -144,10 +144,10 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\roles\08-minio-win.ps1 `
     -RootUser "admin" `
     -RootPassword "<MinIO_관리자_비밀번호>" `
-    -DataDirs @("C:\minio\data-01", "C:\minio\data-02") `
-    -Volumes "http://192.168.0.16{1...2}:9000/C:/minio/data-0{1...2}"
+    -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `
+    -Volumes "http://192.168.0.16{1...2}:9000/C:/enshora/minio/data-0{1...2}"
 ```
-> 순수 PowerShell 스크립트로 포터블 Go 자동 다운로드 → 네이티브 `minio.exe` 빌드(`C:\minio\minio.exe`), `C:\minio\start-minio.cmd` 생성(관리자 권한 시 `SYSTEM`/`Administrators` 전용 권한 적용), Windows 방화벽 TCP `9000`/`9001` 개방, 작업 스케줄러(`Enshora-MinIO`, 부팅 시 `SYSTEM` 자동 실행) 등록 및 즉시 실행까지 처리합니다.
+> 순수 PowerShell 스크립트로 `C:\enshora\minio` Defender 실시간 검사 예외 등록 → 포터블 Go 자동 다운로드 → 네이티브 `minio.exe` 빌드(`C:\enshora\minio\minio.exe`), `start-minio.cmd` 생성(관리자 권한 시 `SYSTEM`/`Administrators` 전용 권한 적용), Windows 방화벽 TCP `9000`/`9001` 개방, 작업 스케줄러(`Enshora-MinIO`, 부팅 시 `SYSTEM` 자동 실행) 등록 및 즉시 실행까지 처리합니다.
 > 2대 분산 구성에서 MinIO Erasure Coding(최소 드라이브 4개)을 충족하기 위해 각 Windows PC에 폴더 2개(`data-01`, `data-02`)를 생성합니다.
 
 ---

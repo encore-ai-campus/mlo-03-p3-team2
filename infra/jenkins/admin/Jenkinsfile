@@ -306,10 +306,13 @@ for host in "$PUBLIC_HOST" "$ADMIN_PUBLIC_HOST"; do
     printf '%s' "$health" | python3 -c '
 import json, sys
 health = json.load(sys.stdin)
-if health.get("status") != "ok" or health.get("service") != "admin" or health.get("deployment_color") != sys.argv[1]:
+status = health.get("status")
+service = health.get("service")
+color = health.get("deployment_color")
+if status != "ok" or service != "admin" or color != sys.argv[1]:
     raise SystemExit(
-        f"{sys.argv[2]} health mismatch: status={health.get('status')}, "
-        f"service={health.get('service')}, color={health.get('deployment_color')}"
+        f"{sys.argv[2]} health mismatch: status={status}, "
+        f"service={service}, color={color}"
     )
 ' "$TARGET" "$host"
 done

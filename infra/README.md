@@ -9,7 +9,7 @@
 ## 구축·운영 순서
 
 1. **[1단계: VM 초기 세팅 (`vm-bootstrap/`)](vm-bootstrap/README.md)**
-   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `07-mongo.sh`로 역할별 서비스를 자동 설치합니다.
+   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `08-minio.sh`로 역할별 서비스를 자동 설치합니다.
    - Windows 호스트에서 [bootstrap-vm.ps1](vm-bootstrap/bootstrap-vm.ps1)로 실행하거나, 리눅스 VM 내부에서 셸 스크립트를 직접 실행할 수 있습니다.
 2. **2단계: 네트워크 · 웹 · 미디어 설정**
    - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/*` ↔ 프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
@@ -26,7 +26,7 @@
 ```text
 infra/
 ├── README.md                 # 이 안내 문서
-├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~07)
+├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~08)
 ├── haproxy/                  # 2단계: HAProxy 블루-그린 라우팅 설정 스냅샷
 ├── nginx/                    # 2단계: Nginx 정적·쇼츠 미디어 설정 스냅샷
 ├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청 설정 및 systemd 유닛

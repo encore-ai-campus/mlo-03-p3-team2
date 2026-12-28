@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio)을 자동 설치합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -36,7 +36,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -212,6 +212,7 @@ if ($Role -ne "none") {
         "es"      = "05-es.sh"
         "kafka"   = "06-kafka.sh"
         "mongo"   = "07-mongo.sh"
+        "minio"   = "08-minio.sh"
     }
     $roleFile = $roleMap[$Role]
     $rolePath = Join-Path (Join-Path $scriptDir "roles") $roleFile

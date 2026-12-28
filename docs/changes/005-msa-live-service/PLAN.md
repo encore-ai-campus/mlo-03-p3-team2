@@ -2,7 +2,7 @@
 
 - 위험도: R3 | 담당: 이세훈 (`backend/live/`, `:8000` on `.164`) | 상태: 초안
 - 전환 순서: **1차 선행** (`004`·`005`·`006` 완료 후 `007-msa-user-service` 진행)
-- 참고 가이드: [docs/kafka/live.md](../../kafka/live.md) · [SPEC.md](../../../SPEC.md)
+- 참고 가이드: [MSA-MIGRATION-GUIDE.md](../MSA-MIGRATION-GUIDE.md) · [docs/kafka/live.md](../../kafka/live.md) · [SPEC.md](../../../SPEC.md)
 
 ## 1. 목적과 범위
 - 목적: `backend/user/` 원본과 기존 `enshora` DB 연결을 유지한 채 `backend/live/`에 독립 FastAPI(`/api/live/*`)를 먼저 구축(Phase 1)하고, 쓰기 소유권을 순차 인계한 뒤 `enshora_live` DB 분리와 Kafka 최종적 일관성으로 전환(Phase 2)한다.

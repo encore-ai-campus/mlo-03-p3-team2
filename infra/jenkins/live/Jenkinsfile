@@ -1,0 +1,171 @@
+pipeline {
+    agent { label 'built-in' }
+
+    options {
+        disableConcurrentBuilds()
+        skipDefaultCheckout(true)
+        timeout(time: 30, unit: 'MINUTES')
+        timestamps()
+    }
+
+    triggers { githubPush() }
+
+    environment {
+        LIVE_HOST = 'root@192.168.0.173'
+        LIVE_SSH_CRED = 'enshora-live-ssh'
+        BACKEND_ENV_CRED = 'enshora-live-env'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY USER_API_BASE_URL KAFKA_BOOTSTRAP_SERVERS'
+        SERVICE_DIR = 'live'
+        APP_ROOT = '/srv/fastapi-live'
+        SERVICE_NAMES = 'enshora-live.service enshora-live-product-sync.service'
+        SERVICE_USER = 'enshora-live'
+        PYTHON_BIN = '/usr/bin/python3.14'
+        LOCAL_URL = 'http://127.0.0.1:8000/api/live'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                deleteDir()
+                checkout scm
+            }
+        }
+
+        stage('Check Label') {
+            steps {
+                script {
+                    def tags = sh(returnStdout: true, script: '''
+                        set +x
+                        for attempt in $(seq 1 15); do
+                            if [ "$attempt" -gt 1 ]; then
+                                sleep 4
+                                git fetch --tags --force origin
+                            fi
+                            tags=$(git tag --points-at HEAD --list 'jenkins/merge/*/*')
+                            if [ -n "$tags" ]; then
+                                echo "$tags"
+                                break
+                            fi
+                        done
+                    ''').trim()
+                    def deployTags = tags.readLines().findAll {
+                        it ==~ 'jenkins/merge/[0-9]+/(.*-)?live(-.*)?'
+                    }
+                    env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
+                    if (!tags) {
+                        echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
+                    } else if (!deployTags) {
+                        echo "live 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
+                    } else {
+                        def message = sh(
+                            returnStdout: true, script: 'git log -1 --format=%s%n%b HEAD'
+                        ).trim().readLines()
+                        def subject = message[0] ?: ''
+                        def isMerge = subject.startsWith('Merge pull request #')
+                        def pr = deployTags.collect { it.split('/')[2] }.find { number ->
+                            isMerge ? subject.startsWith("Merge pull request #${number} from ") :
+                                subject.endsWith(" (#${number})")
+                        }
+                        if (pr) {
+                            def title = isMerge ? message.drop(1).find { it.trim() } :
+                                subject.substring(0, subject.lastIndexOf(' (#'))
+                            if (title) {
+                                currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        stage('Package') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                sh """git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar"""
+            }
+        }
+
+        // 서버가 한 대이므로 재시작 후 검사하고, 실패하면 직전 릴리스로 되돌립니다.
+        stage('Deploy') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                script {
+                    try {
+                        withCredentials([file(
+                            credentialsId: env.BACKEND_ENV_CRED, variable: 'BACKEND_ENV_FILE'
+                        )]) {
+                            sh '''
+set +x
+test -s "$BACKEND_ENV_FILE"
+python3 - "$BACKEND_ENV_FILE" <<'PY'
+import os
+import sys
+
+required = os.environ["REQUIRED_ENV_KEYS"]
+values = {}
+with open(sys.argv[1], encoding="utf-8-sig") as source:
+    for raw in source:
+        key, sep, value = raw.strip().removeprefix("export ").partition("=")
+        if sep:
+            values[key.strip()] = value.strip()
+missing = [key for key in required.split() if values.get(key, "") in ("", "''", '""')]
+if missing:
+    sys.exit(", ".join(missing))
+PY
+umask 077
+tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
+'''
+                        }
+                        writeFile file: 'deploy.sh', text: """set -eu
+cd
+cd "live-${env.BUILD_NUMBER}"
+trap 'rm -f -- release.tar .env; cd; rmdir -- "live-${env.BUILD_NUMBER}"' EXIT
+release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
+chmod 755 "\$release"
+tar -xf release.tar -C "\$release" --no-same-owner
+install -o ${env.SERVICE_USER} -m 600 .env "\$release/${env.SERVICE_DIR}/.env"
+${env.PYTHON_BIN} -m venv "\$release/.venv"
+"\$release/.venv/bin/python" -m pip install --no-cache-dir --no-input -r "\$release/${env.SERVICE_DIR}/requirements.txt"
+
+activate() {
+    ln -s "\$1" "\$1.next"
+    mv -Tf "\$1.next" ${env.APP_ROOT}/current
+    systemctl restart ${env.SERVICE_NAMES}
+}
+
+check() {
+    curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_URL}/health | grep -q '"service":"live"' &&
+    curl -fsS '${env.LOCAL_URL}/broadcasts?limit=1' | grep -q '"items":' &&
+    sleep 5 &&
+    systemctl is-active enshora-live-product-sync.service
+}
+
+previous=\$(readlink ${env.APP_ROOT}/current || true)
+activate "\$release"
+if ! check; then
+    echo '배포 검사에 실패했습니다.' >&2
+    if [ -n "\$previous" ]; then
+        activate "\$previous"
+        echo "직전 릴리스로 되돌렸습니다: \$previous" >&2
+    fi
+    exit 1
+fi
+"""
+                        withCredentials([sshUserPrivateKey(
+                            credentialsId: env.LIVE_SSH_CRED, keyFileVariable: 'LIVE_SSH_KEY'
+                        )]) {
+                            sh '''
+set -- -i "$LIVE_SSH_KEY" -o BatchMode=yes -o StrictHostKeyChecking=accept-new
+ssh "$@" "$LIVE_HOST" "mkdir -p live-$BUILD_NUMBER"
+scp "$@" release.tar .env "$LIVE_HOST:live-$BUILD_NUMBER/"
+ssh -n "$@" "$LIVE_HOST" "$(cat deploy.sh)"
+'''
+                        }
+                    } finally {
+                        sh(returnStatus: true, script: 'rm -f -- .env release.tar deploy.sh')
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=Enshora Live product catalog sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=enshora-live
+WorkingDirectory=/srv/fastapi-live/current
+ExecStart=/srv/fastapi-live/current/.venv/bin/python -m live.sync.product_catalog
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

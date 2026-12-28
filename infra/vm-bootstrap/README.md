@@ -23,7 +23,8 @@ infra/vm-bootstrap/
 │   ├── 08-minio.sh       # [선택/VM용] MinIO 분산 오브젝트 스토리지 + 데이터 디스크 마운트(/mnt/data-01)
 │   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
 │   ├── 09-debezium.sh          # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
-│   └── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
+│   ├── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
+│   └── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 (WHIP/WHEP) + systemd 서비스
 └── README.md
 ```
 
@@ -121,6 +122,18 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```
 > `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
 > `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
+
+**MediaMTX (`mediamtx-01`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\mediamtx-01\mediamtx-01.vmx" `
+    -Ip "192.168.0.173" `
+    -VmHostname "mediamtx-01" `
+    -Role "mediamtx" `
+    -Cpu 1 -RamMB 4096 `
+    -SwitchToBridged
+```
+> `infra/mediamtx/`의 설정과 systemd 유닛을 설치합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`를 사용합니다.
 
 **MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
 ```powershell

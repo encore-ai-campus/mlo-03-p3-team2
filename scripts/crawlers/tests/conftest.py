@@ -3,13 +3,12 @@ from collections.abc import Iterator
 import pytest
 from sqlalchemy import Connection, text
 
-from scripts.crawlers import image_update
 from scripts.crawlers.config import Settings
 from scripts.crawlers.db import Database
 
 
 @pytest.fixture
-def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
+def database() -> Iterator[Database]:
     settings = Settings(_env_file=None, db_url="sqlite://")
     db = Database(settings)
     with db.connect() as conn, conn.begin():
@@ -56,12 +55,10 @@ def database(monkeypatch: pytest.MonkeyPatch) -> Iterator[Database]:
                 (37, 'OASIS_53_HMR', 14, 'https://image.test/37')
         """)
         )
-    with monkeypatch.context() as patch:
-        patch.setattr(image_update, "Database", lambda settings: db)
-        patch.setattr(image_update, "load_settings", lambda: settings)
-        patch.setattr(db, "dispose", lambda: None)
+    try:
         yield db
-    db.dispose()
+    finally:
+        db.dispose()
 
 
 @pytest.fixture

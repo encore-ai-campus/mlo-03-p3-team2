@@ -49,7 +49,7 @@ def login(
     service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> TokenResponse:
     response.headers["Cache-Control"] = "no-store"
-    return service.login(payload, "user")
+    return service.login(payload)
 
 
 @router.get("/me", response_model=UserResponse, summary="현재 로그인 계정 조회")

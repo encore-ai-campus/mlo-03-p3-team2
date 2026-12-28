@@ -39,8 +39,9 @@
 | [004-msa-video-service](docs/changes/004-msa-video-service/PLAN.md) | MSA 1차 선행 파일럿: Video API 선분리(`/api/video/*`) → `enshora_video` DB 분리·Eventual Consistency | R3 | Phase 1·2 구현·E2E 완료 | 조경호 |
 | [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | [Phase 2 DB·CDC 실서버 검증 완료 · 쓰기 인계 대기](docs/changes/005-msa-live-service/REVIEW.md) | 이세훈 |
 | [006-msa-admin-service](docs/changes/006-msa-admin-service/PLAN.md) | MSA 1차 선행: Admin API 선분리(`/api/admin*`) → DB 후분리·Eventual Consistency | R3 | E1 구현 및 로컬 검증 완료 · HAProxy 연동 검증 대기 | 관리자 백엔드 |
-| [007-msa-user-service](docs/changes/007-msa-user-service/PLAN.md) | MSA 2차 최종: User 원본 정리 → `enshora_user` DB 분리·Eventual Consistency | R3 | 초안 (선행 대기) | 전희정 |
-| [008-crawler-user-api](docs/changes/008-crawler-user-api/PLAN.md) | 크롤러의 상품·이미지 저장을 내부 User API로 전환 | R3 | 작업자 승인 | 전희정 |
+| [007-msa-user-service](docs/changes/007-msa-user-service/PLAN.md) | User API 정리 및 `enshora_user` 원본 DB 분리 | R3 | 구현 · 운영 전환 대기 | 전희정 |
+| [008-crawler-user-api](docs/changes/008-crawler-user-api/PLAN.md) | 크롤러 상품·이미지 저장은 User, 방송 연결은 Live API로 전환 | R3 | 구현 · 운영 전환 대기 | 전희정 |
 | [009-admin-kafka-realtime-dashboard](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md) | Admin Kafka 실시간 집계·중복 방지·5초 내 반영 | R3 | 코드·로컬 검증 완료 · 운영 검증 대기 | 관리자 백엔드·프론트엔드 |
 | [010-live-write-cutover](docs/changes/010-live-write-cutover/PLAN.md) | 방송·채팅·좋아요 쓰기를 Live로 전환 (005 AC-03) | R3 | 권한 검사·HAProxy 규칙 구현 · 운영 전환 대기 | 이세훈 |
+| [010-user-role-column](docs/changes/010-user-role-column/PLAN.md) | User DB의 `role` 컬럼 제거 및 인증 계약 유지 | R3 | 구현·운영 스키마 적용 완료 · 코드 배포 대기 | 전희정 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

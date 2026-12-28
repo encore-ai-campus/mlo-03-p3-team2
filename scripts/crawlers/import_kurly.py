@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import logging
 import re
+import sqlite3
 import time
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
@@ -16,14 +17,10 @@ from sqlalchemy import Connection
 
 from .config import CrawlerError, load_settings
 from .db import Database
-from .image_update import (
-    load_broadcast_ids,
-    load_stored_images,
-    product_images,
-    update_images,
-)
+from .image_update import product_images, update_images
 from .storage import Product, clean_image_url
 from .storage import save_products as save_category_products
+from .user_api import existing_ids, resume_product_batches, save_product_batches
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -236,18 +233,6 @@ def collect_products(
     return categories_products
 
 
-def load_existing_product_ids(
-    connection: Connection, categories: list[str]
-) -> dict[str, set[str]]:
-    ids = load_broadcast_ids(
-        connection, {code: CATEGORY_KEYS[code] for code in categories}
-    )
-    return {
-        code: set(load_stored_images(connection, "kurly", id_))
-        for code, id_ in ids.items()
-    }
-
-
 def save_products(
     connection: Connection,
     products: dict[str, list[Product]],
@@ -339,38 +324,41 @@ def main() -> int:
                 for product in items[:2]:
                     LOGGER.info("%s | %s | %s원", code, product.name, product.price)
         else:
-            database = Database(load_settings())
-            try:
-                existing_by_category = {}
-                if args.copies is None and not args.update_existing:
-                    with database.connect() as connection:
-                        existing_by_category = load_existing_product_ids(
-                            connection, categories
-                        )
-                products = collect_products(
-                    categories,
-                    args.pages,
-                    existing_by_category,
-                    start_page=args.start_page,
-                    continue_past_existing=args.continue_past_existing,
-                )
-                if any(products.values()):
-                    with database.connect() as connection, connection.begin():
-                        save_products(
-                            connection,
-                            products,
-                            copies=args.copies,
-                        )
-            finally:
-                database.dispose()
-            LOGGER.info(
-                "상품 %s건 적재 완료",
-                sum(map(len, products.values())) * (args.copies or 1),
+            settings = load_settings()
+            existing_by_category = {}
+            resumed = 0
+            if args.copies is None:
+                resumed = resume_product_batches(settings, "kurly")
+                if not args.update_existing:
+                    existing_by_category = existing_ids(
+                        settings,
+                        "kurly",
+                        {code: CATEGORY_KEYS[code] for code in categories},
+                    )
+            products = collect_products(
+                categories,
+                args.pages,
+                existing_by_category,
+                start_page=args.start_page,
+                continue_past_existing=args.continue_past_existing,
             )
-    except (CrawlerError, ValidationError):
-        LOGGER.error("DB 적재 실패. 접속 설정과 테이블 스키마를 확인하세요.")
+            if args.copies is None:
+                count = resumed + save_product_batches(
+                    settings, "kurly", products, CATEGORY_KEYS
+                )
+            else:
+                count = sum(map(len, products.values())) * args.copies
+                database = Database(settings.for_test_copies())
+                try:
+                    with database.connect() as connection, connection.begin():
+                        save_products(connection, products, copies=args.copies)
+                finally:
+                    database.dispose()
+            LOGGER.info("상품 %s건 적재 완료", count)
+    except ValidationError:
+        LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1
-    except (OSError, ValueError) as exc:
+    except (CrawlerError, OSError, ValueError, sqlite3.Error) as exc:
         LOGGER.error("%s", exc)
         return 1
     return 0

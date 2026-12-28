@@ -11,9 +11,11 @@
 5. **[05-load-tests.md](05-load-tests.md)** — 라이브 송출·검색 API·v1 상품 상세 부하테스트 요약 및 증거물 안내
 6. **[06-user-api-integration.md](06-user-api-integration.md)** — 사용자 API 29개의 화면 연동 현황, 불일치와 로컬 확인 방법
 7. **[07-user-api-frontend-handoff.md](07-user-api-frontend-handoff.md)** — 주문·카탈로그·채널 API의 요청·응답 예시와 오류 처리
+8. **[08-infra-hardware.md](08-infra-hardware.md)** — 온프레미스 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 운용 제약 및 호스트별 VM 배치 현황
 
 ## 하위 폴더
 
+- **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`INTENT.md` → `SPEC.md` → `PLAN.md`)
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
 

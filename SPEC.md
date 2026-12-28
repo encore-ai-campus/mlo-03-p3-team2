@@ -43,7 +43,7 @@
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 29개 API 운영 구현 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | E1 API·배포 설정 구현, 운영 반영 대기 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
-| `backend/live/` | `8000` | `.163` PC의 신규 MediaMTX VM 예정(IP 미정) | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
+| `backend/live/` | `8000` | `mediamtx-01`(`.173`) 예정 | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
 
 - [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. 나머지 API는 이용자 슬롯으로 전달합니다. Live 전용 분기 전까지 `/api/live/*`도 이용자 슬롯으로 갑니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
 

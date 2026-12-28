@@ -116,9 +116,10 @@
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
+| `.173` | `mediamtx-01` | MediaMTX (Live API·녹화 업로더 배치 예정) | `.163` | 1 vCPU / 4 GB |
 | `.180` | `kafka-01` | Kafka (KRaft) | `.163` | 4 vCPU / 4 GB |
 
-- **계획** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)는 `.163` PC에 신규 VM(초기 1 vCPU / 4 GB, IP 미정)을 두고 Live API·MediaMTX·녹화 업로더를 분리 실행합니다.
+- **계획** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)는 `mediamtx-01`(`.173`)에서 Live API·MediaMTX·녹화 업로더를 분리 실행합니다. 현재 MediaMTX만 설치했습니다.
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))

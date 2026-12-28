@@ -21,7 +21,7 @@
 - **AC-02** `(source_partition, source_offset)`으로 중복·역전을 방지하고 삭제·Tombstone은 `is_deleted=1`과 위치를 저장한다. 자동 커밋을 끄고 DB 커밋 성공 후에만 오프셋을 커밋한다.
 
 ## 3. 전용 VM 배포와 쓰기 전환
-- 가이드의 Live 배포 위치를 변경한다. `.163` PC에 HAProxy(`.164`)와 Kafka(`.180`)를 유지하고 MediaMTX VM(IP 미정, 초기 1 vCPU·RAM 4GB)을 추가한다.
+- 가이드의 Live 배포 위치를 변경한다. `.163` PC에 HAProxy(`.164`)와 Kafka(`.180`)를 유지하고 MediaMTX VM(`mediamtx-01`, `.173`, 초기 1 vCPU·RAM 4GB)을 추가한다.
 - 신규 VM에서 Live API(`:8000`, 워커 1개), MediaMTX, 녹화 업로더를 독립 프로세스로 운영한다. VM 준비·미디어 단독 검증은 Phase 1과 병행한다.
 - `infra/jenkins/live/Jenkinsfile`에 `live` 라벨, `enshora-live-env`, 배포 후 헬스 검사를 적용한다. `switch.sh`는 Live 미지원이므로 단일 VM에서 이전 릴리스로 복구한다.
 - `infra/haproxy/haproxy.cfg`에서 `is_api` 앞에 `is_live`를 두고 검색 검증 전까지 `!legacy_search`로 `/api/live/broadcasts/search`를 User에 유지한다. 반영 전 `haproxy -c`로 검사한다.

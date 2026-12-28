@@ -1,6 +1,6 @@
 # MSA 전환 1차: Video 서비스 API 선분리 및 DB 후분리 — PLAN
 
-- 위험도: R3 | 담당: 조경호 (`backend/video/`, `:8200`) | 상태: 초안
+- 위험도: R3 | 담당: 조경호 (`backend/video/`, `:8200`) | 상태: Phase 1·2 구현 및 E2E 검증 완료 (HAProxy 전환 대기)
 - 전환 순서: **1차 선행 파일럿** (`004`·`005`·`006` 완료 후 `007-msa-user-service` 진행)
 - 참고 가이드: [docs/kafka/video.md](../../kafka/video.md) · [SPEC.md](../../../SPEC.md)
 

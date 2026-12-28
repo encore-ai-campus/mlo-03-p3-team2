@@ -325,7 +325,7 @@ Desktop                                  Mobile (<=767px)
   전체 라이브 현황              (UI-ADMIN-LIVE-00 — retention pending [Check Point])
   1. 라이브 운영 [Decided]      1-1 방송 송출·실시간 채팅 ↔ 1-2 통계 (preserves broadcast context)
   2. 방송·영상 기록 [Decided]    2-1 스트리밍 영상 관리 / 2-2 지난 통계 (목록·상세·비교)
-  3. 상품·라이브 [제안]            UI-ADMIN-CATALOG-01/02 · UI-ADMIN-PRODUCT-01
+  3. 라이브 상품 [Decided]      UI-ADMIN-PRODUCT-01
   4. 레시피 관리                목록 / 상세·수정 / 재료·상품 매핑 / 추천 미리보기
   ```
 - **Panels**: White fill, `1px solid var(--line)`, `10px` radius, `20px` padding, zero shadow.
@@ -600,13 +600,12 @@ Each screen in `wireframe-v2.html` uses grayscale layout boxes (no final colors/
 | `UI-ADMIN-REPORT-03` | 누적·기간 비교 | `지난 통계 > 비교` (`/admin/reports/compare` `[Proposed]`) | `[1]` 비교 대상 선택 `[Decided]` · `[2]` 비교 지표 `[Proposed]` · `[3]` 추이 그래프 `[Proposed]` · `[4]` 중복 제거·집계 범위 기준 표시 `[Proposed]` | States: 대상 미선택, 데이터 부족. **CP**: 기본 비교 기간 `[TBD]` |
 
 #### `10_관리자_라이브상품`
-상태 표기: [확정]은 합의된 항목, [제안]은 검토안, [확인 필요]는 미결정 항목이다.
-
-| 화면 ID | 화면명 | 경로 (제안 URL) | 구성 요소·합의 상태 | 주요 상태·확인할 점 |
+| Screen ID | Title | Source Path (`Proposed URL`) | Elements & Approval Status | Key States & Check Point |
 |---|---|---|---|---|
-| `UI-ADMIN-CATALOG-01` | 상품 목록·방송 연결 | `/admin/catalog/products` [제안] | 상품명·코드 검색 [제안] · 채널·판매 상태 필터 [제안] · 상품 코드·이름·채널·판매가·재고·상태 표시 [제안] · 등록 후 목록 이동 [제안] · 기존 상품 방송 연결·재시도 [제안] · 비활성화·복구 확인 [제안] | 결과 없음·조회 실패·비활성 상품·연결 실패. **확인 필요**: 비활성 상품이 현재 방송에 연결된 경우 표시·판매 규칙 |
-| `UI-ADMIN-CATALOG-02` | 상품 등록·수정 | `/admin/catalog/products/new`, `/admin/catalog/products/{id}/edit` [제안] | 채널·상품 코드·상품명 [제안] · 정가·할인율·서버 판매가 미리보기 [제안] · 등록 때만 초기 재고(0 허용) [제안] · 일반 수정에서 재고 제외 [제안] · 상품 저장 후 별도 방송 연결 [제안] | 저장 전·성공·필드 오류·상품 코드 중복·연결 재시도. **확인 필요**: 이미지·배송 정보 필수 여부 |
-| `UI-ADMIN-PRODUCT-01` | 3 라이브 상품 등록 | `/admin > 3. 라이브 상품` (`/admin/products` [제안]) | 방송 선택 [확정] · 상품 검색·목록 [확정] · 연결·제외·노출 순서 [확정] · 연결된 상품 중 대표상품 지정 [확정] · 저장 전 검색 미리보기 [제안] · 저장 결과·반영 범위 [제안] | 연결 상품 없음·저장 실패. **확인 필요**: 대표상품 수·상품 원본 등록 범위 |
+| `UI-ADMIN-PRODUCT-01` | 상품 등록 | 관리자 도메인 `/products` | 대상 방송·채널 선택, 상품 입력과 미리보기, 상품 기본 정보 저장 | 설명은 미리보기 제공. 설명 저장·방송 연결·서버 관리자 권한 검증은 API 협의 중. [화면설계서](../docs/changes/issue-119-admin-product-integration/SCREEN.md) |
+
+- 데스크톱에서는 입력 폼과 미리보기를 나란히 두고, 좁은 화면에서는 폼 아래에 미리보기를 표시한다. 상품 설명은 선택 항목이다.
+- 기본 정보 저장과 방송 연결 결과를 화면에서 구분한다. 상품 ID가 발급된 뒤 연결만 실패하면 연결만 재시도하는 흐름으로 설계한다. [백엔드 API 연결 요청](../docs/changes/issue-119-admin-product-integration/SPEC.md)
 
 #### `11_관리자_레시피관리`
 | Screen ID | Title | Source Path (`Proposed URL`) | Elements & Approval Status | Key States & Check Point |

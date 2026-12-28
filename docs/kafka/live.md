@@ -1,0 +1,70 @@
+# Kafka 가이드 — 실시간 라이브 서비스 (`backend/live/`)
+
+- **대상 담당자**: 라이브 백엔드 (이세훈)
+- **서비스 포트 / 향후 DB**: `live:8000` (단독 서버 `.164`) / `enshora_live`
+- **전체 요약**: [docs/kafka/README.md](README.md)
+
+---
+
+## 1. 한눈에 보는 내 서비스의 Kafka 역할
+
+- **내가 발행(원본 DB → Debezium CDC / 런타임 지표)**:
+  - 방송 상태(`broadcasts` — `broadcast_tags`·`studio_sessions`는 초기 9토픽 범위에서 제외하고, 필요 시 후속 토픽 또는 Outbox로 확장)
+  - 방송-상품 연결(`broadcast_products`)
+  - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 동시 시청자 수(런타임 측정값)
+- **내가 구독(읽기 전용 조회본)**:
+  - 상품 정보 로컬 조회본(`product_catalog`) — 방송에 상품을 붙일 때 `user` DB를 직접 조인하지 않기 위해 사용
+
+---
+
+## 2. 내가 소유·발행하는 토픽
+
+| 토픽명 | 원본 소스 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
+| --- | --- | --- | :---: | --- | --- |
+| `enshora.live.broadcast.v1` | `broadcasts` (CDC) | `broadcast_id` (`id`) | 2 | `compact` | ES, Spark, Admin, `user`, `video` |
+| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | Spark, `user` |
+| `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
+| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Spark, Admin 실시간 |
+| `enshora.live.viewer.v1` | **라이브 서버 직접 발행** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | Spark, Admin 실시간 |
+
+> **Debezium `message.key.columns` 설정 포인트**
+> - `broadcasts`, `chat_messages`는 기본 PK `id`를 그대로 씁니다.
+> - `broadcast_products`는 `broadcast_id`, `broadcast_likes`는 `broadcast_id,user_id`를 키로 지정합니다.
+
+---
+
+## 3. 핫 파티션 방지 (라이브 커머스에서 가장 중요!)
+
+인기 라이브 방송 1개에 전체 트래픽의 90%가 몰릴 때, 채팅과 좋아요 키를 `broadcast_id`로 두면 **파티션 1개만 폭주하고 나머지 2개는 놀게 됩니다.**
+
+- **채팅 (`enshora.live.chat.v1`)**: 키를 **`message_id`**로 두어 3개 파티션에 고르게 분산합니다.
+  - 시청자 화면의 실시간 채팅 순서는 `live` WebSocket 서버가 보장합니다. Kafka는 분석·대시보드 집계용입니다.
+- **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 연속 탭 순서는 지킵니다.
+- **시청자 수 (`enshora.live.viewer.v1`)**:
+  - 접속/하트비트마다 메시지를 보내지 말고, **1초 주기로 현재 접속자 수 스냅샷**을 발행합니다.
+  - 예시: `{"broadcast_id": 42, "shard_id": 0, "active_connections": 315, "measured_at": "2026-12-28T10:00:01Z"}`
+  - 지금은 라이브 서버가 1대라 `shard_id: 0`만 쓰면 되고, 나중에 서버가 늘어나면 각 워커가 자기 `shard_id`로 발행합니다.
+
+---
+
+## 4. 내가 구독하는 토픽 (MSA 분리 후)
+
+| 토픽명 | 컨슈머 그룹 ID | 어디에 쓰나 |
+| --- | --- | --- |
+| `enshora.catalog.product.v1` | `enshora-live-product-catalog-v1` | `enshora_live` 내부에 `product_catalog` 로컬 조회본 유지 (방송 화면 상품 카드 표시, 방송-상품 연결 시 상품 존재 확인) |
+
+---
+
+## 5. 꼭 챙길 주의사항
+
+1. **`broadcast_likes.tap_count`는 누적값입니다**
+   - `001_schema.sql`에서 `(broadcast_id, user_id)`가 UNIQUE이고 좋아요를 누를 때마다 `tap_count`가 `1 → 2 → 3`으로 올라갑니다.
+   - 컨슈머(Admin·Spark)가 `after.tap_count`만 그대로 더하면 실제 3번인데 6번으로 잘못 집계됩니다. Debezium 메시지에 **`before` 이미지가 포함되도록(`binlog_row_image=FULL`)** MariaDB 설정을 유지하고, `op`별로 다음과 같이 처리합니다:
+     - `op="c"` (신규 INSERT, `before`는 `null`): `tap_delta = after.tap_count`
+     - `op="u"` (UPDATE): `tap_delta = after.tap_count - before.tap_count`
+     - `op="r"` (초기 스냅샷, `before`는 `null`): 기준선(baseline)으로만 반영하고 실시간 증분으로 중복 합산하지 않음
+2. **스트림 키·인증 토큰은 절대 Kafka에 넣지 않기**
+   - MediaMTX 송출 키, JWT, 인증 정보는 DB CDC 대상 컬럼에서 제외합니다.
+3. **두꺼운(Fat) → 얇은(Thin) 전환 기준**
+   - `chat`, `like`, `viewer`는 실시간·이력 이벤트이므로 **계속 Fat(필요 필드만 담은 경량 스냅샷)**으로 유지합니다.
+   - `broadcast.v1`도 검색·조회본 동기화용으로 Fat을 유지하고, 추후 프론트 캐시 무효화 같은 단순 신호만 필요할 때 Thin 알림 토픽을 별도 추가합니다.

@@ -89,6 +89,7 @@
 | **삼성 `300E5M / 300E5L`** | `.163` | USB 3.0 Type-A **1개** + USB 2.0 Type-A **2개** *(USB-C 없음)* | **100 Mbps** (Fast Ethernet, 기가비트 미지원) | **802.11ac (1×1, Wi-Fi 5)** *(최대 PHY 링크 속도 433.3 Mbps, 80 MHz · Short GI 기준)* |
 
 - **운용 참고**:
+  - `.161`, `.162` 노드는 Wi-Fi를 비활성화하고 유선랜(`이더넷`, 100 Mbps 고정 IP)으로 전환했으며, VMware Bridged(`VMnet0`)가 유선랜만 사용하도록 `Wi-Fi`·`Bluetooth` 어댑터의 `vmware_bridge` 바인딩을 해제해 운용 중임.
   - 3대 모두 유선랜이 **100 Mbps**(이론상 최대 12.5 MB/s, 실효 전송속도 약 11–12 MB/s 예상) 한계이므로 대용량 파일 전송이나 고속 노드 간 트래픽에는 병목이 생길 수 있음.
   - 외장 HDD 등 고속 저장장치는 **USB 3.0 포트(1개)** 사용을 권장함(실제 속도와 전원 안정성은 장치·케이블에 따라 다름). USB-C 포트가 없으므로 Type-C 저장장치 연결 시 규격 준수 **5 Gbps 이상 USB-A to USB-C 데이터 케이블** 사용 권장.
 
@@ -102,7 +103,7 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-> 2026-12-26 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 예시입니다. 메모리·네트워크 부하가 큰 데이터/메시징 계층(`es-01`, `testdb-01`, `mongo-01`, `kafka-01`)은 32 GB RAM·1 Gbps 유선랜을 갖춘 고스펙 노드(`.8`)에 배치하고, 경량 웹/프록시/API 계층은 저스펙 노드(`.161`~`.163`)에 분산 배치했습니다.
+> 2026-12-28 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 역할 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|
@@ -112,7 +113,11 @@
 | `.167` | `fastapi-01` | 백엔드 API 서버 #1 | `.162` | 2 vCPU / 4 GB |
 | `.168` | `fastapi-02` | 백엔드 API 서버 #2 | `.161` | 2 vCPU / 4 GB |
 | `.169` | `db-01` | 서비스 MariaDB | `.163` | 2 vCPU / 4 GB |
-| `.170` | `es-01` | Elasticsearch / Logstash | `.8` | 2 vCPU / 8 GB |
+| `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
-| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.8` | 1 vCPU / 2 GB |
-| `.180` | `kafka-01` | Kafka (KRaft) | `.8` | 4 vCPU / 4 GB |
+| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
+| `.180` | `kafka-01` | Kafka (KRaft) | `.163` | 4 vCPU / 4 GB |
+
+- **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
+  - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))
+  - 두 호스트 모두 `C:\enshora` 및 `C:\Users\Playdata\Documents\Virtual Machines`를 Windows Defender 실시간 검사 예외로 등록해 빌드 및 스토리지·VM 디스크 I/O 지연을 최소화함.

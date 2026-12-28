@@ -17,9 +17,12 @@ infra/vm-bootstrap/
 │   ├── 02-nginx.sh       # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
 │   ├── 03-fastapi.sh     # Python 3.14 (deadsnakes) + enshora-backend.service (user.main:app)
 │   ├── 04-db.sh          # MariaDB + 원격 접속 + DB/계정(비밀번호 동기화) + 빈 DB 스키마 자동 적용
-│   ├── 05-es.sh          # [선택] Elasticsearch 9.6.0 + analysis-nori + Logstash (ES_PASSWORD 지정 시 ES TLS 연동)
+│   ├── 05-es.sh          # [선택] Elasticsearch 9.6.0 + analysis-nori 단독 설치 (Kibana·Logstash 미설치)
 │   ├── 06-kafka.sh       # [선택] Kafka 4.4.0 (KRaft, ZooKeeper 미사용) + Kafbat UI 1.5.1
-│   └── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
+│   ├── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
+│   ├── 08-minio.sh       # [선택/VM용] MinIO 분산 오브젝트 스토리지 + 데이터 디스크 마운트(/mnt/data-01)
+│   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
+│   └── 09-debezium.sh    # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
 └── README.md
 ```
 
@@ -116,7 +119,37 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -SwitchToBridged
 ```
 > `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
-> `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo` 역할 스크립트는 선택·레거시 용도로만 보관합니다.
+> `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
+
+**MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
+```powershell
+# 사전 준비: VMware Workstation에서 각 MinIO VM에 저장소용 HDD(/dev/sdb)를 추가한 뒤 2대에 각각 실행
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\minio-01\minio-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "minio-01" `
+    -Role "minio" `
+    -RoleEnv @{
+        MINIO_ROOT_USER     = "admin"
+        MINIO_ROOT_PASSWORD = "<MinIO_관리자_비밀번호>"
+        MINIO_VOLUMES       = "http://192.168.0.18{1...2}:9000/mnt/data-01"
+    } `
+    -SwitchToBridged
+```
+> 추가 디스크(`/dev/sdb`) 자동 SCSI 재스캔·파티션(`sfdisk`)·파일시스템(`ext4`, 기존 데이터 있으면 포맷 생략)·`/mnt/data-01` 마운트 및 `/etc/fstab` UUID 영구 등록, `/etc/default/minio`(`chmod 600`), `minio.service` 등록까지 한 번에 처리합니다.
+> 디스크 경로·마운트 경로·포트 옵션은 `MINIO_DISK`(기본 `/dev/sdb`), `MINIO_MOUNT_DIR`(기본 `/mnt/data-01`), `MINIO_FS_TYPE`(기본 `ext4`), `MINIO_OPTS`(기본 `--address :9000 --console-address :9001`)로 변경할 수 있습니다. `MINIO_VOLUMES`를 생략하면 단일 노드(`${MINIO_MOUNT_DIR}`)로 설정됩니다.
+
+**MinIO Windows 호스트 직접 설치 (`08-minio-win.ps1`, 2대 구성)**
+```powershell
+# Windows 호스트 PC 2대에서 각각 관리자 PowerShell로 실행 (Git Bash 불필요)
+powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\roles\08-minio-win.ps1 `
+    -RootUser "admin" `
+    -RootPassword "<MinIO_관리자_비밀번호>" `
+    -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `
+    -Volumes "http://192.168.0.16{1...2}:9000/C:/enshora/minio/data-0{1...2}"
+```
+> 순수 PowerShell 스크립트로 `C:\enshora\minio` Defender 실시간 검사 예외 등록 → 포터블 Go 자동 다운로드 → 네이티브 `minio.exe` 빌드(`C:\enshora\minio\minio.exe`), `start-minio.cmd` 생성(관리자 권한 시 `SYSTEM`/`Administrators` 전용 권한 적용), Windows 방화벽 TCP `9000`/`9001` 개방, 작업 스케줄러(`Enshora-MinIO`, 부팅 시 `SYSTEM` 자동 실행) 등록 및 즉시 실행까지 처리합니다.
+> 2대 분산 구성에서 MinIO Erasure Coding(최소 드라이브 4개)을 충족하기 위해 각 Windows PC에 폴더 2개(`data-01`, `data-02`)를 생성합니다.
 
 ---
 
@@ -130,6 +163,14 @@ sudo su - root
 ALLOW_ROOT_SSH=true bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
 bash roles/03-fastapi.sh
 ```
+
+### 3-1. Debezium MariaDB CDC 준비
+
+- `db-01` (`192.168.0.169`)에서는 MariaDB 설치 후 `sudo bash roles/09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 프롬프트에서 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
+- 새 `kafka-01`에서는 `06-kafka.sh`로 Kafka 4.4.0을 설치한 뒤 `sudo bash roles/09-debezium.sh connect`를 실행합니다. Windows에서는 Kafka가 설치된 VM에 `-Role debezium`을 지정할 수 있습니다. 기본 브로커 주소는 `VM_IP:9092` 또는 `127.0.0.1:9092`이며 `KAFKA_BOOTSTRAP_SERVERS`로 지정할 수 있습니다.
+- 기존 ZooKeeper 모드 Kafka를 전환할 때는 토픽·오프셋을 확인하고 데이터가 있으면 Kafka의 ZooKeeper → KRaft 마이그레이션을 먼저 진행합니다. `06-kafka.sh`는 새 설치용으로 기존 설정을 다시 작성합니다.
+- Connect REST는 Kafka 서버의 `127.0.0.1:8083`에서 응답합니다. SSH로 접속해 `systemctl status kafka-connect`와 `curl -fsS http://127.0.0.1:8083/connector-plugins`로 확인합니다.
+- 실제 CDC를 시작하려면 캡처 대상 DB·테이블과 토픽 접두사를 정하고 MariaDB 커넥터를 별도로 등록합니다. 설치 스크립트는 Connect 워커와 플러그인까지 준비합니다.
 
 ---
 
@@ -175,5 +216,6 @@ powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
 | **Windows `git` 체크아웃 시 `.sh`/설정 파일 CRLF 오류** | `.gitattributes`에 `eol=lf`를 고정하고 `bootstrap-vm.ps1`에서 게스트 전달 명령과 설정 파일의 `\r`을 자동 제거합니다. |
 | **Jenkins 배포 시 `Auth fail for methods 'publickey,password'`** | Ubuntu 24.04 기본값(`PermitRootLogin prohibit-password`)과 `sshd`의 선매칭(first-match) 규칙 때문입니다. Jenkins 배포 대상 VM(`haproxy`/`nginx`/`fastapi`)은 `-AllowRootSsh` 옵션을 지정하거나 `/etc/ssh/sshd_config.d/00-root-login.conf`에 `PermitRootLogin yes`·`PasswordAuthentication yes` 작성 후 `sshd -t && systemctl reload ssh`를 실행합니다(`root` 비밀번호가 설정되어 있어야 함). |
 | **호스트 재부팅 후 새 VM이 자동 시작되지 않음** | `VmwareAutostartService`가 참조하는 `C:\ProgramData\VMware\VMware Workstation\vmautostart.xml`에 새 `.vmx` 경로를 반영해 주세요. |
+| **호스트 Wi-Fi → 유선랜 전환 후 Bridged VM 통신 끊김** | VMware `VMnet0` 브리지가 기존 Wi-Fi 어댑터에 묶여 있을 수 있습니다. 호스트 관리자 PowerShell에서 `Wi-Fi`·`Bluetooth`의 `vmware_bridge` 바인딩을 끄고(`Get-NetAdapterBinding -ComponentID vmware_bridge \| Where-Object { $_.Name -match 'Wi-Fi\|Bluetooth' } \| Disable-NetAdapterBinding -ComponentID vmware_bridge -Confirm:$false`) `Restart-Service VMnetBridge`를 실행하면 VM 재부팅 없이 유선랜으로 즉시 복구됩니다. |
 | **신규 VM 초기 Jenkins 배포 시 `Select Target` 503 / 라벨 스킵** | 초기 빈 상태에서는 `/api/health`가 503을 반환하거나 최신 커밋에 배포 라벨이 없을 수 있습니다. Jenkins **Replay**에서 `env.SHOULD_DEPLOY = 'true'`로 변경하고, 백엔드 1차 콜드 스타트는 `Select Target` 스테이지 본문 전체(`curl` 조회·`color` 검증·`env.TARGET` 계산)를 임시로 `env.TARGET = 'blue'` 한 줄로 대체해 배포한 뒤, 2차 실행부터 원래 자동 감지로 나머지 슬롯을 채워 주세요. |
 

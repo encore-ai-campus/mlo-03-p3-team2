@@ -15,7 +15,7 @@
 
 ## 하위 폴더
 
-- **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`INTENT.md` → `SPEC.md` → `PLAN.md`)
+- **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`PLAN.md` · `REVIEW.md`)
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
 
@@ -27,5 +27,5 @@
 - 프론트엔드 실행·화면 안내: [frontend/README.md](../frontend/README.md) · OpenDesign 명세서: [frontend/DESIGN.md](../frontend/DESIGN.md)
 - DB 생성·이관 SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md)
 - 인프라 구축·운영 순서 안내: [infra/README.md](../infra/README.md)
-- VM 자동 초기 세팅(`00-common.sh` ~ `07-mongo.sh`, ES+Logstash 포함): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
+- VM 자동 초기 세팅(`00-common.sh` ~ `08-minio.sh`, `08-minio-win.ps1`, ES+Logstash 포함): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
 - Jenkins 블루-그린 배포 스크립트: [infra/jenkins/README.md](../infra/jenkins/README.md)

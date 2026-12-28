@@ -3,7 +3,7 @@
 > **이 문서의 역할**: 팀 역할 분담과 **현재 진행·완료된 변경(`docs/changes/`)을 한눈에 추적하는 인덱스**입니다.
 >
 > - **작업 발굴과 시작**: 미리 번호가 붙은 과제 목록을 따르지 않고, 팀원이 [INTENT.md](INTENT.md)·[SPEC.md](SPEC.md)와 실제 화면·코드를 직접 확인해 필요한 작업을 찾아 제안합니다.
-> - **상세 구현 계획 위치**: `R2`~`R3` 작업은 코드 수정 전 **[docs/changes/<번호>-<작업명>/](docs/changes/README.md)** 폴더를 만들어 `INTENT.md` → `SPEC.md` → `PLAN.md` 순으로 정리하고 **작업자 본인이 확인·승인**한 뒤 아래 표에 등록합니다(외부 리뷰어 승인 대기는 없음).
+> - **상세 구현 계획 위치**: `R2`~`R3` 작업은 코드 수정 전 **[docs/changes/<번호>-<작업명>/](docs/changes/README.md)** 폴더에 `PLAN.md`를 짧게 작성해 **작업자 본인이 확인·승인**한 뒤 구현하고, 완료 후 `REVIEW.md`를 남겨 아래 표에 등록합니다(외부 리뷰어 승인 대기는 없음).
 
 ---
 
@@ -22,7 +22,7 @@
 
 1. [INTENT.md](INTENT.md)의 우선순위와 [SPEC.md](SPEC.md)의 현재 구현 상태를 기준으로 직접 해결할 문제나 기능을 선정합니다.
 2. [AGENTS.md 2장](AGENTS.md#2-작업-위험도tier와-기록승인-기준)에서 위험도(`R1`~`R3`)와 필요한 기록·승인 기준을 확인합니다.
-3. `R2`~`R3` 작업이면 `docs/changes/<번호>-<작업명>/`에 `INTENT.md` → `SPEC.md` → `PLAN.md`를 순서대로 정리해 작업자 확인·승인 후 아래 표에 등록하고 구현합니다(다른 담당자 영역이나 공용 DB·인프라에 영향이 있으면 공유).
+3. `R2`~`R3` 작업이면 `docs/changes/<번호>-<작업명>/PLAN.md`를 간결하게 정리해 작업자 확인·승인 후 아래 표에 등록·구현하고, 완료 후 `REVIEW.md`에 검증·리뷰 결과를 짧게 남깁니다(다른 담당자 영역이나 공용 DB·인프라에 영향이 있으면 공유).
 4. 구현·검증 완료 후 PR에 변경 문서 링크를 첨부하고, API·DB 계약이 바뀌었으면 [SPEC.md](SPEC.md)를 함께 갱신합니다.
 
 ---
@@ -34,3 +34,5 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [002-member-cart-edit](docs/changes/002-member-cart-edit/PLAN.md) | 회원 장바구니 수량 변경·상품 삭제 | R2 | 구현 및 검증 완료 | 전희정 |
+| [003-debezium-bootstrap](docs/changes/003-debezium-bootstrap/PLAN.md) | Kafka 4.4.0에서 Debezium 3.8.0.Final VM 설치 | R3 | 구현 및 배포 검증 완료 | 인프라 |
+| [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

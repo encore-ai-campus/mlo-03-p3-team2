@@ -42,7 +42,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 
 ## 시스템 아키텍처
 
-![시스템 아키텍처](docs/images/architecture.png)
+![시스템 아키텍처](docs/images/architecture.svg)
 
 - **요청 흐름(실선)**: HAProxy가 브라우저의 HTTPS 요청을 받습니다. Vue 화면 파일은
   Nginx Blue/Green으로 보내고, API 요청(`/api/*`)은 현재 FastAPI `user`(`:8000`) Blue/Green으로 전달합니다.

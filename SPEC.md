@@ -87,7 +87,7 @@
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
 - **주의**: [scripts/crawlers/storage.py](scripts/crawlers/storage.py)가 `products`와 `broadcast_products`를 직접 읽고 씁니다. 상품·방송 연결 테이블을 변경할 때는 크롤러 테스트도 반드시 함께 검증해야 합니다.
-- **주의**: [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/](scripts/db/README.md)는 `v1` 테이블명 기준으로 작성된 참고 설계입니다. 실제 4개 DB 분리는 `v2` 16테이블 기준으로 새 변경 `SPEC.md`와 롤백 절차를 정리하고 팀에 공유한 뒤 진행합니다.
+- **주의**: [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/](scripts/db/README.md)는 `v1` 테이블명 기준으로 작성된 참고 설계입니다. 실제 4개 DB 분리는 `v2` 16테이블 기준으로 새 변경 `PLAN.md`에 계약과 롤백 절차를 정리하고 팀에 공유한 뒤 진행합니다.
 
 ---
 

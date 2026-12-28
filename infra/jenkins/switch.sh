@@ -7,7 +7,7 @@ MAP_DIR='/etc/haproxy/deploy-maps'
 domain=$1
 color=$2
 case "$domain" in
-    backend|frontend) ;;
+    backend|frontend|video|admin) ;;
     *) exit 1 ;;
 esac
 case "$color" in

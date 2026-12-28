@@ -6,7 +6,8 @@
 
 ```text
 infra/jenkins/
-├── backend/Jenkinsfile   # 백엔드 블루-그린 배포 파이프라인
+├── backend/Jenkinsfile   # user 백엔드(:8000) 블루-그린 배포 파이프라인
+├── video/Jenkinsfile     # video 백엔드(:8200) 블루-그린 배포 파이프라인
 ├── frontend/Jenkinsfile  # 프론트엔드 블루-그린 배포 파이프라인
 ├── switch.sh             # HAProxy 런타임 맵 전환 및 파일 반영 스크립트
 └── README.md             # 이 안내 문서
@@ -37,16 +38,24 @@ infra/jenkins/
   - `http://127.0.0.1:8000/health` 응답(`--retry 10 --retry-delay 2`)의 `status == "ok"` 및 `deployment_color == ${TARGET}`을 확인하고, 이어서 `http://127.0.0.1:8000/api/categories`가 HTTP 200 JSON 배열을 반환하는지(MariaDB 연결·스키마 정상 여부)까지 통과해야 HAProxy 전환으로 넘어갑니다.
   - Jenkins 작업 공간과 원격 임시 디렉터리의 `.env`, `release.tar`는 종료 시 삭제합니다.
 
-## 3. 프론트엔드 (`frontend/Jenkinsfile`)
+## 3. 영상 백엔드 (`video/Jenkinsfile`)
+
+- **트리거 라벨**: PR에 `video` 라벨이 붙어 `jenkins/merge/<PR>/video`(또는 `video` 포함 복합 태그)가 생성된 경우 실행합니다. (기존 `backend` 파이프라인과 동시 배포가 필요하면 PR을 분리해 각각 `backend`·`video` 라벨을 붙입니다.)
+- **패키징**: `HEAD:backend/video`만 아카이브해 `/srv/fastapi-video/releases/`에 배포합니다.
+- **환경변수 주입**: Jenkins `Secret file`(`enshora-video-env`)에서 필수 키 5개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)를 검사합니다.
+- **검증 및 전환**: `enshora-video.service`(포트 `8200`) 재시작 후 `http://127.0.0.1:8200/health`(`service == "video"`, `deployment_color == ${TARGET}`)와 `GET /api/video/clips?limit=1` 통과 시 `bash switch.sh video ${TARGET}`으로 `/etc/haproxy/deploy-maps/video.map`을 전환합니다.
+- **최초 배포**: 활성 `video` 슬롯 응답이 없으면 자동으로 `blue` 슬롯을 대상으로 선택합니다.
+
+## 4. 프론트엔드 (`frontend/Jenkinsfile`)
 
 - **빌드·패키징**: `cd frontend && npm ci && npm run build && tar -C dist -cf ../release.tar .`
 - **운영 색상 확인**: `https://enshora.kro.kr/`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 헤더의 `x-deployment-color`
 - **원격 설치 (`mlo-02-nginx-${TARGET}`)**: `release.tar`를 풀어 `rsync -r --chmod=D755,F644 dist/ /var/www/html/`로 반영하고 임시 파일을 정리합니다.
 
-## 4. HAProxy 전환 (`switch.sh`)
+## 5. HAProxy 전환 (`switch.sh`)
 
 ```bash
-bash switch.sh <backend|frontend> <blue|green>
+bash switch.sh <backend|frontend|video|admin> <blue|green>
 ```
 
 1. Python 3 Unix 소켓으로 `/run/haproxy/admin.sock`에 `set map /etc/haproxy/deploy-maps/<domain>.map active <color>` 명령을 보내 즉시 라우팅을 바꿉니다.

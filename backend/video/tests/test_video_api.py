@@ -41,7 +41,7 @@ def client(schema: str) -> Iterator[TestClient]:
         yield client
 
 
-@pytest.mark.parametrize("path", ["/health", "/api/health"])
+@pytest.mark.parametrize("path", ["/health", "/api/health", "/api/video/health"])
 def test_health(client: TestClient, path: str) -> None:
     response = client.get(path)
     assert response.status_code == 200

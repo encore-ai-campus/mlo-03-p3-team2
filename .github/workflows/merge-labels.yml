@@ -28,5 +28,5 @@ jobs:
           git rev-list --first-parent HEAD | grep -Fx "$SHA" >/dev/null
           scope=$(python3 -c 'import json, os
           labels = json.loads(os.environ["LABELS"])
-          print("-".join(d for d in ("backend", "frontend") if d in labels) or "none")')
+          print("-".join(d for d in ("backend", "frontend", "video", "live", "admin") if d in labels) or "none")')
           git push origin "$SHA:refs/tags/jenkins/merge/$PR/$scope"

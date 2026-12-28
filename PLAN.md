@@ -40,4 +40,5 @@
 | [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | 초안 (1차 선행) | 이세훈 |
 | [006-msa-admin-service](docs/changes/006-msa-admin-service/PLAN.md) | MSA 1차 선행: Admin API 선분리(`/api/admin*`) → DB 후분리·Eventual Consistency | R3 | E1 구현 및 로컬 검증 완료 · HAProxy 연동 검증 대기 | 관리자 백엔드 |
 | [007-msa-user-service](docs/changes/007-msa-user-service/PLAN.md) | MSA 2차 최종: User 원본 정리 → `enshora_user` DB 분리·Eventual Consistency | R3 | 초안 (선행 대기) | 전희정 |
+| [008-crawler-user-api](docs/changes/008-crawler-user-api/PLAN.md) | 크롤러의 상품·이미지 저장을 내부 User API로 전환 | R3 | 작업자 승인 | 전희정 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

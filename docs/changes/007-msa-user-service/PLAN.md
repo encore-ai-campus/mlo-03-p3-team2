@@ -9,7 +9,7 @@
 - 제외 범위: `004`·`005`·`006` 완료 전 `backend/user/` 기존 29개 API 삭제, 주문 확정 가격의 비동기화(주문 금액·재고 검증은 반드시 `enshora_user` 트랜잭션 강한 일관성 유지), `users`·`carts`·`cart_items`·`popular_keywords` CDC 발행.
 
 ## 2. 변경 계약 · 인수 조건 (AC)
-- Phase 1 (대기 중 유지·준비): 기존 29개 `/api/*` 경로 및 `enshora` DB 연결 무변경 유지. 선행 준비로 크롤러(`scripts/crawlers/storage.py`)의 `products` 직접 쓰기를 `user` API로 전환할 계약 정리.
+- Phase 1 (대기 중 유지·준비): 기존 공개 API 29개와 `enshora` DB 연결을 유지한다. 크롤러의 상품·방송 연결 직접 쓰기 전환은 [008-crawler-user-api](../008-crawler-user-api/PLAN.md)에서 준비한다.
 - Phase 2 (DB 분리 + Eventual Consistency): `enshora_user`로 10개 테이블(`users`, `categories`, `channels`, `channel_follows`, `products`, `popular_keywords`, `carts`, `cart_items`, `orders`, `order_items`) 분리. 타 서비스 데이터는 `enshora-user-broadcast-catalog-v1` 그룹으로 `enshora.live.broadcast.v1`·`enshora.live.broadcast-product.v1`·`enshora.video.asset.v1`을 구독해 로컬 조회본(`broadcast_catalog`, `video_catalog`)에 멱등 UPSERT(DB 커밋 후 오프셋 커밋). 상품 상세(MongoDB)·검색(ES)은 기존 Kafka Connect Sink 유지.
 - AC-01: 기존 회원·카탈로그·상품·장바구니·주문 API 계약 유지 및 주문 확정 시 `enshora_user` 원본 가격 재검증 테스트 통과.
 - AC-02: 크롤러 회귀 테스트(`scripts/crawlers/tests`) 및 `backend/user/tests` 전체 통과.

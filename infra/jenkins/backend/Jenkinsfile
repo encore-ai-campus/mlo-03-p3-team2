@@ -150,6 +150,15 @@ release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
 
+# 구버전 유닛을 사용하는 서버에서만 기존 진입점을 제공한다.
+if systemctl show -p ExecStart --value ${env.SERVICE_NAME} | grep -Fq 'app.main:app'; then
+    echo 'Legacy entrypoint detected: app.main:app'
+    mkdir -m 755 "\$release/app"
+    touch "\$release/app/__init__.py"
+    echo 'from user.main import app' > "\$release/app/main.py"
+    chmod 644 "\$release/app/__init__.py" "\$release/app/main.py"
+fi
+
 umask 077
 sed -E '/^[[:space:]]*(export[[:space:]]+)?DEPLOYMENT_COLOR[[:space:]]*=/d' .env > "\$release/${env.SERVICE_DIR}/.env"
 printf '\\nDEPLOYMENT_COLOR=%s\\n' '${env.TARGET}' >> "\$release/${env.SERVICE_DIR}/.env"

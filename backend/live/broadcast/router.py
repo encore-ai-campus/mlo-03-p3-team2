@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
-from live.auth.dependencies import CurrentUser
+from live.auth.dependencies import CurrentUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
 
 from . import repository
@@ -37,7 +37,7 @@ def broadcasts(
     "",
     response_model=BroadcastDetail,
     status_code=201,
-    dependencies=[Depends(require_writable)],
+    dependencies=[Depends(require_writable), Depends(require_admin)],
 )
 def create(payload: BroadcastCreate, conn: Conn) -> dict:
     return repository.create(conn, payload)

@@ -22,7 +22,7 @@ infra/jenkins/
 1. **Checkout**: 작업 공간을 비운 뒤 `checkout scm`으로 최신 커밋을 받습니다.
 2. **Check Label**: `.github/workflows/merge-labels.yml`이 같은 저장소의 `main` 머지 커밋에 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `backend-frontend`, `none`) 태그를 `HEAD`에서 확인합니다.
    - 태그가 늦게 도착할 수 있어 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
-   - 백엔드는 `backend` 또는 `backend-frontend`, 프론트엔드는 `frontend` 또는 `backend-frontend` 태그가 있을 때만 이후 단계를 실행합니다.
+   - 각 잡은 하이픈으로 구분한 라벨 중 자신의 이름이 있을 때 배포합니다. 예를 들어 `backend-frontend-admin`은 세 잡을 모두 실행합니다.
    - 배포 대상 태그의 PR 번호가 `HEAD` 커밋 메시지의 PR 번호와 일치하면 커밋 메시지에서 추출한 제목으로 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`으로 설정합니다.
 3. **Build / Package**: 배포 아티팩트(`release.tar`)를 만듭니다.
 4. **Select Target**: 현재 공개 응답의 운영 색상을 조회해 반대 슬롯(`blue` ↔ `green`)을 `env.TARGET`으로 정합니다.
@@ -61,8 +61,8 @@ infra/jenkins/
 
 - **배포** — 새 릴리스를 설치하고 API와 상품 동기화 서비스를 재시작합니다. 헬스, 방송 목록, 상품 동기화 실행을 확인하고 실패하면 직전 릴리스로 되돌립니다. MediaMTX는 재시작하지 않습니다.
 - **서버 준비** — Python 3.14, `enshora-live` 시스템 계정, `/srv/fastapi-live/releases`를 만들고 `live/`의 systemd 유닛 2개를 등록·`enable`합니다.
-- **Jenkins 준비** — SSH 키 `enshora-live-ssh`와 Secret file `enshora-live-env`를 `mlo-02` 폴더 자격 증명에 등록합니다. Jenkins 관리자가 `.173`을 SSH 서버로 등록하면 다른 서비스처럼 `sshPublisher`로 바꿀 수 있습니다. 필수 키는 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `USER_API_BASE_URL`, `KAFKA_BOOTSTRAP_SERVERS`입니다. `USER_API_BASE_URL`은 `https://enshora.kro.kr/api`로 지정합니다.
-- **HAProxy** — 첫 배포 후 설정을 반영합니다. `/api/live/broadcasts/search`는 전환 전까지 User로 보냅니다.
+- **Jenkins 준비** — SSH 키 `enshora-live-ssh`와 Secret file `enshora-live-env`를 `mlo-02` 폴더 자격 증명에 등록합니다. Jenkins 관리자가 `.173`을 SSH 서버로 등록하면 다른 서비스처럼 `sshPublisher`로 바꿀 수 있습니다. 필수 키는 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `USER_API_BASE_URL`, `ADMIN_API_BASE_URL`, `KAFKA_BOOTSTRAP_SERVERS`입니다. API 주소는 각각 `https://enshora.kro.kr/api`, `https://enshora.kro.kr/api/admin`으로 지정합니다.
+- **HAProxy** — Live 쓰기를 켠 뒤 설정을 반영합니다. `/api/live/*` 전체를 Live로 보내고 User의 기존 방송 쓰기 경로는 410으로 막습니다.
 
 ## 6. 프론트엔드 (`frontend/Jenkinsfile`)
 

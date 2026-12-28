@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker)을 자동 설치합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -36,7 +36,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -215,7 +215,13 @@ if ($Role -ne "none") {
         "minio"   = "08-minio.sh"
         "debezium"   = "09-debezium.sh"
         "kafka-sink" = "10-kafka-sink-plugins.sh"
-        "mediamtx"   = "11-mediamtx.sh"
+        "mediamtx"       = "11-mediamtx.sh"
+        "hadoop-master"  = "12-hadoop.sh"
+        "hadoop-worker"  = "12-hadoop.sh"
+        "hadoop-gateway" = "12-hadoop.sh"
+        "spark-gateway"  = "13-spark.sh"
+        "spark-history"  = "13-spark.sh"
+        "spark-worker"   = "13-spark.sh"
     }
     $roleFile = $roleMap[$Role]
     $rolePath = Join-Path (Join-Path $scriptDir "roles") $roleFile
@@ -257,6 +263,19 @@ if ($Role -ne "none") {
 
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)
     $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'")
+    if ($Role -eq "hadoop-master") {
+        $envLines += "export HADOOP_ROLE='master'"
+    } elseif ($Role -eq "hadoop-worker") {
+        $envLines += "export HADOOP_ROLE='worker'"
+    } elseif ($Role -eq "hadoop-gateway") {
+        $envLines += "export HADOOP_ROLE='gateway'"
+    } elseif ($Role -eq "spark-gateway") {
+        $envLines += "export SPARK_ROLE='gateway'"
+    } elseif ($Role -eq "spark-history") {
+        $envLines += "export SPARK_ROLE='history'"
+    } elseif ($Role -eq "spark-worker") {
+        $envLines += "export SPARK_ROLE='worker'"
+    }
     foreach ($k in $RoleEnv.Keys) {
         $val = [string]$RoleEnv[$k]
         $escaped = $val.Replace("'", "'""'""'")

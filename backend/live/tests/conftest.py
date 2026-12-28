@@ -86,7 +86,12 @@ def user_api() -> MagicMock:
 
 
 @pytest.fixture
-def client(user_api: MagicMock) -> Iterator[TestClient]:
+def admin_api() -> MagicMock:
+    return MagicMock()
+
+
+@pytest.fixture
+def client(user_api: MagicMock, admin_api: MagicMock) -> Iterator[TestClient]:
     settings = Settings(
         _env_file=None,
         database_url=SecretStr("sqlite://"),
@@ -96,6 +101,7 @@ def client(user_api: MagicMock) -> Iterator[TestClient]:
     )
     with TestClient(create_app(settings)) as api:
         api.app.state.user_api.get = user_api
+        api.app.state.admin_api.get = admin_api
         engine = api.app.state.database.get_engine()
         event.listen(engine, "before_cursor_execute", sqlite_sql, retval=True)
         with engine.begin() as conn:
@@ -106,6 +112,11 @@ def client(user_api: MagicMock) -> Iterator[TestClient]:
         with engine.connect() as conn:
             conn.exec_driver_sql("DETACH enshora")
         yield api
+
+
+@pytest.fixture
+def admin(client: TestClient) -> None:
+    client.headers["Authorization"] = "Bearer admin-token"
 
 
 @pytest.fixture

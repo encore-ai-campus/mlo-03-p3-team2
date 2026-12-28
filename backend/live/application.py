@@ -34,8 +34,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.database = Database(settings)
         logger.info("라이브 서비스 시작 (%s)", settings.deployment_color)
-        with httpx.Client(base_url=settings.user_api_base_url) as user_api:
+        with (
+            httpx.Client(base_url=settings.user_api_base_url) as user_api,
+            httpx.Client(base_url=settings.admin_api_base_url) as admin_api,
+        ):
             app.state.user_api = user_api
+            app.state.admin_api = admin_api
             try:
                 yield
             finally:

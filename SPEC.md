@@ -45,7 +45,7 @@
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
 | `backend/live/` | `8000` | `mediamtx-01`(`.173`) 예정 | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
 
-- [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. `/api/live/*`와 기존 방송·스튜디오 경로는 Live로 전달하고, 나머지 공개 API는 이용자 슬롯으로 전달합니다. 내부 크롤러 포트 `8443`은 User·Live 내부 경로만 전달합니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
+- [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. `/api/live/*`와 기존 방송·스튜디오 조회 경로는 Live로 전달합니다. 기존 좋아요·채팅·스튜디오 쓰기 경로에는 410을 반환하고, 나머지 공개 API는 이용자 슬롯으로 전달합니다. 내부 크롤러 포트 `8443`은 User·Live 내부 경로만 전달합니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
 
 ---
 
@@ -70,7 +70,7 @@
 - `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를 알리고, `{body}` 저장 후 같은 방송에 `message` 이벤트를 전송합니다. 단일 워커 기준입니다.
-- `/api/live/studio/*`와 기존 `/api/studio/*`는 Live에서 같은 세션 동작을 제공합니다. 방송 생성과 세션 제어에는 별도 인증을 추가하지 않았습니다. 송출 권한과 실제 영상 연결은 후속 작업입니다.
+- Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 실제 영상 연결은 후속 작업입니다.
 
 ### 4.2. Live 데이터 계약
 - [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 기존 User가 아직 운영 쓰기를 담당합니다.
@@ -115,7 +115,7 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 | 상품·방송·카탈로그 조회 | 비로그인 허용 | 유지 |
 | 채널 팔로우 · 좋아요 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` 로그인 필수 | 유지 |
 | 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`) | **인증 없음** | 관리자/판매자 권한 필수 여부 확정 필요 |
-| 스튜디오 세션 제어 (`/api/studio/*`) | **인증 없음** | 송출자/관리자 인증 및 소유권 검증 여부 확정 필요 |
+| 방송 생성·스튜디오 세션 제어 (`/api/live/broadcasts` POST · `/api/live/studio/*` 쓰기) | 관리자 사이트의 Admin 토큰 확인 | 방송·세션 소유권 정책 확정 필요 |
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 
 관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 페이지를 조회하고, 별도 `ADMIN_SOURCE_DATABASE_URL`을 지정하면 원본 DB에서 읽습니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. 관리자 DB와 원본 DB는 팀 환경에서 `enshora_admin`과 `enshora`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)

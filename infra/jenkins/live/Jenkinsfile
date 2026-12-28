@@ -14,7 +14,7 @@ pipeline {
         LIVE_HOST = 'root@192.168.0.173'
         LIVE_SSH_CRED = 'enshora-live-ssh'
         BACKEND_ENV_CRED = 'enshora-live-env'
-        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY USER_API_BASE_URL KAFKA_BOOTSTRAP_SERVERS'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY USER_API_BASE_URL ADMIN_API_BASE_URL KAFKA_BOOTSTRAP_SERVERS'
         SERVICE_DIR = 'live'
         APP_ROOT = '/srv/fastapi-live'
         SERVICE_NAMES = 'enshora-live.service enshora-live-product-sync.service'

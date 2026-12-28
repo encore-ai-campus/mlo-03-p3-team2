@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     kafka_product_topic: str = "enshora.catalog.product.v1"
     kafka_product_group_id: str = "enshora-live-product-catalog-v1"
     user_api_base_url: str = "http://127.0.0.1:8000/api"
+    admin_api_base_url: str = "http://127.0.0.1:8100/api/admin"
 
     # 운영 쓰기 인계 전에는 API에서 조회만 허용한다.
     db_read_only: bool = True

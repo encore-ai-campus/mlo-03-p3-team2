@@ -24,7 +24,9 @@ infra/vm-bootstrap/
 │   ├── 08-minio-win.ps1  # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행 (PowerShell)
 │   ├── 09-debezium.sh          # [선택] MariaDB binlog 설정 + Kafka 4.4.0에서 Debezium 3.8.0.Final Connect 워커 설치
 │   ├── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
-│   └── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 (WHIP/WHEP) + systemd 서비스
+│   ├── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 (WHIP/WHEP) + systemd 서비스
+│   ├── 12-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
+│   └── 13-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
 └── README.md
 ```
 
@@ -190,6 +192,95 @@ bash roles/03-fastapi.sh
 
 - `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash roles/10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
 - Windows에서는 `-Role kafka-sink`로 실행할 수 있으며, `kafka-01` RAM을 6 GB로 증설한 경우 `CONNECT_HEAP_OPTS="-Xms512m -Xmx1536m"`를 함께 전달해 Connect JVM 힙을 확장할 수 있습니다.
+
+### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`12-hadoop.sh`)
+
+기본값은 `Hadoop 3.4.3`, `Java 17`, `hadoop` 계정, `/opt/hadoop`, `/data/hadoop`, `fs.defaultFS=hdfs://<마스터>:9000`, `dfs.replication=2`, `dfs.blocksize=64MB`, YARN `2048MB / 2 vcores`이며, 환경변수(`HADOOP_VERSION`, `HDFS_RPC_PORT`, `YARN_NM_MEMORY_MB` 등)로 변경할 수 있습니다.
+
+1. **마스터 1대 먼저 설치 (`hadoop-master`)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\master-01\master-01.vmx" `
+    -Ip "192.168.0.182" `
+    -VmHostname "master-01" `
+    -Role "hadoop-master" `
+    -Cpu 2 -RamMB 4096 `
+    -SwitchToBridged
+```
+> 완료 로그 마지막에 출력되는 `HADOOP_MASTER_PUBKEY` 문자열을 복사해 워커 설치 시 전달합니다.
+
+2. **워커 추가 (`hadoop-worker`, 필요한 대수만큼 반복)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\worker-01\worker-01.vmx" `
+    -Ip "192.168.0.183" `
+    -VmHostname "worker-01" `
+    -Role "hadoop-worker" `
+    -RoleEnv @{
+        HADOOP_MASTER_HOST   = "master-01"
+        HADOOP_MASTER_IP     = "192.168.0.182"
+        HADOOP_MASTER_PUBKEY = "<마스터에서_출력된_ssh-ed25519_공개키>"
+    } `
+    -Cpu 2 -RamMB 4096 `
+    -SwitchToBridged
+```
+
+3. **마스터에서 새 워커를 클러스터에 합류 (`add-worker`)**
+```bash
+# master-01에서 실행 (/etc/hosts·workers 등록 → 설정 scp 동기화 → 워커 DataNode/NodeManager 기동)
+sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.183
+sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
+
+# 전체 클러스터 재기동/확인 시
+su - hadoop -c "stop-all.sh && start-all.sh"
+su - hadoop -c "hdfs dfsadmin -report"
+```
+
+4. **게이트웨이 클라이언트 추가 (`hadoop-gateway`, 선택)**
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\gw-01\gw-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "gw-01" `
+    -Role "hadoop-gateway" `
+    -RoleEnv @{
+        HADOOP_MASTER_HOST = "master-01"
+        HADOOP_MASTER_IP   = "192.168.0.182"
+        HADOOP_HOSTS       = "worker-01:192.168.0.183,worker-02:192.168.0.184"
+    } `
+    -Cpu 2 -RamMB 2048 `
+    -SwitchToBridged
+```
+> 게이트웨이 노드는 데몬을 띄우지 않고 `hdfs`·`yarn` 클라이언트(추후 `spark-submit`·`trino` CLI 확장)만 제공합니다.
+
+### 3-4. Spark 4.1.4 (YARN 연동 · History Server · 외부 셔플 서비스, `13-spark.sh`)
+
+`12-hadoop.sh`로 HDFS/YARN 클러스터가 구성된 VM들에 역할별로 실행합니다(`core-site.xml`의 `fs.defaultFS`를 자동 감지).
+
+1. **워커 외부 셔플 서비스 (`spark-worker`, 포트 `7337`)** — 모든 워커 VM에 실행
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-worker-01\hadoop-worker-01.vmx" `
+    -Ip "192.168.0.183" `
+    -VmHostname "worker-01" `
+    -Role "spark-worker"
+```
+2. **History Server (`spark-history`, 포트 `18080`)** — 마스터(또는 전용 노드)에 실행
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
+    -Ip "192.168.0.182" `
+    -VmHostname "master-01" `
+    -Role "spark-history"
+```
+3. **게이트웨이 클라이언트 (`spark-gateway`)** — `gw-01`에 실행 (`spark-defaults.conf` + HDFS `/apps/spark-jars.zip` 업로드)
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "gw-01" `
+    -Role "spark-gateway"
+```
 
 ---
 

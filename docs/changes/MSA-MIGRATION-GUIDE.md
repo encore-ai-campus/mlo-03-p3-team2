@@ -49,11 +49,11 @@
   - **`live` 주의**: `GET /api/live/broadcasts/search`는 현재 `user`가 처리 중이므로 `live` 검색 API 검증 전까지 `!legacy_search` 예외로 보호한다.
 - **이미 준비된 공용 파일**:
   - `.github/workflows/merge-labels.yml`은 `backend`, `frontend`, `video`, `live`, `admin` 라벨을 모두 지원한다.
-  - `infra/jenkins/switch.sh`는 `backend|frontend|video|admin`을 지원한다(`live`는 `.164` 단독 서버 배포 구조에 맞춰 별도 확인).
+  - `infra/jenkins/switch.sh`는 `backend|frontend|video|admin`을 지원한다(`live`는 `.173` 단일 서버라 사용하지 않는다).
 
 ### Step 4. 실서버 1회 준비 · Jenkins 등록 · E2E 확인
 1. **GitHub**: 저장소에 `<service>` 라벨 생성 후 해당 라벨을 붙여 PR 머지(`jenkins/merge/<PR>/<service>` 태그 자동 생성).
-2. **배포 서버 (`fastapi-01` `.167` · `fastapi-02` `.168`, `live`는 `.164`)**:
+2. **배포 서버 (`fastapi-01` `.167` · `fastapi-02` `.168`, `live`는 `.173`)**:
    - `/srv/fastapi-<service>/releases` 생성 + `/etc/systemd/system/enshora-<service>.service` 등록·`enable`.
    - UFW 활성 시 `192.168.0.164`에서 서비스 포트 인바운드 허용.
 3. **HAProxy (`haproxy-01`, `.164`)**:

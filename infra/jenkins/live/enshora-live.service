@@ -1,0 +1,15 @@
+[Unit]
+Description=Enshora Live API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=enshora-live
+WorkingDirectory=/srv/fastapi-live/current
+# 채팅은 프로세스 메모리에서 전달하므로 워커를 1개로 유지한다.
+ExecStart=/srv/fastapi-live/current/.venv/bin/python -m uvicorn live.main:app --host 0.0.0.0 --port 8000 --workers 1
+Restart=on-failure
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

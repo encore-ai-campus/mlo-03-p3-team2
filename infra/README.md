@@ -47,6 +47,7 @@ infra/
 | 검색 · 로그 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`) + Logstash (`:8088`, TLS 키스토어 연동) | `05-es.sh` |
 | 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
 | 메시징 | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`, ZooKeeper 미사용) + Kafbat UI (`:8080`) | `06-kafka.sh` |
+| 오브젝트 스토리지 | 호스트 `.161` / `.162` | `192.168.0.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |
 | CI/CD | `jenkins` | `192.168.0.251` | Jenkins 블루-그린 배포 서버 | — |
 
 > 비밀번호·TLS 인증서·SSH 키 등 비밀정보는 저장소에 포함하지 않으며, 부트스트랩 실행 인자·Jenkins Credentials로 주입하거나(TLS 인증서는 부트스트랩 후 서버에 별도 복사) 관리합니다.

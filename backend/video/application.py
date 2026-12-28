@@ -49,6 +49,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_error_handlers(app)
     app.include_router(asset_router, prefix="/api/video")
 
+    @app.get(
+        "/api/video/health", response_model=HealthResponse, summary="배포 상태 확인"
+    )
     @app.get("/api/health", response_model=HealthResponse, summary="배포 상태 확인")
     @app.get("/health", response_model=HealthResponse, summary="배포 상태 확인")
     async def health(response: Response) -> HealthResponse:

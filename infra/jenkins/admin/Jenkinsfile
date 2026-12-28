@@ -8,14 +8,6 @@ pipeline {
         timestamps()
     }
 
-    parameters {
-        booleanParam(
-            name: 'BOOTSTRAP_ADMIN_REALTIME',
-            defaultValue: false,
-            description: '운영 관리자 DB에 실시간 집계 테이블을 만들고 원본 기준선을 한 번 적재합니다.'
-        )
-    }
-
     triggers { githubPush() }
 
     environment {
@@ -192,9 +184,6 @@ install -d -o "\$user" -m 0755 "\$release/.venv"
 
 (
     cd "\$release"
-    if [ '${params.BOOTSTRAP_ADMIN_REALTIME}' = true ]; then
-        runuser -u "\$user" -- .venv/bin/python -m admin.realtime.bootstrap
-    fi
     runuser -u "\$user" -- .venv/bin/python - <<'PY'
 from sqlalchemy import text
 
@@ -209,11 +198,11 @@ try:
             text("SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1")
         ).first()
     if row is None or row[0] is None:
-        raise SystemExit("실시간 투영 기준선이 없습니다. Jenkins에서 BOOTSTRAP_ADMIN_REALTIME을 선택해 초기 배포를 진행해 주세요.")
+        raise SystemExit("초기 적재가 필요합니다. docs/kafka/admin.md의 최초 구축 절차를 확인하세요.")
 except SystemExit:
     raise
 except Exception:
-    raise SystemExit("실시간 투영 DB 확인 실패. DB 연결 또는 초기화 상태를 확인해 주세요.") from None
+    raise SystemExit("관리자 DB 연결, 조회 권한 및 002_admin_realtime.sql 적용 여부를 확인하세요.") from None
 finally:
     database.dispose()
 for is_source, probes in (
@@ -274,7 +263,7 @@ finally:
         }
 
         stage('Switch HAProxy') {
-            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            when { expression { env.SHOULD_DEPLOY == 'true' && currentBuild.currentResult == 'SUCCESS' } }
             steps {
                 sh '''
                     curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' "https://$PUBLIC_HOST/api/health" > /dev/null
@@ -297,7 +286,7 @@ bash switch.sh admin ${env.TARGET}
         }
 
         stage('Verify HAProxy') {
-            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            when { expression { env.SHOULD_DEPLOY == 'true' && currentBuild.currentResult == 'SUCCESS' } }
             steps {
                 sh '''
 set -eu

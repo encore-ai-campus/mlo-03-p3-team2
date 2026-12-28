@@ -33,14 +33,19 @@
 
 ## 최초 초기화와 배포
 
-최초 운영 적용은 관리자 DB에 신규 투영 테이블을 만들고 원본 데이터를 복사합니다. Jenkins 작업의 `BOOTSTRAP_ADMIN_REALTIME` 선택 시에만 초기화 명령을 실행하며 기본값은 꺼져 있습니다.
+1. 운영 변경 승인 후 관리자 DB 접속 대상과 백업을 확인합니다. 기존 계정 테이블이 있는 `enshora_admin`에서 [집계 DDL](../../backend/admin/sql/002_admin_realtime.sql)을 실행합니다. 9개 테이블 생성을 확인하고 일부만 생성됐다면 기존 구조를 대조한 뒤 재개합니다.
+2. 양쪽 worker가 중지된 최초 구축 시점에 한 곳에서만 적재합니다. 아래 경로는 새 코드와 의존성을 준비한 릴리스로 바꿉니다. `admin/.env`의 관리자 DB와 원본 DB가 각각 `enshora_admin`, `enshora`인지 확인합니다.
 
 ```bash
-cd /srv/fastapi-admin/current
+cd /srv/fastapi-admin/releases/deploy.XXXXXXXX
 sudo -u enshora-admin .venv/bin/python -m admin.realtime.bootstrap
 ```
 
-명령은 `ADMIN_DATABASE_URL`에 연결해 신규 테이블을 만들고, `ADMIN_SOURCE_DATABASE_URL`(미설정이면 관리자 DB)의 현재 데이터를 기준선으로 복사합니다. 초기화 완료 전에는 worker가 시작되지 않으며 대시보드는 `REALTIME_PROJECTION_NOT_READY`를 반환합니다. 관리자 계정 테이블과 원본 테이블은 변경하지 않습니다.
+3. 관리자 DB에서 `SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1;`의 완료 시각과 `admin_realtime_metrics`의 집계값을 확인합니다. 적재 실패 시 완료 시각을 직접 채우지 말고 원인을 해결한 뒤 재실행합니다. 기존 계정과 원본 테이블은 변경하지 않습니다.
+
+## 일반 배포
+
+현재 main 커밋에 admin 배포 태그가 있어야 합니다. Jenkins는 초기화 상태만 조회합니다. 검사 실패 시 기존 슬롯을 유지하고, 대상 API의 헬스 응답과 색상, 인증 검사 및 worker 상태가 정상일 때 전환합니다.
 
 배포 후 각 FastAPI 서버에서 확인합니다.
 
@@ -61,7 +66,7 @@ Kafbat에서 `enshora-admin-realtime-v1` 그룹과 각 토픽의 lag가 줄어�
 
 ## 장애 확인
 
-- 대시보드가 `REALTIME_PROJECTION_NOT_READY`를 반환하면 Jenkins 초기화 parameter가 실행됐는지 확인합니다.
+- 대시보드가 `REALTIME_PROJECTION_NOT_READY`를 반환하면 최초 적재 완료 시각과 관리자 DB 연결 대상을 확인합니다.
 - worker가 내려가 있으면 `systemctl status`와 `journalctl -u enshora-admin-realtime.service -n 100 --no-pager`에서 DB 연결, 초기화 상태, broker 오류를 확인합니다.
 - consumer group이 없거나 lag가 계속 늘면 `ADMIN_KAFKA_BOOTSTRAP_SERVERS`, 구독 토픽 이름, Debezium connector 상태를 확인합니다.
 - worker와 group이 정상인데 지표가 안 바뀌면 원본 변경이 해당 CDC 토픽에 발행됐는지 먼저 확인합니다. 대시보드 집계는 원본 DB를 직접 폴링하지 않습니다.

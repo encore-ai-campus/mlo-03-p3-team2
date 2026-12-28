@@ -188,7 +188,7 @@ bash roles/03-fastapi.sh
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\master-01\master-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip "192.168.0.182" `
     -VmHostname "master-01" `
     -Role "hadoop-master" `
     -Cpu 2 -RamMB 4096 `
@@ -200,12 +200,12 @@ bash roles/03-fastapi.sh
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\worker-01\worker-01.vmx" `
-    -Ip "192.168.0.182" `
+    -Ip "192.168.0.183" `
     -VmHostname "worker-01" `
     -Role "hadoop-worker" `
     -RoleEnv @{
         HADOOP_MASTER_HOST   = "master-01"
-        HADOOP_MASTER_IP     = "192.168.0.181"
+        HADOOP_MASTER_IP     = "192.168.0.182"
         HADOOP_MASTER_PUBKEY = "<마스터에서_출력된_ssh-ed25519_공개키>"
     } `
     -Cpu 2 -RamMB 4096 `
@@ -215,8 +215,8 @@ bash roles/03-fastapi.sh
 3. **마스터에서 새 워커를 클러스터에 합류 (`add-worker`)**
 ```bash
 # master-01에서 실행 (/etc/hosts·workers 등록 → 설정 scp 동기화 → 워커 DataNode/NodeManager 기동)
-sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.182
-sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.183
+sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.183
+sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
 
 # 전체 클러스터 재기동/확인 시
 su - hadoop -c "stop-all.sh && start-all.sh"
@@ -227,13 +227,13 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\gw-01\gw-01.vmx" `
-    -Ip "192.168.0.184" `
+    -Ip "192.168.0.181" `
     -VmHostname "gw-01" `
     -Role "hadoop-gateway" `
     -RoleEnv @{
         HADOOP_MASTER_HOST = "master-01"
-        HADOOP_MASTER_IP   = "192.168.0.181"
-        HADOOP_HOSTS       = "worker-01:192.168.0.182,worker-02:192.168.0.183"
+        HADOOP_MASTER_IP   = "192.168.0.182"
+        HADOOP_HOSTS       = "worker-01:192.168.0.183,worker-02:192.168.0.184"
     } `
     -Cpu 2 -RamMB 2048 `
     -SwitchToBridged
@@ -248,7 +248,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-worker-01\hadoop-worker-01.vmx" `
-    -Ip "192.168.0.182" `
+    -Ip "192.168.0.183" `
     -VmHostname "worker-01" `
     -Role "spark-worker"
 ```
@@ -256,7 +256,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip "192.168.0.182" `
     -VmHostname "master-01" `
     -Role "spark-history"
 ```
@@ -264,7 +264,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.184" `
+    -Ip "192.168.0.181" `
     -VmHostname "gw-01" `
     -Role "spark-gateway"
 ```

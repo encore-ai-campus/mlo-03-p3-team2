@@ -117,3 +117,7 @@
 | `.171` | `testdb-01` | 부하테스트·검증용 DB | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.8` | 1 vCPU / 2 GB |
 | `.180` | `kafka-01` | Kafka (KRaft) | `.8` | 4 vCPU / 4 GB |
+
+- **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
+  - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))
+  - 두 호스트 모두 `C:\enshora` 및 `C:\Users\Playdata\Documents\Virtual Machines`를 Windows Defender 실시간 검사 예외로 등록해 빌드 및 스토리지·VM 디스크 I/O 지연을 최소화함.

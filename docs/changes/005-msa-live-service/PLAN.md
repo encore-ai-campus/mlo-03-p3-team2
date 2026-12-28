@@ -1,6 +1,6 @@
 # 005 Live 서비스 분리와 MediaMTX 연동 계획
 
-- R3 · 이세훈 · 초안. 구현 전 작업자 명시 승인, 운영 DB 변경은 실행·복구 절차 확인 후 별도 승인(R4).
+- R3 · 이세훈 · [Phase 1 구현·검증 완료](REVIEW.md). Phase 2 이후는 미착수이며 운영 DB 변경은 실행·복구 절차 확인 후 별도 승인(R4).
 - [MSA 전환 가이드](../MSA-MIGRATION-GUIDE.md)와 [004 검증 결과](../004-msa-video-service/REVIEW.md)를 따른다. 005·006 완료 후 007에서 User 원본을 정리한다.
 - `backend/user/`, 기존 `enshora` DB, `infra/jenkins/backend/Jenkinsfile`, `enshora-mariadb-source`는 변경하지 않는다. 서비스 간 Python import를 금지한다.
 
@@ -9,7 +9,7 @@
 - 기존 DB는 읽기 전용으로 조회하고 쓰기는 테스트 DB에서 검증한다. 사용자 JWT는 공유 시크릿으로 Live에서 독립 검증한다.
 - `/api/live/broadcasts` 아래에 GET 목록·`/search`·`/{route_key}`, POST `/{route_key}/likes`, GET·POST·WS `/{route_key}/chat`을 제공한다.
 - `/api/live/studio/*`에 방송 조회·세션 시작·수정·종료를 이관한다. 방송 생성 POST `/api/live/broadcasts`와 WS 채팅은 신규 구현한다.
-- 프론트와 목록 `items`, 검색 `next_after_id`, 방송 생성 시 채널·카테고리 결정 방식, 공개 경로용 `route_key`와 내부 `id` 구분을 확정한다.
+- 목록은 `items`, 검색은 `next_after_id`를 유지한다. 방송 생성 시 `title`·`channel_id`·`category_id`를 받고 `route_key`는 `uuid4().hex`로 발급한다. 기존 경로는 유지한다.
 - **AC-01** 단독 기동 후 `/health`, `/api/health`, `/api/live/health`와 API 계약·인증 테스트를 통과한다. 기존 P2P 시그널링은 복원하지 않는다.
 
 ## 2. Phase 2 — 논리 DB와 Kafka 분리

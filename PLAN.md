@@ -37,7 +37,7 @@
 | [003-debezium-bootstrap](docs/changes/003-debezium-bootstrap/PLAN.md) | Kafka 4.4.0에서 Debezium 3.8.0.Final VM 설치 | R3 | 구현 및 배포 검증 완료 | 인프라 |
 | [003-kafka-topology](docs/changes/003-kafka-topology/PLAN.md) | 사전 MSA Kafka 9개 토픽·키·파티션·컨슈머 그룹 설계 및 생성 | R3 | 구현 및 검증 완료 | 조경호 |
 | [004-msa-video-service](docs/changes/004-msa-video-service/PLAN.md) | MSA 1차 선행 파일럿: Video API 선분리(`/api/video/*`) → `enshora_video` DB 분리·Eventual Consistency | R3 | Phase 1·2 구현·E2E 완료 | 조경호 |
-| [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | 초안 (1차 선행) | 이세훈 |
+| [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | [Phase 1 구현·검증 완료](docs/changes/005-msa-live-service/REVIEW.md) | 이세훈 |
 | [006-msa-admin-service](docs/changes/006-msa-admin-service/PLAN.md) | MSA 1차 선행: Admin API 선분리(`/api/admin*`) → DB 후분리·Eventual Consistency | R3 | 초안 (1차 선행) | 이자연 |
 | [007-msa-user-service](docs/changes/007-msa-user-service/PLAN.md) | MSA 2차 최종: User 원본 정리 → `enshora_user` DB 분리·Eventual Consistency | R3 | 초안 (선행 대기) | 전희정 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

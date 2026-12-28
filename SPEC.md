@@ -24,12 +24,12 @@
 | 이용자 핵심 API (`user:8000`) | 7개 도메인 29개 API 구현 ([application.py](backend/user/application.py)) | `구현` | `user` 핵심 도메인 유지, `admin`/`video`/`live` 책임 점진 이관 |
 | 관리자 API (`admin:8100`) | `/health`, `/api/health`만 존재 ([admin/main.py](backend/admin/main.py)) | `스타터` | 관리자 인증·계정·대시보드 집계 API |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
-| 라이브 API (`live:8000`) | `/health`, `/api/health`만 존재 ([live/main.py](backend/live/main.py)) | `스타터` | 단독 서버(`.164`) 송출·시그널링·실시간 상태·채팅 |
+| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 공유 DB 조회 전용 ([live/application.py](backend/live/application.py)) | `구현` | `enshora_live` 분리와 MediaMTX 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | 단일 `enshora` DB 16테이블 ([001_schema.sql](backend/user/sql/001_schema.sql)) | `구현` | 동일 MariaDB 내 4개 논리 DB(`enshora_user`/`admin`/`video`/`live`)로 `v2` 기준 분리 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 브라우저 WebRTC 코드 + MediaMTX 설정·벤치마크 | `계획` | MediaMTX(WHIP/WHEP) + `live` 서비스 연동 |
-| 실시간 채팅 | `user` 서비스 REST 조회/작성 (`chat_messages` 저장) | `구현` | WebSocket 실시간 전송 정책 확정 후 연동 |
+| 실시간 채팅 | User REST 유지, Live REST·WebSocket 구현 및 테스트 DB 검증 | `구현` | 쓰기 인계 후 화면 연동 |
 | 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 완료 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh)), Logstash 테스트 설정 | `구현`/`계획` | 방송·주문·실시간 지표 커넥터/컨슈머 확장 + Hadoop/Spark 잡 |
 | 크롤러 | `v2` 스키마(`products`, `broadcast_products`) 독립 실행 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 별도 VM에서 단독 스케줄 실행 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + Jenkins (배포 전 테스트는 개발 머신 실행) | `구현` | 4개 서비스 라우팅 확장 및 PR 자동 CI 연동 |
@@ -43,9 +43,9 @@
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 29개 API 운영 구현 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | 스타터 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
-| `backend/live/` | `8000` | `haproxy-01` (단독 서버 `.164`) | 스타터 | 라이브 방송 생성·상태, MediaMTX/시그널링, 실시간 채팅 |
+| `backend/live/` | `8000` | `.163` PC의 신규 MediaMTX VM 예정(IP 미정) | Phase 1 단독 실행 검증 | 방송 상태·MediaMTX 연동, 채팅 |
 
-- 현재 [infra/haproxy/haproxy.cfg](infra/haproxy/haproxy.cfg)는 `/api/*` 전체를 `user:8000` Blue/Green으로만 보냅니다. `admin`·`video`·`live` 구현 시 경로별 라우팅 규칙을 함께 추가합니다.
+- 저장소의 [HAProxy 설정](infra/haproxy/haproxy.cfg)은 Video 경로를 먼저 분기합니다. Live 전용 분기 전까지 `/api/live/broadcasts/search`는 User가 처리합니다.
 
 ---
 
@@ -64,6 +64,16 @@
 | 스튜디오 | `backend/user/studio/router.py` | `GET /api/studio/broadcasts`, `POST /api/studio/{route_key}/sessions/start`, `PATCH /api/studio/sessions/{session_id}`, `POST /api/studio/sessions/{session_id}/end` |
 
 ---
+
+### 4.1. Live 독립 API 계약 ([005 Phase 1](docs/changes/005-msa-live-service/PLAN.md))
+
+- Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 공유 DB에서는 기본값 `DB_READ_ONLY=true`로 쓰기 요청에 503을 반환합니다.
+- `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회하며 실제 송출 여부와 동시 시청자 수는 MediaMTX 연동 범위입니다.
+- `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
+- `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
+- `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.
+- WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를 알리고, `{body}` 저장 후 같은 방송에 `message` 이벤트를 전송합니다. 단일 워커 기준입니다.
+- `/api/live/studio/*`는 위 User 스튜디오의 경로와 세션 동작을 유지합니다. 방송 생성과 세션 제어에는 별도 인증을 추가하지 않았습니다. 송출 권한과 실제 영상 연결은 후속 작업입니다.
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 

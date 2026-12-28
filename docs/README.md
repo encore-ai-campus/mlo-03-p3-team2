@@ -15,7 +15,7 @@
 
 ## 하위 폴더
 
-- **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`INTENT.md` → `SPEC.md` → `PLAN.md`)
+- **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`PLAN.md` · `REVIEW.md`)
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
 

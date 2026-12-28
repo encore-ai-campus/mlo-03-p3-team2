@@ -27,6 +27,12 @@ class Settings(BaseSettings):
     )
     auth_token_issuer: ClassVar[str] = "enshora-admin-api"
     auth_token_audience: ClassVar[str] = "enshora-admin-web"
+    kafka_bootstrap_servers: str = Field(
+        default="192.168.0.180:9092", validation_alias="ADMIN_KAFKA_BOOTSTRAP_SERVERS"
+    )
+    kafka_group_id: str = Field(
+        default="enshora-admin-realtime-v1", validation_alias="ADMIN_KAFKA_GROUP_ID"
+    )
     cors_allowed_origins: list[str] = Field(
         default_factory=lambda: ["http://127.0.0.1:5173", "http://localhost:5173"],
         validation_alias="ADMIN_CORS_ALLOWED_ORIGINS",

@@ -1,26 +1,11 @@
 from sqlalchemy import Connection, text
 
 from admin.db import page
+from admin.realtime.repository import dashboard as realtime_dashboard
 
 
 def dashboard(conn: Connection) -> dict:
-    row = (
-        conn.execute(
-            text(
-                """
-            SELECT   (SELECT COUNT(*) FROM products)                                  AS product_count
-                   , (SELECT COUNT(*) FROM broadcasts WHERE broadcast_type = 'live') AS broadcast_count
-                   , (SELECT COUNT(*) FROM orders)                                    AS order_count
-                   , (SELECT COUNT(*) FROM orders WHERE status = 'paid')              AS paid_order_count
-                   , (SELECT COALESCE(SUM(total_amount), 0)
-                      FROM orders WHERE status = 'paid')                              AS paid_order_amount
-            """
-            )
-        )
-        .mappings()
-        .one()
-    )
-    return dict(row)
+    return realtime_dashboard(conn)
 
 
 def products(conn: Connection, after_id: int, limit: int) -> dict:

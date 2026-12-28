@@ -8,6 +8,14 @@ pipeline {
         timestamps()
     }
 
+    parameters {
+        booleanParam(
+            name: 'BOOTSTRAP_ADMIN_REALTIME',
+            defaultValue: false,
+            description: '운영 관리자 DB에 실시간 집계 테이블을 만들고 원본 기준선을 한 번 적재합니다.'
+        )
+    }
+
     triggers { githubPush() }
 
     environment {
@@ -149,14 +157,14 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
                             verbose: true,
                             transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env',
+                                sourceFiles: 'release.tar,.env,infra/jenkins/admin/enshora-admin-realtime.service',
                                 remoteDirectory: "admin-${env.BUILD_NUMBER}",
                                 flatten: true,
                                 execTimeout: 1200000,
                                 execCommand: """set -eu
 cd
 cd "admin-${env.BUILD_NUMBER}"
-trap 'rm -f -- release.tar .env; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
+trap 'rm -f -- release.tar .env enshora-admin-realtime.service; cd; rmdir -- "admin-${env.BUILD_NUMBER}"' EXIT
 release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
@@ -182,6 +190,9 @@ install -d -o "\$user" -m 0755 "\$release/.venv"
 
 (
     cd "\$release"
+    if [ '${params.BOOTSTRAP_ADMIN_REALTIME}' = true ]; then
+        runuser -u "\$user" -- .venv/bin/python -m admin.realtime.bootstrap
+    fi
     runuser -u "\$user" -- .venv/bin/python - <<'PY'
 from sqlalchemy import text
 
@@ -189,6 +200,20 @@ from admin.config import Settings
 from admin.db import Database
 
 settings = Settings()
+database = Database(settings)
+try:
+    with database.connect() as conn:
+        row = conn.execute(
+            text("SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1")
+        ).first()
+    if row is None or row[0] is None:
+        raise SystemExit("실시간 투영 기준선이 없습니다. Jenkins에서 BOOTSTRAP_ADMIN_REALTIME을 선택해 초기 배포를 진행해 주세요.")
+except SystemExit:
+    raise
+except Exception:
+    raise SystemExit("실시간 투영 DB 확인 실패. DB 연결 또는 초기화 상태를 확인해 주세요.") from None
+finally:
+    database.dispose()
 for is_source, probes in (
     (False, ("SELECT id FROM admin_accounts LIMIT 0",)),
     (True, (
@@ -209,9 +234,14 @@ for is_source, probes in (
 PY
 )
 
+install -o root -g root -m 0644 enshora-admin-realtime.service /etc/systemd/system/enshora-admin-realtime.service
+systemctl daemon-reload
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
 systemctl restart ${env.SERVICE_NAME}
+systemctl enable enshora-admin-realtime.service
+systemctl restart enshora-admin-realtime.service
+systemctl is-active --quiet enshora-admin-realtime.service
 health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
 printf '%s' "\$health" | python3 -c '
 import json, sys

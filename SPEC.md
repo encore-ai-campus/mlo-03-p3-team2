@@ -22,7 +22,7 @@
 | 영역 | 현재 `v2` 실제 상태 | 상태 | 목표 아키텍처 |
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 7개 도메인 29개 API 구현 ([application.py](backend/user/application.py)) | `구현` | `user` 핵심 도메인 유지, `admin`/`video`/`live` 책임 점진 이관 |
-| 관리자 API (`admin:8100`) | 독립 관리자 가입·로그인·계정 확인, 대시보드 및 상품·방송·주문 조회 ([admin/main.py](backend/admin/main.py)) | `구현` | Kafka 기반 대시보드 집계와 `enshora_admin` DB 분리 |
+| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, Kafka CDC 대시보드 투영 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 소비 검증 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | `/health`, `/api/health`만 존재 ([live/main.py](backend/live/main.py)) | `스타터` | 단독 서버(`.164`) 송출·시그널링·실시간 상태·채팅 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
@@ -101,7 +101,7 @@
 | 스튜디오 세션 제어 (`/api/studio/*`) | **인증 없음** | 송출자/관리자 인증 및 소유권 검증 여부 확정 필요 |
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 
-관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 페이지를 조회합니다. 대시보드의 결제 완료 건수와 금액은 `orders.status = 'paid'`를 기준으로 계산합니다. 관리자 계정은 `ADMIN_DATABASE_URL`에 저장하며, `ADMIN_SOURCE_DATABASE_URL`을 지정하면 네 조회 API는 별도 공유 원본 DB를 읽습니다. 팀 DB에서는 각각 `enshora_admin`과 `enshora`를 사용합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md)
+관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 페이지를 조회하고, 별도 `ADMIN_SOURCE_DATABASE_URL`을 지정하면 원본 DB에서 읽습니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. 관리자 DB와 원본 DB는 팀 환경에서 `enshora_admin`과 `enshora`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
 
 ---
 
@@ -111,6 +111,7 @@
 - **무중단 배포 원칙**: [docs/02-live-zero-downtime-deploy.md](docs/02-live-zero-downtime-deploy.md) · [infra/jenkins/README.md](infra/jenkins/README.md)
 - **데이터 파이프라인**: [pipeline/README.md](pipeline/README.md)
   - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v1` → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) E2E 검증 완료 (기존 `pipeline/mongodb/` Python 컨슈머 대체)
+  - 관리자 실시간 projection worker 코드와 systemd/Jenkins 설정은 [docs/kafka/admin.md](docs/kafka/admin.md)에 정리했습니다. 운영 소비·5초 목표 검증은 대기 중입니다.
   - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 제거 예정)
   - Hadoop · Spark: `pipeline/` 아래 역할별 잡으로 추가 예정
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)

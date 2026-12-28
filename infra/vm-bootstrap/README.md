@@ -20,7 +20,8 @@ infra/vm-bootstrap/
 │   ├── 05-es.sh          # [선택] Elasticsearch 9.6.0 + analysis-nori + Logstash (ES_PASSWORD 지정 시 ES TLS 연동)
 │   ├── 06-kafka.sh       # [선택] Kafka 4.4.0 (KRaft, ZooKeeper 미사용) + Kafbat UI 1.5.1
 │   ├── 07-mongo.sh       # [선택/레거시] MongoDB 8.0 (v2 미사용)
-│   └── 08-minio.sh       # [선택] MinIO 분산 오브젝트 스토리지 + 데이터 디스크 마운트(/mnt/data-01)
+│   ├── 08-minio.sh       # [선택/VM용] MinIO 분산 오브젝트 스토리지 + 데이터 디스크 마운트(/mnt/data-01)
+│   └── 08-minio-win.sh   # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러 자동 실행
 └── README.md
 ```
 
@@ -119,9 +120,9 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 > `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
 > `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
 
-**MinIO (`minio-01` ~ `minio-03`, 3노드 분산 오브젝트 스토리지)**
+**MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
 ```powershell
-# 사전 준비: VMware Workstation에서 각 MinIO VM에 저장소용 HDD(/dev/sdb)를 추가한 뒤 3대에 각각 실행
+# 사전 준비: VMware Workstation에서 각 MinIO VM에 저장소용 HDD(/dev/sdb)를 추가한 뒤 2대에 각각 실행
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\minio-01\minio-01.vmx" `
     -Ip "192.168.0.181" `
@@ -130,12 +131,24 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -RoleEnv @{
         MINIO_ROOT_USER     = "admin"
         MINIO_ROOT_PASSWORD = "<MinIO_관리자_비밀번호>"
-        MINIO_VOLUMES       = "http://192.168.0.18{1...3}:9000/mnt/data-01"
+        MINIO_VOLUMES       = "http://192.168.0.18{1...2}:9000/mnt/data-01"
     } `
     -SwitchToBridged
 ```
 > 추가 디스크(`/dev/sdb`) 자동 SCSI 재스캔·파티션(`sfdisk`)·파일시스템(`ext4`, 기존 데이터 있으면 포맷 생략)·`/mnt/data-01` 마운트 및 `/etc/fstab` UUID 영구 등록, `/etc/default/minio`(`chmod 600`), `minio.service` 등록까지 한 번에 처리합니다.
 > 디스크 경로·마운트 경로·포트 옵션은 `MINIO_DISK`(기본 `/dev/sdb`), `MINIO_MOUNT_DIR`(기본 `/mnt/data-01`), `MINIO_FS_TYPE`(기본 `ext4`), `MINIO_OPTS`(기본 `--address :9000 --console-address :9001`)로 변경할 수 있습니다. `MINIO_VOLUMES`를 생략하면 단일 노드(`${MINIO_MOUNT_DIR}`)로 설정됩니다.
+
+**MinIO Windows 호스트 직접 설치 (`08-minio-win.sh`, 2대 구성)**
+```bash
+# Windows 호스트 PC 2대에서 각각 Git Bash를 '관리자 권한으로 실행' 후 실행
+MINIO_ROOT_USER="admin" \
+MINIO_ROOT_PASSWORD="<MinIO_관리자_비밀번호>" \
+MINIO_DATA_DIR="C:\\minio\\data-01" \
+MINIO_VOLUMES="http://192.168.0.16{1...2}:9000/C:/minio/data-01" \
+bash infra/vm-bootstrap/roles/08-minio-win.sh
+```
+> Go로 네이티브 `minio.exe`를 빌드해 `C:\minio\minio.exe`에 배치하고, `C:\minio\start-minio.cmd` 생성(관리자 권한 시 `SYSTEM`/`Administrators` 전용 권한 적용)·Windows 방화벽 TCP `9000`/`9001` 개방·작업 스케줄러(`Enshora-MinIO`, 부팅 시 `SYSTEM` 자동 실행) 등록 및 즉시 실행까지 처리합니다.
+> 2대 분산 구성에서 MinIO Erasure Coding(최소 드라이브 4개)을 사용하려면 각 Windows PC에 폴더/드라이브 2개(`data-01`, `data-02`)를 준비하고 `MINIO_VOLUMES="http://192.168.0.16{1...2}:9000/C:/minio/data-0{1...2}"` 형태로 지정하세요.
 
 ---
 

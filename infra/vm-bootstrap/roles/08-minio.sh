@@ -4,7 +4,7 @@
 #   MINIO_ROOT_USER     (예: admin)
 #   MINIO_ROOT_PASSWORD (관리자 비밀번호, 8자 이상 권장)
 # 선택 환경변수:
-#   MINIO_VOLUMES       (기본: ${MINIO_MOUNT_DIR} 단일 노드, 3노드 분산 예시: http://192.168.0.18{1...3}:9000/mnt/data-01)
+#   MINIO_VOLUMES       (기본: ${MINIO_MOUNT_DIR} 단일 노드, 2노드 분산 예시: http://192.168.0.18{1...2}:9000/mnt/data-01)
 #   MINIO_OPTS          (기본: --address :9000 --console-address :9001)
 #   MINIO_DISK          (기본: /dev/sdb)
 #   MINIO_MOUNT_DIR     (기본: /mnt/data-01)

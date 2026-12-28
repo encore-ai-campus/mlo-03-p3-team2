@@ -1,49 +1,17 @@
-import re
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
-from sqlalchemy import Connection, inspect, text
+from sqlalchemy import Connection, text
 
 from admin.config import Settings
 from admin.db import Database
 from admin.realtime.repository import is_initialized
 
-SQL_PATH = Path(__file__).resolve().parents[1] / "sql" / "002_admin_realtime.sql"
 BATCH_SIZE = 1000
-
-
-def prepare_schema(database: Database) -> None:
-    schema = SQL_PATH.read_text(encoding="utf-8")
-    if database.get_engine().dialect.name == "sqlite":
-        schema = _sqlite_schema(schema)
-    statements = schema.split(";")
-    with database.connect() as conn:
-        inspector = inspect(conn)
-        for statement in statements:
-            if not statement.strip():
-                continue
-            table = statement.partition("CREATE TABLE IF NOT EXISTS ")[2].split()[0]
-            if table and not inspector.has_table(table):
-                conn.exec_driver_sql(statement)
-        conn.commit()
-
-
-def _sqlite_schema(schema: str) -> str:
-    schema = schema.replace(
-        "BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY", "INTEGER PRIMARY KEY"
-    )
-    schema = schema.replace(
-        "BIGINT UNSIGNED NOT NULL PRIMARY KEY", "INTEGER PRIMARY KEY"
-    )
-    schema = schema.replace("CURRENT_TIMESTAMP(6)", "CURRENT_TIMESTAMP")
-    schema = re.sub(r",\n\s+KEY [^\n,]+ \([^)]*\)", "", schema)
-    return re.sub(r" ENGINE=InnoDB[^;]+", "", schema)
 
 
 def initialize_projection(admin_database: Database, source_database: Database) -> bool:
     """Copy a source snapshot once so retained CDC records can replay safely."""
-    prepare_schema(admin_database)
     with admin_database.connect() as target:
         if is_initialized(target):
             return False

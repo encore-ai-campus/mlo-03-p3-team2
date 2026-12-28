@@ -364,6 +364,9 @@ def test_bootstrap_creates_projection_and_only_runs_once(tmp_path: Path) -> None
     )
     seed_database(source_database, include_admin=False)
 
+    ddl = (BACKEND / "admin/sql/002_admin_realtime.sql").read_text(encoding="utf-8")
+    with admin_database.connect() as conn:
+        conn.connection.driver_connection.executescript(sqlite_schema(ddl))
     assert initialize_projection(admin_database, source_database)
     assert not initialize_projection(admin_database, source_database)
     with admin_database.connect() as conn:

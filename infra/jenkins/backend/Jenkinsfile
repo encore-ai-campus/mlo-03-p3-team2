@@ -50,7 +50,7 @@ pipeline {
                         done
                     ''').trim()
                     def deployTags = tags.readLines().findAll {
-                        it ==~ 'jenkins/merge/[0-9]+/(backend|backend-frontend)'
+                        it ==~ 'jenkins/merge/[0-9]+/(.*-)?backend(-.*)?'
                     }
                     env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
                     if (!tags) {

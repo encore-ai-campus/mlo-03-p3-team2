@@ -9,10 +9,9 @@
 ```text
 pipeline/
 ├── README.md        # 이 안내 문서
-├── mongodb/         # Kafka(product-events) → MongoDB 상품 이벤트 컨슈머
-└── logstash/        # Kafka → stdout 테스트용 Logstash 파이프라인 설정 (향후 Kafka 컨슈머로 대체 예정)
+└── logstash/        # Kafka → stdout 테스트용 Logstash 파이프라인 설정 (Kafka Connect ES Sink로 대체)
 ```
 
-- **[mongodb/](mongodb/README.md)**: Kafka 상품 등록·수정 이벤트를 구독해 MongoDB `enshora.products`에 동기화하는 컨슈머 워커
-- **[logstash/](logstash/pipeline.conf)**: Kafka 토픽을 구독하는 테스트용 Logstash 파이프라인 설정 (향후 Elasticsearch 적재용 Python Kafka 컨슈머로 대체 예정)
-- 향후 Hadoop · Spark 등 데이터 파이프라인 잡도 이 폴더 아래에 역할별 디렉터리로 추가합니다.
+- **상품 CDC → MongoDB / Elasticsearch 동기화**: Kafka Connect(`kafka-01:8083`)의 Debezium MariaDB Source(`3.8.0.Final`) + MongoDB Sink(`3.2.0`) + Confluent ES Sink(`16.0.1`)로 통합 운영합니다([infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh](../infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh)).
+- **[logstash/](logstash/pipeline.conf)**: 과거 테스트용 Logstash 파이프라인 설정입니다.
+- 향후 Admin 실시간 컨슈머 및 Hadoop · Spark 스트리밍/배치 잡을 이 폴더 아래에 역할별로 추가합니다.

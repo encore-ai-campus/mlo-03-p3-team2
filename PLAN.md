@@ -34,4 +34,5 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [002-member-cart-edit](docs/changes/002-member-cart-edit/PLAN.md) | 회원 장바구니 수량 변경·상품 삭제 | R2 | 구현 및 검증 완료 | 전희정 |
+| [003-debezium-bootstrap](docs/changes/003-debezium-bootstrap/PLAN.md) | Kafka 4.4.0에서 Debezium 3.8.0.Final VM 설치 | R3 | 구현 및 배포 검증 완료 | 인프라 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

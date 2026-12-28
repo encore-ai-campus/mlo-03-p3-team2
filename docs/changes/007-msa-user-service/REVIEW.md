@@ -22,3 +22,9 @@
 - 2026-12-28 작업자 요청에 따라 `db-01`의 MariaDB 10.11.14에서 `enshora_user`가 없는 것을 확인했다. 커밋 `fd13bb9`의 전용 DDL을 적용하고 테이블 12개, FK 9개, 총 행 수 0건을 확인했다.
 - 기존 데이터 이관이 필요한 경우에만 승인 후 원본을 읽는다. PK·시퀀스·건수·체크섬과 주문 스냅샷을 대조하고, 기존 CDC 발행 범위와 신규 발행 범위를 일원화한다.
 - 시드·데이터 이관·조회본 초기 적재·권한 설정·서비스 배포는 대기 중이다. Live 쓰기 인계·HAProxy 라우팅·Admin 목록의 원본 조회 전환을 팀 테스트 환경에서 확인한다.
+
+## 팀 환경 확인 · 2026-12-28 · PR #158
+
+- Kafka Connect에서 공용 `enshora` 소스, `enshora_live` 소스, 상품 MongoDB·Elasticsearch Sink의 커넥터와 태스크가 RUNNING 상태임을 확인했다. 팀 브로커의 상품·주문·주문 상품·방송·방송 상품 토픽과 파티션도 읽기 전용으로 조회했다.
+- `enshora_user` 소스는 등록되어 있지 않았다. 테스트 DB `testdb-01`의 SSH·MariaDB 접속은 시간 초과였다. 전용 DB의 새 커밋이 Kafka와 User·Live 조회본, Admin, MongoDB·Elasticsearch에 반영되는 AC-03은 미검증이다.
+- 팀 DB·토픽·커넥터에 테스트 데이터를 쓰지 않았다. 크롤러 재확인 결과와 격리 데이터 정리는 [008 REVIEW](../008-crawler-user-api/REVIEW.md)에 기록했다.

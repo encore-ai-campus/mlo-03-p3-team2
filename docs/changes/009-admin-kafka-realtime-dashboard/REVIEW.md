@@ -4,7 +4,7 @@
 
 - 관리자 DB에 source baseline, 엔티티 상태, topic·partition checkpoint를 저장하고 Kafka DB 커밋 후 broker offset을 동기 커밋한다.
 - Dashboard API가 관리자 DB projection을 읽고 채팅·좋아요와 최근 Kafka 처리 지연을 반환한다. 관리자 화면은 2초마다 갱신한다.
-- Jenkins의 `BOOTSTRAP_ADMIN_REALTIME` 선택 시에만 최초 테이블 생성과 source baseline 적재를 실행한다. systemd worker와 배포 확인을 추가했다.
+- Jenkins가 관리자 API와 Kafka worker의 systemd unit을 설치하고 재시작한다. `BOOTSTRAP_ADMIN_REALTIME` 선택 시에만 최초 테이블 생성과 source baseline 적재를 실행한다.
 - 결제 완료 매출은 paid 주문의 `total_amount`로 집계한다. order-item projection은 별도 저장하고 현재 매출에 중복 합산하지 않는다.
 
 ## 로컬 검증

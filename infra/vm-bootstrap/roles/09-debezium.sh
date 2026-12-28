@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 역할: db 모드는 MariaDB CDC를 준비하고, connect 모드는 Kafka 4.4.0에 Debezium 3.8.0.Final을 설치한다.
-# 선택 환경변수: DEBEZIUM_KAFKA_IP (db 계정 접속 주소), KAFKA_BOOTSTRAP_SERVERS (Connect 브로커 주소)
+# 선택 환경변수: DEBEZIUM_KAFKA_IP (db 계정 접속 주소), KAFKA_BOOTSTRAP_SERVERS (Connect 브로커 주소), VM_IP (Connect 광고 호스트)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -73,7 +73,16 @@ PLUGIN_ROOT="${KAFKA_HOME}/plugins/debezium-${DEBEZIUM_VERSION}"
 PLUGIN_DIR="${PLUGIN_ROOT}/debezium-connector-mariadb"
 CONNECT_CONFIG="${KAFKA_HOME}/config/connect-debezium.properties"
 CONNECT_UNIT=/etc/systemd/system/kafka-connect.service
+if [[ -z "${VM_IP:-}" ]]; then
+    DEFAULT_IF="$(ip -4 route show default | awk 'NR == 1 {for (i=1; i<NF; i++) if ($i == "dev") print $(i+1)}')"
+    for IFACE in "${DEFAULT_IF}" ens33; do
+        [[ -n "${IFACE}" ]] || continue
+        VM_IP="$(ip -4 -o addr show dev "${IFACE}" scope global | awk 'NR == 1 {print $4}' | cut -d/ -f1)" || continue
+        [[ -z "${VM_IP}" ]] || break
+    done
+fi
 BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-${VM_IP:-127.0.0.1}:9092}"
+CONNECT_ADVERTISED_HOST="${KAFKA_CONNECT_ADVERTISED_HOST:-${VM_IP:-127.0.0.1}}"
 
 if [[ ! -x "${KAFKA_HOME}/bin/connect-distributed.sh" || ! -f "${KAFKA_HOME}/libs/kafka_2.13-4.4.0.jar" ]] || ! systemctl is-active --quiet kafka; then
     echo "[오류] 06-kafka.sh 기준의 Kafka 4.4.0이 실행 중이어야 합니다."
@@ -116,7 +125,8 @@ config.storage.replication.factor=1
 offset.storage.replication.factor=1
 status.storage.replication.factor=1
 plugin.path=${PLUGIN_ROOT}
-listeners=http://127.0.0.1:8083
+listeners=http://0.0.0.0:8083
+rest.advertised.host.name=${CONNECT_ADVERTISED_HOST}
 EOF
 
 cat <<'EOF' > "${TMP_DIR}/kafka-connect.service"

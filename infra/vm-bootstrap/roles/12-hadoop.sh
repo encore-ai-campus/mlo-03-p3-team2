@@ -146,6 +146,10 @@ if [[ "${ROLE}" == "add-worker" ]]; then
     NEW_WORKER_HOST="$2"
     NEW_WORKER_IP="$3"
 
+    if [[ ! "${NEW_WORKER_HOST}" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]]; then
+        echo "[오류] 올바른 호스트명이 아닙니다: ${NEW_WORKER_HOST}"
+        exit 1
+    fi
     if [[ ! "${NEW_WORKER_IP}" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
         echo "[오류] 올바른 IPv4 주소가 아닙니다: ${NEW_WORKER_IP}"
         exit 1
@@ -465,14 +469,20 @@ cat <<EOF > "${HADOOP_CONF_DIR}/mapred-site.xml"
 </configuration>
 EOF
 
-# workers 파일 (마스터 전용: 기본 빈 파일로 초기화해 마스터에 의도치 않은 localhost DataNode 방지)
+# workers 파일 (마스터 전용: 최초 설치 시 빈 파일 생성, 재실행 시 기존 등록 워커 보존)
 if [[ "${ROLE}" == "master" ]]; then
-    : > "${HADOOP_CONF_DIR}/workers"
+    if [[ ! -f "${HADOOP_CONF_DIR}/workers" ]]; then
+        : > "${HADOOP_CONF_DIR}/workers"
+    fi
     if [[ -n "${HADOOP_WORKERS:-}" ]]; then
         IFS=',' read -ra WORKER_LIST <<< "${HADOOP_WORKERS}"
         for w in "${WORKER_LIST[@]}"; do
             w="${w//[[:space:]]/}"
             [[ -n "${w}" ]] || continue
+            if [[ ! "${w}" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$ ]]; then
+                echo "[오류] 올바른 워커 호스트명이 아닙니다: ${w}"
+                exit 1
+            fi
             add_worker_to_file "${w}"
         done
     fi

@@ -58,8 +58,8 @@ if grep -Eq "^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|$)" /etc/hosts; th
     sed -i -E "s#^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|\$).*#127.0.1.1\tlocalhost#" /etc/hosts
 fi
 
-# Ubuntu LVM 기본 10GB 볼륨에 여유 공간(VFree)이 남아 있으면 자동 확장 (basevm.ovf 디스크 부족 방지)
-if [[ -b /dev/ubuntu-vg/ubuntu-lv ]] && command -v lvextend >/dev/null 2>&1; then
+# Ubuntu LVM 여유 공간 자동 확장 (기본: false, 구 10GB 베이스 이미지 등 필요 시 AUTO_EXTEND_LVM=true로 opt-in)
+if [[ "${AUTO_EXTEND_LVM:-false}" == "true" ]] && [[ -b /dev/ubuntu-vg/ubuntu-lv ]] && command -v lvextend >/dev/null 2>&1; then
     if [[ "$(vgs --noheadings --units m --nosuffix -o vg_free ubuntu-vg 2>/dev/null | awk '{printf "%d", $1}')" -gt 100 ]]; then
         echo "[사전] ubuntu-vg 여유 공간을 루트 볼륨에 자동 확장합니다..."
         lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv >/dev/null 2>&1 || true
@@ -176,6 +176,7 @@ spark.yarn.archive                    ${HDFS_BASE_URI}/apps/spark-jars.zip
 spark.eventLog.enabled                true
 spark.eventLog.dir                    ${HDFS_BASE_URI}/spark-events
 spark.history.fs.logDirectory         ${HDFS_BASE_URI}/spark-events
+spark.history.ui.port                 ${SPARK_HISTORY_PORT}
 spark.yarn.historyServer.address      ${SPARK_HISTORY_HOST}:${SPARK_HISTORY_PORT}
 EOF
 chown hadoop:hadoop "${SPARK_HOME}/conf/spark-defaults.conf"

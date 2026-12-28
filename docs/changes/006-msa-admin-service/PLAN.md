@@ -2,7 +2,7 @@
 
 - 위험도: R3 | 담당: 이자연 (`backend/admin/`, `:8100`) | 상태: 초안
 - 전환 순서: **1차 선행** (`004`·`005`·`006` 완료 후 `007-msa-user-service` 진행)
-- 참고 가이드: [docs/kafka/admin.md](../../kafka/admin.md) · [issue-119-admin-product-integration](../issue-119-admin-product-integration/PLAN.md) · [SPEC.md](../../../SPEC.md)
+- 참고 가이드: [MSA-MIGRATION-GUIDE.md](../MSA-MIGRATION-GUIDE.md) · [docs/kafka/admin.md](../../kafka/admin.md) · [issue-119-admin-product-integration](../issue-119-admin-product-integration/PLAN.md) · [SPEC.md](../../../SPEC.md)
 
 ## 1. 목적과 범위
 - 목적: `backend/user/` 원본을 유지한 채 `backend/admin/`에 독립 FastAPI(`/api/admin`, `/api/admin/*`)를 먼저 구축(Phase 1)하고, 이후 `enshora_admin` DB 분리와 Kafka 실시간 대시보드(Eventual Consistency)로 전환(Phase 2)한다.

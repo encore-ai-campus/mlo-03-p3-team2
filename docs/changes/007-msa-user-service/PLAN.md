@@ -2,7 +2,7 @@
 
 - 위험도: R3 | 담당: 전희정 (`backend/user/`, `:8000`) | 상태: 초안 (선행 대기)
 - 전환 순서: **최종 단계** — `004(video)` · `005(live)` · `006(admin)` 완료 및 라우팅 검증 후 착수
-- 참고 가이드: [docs/kafka/user.md](../../kafka/user.md) · [SPEC.md](../../../SPEC.md)
+- 참고 가이드: [MSA-MIGRATION-GUIDE.md](../MSA-MIGRATION-GUIDE.md) · [docs/kafka/user.md](../../kafka/user.md) · [SPEC.md](../../../SPEC.md)
 
 ## 1. 목적과 범위
 - 목적: 3개 신규 서비스(`video`·`live`·`admin`)가 독립 운영에 안착한 뒤, `backend/user/`에서 이관 완료된 방송·채팅·스튜디오 책임을 정리하고 `enshora_user` 논리 DB 분리 및 Kafka 최종적 일관성 조회본으로 전환한다.

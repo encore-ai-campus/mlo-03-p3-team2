@@ -9,7 +9,7 @@ export async function createProduct(product, accessToken, signal) {
   })
   if (status === 401 || status === 403) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
   if (status === 503) throw new Error('상품 저장 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.')
-  if (status === 409) throw new Error('이미 사용 중인 상품 키이거나 채널을 확인해야 합니다.')
+  if (status === 409) throw new Error('이미 사용 중인 상품 키입니다.')
   if (status === 422) throw new Error('상품 입력값을 확인해 주세요.')
   if (status !== 201 || !Number.isInteger(data?.id)) {
     throw new Error('저장 결과를 확인할 수 없습니다. 다시 저장하기 전에 상품 키로 등록 여부를 확인해 주세요.')
@@ -26,7 +26,7 @@ export async function createBroadcast(broadcast, accessToken, signal) {
   })
   if (status === 401 || status === 403) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
   if (status === 503) throw new Error('방송 생성 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.')
-  if (status === 422) throw new Error('방송 제목, 채널, 카테고리를 확인해 주세요.')
+  if (status === 422) throw new Error('방송 제목과 카테고리를 확인해 주세요.')
   if (status !== 201 || !data?.route_key) {
     throw new Error('방송 생성 결과를 확인할 수 없습니다. 목록에서 등록 여부를 확인해 주세요.')
   }
@@ -35,8 +35,8 @@ export async function createBroadcast(broadcast, accessToken, signal) {
 
 export async function fetchBroadcastOptions(signal) {
   const { ok, data } = await requestJson('/live/broadcasts/options', { signal })
-  if (!ok || !Array.isArray(data?.channels) || !Array.isArray(data?.categories)) {
-    throw new Error('채널과 카테고리를 불러오지 못했어요.')
+  if (!ok || !Array.isArray(data?.categories)) {
+    throw new Error('카테고리를 불러오지 못했어요.')
   }
   return data
 }
@@ -50,12 +50,6 @@ export async function fetchAdminVideos(kind, { afterId = 0, limit = 50, q = '' }
     .catch(() => ({ ok: false }))
   if (!ok || !Array.isArray(data?.items)) throw new Error('영상 목록을 불러오지 못했어요.')
   return { items: data.items, next_after_id: data.next_after_id ?? null }
-}
-
-export async function fetchProductChannels(signal) {
-  const { ok, data } = await requestJson('/channels', { signal })
-  if (!ok || !Array.isArray(data)) throw new Error('상품 등록 채널을 불러오지 못했어요.')
-  return data
 }
 
 export async function fetchBroadcastList(type, signal) {

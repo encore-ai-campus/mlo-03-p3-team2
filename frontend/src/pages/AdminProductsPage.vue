@@ -2,19 +2,17 @@
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
-import { createProduct, fetchBroadcastList, fetchProductChannels } from '../features/admin/api/console.js'
+import { createProduct, fetchBroadcastList } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { useSession } from '../features/auth/hooks/useSession'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import { formatNumber } from '../shared/format.js'
 
 const broadcasts = ref([])
-const channels = ref([])
 const isLoading = ref(true)
 const error = ref('')
 const productKey = ref('')
 const name = ref('')
-const channelId = ref('')
 const broadcastRouteKey = ref('')
 const listPrice = ref('')
 const discountRate = ref(0)
@@ -30,7 +28,6 @@ const { user, syncSession } = useSession()
 const controller = new AbortController()
 onScopeDispose(() => controller.abort())
 
-const selectedChannel = computed(() => channels.value.find((item) => String(item.id) === channelId.value))
 const previewPrice = computed(() => {
   if (listPrice.value === '') return null
   const price = Number(listPrice.value)
@@ -38,17 +35,14 @@ const previewPrice = computed(() => {
   return Math.round(price * (100 - Number(discountRate.value)) / 100 / 10) * 10
 })
 const selectedBroadcast = computed(() => broadcasts.value.find((item) => item.route_key === broadcastRouteKey.value))
-const liveTargets = computed(() => broadcasts.value.filter((item) => (
-  item.broadcast_type === 'live' && !item.ended_at
-)))
+const liveTargets = computed(() => broadcasts.value.filter((item) => !item.ended_at))
 
 async function save() {
-  if (saving.value || saved.value || !selectedChannel.value) return
+  if (saving.value || saved.value) return
   saving.value = true
   saveError.value = ''
   const product = {
     product_key: productKey.value,
-    channel_id: Number(channelId.value),
     name: name.value,
     image_url: imageUrl.value || null,
     list_price: Number(listPrice.value),
@@ -79,7 +73,6 @@ async function save() {
 function startNewProduct() {
   productKey.value = ''
   name.value = ''
-  channelId.value = ''
   broadcastRouteKey.value = ''
   listPrice.value = ''
   discountRate.value = 0
@@ -93,17 +86,9 @@ function startNewProduct() {
 onMounted(async () => {
   isLoading.value = true
   try {
-    const [channelResult, broadcastResult] = await Promise.allSettled([
-      fetchProductChannels(controller.signal),
-      fetchBroadcastList('live', controller.signal),
-    ])
-    if (controller.signal.aborted) return
-    if (channelResult.status === 'fulfilled') channels.value = channelResult.value
-    if (broadcastResult.status === 'fulfilled') broadcasts.value = broadcastResult.value
-    error.value = [channelResult, broadcastResult]
-      .filter(result => result.status === 'rejected')
-      .map(result => result.reason.message)
-      .join(' ')
+    broadcasts.value = await fetchBroadcastList('live', controller.signal)
+  } catch (cause) {
+    error.value = cause.message
   } finally {
     isLoading.value = false
   }
@@ -124,14 +109,7 @@ onMounted(async () => {
         <form class="admin-product-form" @submit.prevent="save">
           <fieldset class="admin-form-fields" :disabled="saving || Boolean(saved)">
             <section class="admin-form-section" aria-labelledby="admin-product-target-title">
-              <div class="admin-form-heading"><span>01</span><div><h2 id="admin-product-target-title">판매 채널과 방송</h2><p>상품을 등록할 채널을 먼저 선택합니다.</p></div></div>
-              <label class="admin-field"><span>채널 <b>필수</b></span>
-                <select v-model="channelId" :disabled="isLoading || !channels.length" required>
-                  <option value="">{{ isLoading ? '채널 확인 중…' : '채널 선택' }}</option>
-                  <option v-for="channel in channels" :key="channel.id" :value="String(channel.id)">{{ channel.name }}</option>
-                </select>
-                <small v-if="!isLoading && !channels.length">등록할 수 있는 상품 채널이 없습니다.</small>
-              </label>
+              <div class="admin-form-heading"><span>01</span><div><h2 id="admin-product-target-title">대상 방송</h2><p>상품 등록과 방송 연결은 별도 작업입니다.</p></div></div>
               <label class="admin-field"><span>연결할 방송 <b>선택</b></span>
                 <select v-model="broadcastRouteKey" :disabled="isLoading">
                   <option value="">방송을 선택하지 않음</option>
@@ -141,7 +119,7 @@ onMounted(async () => {
                 </select>
                 <small v-if="selectedBroadcast">선택한 방송: {{ selectedBroadcast.title }}</small>
               </label>
-              <p class="admin-form-note">현재 저장 API는 상품과 채널만 저장합니다. 방송 연결과 상품 설명은 저장되지 않습니다.</p>
+              <p class="admin-form-note">상품 저장 시 방송 연결과 상품 설명은 저장되지 않습니다.</p>
             </section>
 
             <section class="admin-form-section" aria-labelledby="admin-product-info-title">
@@ -164,7 +142,7 @@ onMounted(async () => {
               </div>
               <label class="admin-field"><span>재고 수량</span><input v-model="stockQty" type="number" min="0" max="4294967295" step="1" /></label>
               <label class="admin-check"><input v-model="isFreeShipping" type="checkbox" /><span>무료 배송</span></label>
-              <button class="admin-save" type="submit" :disabled="!selectedChannel">
+              <button class="admin-save" type="submit">
                 {{ saving ? '저장 중…' : saved ? '상품 저장 완료' : selectedBroadcast || description ? '기본 정보만 저장' : '상품 저장' }}
               </button>
             </section>
@@ -182,7 +160,6 @@ onMounted(async () => {
           <div class="admin-preview-heading"><div><p>저장 전 확인</p><h2>상품 미리보기</h2></div><span>입력 내용 반영</span></div>
           <div class="admin-preview-image"><ProductThumb :product="{ image_url: imageUrl }" :size="560" :alt="name || '상품 미리보기 이미지'"><span>상품 이미지 자리</span></ProductThumb></div>
           <div class="admin-preview-copy">
-            <p class="admin-preview-channel">{{ selectedChannel?.name || '채널 선택' }}</p>
             <h3>{{ name || '상품명' }}</h3>
             <div class="admin-preview-price"><strong>{{ previewPrice === null ? '판매가' : `${formatNumber(saved?.sale_price ?? previewPrice)}원` }}</strong><del v-if="Number(discountRate) > 0 && Number(listPrice) > 0">{{ formatNumber(Number(listPrice)) }}원</del></div>
             <p class="admin-preview-caption">판매가는 저장 후 서버 응답으로 확정됩니다.</p>
@@ -236,7 +213,6 @@ onMounted(async () => {
 .admin-preview-image { aspect-ratio: 1.25; display: grid; place-items: center; overflow: hidden; background: #f2f3f5; color: #a4a7ae; font-size: 12px; }
 .admin-preview-image :deep(.pimg) { width: 100%; height: 100%; object-fit: cover; }
 .admin-preview-copy { padding: 19px 20px; }
-.admin-preview-channel { color: #8f939b; font-size: 11px; }
 .admin-preview-copy h3 { margin-top: 6px; font-size: 17px; letter-spacing: -.035em; }
 .admin-preview-price { display: flex; align-items: baseline; gap: 8px; margin-top: 13px; }
 .admin-preview-price strong { font-size: 20px; }

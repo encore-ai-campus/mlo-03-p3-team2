@@ -94,12 +94,12 @@
 
 ## 6. 데이터 모델과 소유권 (`v2` 기준)
 
-User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_schema.sql)에, 방송 원본은 [Live DDL](backend/live/sql/001_schema.sql)에 정의합니다.
+User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_schema.sql)에, 방송 원본은 [Live DDL](backend/live/sql/001_schema.sql)에 정의합니다. 새 User DB에는 `channels`, `channel_follows`, `products.channel_id`를 생성하지 않습니다. 기존 User DB의 컬럼·테이블 전환은 별도 배포로 진행합니다.
 
 | 도메인 | 원본 테이블 | 소유 DB |
 | --- | --- | --- |
 | 회원 · 계정 | `users` | `enshora_user` (관리자 계정은 `enshora_admin` 분리 검토) |
-| 카탈로그 · 검색어 | `categories`, `channels`, `channel_follows`, `popular_keywords` | `enshora_user` |
+| 카탈로그 · 검색어 | `categories`, `popular_keywords` | `enshora_user` |
 | 상품 | `products` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
 | 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` (영상 자산은 Video 소유) |
 | 채팅 | `chat_messages` | `enshora_live` |

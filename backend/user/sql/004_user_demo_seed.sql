@@ -3,13 +3,11 @@ START TRANSACTION;
 INSERT INTO categories (id, code, name, icon_emoji, display_order)
 VALUES      (1, 'food', '식품', '🍎', 0)
           , (2, 'beauty', '뷰티', '💄', 1);
-INSERT INTO channels (id, name)
-VALUES      (1, '테스트 채널');
-INSERT INTO products (id, product_key, channel_id, name, list_price, stock_qty)
-VALUES      (1, 'demo-1', 1, '한우 모둠', 18000, 99)
-          , (2, 'demo-2', 1, '계란', 8000, 99)
-          , (3, 'demo-3', 1, '우유', 3000, 99)
-          , (4, 'demo-4', 1, '한우 불고기', 12000, 99);
+INSERT INTO products (id, product_key, name, list_price, stock_qty)
+VALUES      (1, 'demo-1', '한우 모둠', 18000, 99)
+          , (2, 'demo-2', '계란', 8000, 99)
+          , (3, 'demo-3', '우유', 3000, 99)
+          , (4, 'demo-4', '한우 불고기', 12000, 99);
 INSERT INTO popular_keywords (keyword)
 VALUES      ('수분크림');
 INSERT INTO broadcast_catalog (id, route_key, title, source_partition, source_offset)

@@ -78,16 +78,24 @@ def client() -> Iterator[TestClient]:
 
 
 def test_schema_and_seed(client: TestClient) -> None:
-    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 12
-    assert DDL.count("FOREIGN KEY") == 9
+    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 10
+    assert DDL.count("FOREIGN KEY") == 6
     assert (
         DDL.count("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
-        == 12
+        == 10
     )
-    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 12
+    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 10
     assert "unit_price_snapshot" not in DDL
     assert "INSERT INTO" not in DDL
     with client.app.state.database.connect() as conn:
+        tables = conn.exec_driver_sql(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).scalars()
+        assert {"channels", "channel_follows"}.isdisjoint(tables)
+        assert all(
+            column[1] != "channel_id"
+            for column in conn.exec_driver_sql("PRAGMA table_info(products)")
+        )
         columns = conn.exec_driver_sql("PRAGMA table_info(users)").all()
         assert all(column[1] != "role" for column in columns)
         assert conn.exec_driver_sql("PRAGMA foreign_key_check").all() == []
@@ -97,6 +105,13 @@ def test_schema_and_seed(client: TestClient) -> None:
             ).scalar()
             == 4
         )
+
+
+@pytest.fixture
+def legacy_product_channel(client: TestClient) -> None:
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql("ALTER TABLE products ADD COLUMN channel_id INTEGER")
+        conn.exec_driver_sql("UPDATE products SET channel_id = 1 WHERE id = 2")
 
 
 @pytest.fixture
@@ -199,6 +214,7 @@ CRAWLER_BATCH = "/api/internal/crawler-product-batches"
 CRAWLER_IMAGES = "/api/internal/crawler-product-images"
 
 
+@pytest.mark.usefixtures("legacy_product_channel")
 @pytest.mark.parametrize("source", ["kurly", "cjthemarket", "oasis"])
 def test_crawler_batch_only_writes_user_product(
     client: TestClient, source: str
@@ -394,9 +410,9 @@ def test_product_not_found(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
+@pytest.mark.usefixtures("legacy_product_channel")
 def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
     with client.app.state.database.connect() as conn, conn.begin():
-        conn.exec_driver_sql("UPDATE products SET channel_id = NULL WHERE id = 3")
         conn.exec_driver_sql("""
             INSERT INTO broadcast_product_catalog
                 (id, broadcast_id, product_id, source_partition, source_offset)
@@ -424,9 +440,9 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
 
 
 @pytest.mark.parametrize("source_broadcast_id", [None, 116])
-@pytest.mark.parametrize("with_channel", [True, False])
+@pytest.mark.parametrize("existing_product", [True, False])
 def test_cart_and_orders(
-    member: TestClient, source_broadcast_id: int | None, with_channel: bool
+    member: TestClient, source_broadcast_id: int | None, existing_product: bool
 ) -> None:
     data = {
         "product_key": "test",
@@ -435,7 +451,7 @@ def test_cart_and_orders(
         "discount_rate": 50,
         "stock_qty": 99,
     }
-    if with_channel:
+    if existing_product:
         saved = member.put("/api/products/2", json=data)
         assert saved.status_code == 200
     else:
@@ -443,11 +459,6 @@ def test_cart_and_orders(
         assert saved.status_code == 201
     product = saved.json()
     assert "channel_id" not in product
-    with member.app.state.database.connect() as conn:
-        stored = conn.exec_driver_sql(
-            "SELECT channel_id FROM products WHERE id = ?", (product["id"],)
-        )
-        assert stored.scalar_one() == (1 if with_channel else None)
     assert product["sale_price"] == 1010
     product_path = f"/api/products/{product['id']}"
     detail = member.get(product_path)

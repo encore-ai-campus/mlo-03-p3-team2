@@ -44,6 +44,11 @@
 | [009-admin-kafka-realtime-dashboard](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md) | Admin Kafka 실시간 집계·중복 방지·5초 내 반영 | R3 | 코드·로컬 검증 완료 · 운영 검증 대기 | 관리자 백엔드·프론트엔드 |
 | [010-live-write-cutover](docs/changes/010-live-write-cutover/PLAN.md) | 방송·채팅·좋아요 쓰기를 Live로 전환 (005 AC-03) | R3 | [운영 전환 완료 · 스튜디오 세션 확인 완료(011) · Admin 집계 확인 대기](docs/changes/010-live-write-cutover/REVIEW.md) | 이세훈 |
 | [010-user-role-column](docs/changes/010-user-role-column/PLAN.md) | User DB의 `role` 컬럼 제거 및 인증 계약 유지 | R3 | 구현·운영 스키마 적용 완료 · 코드 배포 대기 | 전희정 |
+| [011-admin-db-boundary](docs/changes/011-admin-db-boundary/PLAN.md) | Admin 목록 조회를 `enshora_admin` Kafka 조회본으로 전환 | R3 | 코드·격리 DB 검증 완료 · 운영 스냅샷·배포 대기 | 관리자 백엔드·파이프라인 |
+| [012-admin-live-broadcast-create](docs/changes/012-admin-live-broadcast-create/PLAN.md) | 관리자 방송 생성 화면을 Live API에 연결 | R2 | 코드·로컬 검증 완료 · 실제 API 확인 대기 | 이자연 |
+| [015-admin-pipeline-analytics](docs/changes/015-admin-pipeline-analytics/PLAN.md) | Hadoop·Spark 상태와 머신러닝 통계 화면·API, 모니터링 항목과 리포트 CRUD | R3 | [로컬 검증 · 운영 연결 대기](docs/changes/015-admin-pipeline-analytics/REVIEW.md) | 관리자 백엔드·프론트엔드 |
+| [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 보존·정리, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·브랜치 API 1차 검증 완료 · 운영 API/화면 배포와 Jenkins 작업 대기 | 파이프라인·Live·관리자 백엔드 |
+| [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널 관리 화면·API와 채널·팔로우 기능 제거 | R3 | 취소 · 코드 제거 완료 | 이자연 |
 | [011-live-webrtc-lan](docs/changes/011-live-webrtc-lan/PLAN.md) | 내부망 라이브 송출(WHIP)·시청(WHEP) 연동 | R3 | [구현·운영 반영 완료 · 송출 제한 제외](docs/changes/011-live-webrtc-lan/REVIEW.md) | 이세훈 |
 | [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 반영 확인 중 | 이자연 |
 | [015-member-cart-orders](docs/changes/015-member-cart-orders/PLAN.md) | 회원 장바구니 주문 접수와 주문 내역 조회 | R3 | [구현 · 로컬 검증 완료](docs/changes/015-member-cart-orders/REVIEW.md) | 전희정 |

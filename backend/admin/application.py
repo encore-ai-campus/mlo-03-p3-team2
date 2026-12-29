@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
+from admin.analytics.router import analytics_router, pipeline_router
 from admin.auth.router import router as auth_router
 from admin.config import DeploymentColor, Settings
 from admin.dashboard.router import router as dashboard_router
@@ -40,12 +41,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
         allow_headers=["Authorization", "Content-Type", "X-Admin-Signup-Key"],
     )
     register_error_handlers(app)
     app.include_router(auth_router)
     app.include_router(dashboard_router)
+    app.include_router(pipeline_router)
+    app.include_router(analytics_router)
 
     @app.get("/health", response_model=HealthResponse)
     @app.get("/api/health", response_model=HealthResponse)

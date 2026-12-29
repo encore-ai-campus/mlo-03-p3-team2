@@ -4,6 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import Connection
 
+import httpx
 import jwt
 import pytest
 from fastapi.testclient import TestClient
@@ -410,8 +411,76 @@ def test_product_not_found(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
+def product_payload() -> dict:
+    return {
+        "product_key": "test",
+        "name": "테스트",
+        "list_price": 2010,
+        "discount_rate": 50,
+        "stock_qty": 99,
+    }
+
+
+def admin_lookup(request: httpx.Request) -> httpx.Response:
+    assert request.url.path == "/api/admin/me"
+    authorization = request.headers["Authorization"]
+    if authorization == "Bearer test-admin":
+        return httpx.Response(200, json={"role": "admin", "is_active": True})
+    if authorization == "Bearer inactive":
+        return httpx.Response(200, json={"role": "admin", "is_active": False})
+    if authorization == "Bearer unavailable":
+        return httpx.Response(503)
+    return httpx.Response(401)
+
+
+@pytest.fixture
+def admin_headers(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[dict[str, str]]:
+    with httpx.Client(
+        base_url="https://admin.test/api/admin",
+        transport=httpx.MockTransport(admin_lookup),
+    ) as admin_api:
+        monkeypatch.setattr(client.app.state, "admin_api", admin_api)
+        yield {"Authorization": "Bearer test-admin"}
+
+
+def test_product_write_requires_admin(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    for method, path in (("POST", "/api/products"), ("PUT", "/api/products/1")):
+        assert client.request(method, path, json=product_payload()).status_code == 401
+        result = client.request(
+            method,
+            path,
+            json=product_payload(),
+            headers={"Authorization": "Bearer member"},
+        )
+        assert result.status_code == 401
+        for token, expected in (("inactive", 403), ("unavailable", 503)):
+            denied = client.request(
+                method,
+                path,
+                json=product_payload(),
+                headers={"Authorization": f"Bearer {token}"},
+            )
+            assert denied.status_code == expected
+    created = client.post(
+        "/api/products", json=product_payload(), headers=admin_headers
+    )
+    assert created.status_code == 201
+    updated = client.put(
+        f"/api/products/{created.json()['id']}",
+        json=product_payload(),
+        headers=admin_headers,
+    )
+    assert updated.status_code == 200
+
+
 @pytest.mark.usefixtures("legacy_product_channel")
-def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
+def test_product_update_preserves_broadcast_links(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
     with client.app.state.database.connect() as conn, conn.begin():
         conn.exec_driver_sql("""
             INSERT INTO broadcast_product_catalog
@@ -423,7 +492,7 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
     schema = client.get("/openapi.json").json()["components"]["schemas"]
     assert "channel_id" not in schema["ProductInput"]["properties"]
     for payload in [data, data | {"channel_id": 2}]:
-        updated = client.put(path, json=payload)
+        updated = client.put(path, json=payload, headers=admin_headers)
         assert updated.status_code == 200
         assert updated.json()["id"] == 2
         assert "channel_id" not in updated.json()
@@ -442,7 +511,10 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
 @pytest.mark.parametrize("source_broadcast_id", [None, 116])
 @pytest.mark.parametrize("existing_product", [True, False])
 def test_cart_and_orders(
-    member: TestClient, source_broadcast_id: int | None, existing_product: bool
+    member: TestClient,
+    admin_headers: dict[str, str],
+    source_broadcast_id: int | None,
+    existing_product: bool,
 ) -> None:
     data = {
         "product_key": "test",
@@ -452,10 +524,10 @@ def test_cart_and_orders(
         "stock_qty": 99,
     }
     if existing_product:
-        saved = member.put("/api/products/2", json=data)
+        saved = member.put("/api/products/2", json=data, headers=admin_headers)
         assert saved.status_code == 200
     else:
-        saved = member.post("/api/products", json=data)
+        saved = member.post("/api/products", json=data, headers=admin_headers)
         assert saved.status_code == 201
     product = saved.json()
     assert "channel_id" not in product
@@ -489,7 +561,11 @@ def test_cart_and_orders(
     assert response.status_code == 201
     assert member.get("/api/cart").json()["items"] == []
     assert member.post("/api/orders").status_code == 400
-    updated = member.put(product_path, json={**data, "list_price": 9000})
+    updated = member.put(
+        product_path,
+        json={**data, "list_price": 9000},
+        headers=admin_headers,
+    )
     assert updated.status_code == 200
     assert updated.json()["sale_price"] == 4500
     orders = member.get("/api/orders").json()

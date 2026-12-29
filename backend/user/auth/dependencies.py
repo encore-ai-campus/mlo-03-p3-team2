@@ -1,5 +1,6 @@
 from typing import Annotated, cast
 
+import httpx
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
@@ -35,3 +36,28 @@ def get_current_user(
 
 
 CurrentUser = Annotated[UserResponse, Depends(get_current_user)]
+
+
+def require_admin(
+    request: Request, token: Annotated[str, Depends(get_bearer_token)]
+) -> None:
+    try:
+        response = request.app.state.admin_api.get(
+            "me", headers={"Authorization": f"Bearer {token}"}
+        )
+        if response.status_code == 401:
+            raise AppError(401, "INVALID_TOKEN", "관리자 로그인이 필요합니다.")
+        if response.status_code == 403:
+            raise AppError(403, "ADMIN_REQUIRED", "관리자 권한이 필요합니다.")
+        response.raise_for_status()
+        account = response.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        raise AppError(
+            503, "ADMIN_UNAVAILABLE", "관리자 권한을 확인할 수 없습니다."
+        ) from exc
+    if (
+        not isinstance(account, dict)
+        or account.get("role") != "admin"
+        or account.get("is_active") is not True
+    ):
+        raise AppError(403, "ADMIN_REQUIRED", "관리자 권한이 필요합니다.")

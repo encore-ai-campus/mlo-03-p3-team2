@@ -1,0 +1,16 @@
+"""Kafka topics owned by the batch analytics pipeline."""
+
+LIVE_CHAT_TOPIC = "enshora.live.chat.v1"
+LIVE_BROADCAST_TOPIC = "enshora.live.broadcast.v1"
+LIVE_STUDIO_SESSION_TOPIC = "enshora.live.studio-session.v1"
+USER_ORDER_TOPIC = "enshora.commerce.order.v2"
+USER_ORDER_ITEM_TOPIC = "enshora.commerce.order-item.v2"
+VIDEO_ASSET_TOPIC = "enshora.video.asset.v1"
+
+RAW_TOPICS = (
+    LIVE_BROADCAST_TOPIC,
+    LIVE_STUDIO_SESSION_TOPIC,
+    USER_ORDER_TOPIC,
+    USER_ORDER_ITEM_TOPIC,
+    VIDEO_ASSET_TOPIC,
+)

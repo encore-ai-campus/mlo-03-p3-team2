@@ -3,7 +3,7 @@
 - 관련 PLAN: [PLAN.md](PLAN.md) | PR: 후속 PR 예정
 
 ## 1. 검증 결과
-- `frontend/`의 `npm run test` — 통과 (41 tests).
+- `frontend/`의 `npm run test` — 통과 (42 tests).
 - `frontend/`의 `npm run build` — 통과.
 - API 테스트에서 Live POST 경로, 관리자 Bearer 토큰, 필수 본문과 응답 `route_key` 이동을 확인했다.
 - AC-01(코드 연결 완료, 실제 Live API 호출 대기), AC-02(완료), AC-03(완료).
@@ -15,4 +15,3 @@
 ## 3. 남은 과제 · 공유 사항
 - 실제 관리자 세션으로 방송 생성과 상세 화면 이동을 확인한 뒤 운영 배포해야 한다.
 - PR #162의 방송 조회 주소 변경은 현재 브랜치에 이미 반영되어 있고 API 테스트가 통과했다.
-

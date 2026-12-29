@@ -3,6 +3,7 @@ import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { createProduct, fetchBroadcastList } from '../features/admin/api/console.js'
+import { readSession } from '../features/auth/data/session.js'
 import { useSession } from '../features/auth/hooks/useSession'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import { formatNumber } from '../shared/format.js'
@@ -52,11 +53,12 @@ async function save() {
   try {
     await syncSession()
     controller.signal.throwIfAborted()
-    if (user.value?.role !== 'admin') {
+    const session = readSession()
+    if (user.value?.role !== 'admin' || !session) {
       await router.replace({ name: 'admin-login' })
       return
     }
-    saved.value = await createProduct(product, controller.signal)
+    saved.value = await createProduct(product, session.access_token, controller.signal)
   } catch (cause) {
     if (!controller.signal.aborted) {
       saveError.value = cause instanceof TypeError

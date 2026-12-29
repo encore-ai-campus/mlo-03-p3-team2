@@ -11,3 +11,4 @@
 - 2026-12-29 User CDC v2 커넥터는 enshora_user 상품·주문·주문상품을 발행하며 상시 실행 중이다. 상품·주문 v2 토픽을 처음부터 재생했을 때 각 파티션 low watermark는 0이고, 생성·수정·삭제 이벤트를 적용한 현재 상태는 세 테이블 모두 0건이었다. User 공개 상품 API도 빈 목록을 반환했다. PR #186의 운영 검증 기록은 초기 원본 0건과 v2 싱크 반영을 확인한다.
 - Admin 목록 worker는 v2 User 상품·주문과 v1 Live 방송 토픽을 사용하도록 변경한다. 대시보드 집계 worker는 기존 v1 그룹을 유지한다.
 - Jenkins 배포 시 Admin 목록 DDL을 멱등 적용하고, 새 목록 consumer가 모든 파티션 high watermark에 도달한 뒤 ready 표시를 기록하도록 추가했다. 주문 v2 로그가 최초 구축 시점부터 보존되지 않으면 배포를 중단한다. 목록 worker의 v2 source 매핑 및 ready 게이트 테스트를 포함해 전체 User/Admin/Live 63개 테스트와 Ruff 검사를 통과했다.
+- (v2 전환 전 기록) 2026-12-29 Jenkins Admin #32는 PR #162의 `none` 태그로 배포를 생략했다. 현재 브랜치의 `admin_list_entries` 전환은 해당 빌드로 서버에 반영되지 않았다. `.167`·`.168` Admin health는 200이지만, Kafbat에는 목록 소비 그룹이 없어 실제 목록 API가 전용 DB 조회본을 쓰는지는 배포 후 확인해야 한다.

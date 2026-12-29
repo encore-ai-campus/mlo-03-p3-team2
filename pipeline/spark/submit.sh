@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# gw-01 Spark gateway에서 사용합니다. 장기 실행 앱의 driver는 YARN에서 실행됩니다.
+set -euo pipefail
+
+JOB="${1:-}"
+case "${JOB}" in
+    bronze-raw|bronze-chat|gold-batch|purge-chat) ;;
+    *)
+        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch|purge-chat}" >&2
+        exit 2
+        ;;
+esac
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SPARK_SUBMIT="${SPARK_SUBMIT:-/opt/spark/bin/spark-submit}"
+YARN_BIN="${YARN_BIN:-/opt/hadoop/bin/yarn}"
+SPARK_VERSION="${SPARK_VERSION:-4.1.4}"
+MARIADB_JDBC_JAR="${MARIADB_JDBC_JAR:-}"
+KAFKA_BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-192.168.0.180:9092}"
+HDFS_BRONZE_ROOT="${HDFS_BRONZE_ROOT:-/bronze/enshora}"
+HDFS_CHAT_BRONZE_ROOT="${HDFS_CHAT_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/chat}"
+HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
+HDFS_CHECKPOINT_ROOT="${HDFS_CHECKPOINT_ROOT:-/checkpoints/enshora}"
+
+if [[ ! -x "${SPARK_SUBMIT}" ]]; then
+    echo "[오류] spark-submit을 찾을 수 없습니다: ${SPARK_SUBMIT}" >&2
+    exit 1
+fi
+
+if [[ "${JOB}" == "bronze-raw" || "${JOB}" == "bronze-chat" ]]; then
+    app_tag="enshora-${JOB}-v1"
+    running="$(${YARN_BIN} application -list -appStates SUBMITTED,ACCEPTED,RUNNING -appTags "${app_tag}" 2>/dev/null || true)"
+    if grep -q 'application_' <<<"${running}"; then
+        echo "이미 실행 중인 YARN 작업이 있습니다 (${app_tag})."
+        exit 0
+    fi
+fi
+
+temp_dir="$(mktemp -d)"
+trap 'rm -rf -- "${temp_dir}"' EXIT
+mkdir -p "${temp_dir}/spark_helpers"
+cp "${SCRIPT_DIR}/topics.py" "${SCRIPT_DIR}/knu_lexicon.py" "${temp_dir}/spark_helpers/"
+(cd "${temp_dir}/spark_helpers" && zip -q -r "${temp_dir}/spark_helpers.zip" .)
+
+packages="org.apache.spark:spark-sql-kafka-0-10_2.13:${SPARK_VERSION}"
+jdbc_jar_name="org.mariadb.jdbc_mariadb-java-client-${MARIADB_JDBC_VERSION:-3.5.4}.jar"
+if [[ -z "${MARIADB_JDBC_JAR}" ]]; then
+    packages+=",org.mariadb.jdbc:mariadb-java-client:${MARIADB_JDBC_VERSION:-3.5.4}"
+elif [[ ! -f "${MARIADB_JDBC_JAR}" ]]; then
+    echo "[오류] MARIADB_JDBC_JAR 파일이 없습니다: ${MARIADB_JDBC_JAR}" >&2
+    exit 1
+else
+    jdbc_jar_name="$(basename -- "${MARIADB_JDBC_JAR}")"
+fi
+common=(
+    --master yarn
+    --deploy-mode cluster
+    --packages "${packages}"
+    --py-files "${temp_dir}/spark_helpers.zip"
+    --conf spark.sql.session.timeZone=Asia/Seoul
+)
+if [[ -n "${MARIADB_JDBC_JAR}" ]]; then
+    common+=(--jars "${MARIADB_JDBC_JAR}")
+fi
+common+=(--conf "spark.driver.extraClassPath=./${jdbc_jar_name}")
+common+=(--conf "spark.executor.extraClassPath=./${jdbc_jar_name}")
+
+case "${JOB}" in
+    bronze-raw|bronze-chat)
+        mode="raw"
+        [[ "${JOB}" == "bronze-chat" ]] && mode="chat"
+        app_tag="enshora-${JOB}-v1"
+        "${SPARK_SUBMIT}" "${common[@]}" \
+            --name "Enshora ${JOB}" \
+            --conf "spark.yarn.tags=${app_tag}" \
+            --conf spark.yarn.submit.waitAppCompletion=false \
+            "${SCRIPT_DIR}/bronze_stream.py" \
+            --mode "${mode}" \
+            --bootstrap-servers "${KAFKA_BOOTSTRAP_SERVERS}" \
+            --bronze-root "${HDFS_BRONZE_ROOT}" \
+            --checkpoint-root "${HDFS_CHECKPOINT_ROOT}" \
+            --starting-offsets "${KAFKA_STARTING_OFFSETS:-earliest}"
+        ;;
+    gold-batch)
+        if [[ -n "${GOLD_BROADCAST_ID:-}" && ! "${GOLD_BROADCAST_ID}" =~ ^[1-9][0-9]*$ ]]; then
+            echo "GOLD_BROADCAST_ID must be a positive integer." >&2
+            exit 2
+        fi
+        for key in ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH END_GRACE_MINUTES REPROCESS_DAYS; do
+            if [[ -z "${!key:-}" ]]; then
+                echo "[오류] ${key} 설정이 필요합니다." >&2
+                exit 1
+            fi
+        done
+        "${SPARK_SUBMIT}" "${common[@]}" \
+            --name "Enshora Silver compaction" \
+            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
+            "${SCRIPT_DIR}/silver_compact.py"
+        "${SPARK_SUBMIT}" "${common[@]}" \
+            --name "Enshora Gold broadcast batch" \
+            --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH}" \
+            --conf "spark.yarn.appMasterEnv.ADMIN_JDBC_URL=${ADMIN_JDBC_URL}" \
+            --conf "spark.yarn.appMasterEnv.ADMIN_DB_USER=${ADMIN_DB_USER}" \
+            --conf "spark.yarn.appMasterEnv.ADMIN_DB_PASSWORD_ALIAS=${ADMIN_DB_PASSWORD_ALIAS:-enshora.admin.db.password}" \
+            --conf "spark.yarn.appMasterEnv.KNU_LEXICON_PATH=${KNU_LEXICON_PATH:-}" \
+            --conf "spark.yarn.appMasterEnv.KNU_POSITIVE_THRESHOLD=${KNU_POSITIVE_THRESHOLD:-0}" \
+            --conf "spark.yarn.appMasterEnv.KNU_NEGATIVE_THRESHOLD=${KNU_NEGATIVE_THRESHOLD:-0}" \
+            --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES}" \
+            --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS}" \
+            --conf "spark.yarn.appMasterEnv.GOLD_BROADCAST_ID=${GOLD_BROADCAST_ID:-}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
+            "${SCRIPT_DIR}/gold_batch.py"
+        ;;
+    purge-chat)
+        if [[ -z "${CHAT_RAW_TTL_DAYS:-}" ]]; then
+            echo "[오류] CHAT_RAW_TTL_DAYS 설정이 필요합니다." >&2
+            exit 1
+        fi
+        "${SPARK_SUBMIT}" "${common[@]}" \
+            --name "Enshora chat retention cleanup" \
+            --conf "spark.yarn.appMasterEnv.CHAT_RAW_TTL_DAYS=${CHAT_RAW_TTL_DAYS}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
+            "${SCRIPT_DIR}/purge_chat.py"
+        ;;
+esac

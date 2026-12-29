@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from './console.js'
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from './console.js'
 
 test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
   const items = [{ route_key: 'clip-1' }]
@@ -67,6 +67,18 @@ test('공지는 관리자 토큰으로 저장하거나 내리고 실패를 알�
   assert.equal(remove[1].body, undefined)
   await assert.rejects(saveNotice('live/1', null, 'test-admin'), /다시 로그인/)
   await assert.rejects(saveNotice('live/1', null, 'test-admin'), /반영하지 못했어요/)
+})
+
+test('상품 등록 요청에 관리자 토큰을 보내고 인증 실패를 표시한다', async (t) => {
+  const product = { product_key: 'test' }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/products')
+    assert.equal(options.method, 'POST')
+    assert.equal(options.headers.Authorization, 'Bearer test-admin')
+    assert.deepEqual(JSON.parse(options.body), product)
+    return Response.json({}, { status: 401 })
+  })
+  await assert.rejects(createProduct(product, 'test-admin'), /관리자 계정/)
 })
 
 test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내고 route_key를 반환한다', async (t) => {

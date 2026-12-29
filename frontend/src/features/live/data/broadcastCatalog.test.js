@@ -65,7 +65,6 @@ for (const [type, first, more] of [
   test(`${type} 직접 진입 시 원본 방송 상품과 좋아요를 연결한다`, async (t) => {
     const asset = {
       id: 9, route_key: 'asset', asset_type: type, broadcast_route_key: 'fruit',
-      channel_id: 5, channel_name: '과일 농장',
     }
     const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
       if (path === '/api/live/broadcasts/fruit') return Response.json(live)

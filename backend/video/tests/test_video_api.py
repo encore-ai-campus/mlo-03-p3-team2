@@ -73,10 +73,10 @@ def test_list_and_cursor(client: TestClient, kind: str) -> None:
     ("query", "keys"),
     [
         ("category_id=1", "ab"),
-        ("channel_id=1", "ac"),
+        ("channel_id=1", "abc"),
         ("q=사과", "a"),
         ("q=아침", "a"),
-        ("category_id=1&channel_id=2&q=딸기", "b"),
+        ("category_id=1&q=딸기", "b"),
         ("category_id=2&q=딸기", ""),
     ],
 )
@@ -117,7 +117,8 @@ def test_detail(client: TestClient, kind: str) -> None:
     item = response.json()
     assert item == client.get(path).json()["items"][0]
     assert item["route_key"] == f"{kind}-a"
-    assert item["channel_name"] is None
+    assert "channel_id" not in item
+    assert "channel_name" not in item
     assert item["category_name"] is None
     assert item["like_count"] == 0
     assert item["status"] == "published"

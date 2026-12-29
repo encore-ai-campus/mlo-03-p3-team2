@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 STR_FIELDS = (
     "title",
     "description",
-    "channel_name",
     "product_name",
     "product_emoji",
     "notice",

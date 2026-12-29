@@ -1,6 +1,10 @@
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import pytest
+from kafka import TopicPartition
+from kafka.structs import OffsetAndMetadata
 from sqlalchemy import create_engine, text
 
 from video.sync.broadcast_catalog import apply_broadcast_event, run_consumer
@@ -32,6 +36,47 @@ def test_sync(schema: str, op: str, delete: dict | None) -> None:
         assert apply_broadcast_event(conn, 2, None, 0, 7)
         assert not apply_broadcast_event(conn, 2, event, 0, 6)
         assert apply_broadcast_event(conn, 1, event, 1, 0)
+
+
+def test_channel_variants_commit_after_projection(schema: str, tmp_path: Path) -> None:
+    engine = create_engine(f"sqlite:///{tmp_path / 'video.db'}")
+    with engine.begin() as conn:
+        for statement in schema.strip().rstrip(";").split(";"):
+            conn.execute(text(statement))
+
+    topic = "local-broadcast"
+    consumer = MagicMock()
+    consumer.__iter__.return_value = [
+        SimpleNamespace(
+            key={"id": 1},
+            value={"op": "u", "after": dict(row, route_key="live", title=title)},
+            topic=topic,
+            partition=0,
+            offset=offset,
+        )
+        for offset, (row, title) in enumerate(
+            [({"channel_id": 7}, "기존"), ({"channel_id": None}, "NULL"), ({}, "누락")]
+        )
+    ]
+    committed = []
+
+    def record_commit(offsets: dict[TopicPartition, OffsetAndMetadata]) -> None:
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT title, channel_id, source_offset FROM broadcast_catalog")
+            ).one()
+        committed.append((*row, offsets[TopicPartition(topic, 0)].offset))
+
+    consumer.commit.side_effect = record_commit
+    with (
+        patch("video.sync.broadcast_catalog.KafkaConsumer", return_value=consumer),
+        patch("video.sync.broadcast_catalog.Database") as db,
+    ):
+        db.return_value.get_engine.return_value = engine
+        run_consumer()
+
+    assert committed == [("기존", 7, 0, 1), ("NULL", None, 1, 2), ("누락", None, 2, 3)]
+    engine.dispose()
 
 
 def test_failed_commit() -> None:

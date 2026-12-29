@@ -72,6 +72,11 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
 @pytest.mark.usefixtures("admin")
 def test_create(client: TestClient) -> None:
     payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
+    response = client.get(f"{BASE}/options")
+    assert response.status_code == 200
+    options = response.json()
+    assert payload["channel_id"] in {row["id"] for row in options["channels"]}
+    assert payload["category_id"] in {row["id"] for row in options["categories"]}
     for field in payload:
         assert (
             client.post(
@@ -205,16 +210,25 @@ def test_chat_rechecks_inactive_user(
     assert client.get(CHAT).json() == []
 
 
+def online(client: TestClient, route_key: str, host: str = "127.0.0.1") -> int:
+    # MediaMTX 훅처럼 같은 서버에서 호출한다.
+    media = TestClient(client.app, client=(host, 50000))
+    return media.post(
+        "/api/internal/media/online", params={"route_key": route_key}
+    ).status_code
+
+
 @pytest.mark.usefixtures("admin")
 def test_studio(client: TestClient) -> None:
-    live = client.get("/api/live/studio/broadcasts").json()
+    live = client.get(STUDIO + "/broadcasts").json()
     assert len(live) == 17 and all(b["broadcast_type"] == "live" for b in live)
-    assert client.post("/api/live/studio/301/sessions/start").status_code == 404
-    started = client.post("/api/live/studio/101/sessions/start")
-    assert (
-        started.status_code == 201 and started.json()["stream_status"] == "publishing"
-    )
-    path = f"/api/live/studio/sessions/{started.json()['id']}"
+    assert client.post(STUDIO + "/301/sessions/start").status_code == 404
+    started = client.post(STUDIO + "/101/sessions/start")
+    assert started.status_code == 201
+    assert started.json()["stream_status"] == "idle"
+    assert started.json()["started_at"] is None
+    assert online(client, "101") == 204
+    path = f"{STUDIO}/sessions/{started.json()['id']}"
     changes = {"is_muted": True, "peak_viewer_connections": 10}
     assert client.patch(path, json=changes).json()["is_muted"]
     assert (
@@ -225,3 +239,60 @@ def test_studio(client: TestClient) -> None:
     )
     ended = client.post(path + "/end").json()
     assert ended["stream_status"] == "ended" and ended["ended_at"]
+
+
+def new_broadcast(client: TestClient) -> str:
+    payload = {"title": "송출 시험", "channel_id": 1, "category_id": 2}
+    return client.post(BASE, json=payload).json()["route_key"]
+
+
+@pytest.mark.usefixtures("admin")
+def test_studio_resumes_until_ended(client: TestClient) -> None:
+    first, second = new_broadcast(client), new_broadcast(client)
+    start = f"{STUDIO}/{first}/sessions/start"
+    assert online(client, first) == 404
+    created = client.post(start).json()
+    assert client.get(f"{BASE}/{first}").json()["started_at"] is None
+
+    # 영상이 들어온 뒤 끊겼다가 다시 연결돼도 같은 세션과 시작 시각을 유지한다.
+    assert online(client, first) == 204
+    resumed = client.post(start).json()
+    assert resumed["id"] == created["id"]
+    assert resumed["stream_status"] == "publishing" and resumed["started_at"]
+    started_at = client.get(f"{BASE}/{first}").json()["started_at"]
+    assert started_at
+    assert online(client, first) == 204
+    assert client.post(start).json() == resumed
+    assert client.get(f"{BASE}/{first}").json()["started_at"] == started_at
+
+    # 다른 방송은 별도 세션으로 진행한다.
+    other = client.post(f"{STUDIO}/{second}/sessions/start").json()
+    assert other["id"] != created["id"] and other["stream_status"] == "idle"
+
+    end = f"{STUDIO}/sessions/{created['id']}/end"
+    ended = client.post(end).json()
+    assert ended["stream_status"] == "ended"
+    assert client.post(end).json() == ended
+    assert client.get(f"{BASE}/{first}").json()["ended_at"]
+    response = client.post(start)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "BROADCAST_ENDED"
+    assert online(client, first) == 404
+    assert client.get(f"{BASE}/{second}").json()["ended_at"] is None
+    assert client.post(f"{STUDIO}/{second}/sessions/start").json() == other
+
+
+@pytest.mark.usefixtures("admin")
+def test_studio_ends_before_video(client: TestClient) -> None:
+    key = new_broadcast(client)
+    created = client.post(f"{STUDIO}/{key}/sessions/start").json()
+    ended = client.post(f"{STUDIO}/sessions/{created['id']}/end").json()
+    assert ended["stream_status"] == "ended" and ended["started_at"] is None
+    assert client.post(f"{STUDIO}/{key}/sessions/start").status_code == 409
+
+
+def test_media_online_is_local_only(client: TestClient) -> None:
+    assert online(client, "101", host="192.168.0.20") == 403
+    assert online(client, "missing") == 404
+    client.app.state.settings.db_read_only = True
+    assert online(client, "101") == 503

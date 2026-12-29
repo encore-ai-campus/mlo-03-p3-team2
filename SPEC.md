@@ -24,12 +24,12 @@
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 전환 대기 | `enshora_user` 및 소비자 연동 검증 |
 | 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, Kafka CDC 대시보드 투영 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 소비 검증 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
-| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` | 쓰기 인계와 MediaMTX 연동 |
+| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 스튜디오 세션 검증과 MediaMTX 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | User 전용 스키마와 Live 전용 스키마 구현 | `구현` · User 운영 전환 대기 | DB별 계정과 CDC 소스 적용 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 브라우저 WebRTC 코드 + MediaMTX 설정·벤치마크 | `계획` | MediaMTX(WHIP/WHEP) + `live` 서비스 연동 |
-| 실시간 채팅 | Live REST·WebSocket과 이전 공개 경로 호환 구현 | `구현` | 쓰기 인계 후 화면 연동 |
+| 실시간 채팅 | Live REST·WebSocket과 이전 공개 경로 호환 구현 | `구현` · 운영 중 | 화면 연동 |
 | 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 완료 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh)), Logstash 테스트 설정 | `구현`/`계획` | 방송·주문·실시간 지표 커넥터/컨슈머 확장 + Hadoop/Spark 잡 |
 | 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + Jenkins (배포 전 테스트는 개발 머신 실행) | `구현` | 4개 서비스 라우팅 확장 및 PR 자동 CI 연동 |
@@ -43,7 +43,7 @@
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 전용 DB·핵심 API 구현, 운영 전환 대기 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | E1 API·배포 설정 구현, 운영 반영 대기 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
 | `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
-| `backend/live/` | `8000` | `mediamtx-01`(`.173`) 예정 | Phase 2 DB·CDC 검증 완료 | 방송 상태·MediaMTX 연동, 채팅 |
+| `backend/live/` | `8000` | `mediamtx-01`(`.173`) | 운영 중 · 쓰기 전환 완료 ([010](docs/changes/010-live-write-cutover/REVIEW.md)), 스튜디오 세션 검증 대기 | 방송 상태·MediaMTX 연동, 채팅 |
 
 - [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. `/api/live/*`와 기존 방송·스튜디오 조회 경로는 Live로 전달합니다. 기존 좋아요·채팅·스튜디오 쓰기 경로에는 410을 반환하고, 나머지 공개 API는 이용자 슬롯으로 전달합니다. 내부 크롤러 포트 `8443`은 User·Live 내부 경로만 전달합니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
 
@@ -66,14 +66,15 @@
 
 - Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
 - `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회하며 실제 송출 여부와 동시 시청자 수는 MediaMTX 연동 범위입니다.
+- `GET /api/live/broadcasts/options`는 Live 카탈로그의 채널과 카테고리 선택지를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를 알리고, `{body}` 저장 후 같은 방송에 `message` 이벤트를 전송합니다. 단일 워커 기준입니다.
-- Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 실제 영상 연결은 후속 작업입니다.
+- Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 송출 시작 API는 방송의 송출 세션을 만듭니다. 이미 송출을 시작한 방송이면 새로 만들지 않고 기존 세션을 이어서 사용합니다. 영상이 들어오면 세션 상태가 `publishing`으로 바뀌고, 송출을 종료한 방송은 다시 시작할 수 없어 409를 반환합니다. 실제 영상 연결은 후속 작업입니다.
 
 ### 4.2. Live 데이터 계약
-- [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 기존 User가 아직 운영 쓰기를 담당합니다.
+- [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 Live가 운영 쓰기를 담당합니다.
 - Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요를 발행합니다. 기존 User 소스와 같은 토픽을 사용하므로 두 서비스에서 동일 업무를 동시에 쓰지 않습니다.
 - [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v1`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
 - 채널·카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `channel_catalog`·`category_catalog`를 채웁니다. 변경 시 재실행해야 하며 팔로워 수는 마지막 갱신 시점의 값입니다.

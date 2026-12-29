@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onScopeDispose, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import AdminDashboard from '../features/admin/components/AdminDashboard.vue'
-import { fetchBroadcastList } from '../features/admin/api/console.js'
+import { createBroadcast, fetchBroadcastList, fetchBroadcastOptions } from '../features/admin/api/console.js'
+import { readSession } from '../features/auth/data/session.js'
 
 const route = useRoute()
+const router = useRouter()
 const isReplayPage = computed(() => route.path === '/replays')
 const title = computed(() => isReplayPage.value ? '다시보기 관리' : '방송 목록')
 const activeType = computed(() => isReplayPage.value ? 'replay' : 'live')
@@ -15,7 +17,17 @@ const query = ref('')
 const isLoading = ref(false)
 const error = ref('')
 const notice = ref('')
+const isCreateOpen = ref(false)
+const isLoadingOptions = ref(false)
+const isCreating = ref(false)
+const createError = ref('')
+const channels = ref([])
+const categories = ref([])
+const newTitle = ref('')
+const newChannelId = ref('')
+const newCategoryId = ref('')
 let requestController
+let optionsController
 
 const stateOf = (item) => item.ended_at ? 'ended' : item.started_at ? 'live' : 'waiting'
 const statusLabel = (state) => ({ live: '송출 중', waiting: '송출 전', ended: '종료' })[state]
@@ -57,12 +69,72 @@ async function loadList() {
 }
 
 watch(activeType, loadList, { immediate: true })
-onScopeDispose(() => requestController?.abort())
+onScopeDispose(() => {
+  requestController?.abort()
+  optionsController?.abort()
+})
 
 function unavailable(action) {
-  notice.value = action === 'stats'
-    ? '방송 통계 API가 아직 없어 통계를 표시할 수 없습니다.'
-    : '방송 생성 API 계약이 정해지면 이 화면에서 연결합니다.'
+  if (action === 'stats') notice.value = '방송 통계 API가 아직 없어 통계를 표시할 수 없습니다.'
+}
+
+async function openCreateForm() {
+  isCreateOpen.value = true
+  createError.value = ''
+  channels.value = []
+  categories.value = []
+  newTitle.value = ''
+  newChannelId.value = ''
+  newCategoryId.value = ''
+  optionsController?.abort()
+  optionsController = new AbortController()
+  isLoadingOptions.value = true
+  try {
+    const options = await fetchBroadcastOptions(optionsController.signal)
+    if (optionsController.signal.aborted) return
+    channels.value = options.channels
+    categories.value = options.categories
+  } catch (cause) {
+    if (!optionsController.signal.aborted) createError.value = cause.message
+  } finally {
+    if (!optionsController.signal.aborted) isLoadingOptions.value = false
+  }
+}
+
+function closeCreateForm() {
+  if (isCreating.value) return
+  optionsController?.abort()
+  isCreateOpen.value = false
+}
+
+async function submitBroadcast() {
+  const session = readSession()
+  const payload = {
+    title: newTitle.value.trim(),
+    channel_id: Number(newChannelId.value),
+    category_id: Number(newCategoryId.value),
+  }
+  if (!session?.access_token) {
+    createError.value = '관리자 계정으로 다시 로그인해 주세요.'
+    return
+  }
+  if (!payload.title || !Number.isInteger(payload.channel_id) || payload.channel_id < 1
+    || !Number.isInteger(payload.category_id) || payload.category_id < 1) {
+    createError.value = '방송 제목, 채널, 카테고리를 모두 선택해 주세요.'
+    return
+  }
+
+  isCreating.value = true
+  createError.value = ''
+  try {
+    const created = await createBroadcast(payload, session.access_token)
+    isCreateOpen.value = false
+    await router.push(`/broadcasts/${encodeURIComponent(created.route_key)}`)
+  } catch (cause) {
+    createError.value = cause.message
+  } finally {
+    isCreating.value = false
+  }
 }
 </script>
 
@@ -84,7 +156,7 @@ function unavailable(action) {
           v-if="!isReplayPage"
           class="admin-btn admin-btn--dark"
           type="button"
-          @click="unavailable('create')"
+          @click="openCreateForm"
         >새 방송</button>
       </div>
 
@@ -160,10 +232,47 @@ function unavailable(action) {
         </div>
         <footer class="admin-panel-foot">
           <span>표시 {{ visibleBroadcasts.length }}개</span>
-          <span>방송 데이터: 사용자 API v2</span>
+          <span>방송 데이터: Live API</span>
         </footer>
       </section>
     </main>
+
+    <div v-if="isCreateOpen" class="admin-dialog-backdrop" @click.self="closeCreateForm">
+      <section class="admin-dialog" role="dialog" aria-modal="true" aria-labelledby="create-broadcast-title">
+        <div class="admin-dialog-heading">
+          <div><p class="admin-eyebrow">LIVE BROADCAST</p><h2 id="create-broadcast-title">새 방송 만들기</h2></div>
+          <button class="admin-dialog-close" type="button" aria-label="닫기" :disabled="isCreating" @click="closeCreateForm">×</button>
+        </div>
+        <form class="admin-dialog-form" @submit.prevent="submitBroadcast">
+          <label>
+            <span>방송 제목</span>
+            <input v-model="newTitle" maxlength="200" required placeholder="방송 제목을 입력해 주세요" :disabled="isLoadingOptions || isCreating" />
+          </label>
+          <label>
+            <span>채널</span>
+            <select v-model.number="newChannelId" required :disabled="isLoadingOptions || isCreating">
+              <option value="">채널 선택</option>
+              <option v-for="channel in channels" :key="channel.id" :value="channel.id">{{ channel.name }}</option>
+            </select>
+          </label>
+          <label>
+            <span>카테고리</span>
+            <select v-model.number="newCategoryId" required :disabled="isLoadingOptions || isCreating">
+              <option value="">카테고리 선택</option>
+              <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+            </select>
+          </label>
+          <p v-if="isLoadingOptions" class="admin-dialog-status" role="status">채널과 카테고리를 불러오는 중…</p>
+          <p v-else-if="createError" class="admin-dialog-error" role="alert">{{ createError }}</p>
+          <div class="admin-dialog-actions">
+            <button class="admin-btn" type="button" :disabled="isCreating" @click="closeCreateForm">취소</button>
+            <button class="admin-btn admin-btn--dark" type="submit" :disabled="isLoadingOptions || isCreating || !channels.length || !categories.length">
+              {{ isCreating ? '만드는 중…' : '방송 만들기' }}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -211,6 +320,20 @@ function unavailable(action) {
 .admin-panel-foot { display: flex; justify-content: space-between; gap: 12px; padding: 15px 22px; border-top: 1px solid #eeeef0; color: #91949c; font-size: 11px; }
 .admin-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -4px 0 16px; padding: 12px 15px; border: 1px solid #f0d8a7; border-radius: 10px; background: #fffaf0; color: #775c27; font-size: 13px; }
 .admin-notice button { color: #775c27; font-size: 12px; font-weight: 700; text-decoration: underline; }
+.admin-dialog-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgb(20 22 27 / 48%); }
+.admin-dialog { width: min(460px, 100%); padding: 24px; border: 1px solid #e5e6e9; border-radius: 16px; background: #fff; box-shadow: 0 20px 70px rgb(0 0 0 / 18%); }
+.admin-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.admin-dialog-heading h2 { font-size: 22px; letter-spacing: -.04em; }
+.admin-dialog-close { width: 34px; height: 34px; border-radius: 8px; color: #747983; font-size: 24px; line-height: 1; }
+.admin-dialog-form { display: grid; gap: 15px; }
+.admin-dialog-form label { display: grid; gap: 7px; color: #565a64; font-size: 12px; font-weight: 700; }
+.admin-dialog-form input, .admin-dialog-form select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #dfe1e5; border-radius: 9px; background: #fff; color: #17191d; font-size: 13px; }
+.admin-dialog-form input:focus, .admin-dialog-form select:focus { outline: 0; border-color: #ad7e87; box-shadow: 0 0 0 3px rgb(219 49 82 / 8%); }
+.admin-dialog-status, .admin-dialog-error { margin: 0; font-size: 12px; }
+.admin-dialog-status { color: #747983; }
+.admin-dialog-error { color: #b42c49; }
+.admin-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 5px; }
+.admin-dialog-actions button:disabled, .admin-dialog-close:disabled { cursor: wait; opacity: .6; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 @media (max-width: 760px) {
   .admin-main { width: calc(100% - 28px); padding-top: 25px; }

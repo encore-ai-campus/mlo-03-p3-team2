@@ -102,11 +102,19 @@ $scriptDir = $PSScriptRoot
 $repoRoot = Split-Path (Split-Path $scriptDir -Parent) -Parent
 
 function Invoke-Vmrun([string[]]$VmArgs) {
-    $out = & $vmrun @VmArgs
-    if ($LASTEXITCODE -ne 0) {
-        throw "vmrun 실행 실패 (exit code: $LASTEXITCODE): $out"
+    $maxAttempts = 3
+    for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
+        $out = & $vmrun @VmArgs 2>&1
+        if ($LASTEXITCODE -eq 0) {
+            return $out
+        }
+        $msg = ($out | Out-String)
+        if ($attempt -lt $maxAttempts -and ($msg -match 'Invalid user name or password|VMware Tools is not running|cannot be completed')) {
+            Start-Sleep -Seconds 3
+            continue
+        }
+        throw "vmrun 실행 실패 (exit code: $LASTEXITCODE): $msg"
     }
-    return $out
 }
 
 function Test-VmRunning([string]$Path) {

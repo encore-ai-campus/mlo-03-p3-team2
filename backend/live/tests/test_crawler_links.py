@@ -36,8 +36,7 @@ def test_link_waits_for_projection_then_preserves_display_order(
     assert response.json()["error"]["code"] == "PRODUCT_CATALOG_PENDING"
     with client.app.state.database.connect() as conn:
         conn.exec_driver_sql(
-            "INSERT INTO product_catalog (id, channel_id, source_partition, is_deleted) VALUES (?, ?, ?, 0)",
-            (900, None, 0),
+            "INSERT INTO product_catalog (id, source_partition, is_deleted) VALUES (900, 0, 0)"
         )
         conn.exec_driver_sql(
             "INSERT INTO product_catalog (id, source_partition, is_deleted) VALUES (901, 0, 1)"

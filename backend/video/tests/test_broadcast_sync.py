@@ -43,6 +43,10 @@ def test_channel_variants_commit_after_projection(schema: str, tmp_path: Path) -
     with engine.begin() as conn:
         for statement in schema.strip().rstrip(";").split(";"):
             conn.execute(text(statement))
+        assert all(
+            column[1] != "channel_id"
+            for column in conn.exec_driver_sql("PRAGMA table_info(broadcast_catalog)")
+        )
 
     topic = "local-broadcast"
     consumer = MagicMock()
@@ -63,7 +67,7 @@ def test_channel_variants_commit_after_projection(schema: str, tmp_path: Path) -
     def record_commit(offsets: dict[TopicPartition, OffsetAndMetadata]) -> None:
         with engine.connect() as conn:
             row = conn.execute(
-                text("SELECT title, channel_id, source_offset FROM broadcast_catalog")
+                text("SELECT title, source_offset FROM broadcast_catalog")
             ).one()
         committed.append((*row, offsets[TopicPartition(topic, 0)].offset))
 
@@ -75,7 +79,7 @@ def test_channel_variants_commit_after_projection(schema: str, tmp_path: Path) -
         db.return_value.get_engine.return_value = engine
         run_consumer()
 
-    assert committed == [("기존", 7, 0, 1), ("NULL", None, 1, 2), ("누락", None, 2, 3)]
+    assert committed == [("기존", 0, 1), ("NULL", 1, 2), ("누락", 2, 3)]
     engine.dispose()
 
 

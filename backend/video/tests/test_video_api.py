@@ -19,11 +19,11 @@ def client(schema: str) -> Iterator[TestClient]:
             conn.execute(
                 text("""
                 INSERT INTO broadcast_catalog
-                       (broadcast_id, route_key, title, channel_id, category_id, is_deleted)
-                VALUES (11, 'live-a', '과일 방송', 1, 1, 0)
-                     , (12, 'live-b', '딸기 방송', 2, 1, 0)
-                     , (13, 'live-c', '생활 방송', 1, 2, 0)
-                     , (14, 'live-d', '삭제 방송', 1, 2, 1)
+                       (broadcast_id, route_key, title, category_id, is_deleted)
+                VALUES (11, 'live-a', '과일 방송', 1, 0)
+                     , (12, 'live-b', '딸기 방송', 1, 0)
+                     , (13, 'live-c', '생활 방송', 2, 0)
+                     , (14, 'live-d', '삭제 방송', 2, 1)
             """)
             )
             conn.execute(

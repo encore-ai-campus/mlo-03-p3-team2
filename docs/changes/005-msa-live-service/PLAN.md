@@ -1,6 +1,6 @@
 # 005 Live 서비스 분리와 MediaMTX 연동 계획
 
-- R3 · 이세훈 · [Phase 2 DB·CDC 실서버 검증 완료](REVIEW.md). 운영 DB 생성·권한·스키마 적용과 테스트 4건 정리는 작업자 승인 후 진행했다. 운영 쓰기 인계는 대기 중이다.
+- R3 · 이세훈 · [Phase 2 DB·CDC 실서버 검증 완료](REVIEW.md). 운영 DB 생성·권한·스키마 적용과 테스트 4건 정리는 작업자 승인 후 진행했다. 운영 쓰기 인계는 [010](../010-live-write-cutover/REVIEW.md)에서 완료했다.
 - [MSA 전환 가이드](../MSA-MIGRATION-GUIDE.md)와 [004 검증 결과](../004-msa-video-service/REVIEW.md)를 따른다. 005·006 완료 후 007에서 User 원본을 정리한다.
 - `backend/user/`, 기존 `enshora` DB, `infra/jenkins/backend/Jenkinsfile`, `enshora-mariadb-source`는 변경하지 않는다. 서비스 간 Python import를 금지한다.
 

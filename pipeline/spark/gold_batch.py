@@ -4,8 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
-from datetime import UTC, datetime, timedelta
-from zoneinfo import ZoneInfo
+from datetime import UTC, datetime
 
 from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
 from pyspark.sql.functions import (
@@ -448,13 +447,6 @@ def main() -> None:
     lookback = int(os.environ["REPROCESS_DAYS"])
     if grace < 0 or lookback < 1:
         raise SystemExit("END_GRACE_MINUTES는 0 이상, REPROCESS_DAYS는 1 이상이어야 합니다.")
-    chat_ttl = os.environ.get("CHAT_RAW_TTL_DAYS", "")
-    chat_cutoff = None
-    if chat_ttl:
-        ttl_days = int(chat_ttl)
-        if ttl_days < 1:
-            raise SystemExit("CHAT_RAW_TTL_DAYS는 1 이상이어야 합니다.")
-        chat_cutoff = datetime.now(ZoneInfo("Asia/Seoul")).date() - timedelta(days=ttl_days)
     if KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0:
         raise SystemExit("KNU 임계값은 positive >= 0, negative <= 0이어야 합니다.")
     spark = (
@@ -486,11 +478,6 @@ def main() -> None:
             if chat is None:
                 sales_only_rows.extend(sales.collect())
                 continue
-            if chat_cutoff is not None:
-                is_within_chat_ttl = col("metric_date") >= lit(chat_cutoff)
-                sales_only_rows.extend(sales.where(~is_within_chat_ttl).collect())
-                chat = chat.where(is_within_chat_ttl)
-                sales = sales.where(is_within_chat_ttl)
             merged = merge_metrics(chat, sales, model_name, version)
             if trie is None:
                 no_sentiment_rows.extend(merged.collect())

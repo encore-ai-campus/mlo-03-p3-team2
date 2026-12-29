@@ -8,3 +8,9 @@
 - Admin 테스트 23개, User 테스트 18개 통과. 백엔드 Ruff 포맷 검사와 린트 통과.
 - Jenkins에 들어간 새 worker 명령의 Bash 문법 검사를 통과했다.
 - 실제 Jenkins 배포, HAProxy 전환 및 서버의 상단 집계 결과는 이 작업에서 실행하지 않았다.
+
+## 배포 재시도
+
+- PR #193은 `92598899`로 main에 병합됐지만 `jenkins/merge/193/none` 태그로 기록됐다. Jenkins Admin #90은 `admin` 라벨이 없어 배포를 건너뛰었다.
+- 이 후속 문서 PR에는 `admin` 라벨을 붙여 현재 main의 Admin 배포를 다시 트리거한다.
+- Jenkins 배포 뒤 실제 상품·주문 이벤트와 상단 대시보드 반영 결과를 이 기록에 추가한다.

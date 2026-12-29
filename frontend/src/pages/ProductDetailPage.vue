@@ -2,9 +2,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import AppIcon from '../shared/components/AppIcon.vue'
 import { formatNumber } from '../shared/format'
-import { useToast } from '../shared/hooks/useToast'
 import { getProduct } from '../features/live/api/catalog'
-import { relatedDemoProducts, findDemoProduct } from '../features/live/data/productDetail'
 import { useRoute, useRouter } from 'vue-router'
 import { useShop } from '../features/live/hooks/useShop'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
@@ -12,77 +10,54 @@ import ProductThumb from '../features/live/components/ProductThumb.vue'
 const props = defineProps({ id: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
-const { addProductToCart, addToCart, isCartMutating } = useShop()
-const { showToast } = useToast()
+const { addProductToCart, isCartMutating } = useShop()
 const detail = ref(null)
 const status = ref('loading')
 const quantity = ref(1)
 let controller
 
-const demo = computed(() => findDemoProduct(props.id))
-const product = computed(() => demo.value?.product ?? detail.value)
-const productImage = computed(() => ({ img: product.value?.img ?? detail.value?.image_url }))
-const isSoldOut = computed(() => demo.value && Number(product.value?.stock) <= 0)
-const price = computed(() => product.value?.price ?? 0)
-const related = computed(() => {
-  if (demo.value) return relatedDemoProducts(props.id)
-  return (detail.value?.related_products ?? []).map((item) => ({
-    id: item.id,
-    product: { ...item, img: item.image_url },
-  }))
-})
-const channelName = computed(() => demo.value?.channel.name ?? detail.value?.broadcast_title ?? '')
-const productDescription = computed(() => product.value?.description?.trim())
+const isSoldOut = computed(() => detail.value?.stock_qty <= 0)
+const price = computed(() => detail.value?.sale_price ?? detail.value?.price ?? 0)
+const related = computed(() => detail.value?.related_products ?? [])
+const channelName = computed(() => detail.value?.broadcast_title ?? '')
+const productDescription = computed(() => detail.value?.description?.trim())
 
 watch(() => props.id, async (id) => {
   controller?.abort()
   quantity.value = 1
   detail.value = null
-  const localProduct = findDemoProduct(id)
-  if (localProduct) {
-    status.value = 'ready'
-    document.title = `${localProduct.product.name} | Enshora 상품`
-    return
-  }
-
   if (!/^\d+$/.test(id)) {
     status.value = 'missing'
     return
   }
 
   controller = new AbortController()
+  const { signal } = controller
   status.value = 'loading'
   try {
-    detail.value = await getProduct(id, controller.signal)
+    const product = await getProduct(id, signal)
+    if (signal.aborted) return
+    detail.value = product
     status.value = 'ready'
     document.title = `${detail.value.name} | Enshora 상품`
   } catch {
-    if (!controller.signal.aborted) status.value = 'error'
+    if (!signal.aborted) status.value = 'error'
   }
 }, { immediate: true })
 
 onScopeDispose(() => controller?.abort())
 
 function adjustQuantity(delta) {
-  quantity.value = Math.max(1, Math.min(99, quantity.value + delta))
+  quantity.value = Math.max(1, Math.min(99, detail.value.stock_qty, quantity.value + delta))
 }
 
 async function putInCart() {
-  if (!product.value || isSoldOut.value) return
-  if (demo.value) {
-    addToCart(demo.value.broadcast.id, demo.value.index, quantity.value)
-    return
-  }
+  if (!detail.value || isSoldOut.value) return
   const returnTo = route.fullPath
   const result = await addProductToCart(detail.value.id, quantity.value)
   if (result === 'login' && route.fullPath === returnTo) {
     await router.push({ path: '/login', query: { returnTo } })
   }
-}
-
-function buyNow() {
-  if (demo.value) addToCart(demo.value.broadcast.id, demo.value.index, quantity.value)
-  showToast('데모 화면에서는 실제 결제를 진행하지 않아요.')
 }
 </script>
 
@@ -91,7 +66,7 @@ function buyNow() {
     <nav class="product-detail__breadcrumb" aria-label="현재 위치">
       <RouterLink to="/">홈</RouterLink><span aria-hidden="true">/</span>
       <RouterLink to="/search">상품 검색</RouterLink><span aria-hidden="true">/</span>
-      <span>{{ product?.name ?? '상품 상세' }}</span>
+      <span>{{ detail?.name ?? '상품 상세' }}</span>
     </nav>
 
     <div v-if="status === 'loading'" class="product-detail__message" role="status">
@@ -104,34 +79,26 @@ function buyNow() {
       <RouterLink class="product-detail__back" to="/search">상품 검색으로 돌아가기</RouterLink>
     </div>
 
-    <template v-else-if="product">
-      <p v-if="demo" class="product-detail__demo-note">
-        화면 예시 상품이에요. 가격과 재고는 실제 판매 정보가 아닙니다.
-      </p>
-
+    <template v-else-if="detail">
       <div class="product-detail__layout">
         <div class="product-detail__visual">
           <ProductThumb
             :key="id"
-            :product="productImage"
+            :product="detail"
             :size="900"
-            :alt="`${product.name} ${demo ? '예시 사진' : '상품 사진'}`"
+            :alt="`${detail.name} 상품 사진`"
             loading="eager"
           >
             <span class="product-fallback" aria-hidden="true">Enshora</span>
           </ProductThumb>
-          <span v-if="demo && productImage.img" class="product-detail__image-caption">
-            예시 이미지
-          </span>
         </div>
 
         <div class="product-detail__info">
           <div class="product-detail__seller">
-            <span class="product-detail__seller-mark">{{ demo?.channel.avatar ?? 'E' }}</span>
+            <span class="product-detail__seller-mark">E</span>
             <span>{{ channelName || 'Enshora 상품' }}</span>
-            <span v-if="demo" class="product-detail__demo-badge">DEMO</span>
           </div>
-          <h1>{{ product.name }}</h1>
+          <h1>{{ detail.name }}</h1>
 
           <div class="product-detail__price">
             <strong>{{ formatNumber(price) }}<small>원</small></strong>
@@ -144,8 +111,8 @@ function buyNow() {
             </div>
             <div>
               <span>재고</span>
-              <strong v-if="product.stock !== undefined">
-                {{ isSoldOut ? '품절' : `${formatNumber(product.stock)}개 남음` }}
+              <strong v-if="detail.stock_qty !== undefined">
+                {{ isSoldOut ? '품절' : `${formatNumber(detail.stock_qty)}개 남음` }}
               </strong>
               <strong v-else>재고 정보를 제공하지 않아요</strong>
             </div>
@@ -156,12 +123,12 @@ function buyNow() {
             <p>{{ productDescription }}</p>
           </div>
 
-          <section class="product-detail__reason" aria-labelledby="product-reason-title">
+          <section v-if="detail.broadcast_key" class="product-detail__reason" aria-labelledby="product-reason-title">
             <span class="product-detail__reason-icon"><AppIcon name="sparkle" /></span>
             <div>
               <h2 id="product-reason-title">방송에서 소개한 상품</h2>
               <p>{{ channelName }} 방송과 연결된 상품이에요.</p>
-              <RouterLink v-if="demo" :to="`/live/${demo.broadcast.routeId}`">
+              <RouterLink :to="`/live/${detail.broadcast_key}`">
                 방송 정보 보기
               </RouterLink>
             </div>
@@ -174,7 +141,7 @@ function buyNow() {
                 −
               </button>
               <output aria-live="polite">{{ quantity }}</output>
-              <button type="button" aria-label="수량 늘리기" @click="adjustQuantity(1)">+</button>
+              <button type="button" aria-label="수량 늘리기" :disabled="quantity >= Math.min(99, detail.stock_qty)" @click="adjustQuantity(1)">+</button>
             </div>
             <strong>{{ formatNumber(price * quantity) }}원</strong>
           </div>
@@ -183,18 +150,12 @@ function buyNow() {
             <button
               class="product-detail__cart"
               type="button"
-              :disabled="isSoldOut || (!demo && isCartMutating)"
+              :disabled="isSoldOut || isCartMutating"
               @click="putInCart"
-            >장바구니 담기</button>
-            <button
-              class="product-detail__buy"
-              type="button"
-              :disabled="isSoldOut"
-              @click="buyNow"
-            >{{ isSoldOut ? '품절' : '바로 구매' }}</button>
+            >{{ isSoldOut ? '품절' : '장바구니 담기' }}</button>
           </div>
           <p class="product-detail__checkout-note">
-            {{ demo ? '데모 상품은 주문할 수 없어요.' : '장바구니에서 주문을 접수할 수 있어요.' }}
+            장바구니에서 주문을 접수할 수 있어요.
           </p>
         </div>
       </div>
@@ -202,7 +163,7 @@ function buyNow() {
       <section v-if="related.length" class="product-detail__related" aria-labelledby="related-title">
         <div class="product-detail__section-head">
           <h2 id="related-title">같은 방송의 다른 상품</h2>
-          <RouterLink v-if="demo" :to="`/live/${demo.broadcast.routeId}`">방송 보기</RouterLink>
+          <RouterLink v-if="detail.broadcast_key" :to="`/live/${detail.broadcast_key}`">방송 보기</RouterLink>
         </div>
         <div class="product-detail__related-grid">
           <RouterLink
@@ -212,22 +173,22 @@ function buyNow() {
             :to="`/products/${item.id}`"
           >
             <span class="product-detail__related-image">
-              <ProductThumb :product="item.product" :size="280">
+              <ProductThumb :product="item" :size="280">
                 <span class="product-fallback" aria-hidden="true">Enshora</span>
               </ProductThumb>
             </span>
-            <span class="product-detail__related-name">{{ item.product.name }}</span>
-            <strong>{{ formatNumber(item.product.price) }}원</strong>
+            <span class="product-detail__related-name">{{ item.name }}</span>
+            <strong>{{ formatNumber(item.price) }}원</strong>
           </RouterLink>
         </div>
       </section>
     </template>
 
-    <div v-if="status === 'ready' && product" class="product-detail__mobile-buy">
+    <div v-if="status === 'ready' && detail" class="product-detail__mobile-buy">
       <div><span>총 상품 금액</span><strong>{{ formatNumber(price * quantity) }}원</strong></div>
       <button
         type="button"
-        :disabled="isSoldOut || (!demo && isCartMutating)"
+        :disabled="isSoldOut || isCartMutating"
         @click="putInCart"
       >
         {{ isSoldOut ? '품절' : '장바구니 담기' }}
@@ -241,7 +202,6 @@ function buyNow() {
 .product-detail__breadcrumb { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; color: var(--text-3); font-size: 13px; }
 .product-detail__breadcrumb a:hover { color: var(--text); }
 .product-detail__breadcrumb span:last-child { color: var(--text-2); }
-.product-detail__demo-note { margin-top: 24px; padding: 12px 16px; border: 1px solid #d8e5ff; border-radius: 10px; background: #f2f6ff; color: #315ca4; font-size: 13px; }
 .product-detail__layout {
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(0, .92fr);
@@ -268,21 +228,10 @@ function buyNow() {
   height: 100%;
   object-fit: contain;
 }
-.product-detail__image-caption {
-  position: absolute;
-  right: clamp(8px, 2vw, 16px);
-  bottom: clamp(8px, 2vw, 16px);
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: rgba(17, 18, 20, .72);
-  color: #fff;
-  font-size: 12px;
-}
 .product-detail__visual .product-fallback { font-size: clamp(28px, 4vw, 40px); }
 .product-detail__info { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .product-detail__seller { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 14px; font-weight: 700; }
 .product-detail__seller-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--bg-soft); font-size: 20px; }
-.product-detail__demo-badge { margin-left: auto; padding: 5px 7px; border-radius: 5px; background: #ebecef; color: var(--text-2); font-size: 10px; font-weight: 800; letter-spacing: .05em; }
 .product-detail__info h1 { margin-top: 22px; font-size: clamp(25px, 3vw, 34px); font-weight: 800; line-height: 1.35; letter-spacing: -.04em; }
 .product-detail__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-top: 22px; }
 .product-detail__price strong { font-size: 34px; font-weight: 800; letter-spacing: -.04em; }
@@ -315,11 +264,10 @@ function buyNow() {
 .product-detail__stepper button:disabled { color: var(--text-3); cursor: default; }
 .product-detail__stepper output { min-width: 34px; text-align: center; font-variant-numeric: tabular-nums; }
 .product-detail__quantity > strong { margin-left: auto; font-size: 17px; font-variant-numeric: tabular-nums; }
-.product-detail__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
+.product-detail__actions { display: grid; margin-top: 18px; }
 .product-detail__actions button { min-height: 52px; border-radius: 10px; font-size: 15px; font-weight: 800; }
 .product-detail__actions button:disabled, .product-detail__mobile-buy button:disabled { background: #d7d8dc; color: #fff; cursor: default; }
 .product-detail__cart { border: 1px solid var(--text); background: #fff; }
-.product-detail__buy { background: #d6174a; color: #fff; }
 .product-detail__checkout-note { margin-top: 10px; color: var(--text-3); font-size: 12px; text-align: center; }
 .product-detail__related { max-width: 1120px; margin: 82px auto 0; padding-top: 28px; border-top: 1px solid var(--line); }
 .product-detail__section-head { display: flex; align-items: end; justify-content: space-between; margin-bottom: 20px; }
@@ -340,8 +288,7 @@ function buyNow() {
 @media (max-width: 767px) {
   .product-detail { padding: 18px clamp(16px, 4vw, 24px) calc(100px + env(safe-area-inset-bottom)); }
   .product-detail__breadcrumb { gap: 7px; font-size: 12px; }
-  .product-detail__demo-note { margin-top: 18px; }
-  .product-detail__demo-note, .product-detail__related { max-width: 34rem; margin-inline: auto; }
+  .product-detail__related { max-width: 34rem; margin-inline: auto; }
   .product-detail__layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 22px;

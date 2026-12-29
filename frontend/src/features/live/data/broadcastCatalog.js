@@ -1,181 +1,164 @@
 import { reactive } from 'vue'
-import { formatAired } from '../../../shared/format.js'
-import { fetchLiveBroadcasts } from '../api/liveBroadcasts.js'
-import { fetchTempShorts } from '../api/tempShorts.js'
-import demoData from './demoBroadcasts.js'
+import { formatDay } from '../../../shared/format.js'
+import { fetchCategories, fetchPopularKeywords } from '../api/catalog.js'
+import { fetchBroadcastDetail, fetchLiveBroadcasts } from '../api/liveBroadcasts.js'
+import {
+  fetchVideoClips, fetchVideoReplays, fetchVideoClipDetail, fetchVideoReplayDetail,
+} from '../api/videoAssets.js'
 
-for (const replay of demoData.REPLAYS) replay.aired = formatAired(replay.daysAgo)
-
-const GROUPS = {
-  live: demoData.LIVES,
-  clip: demoData.CLIPS,
-  replay: demoData.REPLAYS,
-}
-for (const [type, items] of Object.entries(GROUPS)) {
-  for (const item of items) item.type = type
-}
-
-export const { CATEGORIES, CHANNELS, KEYWORDS } = demoData
-
-// 시청자 수가 주기적으로 바뀌므로 반응형으로 제공한다.
-export const broadcasts = reactive(GROUPS)
-
-// 송출 중인 방송을 최근에 시작한 순서로 목업보다 앞에 둔다. 상품은 아직 표시하지 않는다.
-export function applyLiveBroadcasts(items) {
-  const demos = broadcasts.live.filter((item) => !item.isStudio)
-  const onAir = items
-    .filter((item) => item.started_at && !item.ended_at)
-    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
-  const lives = onAir.map(({ route_key: routeKey, title, channel, started_at: startedAt }) => ({
-    id: `s${routeKey}`,
-    routeId: routeKey,
-    type: 'live',
-    isStudio: true,
-    featured: true,
-    channel: 'enshora',
-    channelName: channel.name,
-    categoryLabel: '실시간 방송',
-    title,
-    emoji: '🎥',
-    theme: ['#ffc1cc', '#e8283f'],
-    viewers: 0,
-    likes: 0,
-    startedMin: Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 60_000)),
-    products: [],
-  }))
-  broadcasts.live = [...lives, ...demos]
-}
-
-export async function loadLiveBroadcasts(signal) {
-  const items = await fetchLiveBroadcasts(signal)
-  if (!signal?.aborted) applyLiveBroadcasts(items)
-}
-
-export function applyTempShorts(clips, shorts) {
-  clips.forEach((clip, index) => {
-    const short = shorts[index]
-    if (!short) return
-    clip.video = short.video_url
-    if (short.thumbnail_url) clip.cover = short.thumbnail_url
-    if (typeof short.title === 'string' && short.title) clip.title = short.title
-    if (typeof short.description === 'string' && short.description) {
-      clip.description = short.description
-    }
-    if (typeof short.category === 'string' && short.category) {
-      clip.categoryLabel = short.category
-      clip.category = 'food'
-    }
-    if (typeof short.channel_name === 'string' && short.channel_name) {
-      clip.channelName = short.channel_name
-    }
-    if (typeof short.notice === 'string' && short.notice) clip.notice = short.notice
-    if (Number.isFinite(short.duration_sec) && short.duration_sec > 0) {
-      clip.sec = short.duration_sec
-    }
-    if (Number.isFinite(short.views) && short.views >= 0) clip.views = short.views
-    if (Number.isFinite(short.likes) && short.likes >= 0) clip.likes = short.likes
-    if (typeof short.product_name === 'string' && short.product_name) {
-      const prev = clip.products?.[0] ?? {}
-      clip.products = [{
-        ...prev,
-        name: short.product_name,
-        price: Number.isFinite(short.product_price) && short.product_price >= 0
-          ? short.product_price
-          : (prev.price ?? 19900),
-        stock: Number.isFinite(short.product_stock) && short.product_stock >= 0
-          ? short.product_stock
-          : (prev.stock ?? 50),
-        emoji: (typeof short.product_emoji === 'string' && short.product_emoji)
-          || prev.emoji
-          || '🍽️',
-        image_url: short.thumbnail_url || undefined,
-        img: short.thumbnail_url || clip.cover || prev.img,
-      }]
-    }
-  })
-}
-
-export const tempShortsState = reactive({
-  isLoading: false,
-  isLoaded: false,
+export const categories = reactive([])
+export const keywords = reactive([])
+export const broadcasts = reactive({ live: [], clip: [], replay: [] })
+const state = () => ({ isLoading: false, error: '' })
+export const catalogState = reactive({
+  categories: state(), keywords: state(), live: state(),
+  clip: { ...state(), nextAfterId: 0 },
+  replay: { ...state(), nextAfterId: 0 },
 })
 
-let tempShortsPromise
-export function loadTempShorts() {
-  if (!tempShortsPromise) {
-    tempShortsState.isLoading = true
-    tempShortsPromise = fetchTempShorts(undefined, {
-      shuffle: true,
-      limit: broadcasts.clip.length,
-    }).then((shorts) => {
-      if (!shorts.length) {
-        tempShortsPromise = undefined
-      } else {
-        applyTempShorts(broadcasts.clip, shorts)
-        tempShortsState.isLoaded = true
-      }
-    }).finally(() => {
-      tempShortsState.isLoading = false
-    })
+export const channelOf = (item) => item.channel
+export const categoryName = (code) => categories.find((c) => c.code === code)?.name || code || '미분류'
+
+function mediaFields(item) {
+  const date = item.ended_at || item.started_at || item.created_at
+  return {
+    routeId: String(item.route_key),
+    title: item.title,
+    description: item.description || '',
+    cover: item.thumbnail_url,
+    video: item.video_url,
+    theme: [item.theme_color_primary || '#ffd6e0', item.theme_color_secondary || '#e8283f'],
+    sec: item.duration_sec || 0,
+    views: item.view_count || 0,
+    likes: item.like_count || 0,
+    aired: date ? formatDay(date) : '',
   }
-  return tempShortsPromise
 }
 
-export function appendTempShorts(clips, shorts, register) {
-  const templates = clips.slice()
-  let nextSeq = clips.reduce((max, item) => Math.max(max, Number(item.routeId) - 300 || 0), clips.length)
-  const added = []
-  for (const short of shorts) {
-    nextSeq += 1
-    const base = templates[(nextSeq - 1) % templates.length]
-    const next = {
-      ...base,
-      id: `c${nextSeq}`,
-      routeId: 300 + nextSeq,
-      type: 'clip',
-      products: (base.products ?? []).map((product) => ({ ...product })),
+function normalizeProduct(p) {
+  return {
+    id: p.id, name: p.name, price: p.sale_price ?? p.price ?? p.list_price,
+    list_price: p.list_price, discount_rate: p.discount_rate, stock: p.stock_qty,
+    img: p.image_url, image_url: p.image_url,
+  }
+}
+
+function normalizeLive(item) {
+  const isLoop = Boolean(item.video_url?.startsWith('/media/live-loops/'))
+  const products = item.products ?? (item.representative_product ? [item.representative_product] : [])
+  return {
+    ...mediaFields(item),
+    id: String(item.id),
+    dbId: item.id,
+    type: item.broadcast_type || 'live',
+    featured: Boolean(item.is_featured),
+    isLoop,
+    loopVideo: isLoop ? item.video_url : null,
+    isStudio: Boolean(!isLoop && item.started_at && !item.ended_at),
+    video: isLoop ? null : item.video_url,
+    channel: {
+      id: item.channel?.id, name: item.channel?.name || 'Enshora',
+      avatar: item.channel?.avatar_emoji || '🎥', avatarUrl: item.channel?.avatar_url || null,
+      color: '#e8283f',
+    },
+    category: item.category || '',
+    notice: item.notice_text || '',
+    viewers: item.view_count || 0,
+    startedMin: item.started_at
+      ? Math.max(0, Math.floor((Date.now() - Date.parse(item.started_at)) / 60000)) : 0,
+    products: products.map(normalizeProduct),
+  }
+}
+
+function normalizeVideo(item) {
+  return {
+    ...mediaFields(item),
+    id: `v-${item.id}`,
+    type: item.asset_type,
+    broadcastId: item.broadcast_id,
+    broadcastRouteKey: item.broadcast_route_key || (item.asset_type === 'replay' ? String(item.route_key) : null),
+    get category() {
+      return categories.find((c) => c.id === item.category_id)?.code || ''
+    },
+    channel: {
+      id: item.channel_id, name: item.channel_name || 'Enshora', avatar: '🎬', color: '#e8283f',
+    },
+    products: [],
+  }
+}
+
+async function load(key, action, message, signal) {
+  const status = catalogState[key]
+  status.isLoading = true
+  const stop = () => { status.isLoading = false }
+  signal?.addEventListener('abort', stop)
+  status.error = ''
+  try {
+    await action()
+  } catch {
+    if (!signal?.aborted) status.error = message
+  } finally {
+    signal?.removeEventListener('abort', stop)
+    if (!signal?.aborted) stop()
+  }
+}
+
+export function loadCategories() {
+  return load('categories', async () => {
+    const items = await fetchCategories()
+    categories.splice(0, categories.length, { id: 'all', code: 'all', name: '전체', icon: '✨' },
+      ...items.filter((c) => c.code !== 'all').map((c) => ({ ...c, icon: c.icon_emoji })))
+  }, '카테고리를 불러오지 못했어요.')
+}
+
+export function loadKeywords() {
+  return load('keywords', async () => {
+    const items = await fetchPopularKeywords()
+    keywords.splice(0, keywords.length, ...items.map((item) => item.keyword))
+  }, '인기 검색어를 불러오지 못했어요.')
+}
+
+export function loadLiveBroadcasts(signal) {
+  return load('live', async () => {
+    const items = await fetchLiveBroadcasts(signal)
+    if (signal?.aborted) return
+    broadcasts.live = items.map(normalizeLive).filter((item) => item.isLoop || item.isStudio)
+  }, '라이브 목록을 불러오지 못했어요.', signal)
+}
+
+function loadVideos(type, fetchPage, afterId) {
+  const status = catalogState[type]
+  if (status.isLoading || afterId == null) return
+  return load(type, async () => {
+    const page = await fetchPage(undefined, { afterId, limit: 10 })
+    const items = page.items.map(normalizeVideo)
+    if (afterId === 0) broadcasts[type] = items
+    else broadcasts[type].push(...items)
+    status.nextAfterId = page.next_after_id
+  }, '영상 목록을 불러오지 못했어요.')
+}
+
+export const loadClips = () => loadVideos('clip', fetchVideoClips, 0)
+export const loadReplays = () => loadVideos('replay', fetchVideoReplays, 0)
+export const loadMoreClips = () => loadVideos('clip', fetchVideoClips, catalogState.clip.nextAfterId)
+export const loadMoreReplays = () => loadVideos('replay', fetchVideoReplays, catalogState.replay.nextAfterId)
+
+export async function resolveBroadcastByRoute(routeKey, signal) {
+  const live = await fetchBroadcastDetail(routeKey, signal)
+  if (live) return normalizeLive(live)
+
+  const asset = await fetchVideoClipDetail(routeKey, signal)
+    ?? await fetchVideoReplayDetail(routeKey, signal)
+  if (!asset) return null
+
+  const video = normalizeVideo(asset)
+  const key = asset.broadcast_route_key || asset.broadcast_id
+  if (key && String(key) !== String(routeKey)) {
+    const linked = await fetchBroadcastDetail(key, signal)
+    if (linked) {
+      const { products, channel, notice, likes, routeId } = normalizeLive(linked)
+      Object.assign(video, { products, channel, notice, likes, broadcastRouteKey: routeId })
     }
-    applyTempShorts([next], [short])
-    clips.push(next)
-    register?.(next)
-    added.push(next)
   }
-  return added
+  return video
 }
-
-const allBroadcasts = Object.values(broadcasts).flat()
-const byId = new Map(allBroadcasts.map((item) => [item.id, item]))
-const byRouteId = new Map(allBroadcasts.map((item) => [String(item.routeId), item]))
-
-function registerBroadcast(item) {
-  byId.set(item.id, item)
-  byRouteId.set(String(item.routeId), item)
-}
-
-// 숏클립 끝에 도달하면 다음 랜덤 10개를 이어 붙여 끊김 없이 재생한다.
-let moreTempShortsPromise
-export function loadMoreTempShorts(limit = 10) {
-  moreTempShortsPromise ??= fetchTempShorts(undefined, {
-    shuffle: true,
-    limit,
-  }).then((shorts) => (
-    shorts.length ? appendTempShorts(broadcasts.clip, shorts, registerBroadcast) : []
-  )).finally(() => {
-    moreTempShortsPromise = undefined
-  })
-  return moreTempShortsPromise
-}
-
-export const findBroadcast = (id) => byId.get(id)
-export const findBroadcastByRoute = (routeId) => (
-  broadcasts.live.find((item) => item.isStudio && String(item.routeId) === String(routeId))
-  ?? byRouteId.get(String(routeId))
-)
-export const channelOf = (item) => {
-  const base = CHANNELS[item.channel]
-  if (!item.channelName) return base
-  return base
-    ? { ...base, name: item.channelName }
-    : { name: item.channelName, color: '#111', emoji: '🎬' }
-}
-export const categoryName = (id) => CATEGORIES.find((category) => category.id === id)?.name ?? ''

@@ -10,3 +10,18 @@ export async function isBroadcastEnded(routeKey) {
   const { data } = await requestJson(`/live/broadcasts/${routeKey}`).catch(() => ({}))
   return Boolean(data?.ended_at)
 }
+
+export async function fetchBroadcastDetail(routeKey, signal) {
+  const path = `/live/broadcasts/${encodeURIComponent(routeKey)}`
+  const { ok, status, data } = await requestJson(path, { signal })
+  if (status === 404) return null
+  if (!ok || !data?.route_key) throw new Error('방송을 불러오지 못했어요.')
+  return data
+}
+
+export function toggleBroadcastLike(routeKey, token) {
+  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  })
+}

@@ -18,6 +18,11 @@
 
 # Default server configuration
 #
+upstream minio_media {
+    server 192.168.0.161:9000 max_fails=2 fail_timeout=10s;
+    server 192.168.0.162:9000 max_fails=2 fail_timeout=10s;
+}
+
 server {
 	listen 80 default_server;
 	listen [::]:80 default_server;
@@ -51,13 +56,23 @@ server {
 	}
 
 	location ^~ /media/replays/ {
-	    root /srv;
-	    try_files $uri =404;
+	    proxy_pass http://minio_media/enshora-media/replays/;
+	    proxy_http_version 1.1;
+	    proxy_set_header Host 192.168.0.161:9000;
+	    proxy_set_header Connection "";
+	    proxy_buffering off;
+	    proxy_hide_header x-amz-request-id;
+	    proxy_hide_header x-amz-id-2;
 	}
 
 	location ^~ /media/live-loops/ {
-	    root /srv;
-	    try_files $uri =404;
+	    proxy_pass http://minio_media/enshora-media/live-loops/;
+	    proxy_http_version 1.1;
+	    proxy_set_header Host 192.168.0.161:9000;
+	    proxy_set_header Connection "";
+	    proxy_buffering off;
+	    proxy_hide_header x-amz-request-id;
+	    proxy_hide_header x-amz-id-2;
 	}
 
 	location ^~ /media/shorts/ {

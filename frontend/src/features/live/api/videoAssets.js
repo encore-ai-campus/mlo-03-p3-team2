@@ -1,0 +1,21 @@
+import { requestJson } from '../../../shared/api.js'
+
+async function fetchAssets(kind, signal, { afterId = 0, limit = 20 } = {}) {
+  const query = new URLSearchParams({ after_id: afterId, limit })
+  const { ok, data } = await requestJson(`/video/${kind}?${query}`, { signal })
+  if (!ok || !Array.isArray(data?.items)) throw new Error('영상 목록을 불러오지 못했어요.')
+  return data
+}
+
+async function fetchAsset(kind, routeKey, signal) {
+  const path = `/video/${kind}/${encodeURIComponent(routeKey)}`
+  const { ok, status, data } = await requestJson(path, { signal })
+  if (status === 404) return null
+  if (!ok || !data?.route_key) throw new Error('영상을 불러오지 못했어요.')
+  return data
+}
+
+export const fetchVideoClips = (signal, options) => fetchAssets('clips', signal, options)
+export const fetchVideoReplays = (signal, options) => fetchAssets('replays', signal, options)
+export const fetchVideoClipDetail = (key, signal) => fetchAsset('clips', key, signal)
+export const fetchVideoReplayDetail = (key, signal) => fetchAsset('replays', key, signal)

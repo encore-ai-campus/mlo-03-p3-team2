@@ -37,3 +37,12 @@
 - 관리자 화면은 방송 옵션 API의 `channels`를 읽지 않는다. 상품 등록의 방송 선택은 라이브 목록만 조회한다.
 - 프론트 테스트 42개와 빌드를 통과했다. 인메모리 SQLite로 띄운 User·Live API에 연결해 방송 생성과 상품 등록이 채널 없이 저장되고, 요청 본문에 `channel_id`가 없는 것을 확인했다. 관리자 인증은 스텁을 사용했다.
 - 배포는 운영 `products.channel_id`·`broadcasts.channel_id`의 NULL 허용과 User·Live 호환 버전 반영 후에 진행한다. Admin·Video 워커의 NULL 처리도 먼저 확인한다.
+
+## 2단계 · Live 채널 필드 삭제
+
+- 방송 목록·상세의 `channel_id`·`channel`, 연결 상품의 `channel_id`, 방송 옵션의 `channels`, 방송 생성의 `channel_id` 입력을 삭제했다. `channel_catalog`는 더 이상 조회하지 않는다. 앞의 "Live 채널 생략 호환"에 적은 생성·조회 응답 계약은 이 항목으로 대체한다.
+- 방송 생성은 `title`·`category_id`만 받고 채널을 NULL로 저장한다. 이전 화면이 `channel_id`를 보내도 무시한다.
+- 작업 브랜치의 프론트·Admin·Video·User에서 Live API의 채널 응답을 읽는 곳이 없는 것을 확인했다. Admin·Video는 CDC 이벤트의 `channel_id`를 사용하므로 `broadcasts.channel_id` 컬럼을 유지했다.
+- 크롤러 상품 연결이 채널을 비교하므로 상품 조회본의 `channel_id` 동기화도 유지했다. 새 방송은 채널이 NULL이라 크롤러 방송 조회가 실패하며, 크롤러 전환 전에는 새 방송에 크롤러로 상품을 연결할 수 없다.
+- 백엔드 Ruff, Live 테스트 30개, User 23개, Video 44개, 프론트 42개를 통과했다. Admin 테스트는 로컬에 `confluent_kafka`가 없어 실행하지 않았다.
+- 배포는 운영 `broadcasts.channel_id`의 NULL 허용, Admin·Video 워커의 NULL 처리 확인, 사용자·관리자 화면 배포 후에 진행한다.

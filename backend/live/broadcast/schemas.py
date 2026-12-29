@@ -5,22 +5,10 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from live.schemas import UtcDatetime
 
 
-class Channel(BaseModel):
-    id: int
-    name: str
-    avatar_emoji: str | None
-    avatar_url: str | None
-
-
-class ChannelDetail(Channel):
-    follower_count: int
-
-
 class Product(BaseModel):
     id: int
     model_config = ConfigDict(str_strip_whitespace=True)
     product_key: str = Field(min_length=1, max_length=50)
-    channel_id: int | None
     name: str = Field(min_length=1, max_length=200)
     image_url: str | None = Field(default=None, max_length=2048)
     list_price: int = Field(ge=0, le=4294967295)
@@ -40,14 +28,12 @@ class BroadcastOption(BaseModel):
 
 
 class BroadcastOptions(BaseModel):
-    channels: list[BroadcastOption]
     categories: list[BroadcastOption]
 
 
 class BroadcastCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=200)
-    channel_id: int | None = Field(default=None, gt=0)
     category_id: int = Field(gt=0)
 
 
@@ -57,7 +43,6 @@ BroadcastType = Literal["live", "clip", "replay"]
 class Broadcast(BaseModel):
     id: int
     route_key: str
-    channel_id: int | None
     category_id: int
     category: str
     broadcast_type: BroadcastType
@@ -73,7 +58,6 @@ class Broadcast(BaseModel):
     view_count: int
     started_at: UtcDatetime | None
     ended_at: UtcDatetime | None
-    channel: Channel | None
     tags: list[str]
     representative_product: Product | None
 
@@ -83,7 +67,6 @@ class BroadcastList(BaseModel):
 
 
 class BroadcastDetail(Broadcast):
-    channel: ChannelDetail | None
     products: list[Product]
     like_count: int
 

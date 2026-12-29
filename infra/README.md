@@ -40,7 +40,7 @@ infra/
 | 구분 | 호스트명 | IP | 역할 / 포트 | 부트스트랩 역할 |
 | --- | --- | --- | --- | --- |
 | 엣지 | `haproxy-01` | `192.168.0.164` | HAProxy (`:80`/`:443`) | `01-haproxy.sh` |
-| 라이브 | `mediamtx-01` | `192.168.0.173` | MediaMTX (`:8889`/TCP, `:8189`/UDP), `live` (`:8000`) 배포 예정 | `11-mediamtx.sh`, `03-fastapi.sh` (옵션 지정) |
+| 라이브 | `mediamtx-01` | `192.168.0.173` | MediaMTX (`:8889`/TCP, `:8189`/UDP), `live` (`:8000`) | `11-mediamtx.sh`, `03-fastapi.sh` (옵션 지정) |
 | 웹 (Blue/Green) | `nginx-01` / `nginx-02` | `192.168.0.165` / `.166` | Nginx (`:80`), 프론트엔드 정적 파일 · 쇼츠 SMB 서빙 | `02-nginx.sh` |
 | API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000` 기본), `admin` (`:8100`)·`video` (`:8200`)는 스타터·서비스별 `.venv` 분리 확장 | `03-fastapi.sh` |
 | 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, 운영 `enshora` DB) | `04-db.sh` |

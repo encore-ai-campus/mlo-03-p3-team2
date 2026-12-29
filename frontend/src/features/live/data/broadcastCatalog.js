@@ -130,10 +130,17 @@ function loadVideos(type, fetchPage, afterId) {
   const status = catalogState[type]
   if (status.isLoading || afterId == null) return
   return load(type, async () => {
-    const page = await fetchPage(undefined, { afterId, limit: 10 })
+    const page = await fetchPage(undefined, { afterId, limit: 10, shuffle: type === 'clip' })
     const items = page.items.map(normalizeVideo)
     if (afterId === 0) broadcasts[type] = items
-    else broadcasts[type].push(...items)
+    else if (type === 'clip') {
+      const seen = new Set(broadcasts.clip.map((item) => item.routeId))
+      for (const item of items) {
+        if (seen.has(item.routeId)) continue
+        seen.add(item.routeId)
+        broadcasts.clip.push(item)
+      }
+    } else broadcasts[type].push(...items)
     status.nextAfterId = page.next_after_id
   }, '영상 목록을 불러오지 못했어요.')
 }

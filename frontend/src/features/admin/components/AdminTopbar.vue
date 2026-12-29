@@ -22,7 +22,6 @@ function signOut() {
       <RouterLink to="/shorts" :class="{ 'is-active': active === 'shorts' }">숏클립 관리</RouterLink>
       <RouterLink to="/replays" :class="{ 'is-active': active === 'replays' }">다시보기 관리</RouterLink>
       <RouterLink to="/products" :class="{ 'is-active': active === 'products' }">상품 등록</RouterLink>
-      <RouterLink to="/channels" :class="{ 'is-active': active === 'channels' }">채널 관리</RouterLink>
       <RouterLink to="/pipeline" :class="{ 'is-active': active === 'pipeline' }">Hadoop·Spark 상태</RouterLink>
       <RouterLink to="/analytics" :class="{ 'is-active': active === 'analytics' }">머신러닝 통계</RouterLink>
     </nav>

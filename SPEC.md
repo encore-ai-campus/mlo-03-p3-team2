@@ -22,7 +22,7 @@
 | 영역 | 현재 `v2` 실제 상태 | 상태 | 목표 아키텍처 |
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 전환 대기 | `enshora_user` 및 소비자 연동 검증 |
-| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 통계·모니터링, 채널 관리 API 위임 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 집계 v2 배포 확인 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
+| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 통계·모니터링 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 집계 v2 배포 확인 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 방송 녹화·다시보기 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
@@ -56,7 +56,7 @@
 | 도메인 | 라우터 파일 | 구현된 엔드포인트 |
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
-| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, 관리자 `POST /api/channels`·`PATCH /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
+| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
 
@@ -130,8 +130,6 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 
 관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 관리자 DB의 Kafka 조회본을 읽습니다. 초기 적재 확인 전에는 503을 반환합니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. Admin은 `enshora_admin`에만 접속합니다. 목록 이벤트 원본은 `enshora_user`와 `enshora_live`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
-
-- **채널 상점 관리**: Admin의 `GET/POST /api/admin/channels`·`PATCH /api/admin/channels/{id}`가 관리자 토큰을 확인하고 User API에 요청을 전달합니다. `channels` 원본은 `enshora_user`에 유지하며 `description`·`banner_url`은 [추가 SQL](backend/user/sql/006_channel_store_profile.sql)로 확장합니다. Admin DB에 채널 원본을 복제하지 않습니다. [구현 계획](docs/changes/017-admin-channel-management/PLAN.md)
 
 ---
 

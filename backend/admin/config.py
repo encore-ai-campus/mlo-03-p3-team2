@@ -17,7 +17,6 @@ class Settings(BaseSettings):
 
     deployment_color: DeploymentColor = "local"
     admin_database_url: SecretStr | None = None
-    admin_user_api_base_url: HttpUrl = "http://127.0.0.1:8000/api/"
     admin_hdfs_url: HttpUrl | None = None
     admin_yarn_url: HttpUrl | None = None
     admin_spark_history_url: HttpUrl | None = None

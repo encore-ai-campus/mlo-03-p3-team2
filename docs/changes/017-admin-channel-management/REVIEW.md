@@ -2,6 +2,13 @@
 
 - 관련 PLAN: [PLAN.md](PLAN.md) | PR: 없음
 
+## 0. 취소 · 제거 (2026-12-29)
+- 제거: 관리자 채널 화면·메뉴·경로, Admin `/api/admin/channels`와 `ADMIN_USER_API_BASE_URL`, User `POST/PATCH /api/channels`, `description`·`banner_url` 필드와 `006_channel_store_profile.sql`.
+- 유지: `channels` 테이블, `GET /api/channels`, 채널 상세·팔로우, 상품 쓰기의 관리자 토큰 확인.
+- DB: 006 SQL을 운영 DB에 적용했다는 기록은 없다(DB는 직접 조회하지 않음). 이미 적용했더라도 두 컬럼은 nullable이고 현재 코드가 쓰지 않아 그대로 두어도 된다.
+- 아래 1~3장은 취소 전 기록이며 배포 전 적용 항목은 더 이상 필요하지 않다.
+- 검증: ruff format·check 통과, pytest user 19 · admin 27 · live 34 · video 45 통과, 프론트 테스트 51개와 빌드 통과. 브라우저 화면 확인은 하지 않음.
+
 ## 1. 검증 결과
 - `npm run build`: 통과. AdminChannelsPage와 채널 API 번들이 생성됐다.
 - Python 구문 확인: Admin/User의 변경 Python 7개 파일을 AST로 읽음.

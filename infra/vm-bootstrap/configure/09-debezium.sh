@@ -47,10 +47,13 @@ EOF
     ACCOUNT="$(mariadb -NBe "SELECT Host FROM mysql.user WHERE User = 'debezium' AND Host IN ('${KAFKA_IP}', '%') ORDER BY Host = '${KAFKA_IP}' DESC LIMIT 1")"
     if [[ -z "$ACCOUNT" ]]; then
         set +x
-        read -rsp "신규 Debezium DB 계정 비밀번호: " DB_PASSWORD
-        printf '\n'
+        DB_PASSWORD="${DEBEZIUM_DB_PASSWORD:-}"
+        if [[ -z "$DB_PASSWORD" ]] && [[ -t 0 ]]; then
+            read -rsp "신규 Debezium DB 계정 비밀번호: " DB_PASSWORD
+            printf '\n'
+        fi
         if [[ -z "$DB_PASSWORD" ]]; then
-            echo "[오류] 신규 계정 비밀번호를 입력해 주세요."
+            echo "[오류] 신규 계정 비밀번호를 입력하거나 DEBEZIUM_DB_PASSWORD 환경변수를 설정해 주세요."
             exit 1
         fi
         SQL_PASSWORD="${DB_PASSWORD//\'/\'\'}"

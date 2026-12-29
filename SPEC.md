@@ -91,7 +91,7 @@
 - `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 016 브랜치에서는 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재와 브랜치 API의 DB 조회를 테스트 방송으로 1차 검증했다. 운영 Admin API의 통계 경로는 `404`여서 운영 API·화면 검증과 배포는 대기 중이다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)
-- 016 작업 브랜치에 `pipeline/spark/` Bronze 스트리밍, keyed Silver snapshot, 종료 방송 Gold·KNU 기준선 batch, HDFS 채팅 정리 잡이 있다. Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 테스트 방송 Gold 적재는 실제 클러스터에서 확인했다. Jenkins job은 아직 없고, KNU 파일·사람 검수 라벨 학습·최종 모델 평가는 구현하지 않았다. 온라인 감성 모델 서빙도 이 코드에 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
+- 016 작업 브랜치에 `pipeline/spark/` Bronze 스트리밍, keyed Silver snapshot, 종료 방송 Gold·KNU 기준선 batch이 있다. Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 테스트 방송 Gold 적재는 실제 클러스터에서 확인했다. Jenkins job은 아직 없고, KNU 파일·사람 검수 라벨 학습·최종 모델 평가는 구현하지 않았다. 온라인 감성 모델 서빙도 이 코드에 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
@@ -150,7 +150,7 @@ Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 �
   - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v1` → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) E2E 검증 완료 (기존 `pipeline/mongodb/` Python 컨슈머 대체)
   - 관리자 실시간 projection worker 코드와 systemd/Jenkins 설정은 [docs/kafka/admin.md](docs/kafka/admin.md)에 정리했습니다. 운영 소비·5초 목표 검증은 대기 중입니다.
   - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 제거 예정)
-  - Hadoop · Spark: [pipeline/spark/](pipeline/spark/README.md)에 Bronze·Silver·Gold·보존 정리 잡을 두었다. 테스트 방송 1건의 YARN 실행과 Admin DB upsert, 브랜치 API 응답은 검증했다. 운영 Admin API 경로가 404여서 실제 운영 화면 표시는 아직 확인되지 않았다.
+  - Hadoop · Spark: [pipeline/spark/](pipeline/spark/README.md)에 Bronze·Silver·Gold 잡을 두었다. 테스트 방송 1건의 YARN 실행과 Admin DB upsert, 브랜치 API 응답은 검증했다. 운영 Admin API 경로가 404여서 실제 운영 화면 표시는 아직 확인되지 않았다.
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)
   - 라이브 송출: P2P 8명(송출 CPU 99.6%, 11 FPS) → MediaMTX 20명(CPU 23.1%, 30 FPS)
   - 상품 검색(20만 건, 동시 50): MariaDB 158.3 RPS (P95 650ms) → Elasticsearch 792.4 RPS (P95 97ms)

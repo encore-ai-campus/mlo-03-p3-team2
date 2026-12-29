@@ -9,7 +9,6 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 | `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, Jenkins가 주기적으로 실행 상태를 확인하고 없으면 재제출 |
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, Jenkins가 주기적으로 실행 상태를 확인하고 없으면 재제출 |
 | `./submit.sh gold-batch` | Bronze CDC를 keyed Silver snapshot으로 갱신하고, 종료 방송의 일별 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | Jenkins 예약 배치로 반복 실행 |
-| `./submit.sh purge-chat` | 모든 연결 다시보기가 삭제된 방송의 채팅 파티션 삭제 및 TTL 정리 | Jenkins 예약 배치로 반복 실행 |
 
 채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, 기존 v1 Admin 소비 경로는 별도로 유지합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
 
@@ -56,20 +55,20 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ```
 
 4. KNU 사전 파일은 이용 조건 확인 후 제한된 HDFS 경로에 배치하고 `KNU_LEXICON_PATH`를 채웁니다. 파일을 저장소에 넣지 않습니다. 경로가 비어 있으면 감성 결과 컬럼은 `NULL`입니다.
-5. `END_GRACE_MINUTES`, `REPROCESS_DAYS`, `CHAT_RAW_TTL_DAYS`를 격리 데이터로 정한 뒤 Jenkins 예약 작업에서 `gold-batch`와 `purge-chat`을 실행합니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
+5. `END_GRACE_MINUTES`, `REPROCESS_DAYS`를 격리 데이터로 정한 뒤 Jenkins 예약 작업에서 `gold-batch`을 실행합니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
 
 ```bash
 ./submit.sh gold-batch
-./submit.sh purge-chat
 ```
 
 `END_GRACE_MINUTES`와 `REPROCESS_DAYS`가 지난 종료 방송만 선택합니다. 최근 재처리 범위 안의 방송은 반복 집계해 늦은 CDC·결제 업데이트를 반영합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
 
 ## 결과 해석과 현재 한계
 
+- 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정 후 별도로 논의합니다.
+
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.
-- 방송의 다시보기 자산이 여러 개면 모두 `deleted`된 뒤 방송 채팅 디렉터리를 지웁니다. 해당 방송의 HDFS Gold 결과와 Admin 통계 행은 삭제하지 않습니다.
 - 테스트 환경의 Live connector 종료 CDC, YARN Silver·Gold, Admin DB upsert는 테스트 방송 한 건으로 확인했습니다. 운영 Admin API의 통계 경로는 `404`여서 화면 확인은 남아 있습니다. Jenkins job, 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
 - Gold는 종료 시각 기준 최근 `REPROCESS_DAYS`일 방송을 반복 계산합니다. 그 범위를 넘긴 방송에 뒤늦게 결제 상태가 바뀌면 다음 집계에 반영되지 않을 수 있으므로, 결제 지연 범위를 측정해 재처리 일수를 정하거나 별도 변경 이벤트 재처리 설계를 추가해야 합니다.
 

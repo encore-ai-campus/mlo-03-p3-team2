@@ -120,8 +120,8 @@
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `.161` | 1 vCPU / 2 GB |
 | `.173` | `mediamtx-01` | MediaMTX (Live API·녹화 업로더 배치 예정) | `.163` | 1 vCPU / 4 GB |
 | `.180` | `kafka-01` | Kafka 4.4.0 (KRaft) + Kafbat UI + Debezium Connect (`:8083`, Mongo/ES Sink) | `.163` | 4 vCPU / 4 GB |
-| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `.8` | 2 vCPU / 2 GB |
-| `.182` | `master-01` | Hadoop 마스터 (NameNode `:9870`, ResourceManager `:8088`) + Spark History (`:18080`) | `.8` | 2 vCPU / 3 GB |
+| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`, Hive Metastore 연동, Jupyter 미설치) | `.8` | 2 vCPU / 2 GB |
+| `.182` | `master-01` | Hadoop 마스터 (NameNode `:9870`, ResourceManager `:8088`) + Spark History (`:18080`) + Hive Metastore 4.1.0 (`:9083`, 로컬 MariaDB `127.0.0.1:3306`) | `.8` | 2 vCPU / 3 GB |
 | `.183` | `worker-01` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
 | `.184` | `worker-02` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
 | `.185` | `worker-03` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |

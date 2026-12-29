@@ -25,7 +25,8 @@ const router = createRouter({
   routes: isAdminSite ? [
     { path: '/', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
     { path: '/broadcasts/:routeKey', component: () => import('./pages/AdminBroadcastPage.vue'), props: true, meta: { requiresAdmin: true } },
-    { path: '/replays', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
+    { path: '/shorts', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '숏클립 관리 | Enshora' } },
+    { path: '/replays', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '다시보기 관리 | Enshora' } },
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
     {
       path: '/login',

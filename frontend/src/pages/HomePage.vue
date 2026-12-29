@@ -25,6 +25,12 @@ const lives = computed(() => byCategory(broadcasts.live).sort((a, b) => (
   Number(b.isStudio) - Number(a.isStudio) || b.viewers - a.viewers
 )))
 const replays = computed(() => byCategory(broadcasts.replay))
+
+function handleClipsEnd() {
+  if (catalogState.clip.nextAfterId != null && !catalogState.clip.isLoading) {
+    loadMoreClips()
+  }
+}
 </script>
 
 <template>
@@ -56,14 +62,10 @@ const replays = computed(() => byCategory(broadcasts.replay))
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
     <p v-if="catalogState.clip.error" role="alert">{{ catalogState.clip.error }}</p>
-    <p v-else-if="catalogState.clip.isLoading" role="status">숏클립을 불러오는 중이에요.</p>
+    <p v-else-if="catalogState.clip.isLoading && !broadcasts.clip.length" role="status">숏클립을 불러오는 중이에요.</p>
     <EmptyState v-else-if="!broadcasts.clip.length" icon="📺" title="등록된 숏클립이 없어요" description="새 영상이 등록되면 여기에서 볼 수 있어요." />
-    <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160">
+    <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160" @reach-end="handleClipsEnd">
       <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
-      <button
-        v-if="catalogState.clip.nextAfterId != null" class="btn-more" type="button"
-        :disabled="catalogState.clip.isLoading" @click="loadMoreClips"
-      >더보기<AppIcon name="chevR" /></button>
     </ScrollRow>
   </section>
   <section id="replay" class="section container">

@@ -6,15 +6,21 @@ const props = defineProps({
   arrowTop: { type: Number, required: true },
   resetKey: { type: String, default: '' }, // 값이 바뀌면 처음 위치로 돌아간다.
 })
+const emit = defineEmits(['reach-end'])
 const track = useTemplateRef('track')
 const canGoBack = ref(false)
 const canGoNext = ref(false)
-let observer
+let resizeObserver
+let mutationObserver
 
 function updateArrows() {
+  if (!track.value) return
   const { scrollLeft, clientWidth, scrollWidth } = track.value
   canGoBack.value = scrollLeft > 4
   canGoNext.value = scrollLeft + clientWidth < scrollWidth - 4
+  if (scrollWidth > clientWidth && scrollLeft + clientWidth >= scrollWidth - 240) {
+    emit('reach-end')
+  }
 }
 
 function scroll(direction) {
@@ -22,11 +28,16 @@ function scroll(direction) {
 }
 
 onMounted(() => {
-  observer = new ResizeObserver(updateArrows)
-  observer.observe(track.value)
+  resizeObserver = new ResizeObserver(updateArrows)
+  resizeObserver.observe(track.value)
+  mutationObserver = new MutationObserver(updateArrows)
+  mutationObserver.observe(track.value, { childList: true })
   updateArrows()
 })
-onUnmounted(() => observer.disconnect())
+onUnmounted(() => {
+  resizeObserver?.disconnect()
+  mutationObserver?.disconnect()
+})
 watch(() => props.resetKey, async () => {
   await nextTick()
   if (!track.value) return

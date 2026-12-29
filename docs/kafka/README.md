@@ -43,8 +43,8 @@
 
 | 토픽명 | 소유 서비스 | 메시지 키 | 파티션 | 정리 정책 / 보관 | 구독 컨슈머 그룹 |
 | --- | :---: | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E`, `L` |
-| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A` |
+| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E` |
+| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A`, `L` |
 | `enshora.live.broadcast.v1` | `live` | `broadcast_id` | 2 | `compact` (최신 유지) | `E`, `S`, `A`, `U`, `V` |
 | `enshora.live.studio-session.v1` | `live` | `session_id` | 1 | `compact` (최신 유지) | `S` |
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U` |
@@ -74,7 +74,7 @@
 | `C` | `enshora-spark-bronze-chat-v1` | Spark 채팅 Bronze (방송별 파티션·독립 checkpoint) |
 | `A` | `enshora-admin-realtime-v1-metrics-v2` · `enshora-admin-realtime-v1-lists-v2` | 관리자 실시간 대시보드 통계 (5초 이내) |
 | `U` | `enshora-user-broadcast-catalog-v1` | `user` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
-| `L` | `enshora-live-product-catalog-v1` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |
+| `L` | `enshora-live-product-catalog-v2` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |
 | `V` | `enshora-video-broadcast-catalog-v1` | `video` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
 
 ---

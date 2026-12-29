@@ -79,7 +79,7 @@
 ### 4.2. Live 데이터 계약
 - [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 Live가 운영 쓰기를 담당합니다.
 - Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요와 `studio_sessions` 종료 CDC를 발행합니다. `enshora.live.studio-session.v1`은 테스트 종료 방송으로 YARN 적재까지 확인했습니다. 기존 User 소스와 같은 토픽을 사용하므로 두 서비스에서 동일 업무를 동시에 쓰지 않습니다.
-- [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v1`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
+- [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v2`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
 - 카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `category_catalog`를 채웁니다. 카테고리 목록이 바뀌면 이 SQL을 다시 실행합니다.
 - Live JWT 검증 후 기존 User `GET /api/me`로 계정 상태와 표시명을 확인합니다. `chat_authors`는 채팅 작성자의 ID와 표시명만 저장하며 CDC에서 제외합니다.
 - User 상품 상세는 Live CDC로 갱신되는 로컬 방송·상품 연결 조회본을 읽습니다.

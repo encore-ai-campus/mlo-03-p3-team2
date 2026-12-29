@@ -23,8 +23,8 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | 기존 User source `products` | `product_id` (`id`) | 2 | `compact` | 기존 검색·`live` 호환 |
-| `enshora.catalog.product.v2` | MSA User source `products` | `product_id` (`id`) | 2 | `compact` | MSA MongoDB·ES sink, Admin 실시간·목록 |
+| `enshora.catalog.product.v1` | 기존 User source `products` | `product_id` (`id`) | 2 | `compact` | 기존 검색 호환 |
+| `enshora.catalog.product.v2` | MSA User source `products` | `product_id` (`id`) | 2 | `compact` | MSA MongoDB·ES sink, Admin 실시간·목록, `live` 상품 조회본 |
 | `enshora.commerce.order.v1` | 기존 User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order-item.v1` | 기존 User source `order_items` | `order_id` | 1 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order.v2` | MSA User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | Spark Gold, Admin 실시간·목록 |
@@ -70,7 +70,7 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 ## 4. 코드 작성·수정 시 꼭 챙길 주의사항
 
 1. **MongoDB / ES 동기화는 Kafka Connect Sink 커넥터가 자동 처리합니다**
-   - v1은 기존 Live·검색 호환 경로에 유지하고, v2는 MSA MongoDB·ES sink가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
+   - v1은 기존 검색 호환 경로에 유지하고, v2는 Live 상품 조회본이 구독하며 MSA MongoDB·ES sink가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
    - MongoDB Sink는 `UpdateOneDefaultStrategy`(`$set`) + `delete.on.null.values=true`를 사용하므로, MariaDB에서 가격·재고만 바뀌어도 MongoDB 전용 상세 필드(`detail_html` 등)가 보존되고 삭제 시 자동 제거됩니다.
 2. **결제·주문 금액 검증은 절대 조회본에 의존하지 않기**
    - `order_items`의 `product_name_snapshot`, `list_price_snapshot`, `discount_rate_snapshot`은 **주문 시점의 확정 스냅샷**으로 그대로 저장해야 합니다.

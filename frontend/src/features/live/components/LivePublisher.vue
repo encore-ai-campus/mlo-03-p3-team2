@@ -178,8 +178,8 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.publisher-screen { display: grid; aspect-ratio: 16 / 9; place-items: center; overflow: hidden; border-radius: 10px; background: #191a1d; color: #a7a9ae; font-size: 12px; }
-.publisher-screen video { width: 100%; height: 100%; object-fit: contain; }
+.publisher-screen { display: grid; width: min(100%, 360px, calc((100dvh - 48px) * 9 / 16)); aspect-ratio: 9 / 16; margin-inline: auto; place-items: center; overflow: hidden; border-radius: 10px; background: #191a1d; color: #a7a9ae; font-size: 12px; }
+.publisher-screen video { width: 100%; height: 100%; object-fit: cover; object-position: center; }
 .publisher-status { margin-top: 14px; color: #5f636c; font-size: 13px; font-weight: 700; }
 .publisher-status.is-live { color: #bd2949; }
 .publisher-error { margin-top: 8px; color: #ae2d49; font-size: 12px; }

@@ -138,6 +138,7 @@ def test_create(client: TestClient, broadcast_id: int | None) -> None:
     assert response.status_code == 201
     item = response.json()
     assert item["broadcast_id"] == broadcast_id
+    assert item["broadcast_route_key"] == ("live-a" if broadcast_id == 11 else None)
     assert item["broadcast_title"] == ("과일 방송" if broadcast_id == 11 else None)
     assert item["duration_sec"] == 0
     assert item["status"] == "published"

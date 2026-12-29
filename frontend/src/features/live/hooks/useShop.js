@@ -33,7 +33,6 @@ watch(() => user.value?.login_id, () => {
 const memberRows = computed(() => (memberCart.value?.items ?? []).map((item) => ({
   key: item.product_id,
   product: item,
-  channel: { name: item.channel_name },
   qty: item.quantity,
   total: item.line_total,
 })))

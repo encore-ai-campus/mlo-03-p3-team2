@@ -11,7 +11,8 @@ import {
 const product = { id: 12, name: '사과', sale_price: 0, list_price: 1000, stock_qty: 3 }
 const live = {
   id: 8, route_key: 'fruit', started_at: '2026-01-01T01:00:00Z',
-  channel: { name: '과일 농장' }, products: [product], notice_text: '무료 배송', like_count: 7,
+  channel: { name: '과일 농장' }, products: [product, { ...product, id: 10, name: '배' }],
+  notice_text: '무료 배송', like_count: 7,
 }
 
 test('전체 카테고리를 한 번만 표시하고 인기 검색어를 조회한다', async (t) => {
@@ -77,7 +78,9 @@ for (const [type, first, more] of [
   })
 
   test(`${type} 직접 진입 시 원본 방송 상품과 좋아요를 연결한다`, async (t) => {
-    const asset = { id: 9, route_key: 'asset', asset_type: type, broadcast_route_key: 'fruit' }
+    const asset = {
+      id: 9, route_key: 'asset', asset_type: type, broadcast_route_key: 'fruit',
+    }
     const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
       if (path === '/api/live/broadcasts/fruit') return Response.json(live)
       if (path === `/api/video/${type}s/asset`) return Response.json(asset)
@@ -88,7 +91,8 @@ for (const [type, first, more] of [
     assert.equal(item.routeId, 'asset')
     assert.equal(item.broadcastRouteKey, 'fruit')
     assert.equal(item.products[0].stock, 3)
-    assert.equal(item.channel.name, live.channel.name)
+    assert.deepEqual(item.products.map(({ id }) => id), [12, 10])
+    assert.equal(Object.hasOwn(item, 'channel'), false)
     assert.equal(item.notice, live.notice_text)
     assert.equal(item.likes, 7)
   })
@@ -98,6 +102,8 @@ test('라이브 상세는 바로 반환하고 좋아요에 인증 토큰을 보�
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(live))
   const item = await resolveBroadcastByRoute('fruit')
   assert.equal(item.dbId, 8)
+  assert.deepEqual(item.products.map(({ id }) => id), [12, 10])
+  assert.equal(Object.hasOwn(item, 'channel'), false)
   await toggleBroadcastLike(item.routeId, 'token')
   const [path, options] = fetch.mock.calls[1].arguments
   assert.equal(path, '/api/live/broadcasts/fruit/likes')
@@ -117,8 +123,9 @@ test('종료된 라이브는 다시보기가 있으면 재생하고 없으면 �
   const item = await resolveBroadcastByRoute('fruit')
   assert.equal(item.type, 'replay')
   assert.equal(item.video, '/a.mp4')
-  assert.equal(item.channel.name, live.channel.name)
-  assert.equal(item.products[0].id, product.id)
+  assert.equal(Object.hasOwn(item, 'channel'), false)
+  assert.equal(item.broadcastRouteKey, 'fruit')
+  assert.deepEqual(item.products.map(({ id }) => id), [product.id, 10])
 
   replay = null
   const endedItem = await resolveBroadcastByRoute('fruit')

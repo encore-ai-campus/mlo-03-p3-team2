@@ -23,10 +23,10 @@
 
 | 노드 (IP 끝자리) | 담당 | 확인 방식 | 스토리지 | 비고 |
 |---|---|---|---|---|
-| `.8` | 경호 | 직접 실측 | 512 GB NVMe SSD | 데이터 워커(`worker-01~03`) · 검증 DB(`testdb-01`) VM 호스트 |
+| `.8` | 경호 | 직접 실측 | 512 GB NVMe SSD | 데이터 워커(`worker-01`) · 검증 DB(`testdb-01`) VM 호스트 |
 | `.20` | 세훈 | 동일 모델 기준 | 512 GB NVMe SSD | `mediamtx-01` · `gw-01` · `master-01` VM 호스트 |
-| `.14` | 자연 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
-| `.21` | 희정 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
+| `.14` | 자연 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 · `worker-02` VM 호스트 |
+| `.31` *(Wi-Fi `.21`)* | 희정 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 · `worker-03` VM 호스트 |
 
 ### 공통 하드웨어 사양 (`.8` 실측)
 
@@ -109,7 +109,7 @@
 
 > 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 고해상도 이미지: [system-architecture.png](images/system-architecture.png)
 
-> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로 이관했습니다.
+> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로, `worker-02`와 `worker-03`은 `.8`에서 각각 `.14`·`.31`로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 서비스 / 역할 | 포트 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|---|
@@ -138,10 +138,10 @@
 | `.183` | `worker-01` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 3 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 3 GB |
+| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.14` | 2 vCPU / 3 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 3 GB |
+| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.31` | 2 vCPU / 3 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
 

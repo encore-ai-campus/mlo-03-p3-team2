@@ -1,6 +1,7 @@
 import json
 import logging
 import signal
+from datetime import datetime, timedelta
 from threading import Event
 from typing import Any
 
@@ -31,8 +32,20 @@ def event_value(value: bytes | None) -> dict[str, Any] | None:
     return parsed
 
 
+def _normalize_updated_at(value: Any) -> Any:
+    """Convert Debezium DATETIME(6) MicroTimestamp values to ISO timestamps."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return (datetime(1970, 1, 1) + timedelta(microseconds=value)).isoformat()
+    return value
+
+
 def process_message(database: Database, message: Any) -> None:
     value = event_value(message.value())
+    if value is not None:
+        for image in ("before", "after"):
+            row = value.get(image)
+            if isinstance(row, dict) and "updated_at" in row:
+                row["updated_at"] = _normalize_updated_at(row["updated_at"])
     raw_event_timestamp = value.get("ts_ms") if value is not None else None
     try:
         event_timestamp = (

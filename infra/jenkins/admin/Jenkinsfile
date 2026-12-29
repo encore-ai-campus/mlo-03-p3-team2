@@ -189,29 +189,29 @@ from sqlalchemy import text
 
 from admin.config import Settings
 from admin.db import Database
-from admin.realtime.lists import is_ready
 
 settings = Settings()
 database = Database(settings)
 try:
     with database.connect() as conn:
-        for table in ("admin_accounts", "admin_list_entries", "admin_list_offsets"):
-            conn.execute(text(f"SELECT 1 FROM {table} LIMIT 0"))
-        if not is_ready(conn):
-            raise SystemExit("관리자 목록의 스냅샷과 Kafka 적재 상태를 먼저 확인하세요.")
+        conn.execute(text("SELECT 1 FROM admin_accounts LIMIT 0"))
         row = conn.execute(
             text("SELECT initialized_at FROM admin_realtime_bootstrap WHERE id = 1")
         ).first()
     if row is None or row[0] is None:
-        raise SystemExit("초기 적재가 필요합니다. docs/kafka/admin.md의 최초 구축 절차를 확인하세요.")
+        raise SystemExit("초기 집계 적재가 필요합니다. docs/kafka/admin.md를 확인하세요.")
 except SystemExit:
     raise
 except Exception:
-    raise SystemExit("관리자 DB 연결, 조회 권한 및 관리자 집계·목록 DDL 적용 여부를 확인하세요.") from None
+    raise SystemExit("관리자 DB 연결과 집계 기준선 상태를 확인하세요.") from None
 finally:
     database.dispose()
-
 PY
+)
+
+(
+    cd "\$release"
+    runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_lists --ensure-schema
 )
 
 install -o root -g root -m 0644 enshora-admin-realtime.service /etc/systemd/system/enshora-admin-realtime.service
@@ -226,6 +226,10 @@ systemctl is-active --quiet enshora-admin-realtime.service
 systemctl enable enshora-admin-lists.service
 systemctl restart enshora-admin-lists.service
 systemctl is-active --quiet enshora-admin-lists.service
+(
+    cd ${env.APP_ROOT}/current
+    runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_lists --wait-and-mark-ready
+)
 health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})
 printf '%s' "\$health" | python3 -c '
 import json, sys

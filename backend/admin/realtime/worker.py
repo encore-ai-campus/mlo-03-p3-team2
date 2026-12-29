@@ -89,7 +89,7 @@ def run(*, lists: bool = False) -> None:
             raise RuntimeError("관리자 Kafka 투영 기준선이 준비되지 않았습니다.")
 
     group_id = (
-        f"{settings.kafka_group_id}-lists-v1" if lists else settings.kafka_group_id
+        f"{settings.kafka_group_id}-lists-v2" if lists else settings.kafka_group_id
     )
     consumer = Consumer(
         {

@@ -13,6 +13,11 @@ from admin.application import create_app
 from admin.config import Settings
 from admin.db import Database
 from admin.realtime.bootstrap import initialize_projection
+from admin.realtime.lists import TOPICS as LIST_TOPICS
+from admin.realtime.prepare_lists import (
+    ensure_order_history_available,
+    lagging_partitions,
+)
 from admin.realtime.repository import RealtimeEvent, apply_event
 from admin.realtime.worker import process_message
 
@@ -110,7 +115,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         process_message(
             app.state.database,
             list_message(
-                "enshora.catalog.product.v1",
+                "enshora.catalog.product.v2",
                 row_id,
                 "enshora_user",
                 "products",
@@ -519,9 +524,9 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     signup(client)
     headers = login(client)
     database = client.app.state.database
-    product_topic = "enshora.catalog.product.v1"
+    product_topic = "enshora.catalog.product.v2"
     broadcast_topic = "enshora.live.broadcast.v1"
-    order_topic = "enshora.commerce.order.v1"
+    order_topic = "enshora.commerce.order.v2"
     with database.connect() as conn:
         conn.execute(text("DELETE FROM admin_list_ready"))
         conn.commit()
@@ -615,3 +620,43 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     assert items("broadcasts")[0]["started_at"] == "1970-01-01T00:00:01"
     assert len(items("broadcasts")) == 1
     assert items("orders")[0]["order_number"] == "TEST"
+
+
+def test_list_projection_uses_user_v2_and_live_v1_topics() -> None:
+    assert LIST_TOPICS == {
+        "enshora.catalog.product.v2": ("product", "enshora_user", "products"),
+        "enshora.live.broadcast.v1": ("broadcast", "enshora_live", "broadcasts"),
+        "enshora.commerce.order.v2": ("order", "enshora_user", "orders"),
+    }
+
+
+def test_list_readiness_waits_for_latest_offset_and_rejects_expired_order_history() -> (
+    None
+):
+    limits = {
+        ("enshora.catalog.product.v2", 0): (0, 4),
+        ("enshora.commerce.order.v2", 1): (0, 3),
+        ("enshora.live.broadcast.v1", 0): (0, 0),
+    }
+    assert lagging_partitions(limits, {}) == [
+        ("enshora.catalog.product.v2", 0),
+        ("enshora.commerce.order.v2", 1),
+    ]
+    assert (
+        lagging_partitions(
+            limits,
+            {
+                ("enshora.catalog.product.v2", 0): 3,
+                ("enshora.commerce.order.v2", 1): 2,
+            },
+        )
+        == []
+    )
+    ensure_order_history_available(limits, already_ready=False)
+    with pytest.raises(RuntimeError, match="초기 이력이 만료"):
+        ensure_order_history_available(
+            {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=False
+        )
+    ensure_order_history_available(
+        {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=True
+    )

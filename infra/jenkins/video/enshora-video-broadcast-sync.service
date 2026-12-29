@@ -1,0 +1,15 @@
+[Unit]
+Description=Enshora Video broadcast catalog sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/srv/fastapi-video/current
+ExecStart=/srv/fastapi-video/current/.venv/bin/python -m video.sync.broadcast_catalog
+Restart=always
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

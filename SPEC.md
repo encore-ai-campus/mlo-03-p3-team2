@@ -60,6 +60,8 @@
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
 
+- 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`에서 기존 양의 정수 `channel_id`와 필드 생략을 허용합니다. 생략 또는 `null`은 신규 등록 시 채널 없이 저장하고, 수정 시 기존 채널 값을 보존합니다. 채널 없는 상품은 상품 응답의 `channel_id`와 장바구니 항목의 `channel_name`을 `null`로 반환하며 장바구니·주문과 기존 방송 연결을 지원합니다. 이 계약의 운영 반영은 상품 컬럼의 NULL 허용과 Live·Admin 워커 호환성 확인 이후입니다.
+
 ---
 
 ### 4.1. Live 독립 API 계약 ([005 Phase 2](docs/changes/005-msa-live-service/PLAN.md))

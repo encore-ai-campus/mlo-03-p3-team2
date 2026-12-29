@@ -2,14 +2,14 @@
 # 역할: Apache Hive Standalone Metastore 4.1.0 설치 및 Spark 연동
 # 사전 조건: 12-hadoop.sh로 Hadoop 설치, client는 13-spark.sh gateway까지 설치
 # 사용법:
-#   sudo bash 14-hive-metastore.sh server   # master-01: Metastore + 로컬 MariaDB
+#   sudo bash 14-hive-metastore.sh server   # gw-01(또는 전용 메타 노드): Metastore + 로컬 MariaDB
 #   sudo bash 14-hive-metastore.sh client   # gw-01: Spark 클라이언트 설정
 #
 # 주요 환경변수:
 #   HIVE_ROLE             : server | client (기본: $1 또는 server)
 #   HIVE_DB_PASSWORD      : 서버 필수 (sudo 실행 시 환경변수 전달 필요)
 #   HIVE_DB_HOST          : 기본 127.0.0.1 (외부 DB는 DB 및 계정 사전 준비)
-#   HIVE_METASTORE_HOST   : 기본 core-site.xml의 fs.defaultFS 호스트 자동 감지
+#   HIVE_METASTORE_HOST   : server 기본 $(hostname -s), client 기본 gw-01 (미지정 시 호스트명)
 #   HIVE_FORCE_LIB_UPLOAD : HDFS 클라이언트 JAR 강제 갱신 (기본: false)
 
 set -euo pipefail
@@ -107,7 +107,11 @@ HADOOP_MASTER_HOST="${HADOOP_MASTER_HOST:-${DETECTED_HOST:-master-01}}"
 HDFS_RPC_PORT="${HDFS_RPC_PORT:-${DETECTED_PORT:-9000}}"
 HDFS_BASE_URI="hdfs://${HADOOP_MASTER_HOST}:${HDFS_RPC_PORT}"
 
-HIVE_METASTORE_HOST="${HIVE_METASTORE_HOST:-${HADOOP_MASTER_HOST}}"
+if [[ "${ROLE}" == "server" ]]; then
+    HIVE_METASTORE_HOST="${HIVE_METASTORE_HOST:-${CUR_HOST}}"
+else
+    HIVE_METASTORE_HOST="${HIVE_METASTORE_HOST:-gw-01}"
+fi
 HIVE_URI="thrift://${HIVE_METASTORE_HOST}:${HIVE_METASTORE_PORT}"
 
 echo "============================================================"

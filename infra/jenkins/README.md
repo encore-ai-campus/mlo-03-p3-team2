@@ -54,6 +54,7 @@ infra/jenkins/
 - **HAProxy** — 설정을 반영하기 전에 `/etc/haproxy/deploy-maps/admin.map` 파일을 `active blue`로 준비합니다. 파일의 소유권과 쓰기 권한은 기존 `video.map`을 따릅니다. `haproxy -c -f /etc/haproxy/haproxy.cfg`를 통과한 뒤 설정을 적용합니다.
 - **Jenkins** — Secret file `enshora-admin-env`에 `ADMIN_DATABASE_URL`, `ADMIN_AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`를 등록합니다. 두 배포 슬롯에서 같은 값을 사용합니다. `infra/jenkins/admin/Jenkinsfile`을 실행하는 잡을 만들고 `admin` 머지 라벨로 배포합니다.
 - **전환 전후 확인** — 대상 슬롯에서 관리자 DB 연결과 목록 초기 적재, 헬스 응답, 인증 없는 조회의 `401`을 확인합니다. HAProxy 전환 뒤에는 기본·관리자 호스트의 `/api/admin/health`와 이용자 `/api/health`를 확인합니다.
+- **중복 이벤트 방지** — main 푸시와 머지 태그 푸시가 같은 커밋으로 두 번 실행돼도, HAProxy 검증을 마친 SHA를 Jenkins 빌드 설명에 기록해 후속 실행은 배포·전환을 건너뜁니다. 실패한 배포는 기록하지 않아 재시도할 수 있습니다.
 
 ## 5. 라이브 백엔드 (`live/Jenkinsfile`)
 

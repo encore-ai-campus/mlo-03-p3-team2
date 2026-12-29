@@ -294,7 +294,7 @@ su - hadoop -c "hdfs dfsadmin -report"
     -VmHostname "master-01" `
     -Role "spark-history"
 ```
-3. **게이트웨이 클라이언트 (`spark-gateway`)** — `gw-01`에 실행 (`spark-defaults.conf` + HDFS `/apps/spark-jars.zip` 업로드)
+3. **게이트웨이 클라이언트 (`spark-gateway`)** — `gw-01`에 실행 (`spark-defaults.conf` + 공식 Kafka 커넥터 JAR 포함 HDFS `/apps/spark-jars.zip` 업로드)
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
@@ -302,6 +302,7 @@ su - hadoop -c "hdfs dfsadmin -report"
     -VmHostname "gw-01" `
     -Role "spark-gateway"
 ```
+> `install/13-spark.sh gateway` 실행 시 Apache Spark 공식 Kafka 커넥터(`spark-sql-kafka-0-10_2.13:4.1.4`, `spark-token-provider-kafka-0-10_2.13:4.1.4`, `kafka-clients:3.9.1`, `commons-pool2:2.12.1`)가 `/opt/spark/jars/`에 함께 설치되어 HDFS `/apps/spark-jars.zip`에 포함됩니다(`--packages` 없이 YARN에서 `format("kafka")` 바로 사용 가능). 이미 구축된 `gw-01`에 커넥터를 추가해 아카이브를 갱신할 때는 `sudo bash install/13-spark.sh gateway && sudo SPARK_FORCE_ARCHIVE=true bash configure/13-spark.sh gateway`를 순서대로 실행합니다.
 
 ### 3-5. Hive Standalone Metastore 4.1.0 + Spark 연동 (`14-hive-metastore.sh`)
 

@@ -9,6 +9,11 @@
 # 주요 환경변수:
 #   SPARK_ROLE            : gateway | history | worker (기본: $1 또는 gateway)
 #   SPARK_VERSION         : 기본 4.1.4
+#   SPARK_INSTALL_KAFKA_CONNECTOR : gateway에 Kafka 커넥터 설치 여부 (기본: true)
+#   SPARK_SCALA_VERSION   : Spark용 Scala 바이너리 버전 (기본: 2.13)
+#   KAFKA_CLIENTS_VERSION : Kafka 클라이언트 버전 (기본: 3.9.1)
+#   COMMONS_POOL2_VERSION : Commons Pool2 버전 (기본: 2.12.1)
+#   MAVEN_REPO_URL        : Maven 저장소 주소 (기본: https://repo1.maven.org/maven2)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -30,6 +35,11 @@ esac
 HADOOP_HOME="/opt/hadoop"
 HADOOP_CONF_DIR="${HADOOP_HOME}/etc/hadoop"
 SPARK_VERSION="${SPARK_VERSION:-4.1.4}"
+SPARK_INSTALL_KAFKA_CONNECTOR="${SPARK_INSTALL_KAFKA_CONNECTOR:-true}"
+SPARK_SCALA_VERSION="${SPARK_SCALA_VERSION:-2.13}"
+KAFKA_CLIENTS_VERSION="${KAFKA_CLIENTS_VERSION:-3.9.1}"
+COMMONS_POOL2_VERSION="${COMMONS_POOL2_VERSION:-2.12.1}"
+MAVEN_REPO_URL="${MAVEN_REPO_URL:-https://repo1.maven.org/maven2}"
 SPARK_DIR="/opt/spark-${SPARK_VERSION}-bin-hadoop3"
 SPARK_HOME="/opt/spark"
 
@@ -65,9 +75,9 @@ fi
 
 # 2. Spark 다운로드 및 설치 (/opt/spark)
 echo "[2/5] Apache Spark ${SPARK_VERSION} 설치 확인..."
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf -- "${TMP_DIR}"' EXIT
 if [[ ! -x "${SPARK_DIR}/bin/spark-submit" ]]; then
-    TMP_DIR="$(mktemp -d)"
-    trap 'rm -rf -- "${TMP_DIR}"' EXIT
     if ! wget --timeout=15 --tries=2 -qO "${TMP_DIR}/spark.tgz" "${SPARK_MIRROR_URL}"; then
         echo "  - Naver 미러 실패 — Apache 공식 서버에서 다운로드합니다..."
         if ! wget --timeout=15 --tries=2 -qO "${TMP_DIR}/spark.tgz" "${SPARK_OFFICIAL_URL}"; then
@@ -81,6 +91,26 @@ fi
 ln -sfn "${SPARK_DIR}" "${SPARK_HOME}"
 chown -R hadoop:hadoop "${SPARK_DIR}"
 chown -h hadoop:hadoop "${SPARK_HOME}"
+
+if [[ "${ROLE}" == "gateway" && "${SPARK_INSTALL_KAFKA_CONNECTOR}" == "true" ]]; then
+    install_maven_jar() {
+        local group_path="$1" artifact="$2" version="$3"
+        local jar="${artifact}-${version}.jar"
+        if [[ -f "${SPARK_HOME}/jars/${jar}" ]]; then
+            return 0
+        fi
+
+        echo "  - ${jar} 다운로드..."
+        wget --timeout=30 --tries=2 -O "${TMP_DIR}/${jar}" \
+            "${MAVEN_REPO_URL%/}/${group_path}/${artifact}/${version}/${jar}"
+        install -m 0644 -o hadoop -g hadoop "${TMP_DIR}/${jar}" "${SPARK_HOME}/jars/"
+    }
+
+    install_maven_jar org/apache/spark "spark-sql-kafka-0-10_${SPARK_SCALA_VERSION}" "${SPARK_VERSION}"
+    install_maven_jar org/apache/spark "spark-token-provider-kafka-0-10_${SPARK_SCALA_VERSION}" "${SPARK_VERSION}"
+    install_maven_jar org/apache/kafka kafka-clients "${KAFKA_CLIENTS_VERSION}"
+    install_maven_jar org/apache/commons commons-pool2 "${COMMONS_POOL2_VERSION}"
+fi
 
 # 3. 환경변수 설정 (/etc/profile.d/spark.sh 및 /home/hadoop/.bashrc)
 echo "[3/5] 환경변수 설정 (/etc/profile.d/spark.sh)..."

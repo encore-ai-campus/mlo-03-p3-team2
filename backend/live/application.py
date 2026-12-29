@@ -16,6 +16,7 @@ from live.chat.router import router as chat_router
 from live.config import DeploymentColor, Settings
 from live.db import Database
 from live.errors import register_error_handlers
+from live.media.router import router as media_router
 from live.studio.router import router as studio_router
 
 logger = logging.getLogger("uvicorn.error")
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.include_router(router, prefix="/api/live")
     for router in (legacy_router, chat_router, studio_router):
         app.include_router(router, prefix="/api", include_in_schema=False)
+    app.include_router(media_router)
     if settings.crawler_api_enabled:
         url = settings.get_database_url()
         if url.get_backend_name() != "sqlite" and url.database != "enshora_live":

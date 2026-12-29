@@ -24,7 +24,7 @@
 | 노드 (IP 끝자리) | 담당 | 확인 방식 | 스토리지 | 비고 |
 |---|---|---|---|---|
 | `.8` | 경호 | 직접 실측 | 512 GB NVMe SSD | 데이터/인프라 핵심 VM 호스트 |
-| `.20` | 세훈 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
+| `.20` | 세훈 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 · `mediamtx-01` VM 호스트 |
 | `.14` | 자연 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
 | `.21` | 희정 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
 
@@ -105,7 +105,7 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로 이관했습니다.
+> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 서비스 / 역할 | 포트 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|---|
@@ -119,7 +119,8 @@
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `9200` | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트 · 검증용 MariaDB | `3306` | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `27017` | `.161` | 1 vCPU / 2 GB |
-| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP (Live API · 녹화 업로더 배치 예정) | `8889/TCP` | `.163` | 1 vCPU / 4 GB |
+| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP (녹화 업로더 배치 예정) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
+| `〃` | `〃` | Live API (`live`) | `8000` | `〃` | `〃` |
 | `〃` | `〃` | MediaMTX WebRTC 미디어 스트림 | `8189/UDP` | `〃` | `〃` |
 | `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |
 | `〃` | `〃` | Kafbat UI | `8080` | `〃` | `〃` |
@@ -140,7 +141,7 @@
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
 
-- **계획** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)는 `mediamtx-01`(`.173`)에서 Live API·MediaMTX·녹화 업로더를 분리 실행합니다. 현재 MediaMTX만 설치했습니다.
+- **Live 배치** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)에 따라 `mediamtx-01`(`.173`)에서 Live API와 MediaMTX를 분리 실행합니다. 녹화 업로더는 아직 배치하지 않았습니다.
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))

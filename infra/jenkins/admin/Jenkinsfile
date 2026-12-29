@@ -79,24 +79,28 @@ pipeline {
                         echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
                     } else if (!deployTags) {
                         echo "admin 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
-                    } else {
-                        def message = sh(
-                            returnStdout: true, script: 'git log -1 --format=%s%n%b HEAD'
-                        ).trim().readLines()
-                        def subject = message[0] ?: ''
-                        def isMerge = subject.startsWith('Merge pull request #')
-                        def pr = deployTags.collect { it.split('/')[2] }.find { number ->
-                            isMerge ? subject.startsWith("Merge pull request #${number} from ") :
-                                subject.endsWith(" (#${number})")
-                        }
-                        if (pr) {
-                            def title = isMerge ? message.drop(1).find { it.trim() } :
-                                subject.substring(0, subject.lastIndexOf(' (#'))
-                            if (title) {
-                                currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}"
-                            }
-                        }
                     }
+
+                    // PR 표시는 배포 라벨과 관계없이 현재 커밋의 태그로 결정한다.
+                    def metadata = sh(
+                        returnStdout: true, script: 'git log -1 --format=%h%n%s%n%b HEAD'
+                    ).trim().readLines()
+                    def subject = metadata.size() > 1 ? metadata[1] : ''
+                    def isMerge = subject.startsWith('Merge pull request #')
+                    def pr = tags.readLines().findAll {
+                        it ==~ 'jenkins/merge/[0-9]+/[^/]+'
+                    }.collect { it.split('/')[2] }.find { number ->
+                        isMerge ? subject.startsWith("Merge pull request #${number} from ") :
+                            subject.endsWith(" (#${number})")
+                    }
+                    def label = "커밋 ${metadata[0]}"
+                    if (pr) {
+                        def title = isMerge ? metadata.drop(2).find { it.trim() } :
+                            subject.substring(0, subject.lastIndexOf(' (#'))
+                        label = title ? "PR #${pr} ${title}" : "PR #${pr}"
+                    }
+                    def suffix = env.SHOULD_DEPLOY == 'true' ? '' : ' · 배포 생략'
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} · ${label}${suffix}"
                 }
             }
         }

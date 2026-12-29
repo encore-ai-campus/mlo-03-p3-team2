@@ -72,6 +72,11 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
 @pytest.mark.usefixtures("admin")
 def test_create(client: TestClient) -> None:
     payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
+    response = client.get(f"{BASE}/options")
+    assert response.status_code == 200
+    options = response.json()
+    assert payload["channel_id"] in {row["id"] for row in options["channels"]}
+    assert payload["category_id"] in {row["id"] for row in options["categories"]}
     for field in payload:
         assert (
             client.post(

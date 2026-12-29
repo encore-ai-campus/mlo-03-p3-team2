@@ -34,18 +34,14 @@ test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내�
   assert.deepEqual(await createBroadcast(payload, 'test-admin'), { route_key: 'broadcast-test' })
 })
 
-test('방송 생성 폼 선택지는 User 채널·카테고리 API에서 읽는다', async (t) => {
-  const replies = [
-    ['/api/channels', [{ id: 2, name: 'CJ더마켓' }]],
-    ['/api/categories', [{ id: 1, name: '푸드' }]],
-  ]
+test('방송 생성 폼 선택지는 Live 채널·카테고리 API에서 읽는다', async (t) => {
+  const options = {
+    channels: [{ id: 2, name: 'CJ' }],
+    categories: [{ id: 1, name: 'Food' }],
+  }
   t.mock.method(globalThis, 'fetch', async (url) => {
-    const [expectedUrl, body] = replies.shift()
-    assert.equal(url, expectedUrl)
-    return Response.json(body)
+    assert.equal(url, '/api/live/broadcasts/options')
+    return Response.json(options)
   })
-  assert.deepEqual(await fetchBroadcastOptions(), {
-    channels: [{ id: 2, name: 'CJ더마켓' }],
-    categories: [{ id: 1, name: '푸드' }],
-  })
+  assert.deepEqual(await fetchBroadcastOptions(), options)
 })

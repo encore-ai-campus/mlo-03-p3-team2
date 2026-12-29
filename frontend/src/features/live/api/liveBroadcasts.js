@@ -25,3 +25,10 @@ export function toggleBroadcastLike(routeKey, token) {
     headers: { Authorization: `Bearer ${token}` },
   })
 }
+
+export function fetchBroadcastLikes(routeKey, token, signal) {
+  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  })
+}

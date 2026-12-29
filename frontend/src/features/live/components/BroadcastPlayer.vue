@@ -130,7 +130,7 @@ const notice = computed(() => {
   return item.notice ? { label: '공지', text: item.notice } : null
 })
 
-const { likes, hearts, like: addLike, removeHeart } = useLikes(item)
+const { likes, isLiked, hearts, like: addLike, removeHeart } = useLikes(item)
 const likeButton = useTemplateRef('likeButton')
 function like() {
   addLike()
@@ -314,12 +314,14 @@ useEventListener(() => document, 'keydown', (event) => {
           <button
             ref="likeButton"
             class="act act--like"
+            :class="{ 'is-liked': isLiked }"
+            :aria-pressed="isLiked"
             type="button"
             aria-label="좋아요"
             @click="like"
           >
             <span class="act__icon"><AppIcon name="heart" boxed /></span>
-            <span>{{ formatCompact(likes) }}</span>
+            <span v-if="likes !== null">{{ likes }}</span>
           </button>
         </div>
         <div class="hearts" aria-hidden="true">

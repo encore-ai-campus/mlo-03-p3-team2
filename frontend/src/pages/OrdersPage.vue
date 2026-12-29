@@ -13,6 +13,11 @@ const STATUS_LABELS = {
   cancelled: '주문 취소',
   refunded: '환불 완료',
 }
+const ORDER_EVENT = {
+  paid: { label: '결제 시각', field: 'paid_at' },
+  cancelled: { label: '취소 시각', field: 'cancelled_at' },
+  refunded: { label: '환불 시각', field: 'refunded_at' },
+}
 const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
 const loginRoute = { path: '/login', query: { returnTo: '/orders' } }
 const router = useRouter()
@@ -24,7 +29,16 @@ const attempt = ref(0)
 function formatOrderDate(value) {
   // User DB 연결은 UTC를 사용한다. 오프셋이 없는 주문 시각도 UTC로 읽는다.
   const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`
-  return dateFormat.format(new Date(timestamp))
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime()) ? null : dateFormat.format(date)
+}
+
+function orderEvent(order) {
+  const event = ORDER_EVENT[order.status]
+  const timestamp = order[event?.field]
+  if (!timestamp) return null
+  const formatted = formatOrderDate(timestamp)
+  return formatted ? { ...event, timestamp, formatted } : null
 }
 
 watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
@@ -51,7 +65,7 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
       return
     }
     if (!result.ok || !Array.isArray(result.data)) throw new Error()
-    orders.value = result.data
+    orders.value = result.data.map((order) => ({ ...order, event: orderEvent(order) }))
     status.value = 'ready'
   } catch {
     if (!controller.signal.aborted) status.value = 'error'
@@ -77,7 +91,11 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
       <header>
         <h2>주문번호 {{ order.order_number }}</h2>
         <p>{{ STATUS_LABELS[order.status] ?? order.status }} · {{ formatNumber(order.total_amount) }}원</p>
-        <time :datetime="order.created_at">{{ formatOrderDate(order.created_at) }}</time>
+        <p>주문 시각 <time :datetime="order.created_at">{{ formatOrderDate(order.created_at) }}</time></p>
+        <p v-if="order.event">
+          {{ order.event.label }}
+          <time :datetime="order.event.timestamp">{{ order.event.formatted }}</time>
+        </p>
       </header>
       <ul>
         <li v-for="item in order.items" :key="item.product_id">

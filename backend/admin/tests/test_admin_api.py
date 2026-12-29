@@ -428,6 +428,56 @@ def test_worker_commits_projection_before_replayed_kafka_offset(
     assert offset == 99
 
 
+def test_worker_converts_numeric_updated_at_for_like_cud(client: TestClient) -> None:
+    initial = realtime_metrics(client)
+    topic = "enshora.live.like.v1"
+    first = {
+        "op": "c",
+        "before": None,
+        "after": {
+            "id": 900003,
+            "broadcast_id": 1,
+            "user_id": 900003,
+            "tap_count": 1,
+            "updated_at": 1_000_000,
+        },
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 20, first))
+
+    with client.app.state.database.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT tap_count, updated_at, is_deleted FROM admin_realtime_likes "
+                "WHERE broadcast_id = 1 AND user_id = 900003"
+            )
+        ).one()
+    assert tuple(row) == (1, "1970-01-01T00:00:01", 0)
+
+    updated = {
+        "op": "u",
+        "before": first["after"],
+        "after": first["after"] | {"tap_count": 3, "updated_at": 2_000_000},
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 21, updated))
+
+    deleted = {
+        "op": "d",
+        "before": updated["after"] | {"updated_at": 3_000_000},
+        "after": None,
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 22, deleted))
+
+    with client.app.state.database.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT tap_count, updated_at, is_deleted FROM admin_realtime_likes "
+                "WHERE broadcast_id = 1 AND user_id = 900003"
+            )
+        ).one()
+    assert tuple(row) == (3, "1970-01-01T00:00:02", 1)
+    assert realtime_metrics(client)["like_count"] == initial["like_count"]
+
+
 def test_health_and_missing_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
     with TestClient(

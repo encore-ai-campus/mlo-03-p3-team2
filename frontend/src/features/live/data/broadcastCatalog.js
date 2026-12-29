@@ -55,6 +55,7 @@ function normalizeLive(item) {
     isLoop,
     loopVideo: isLoop ? item.video_url : null,
     isStudio: Boolean(!isLoop && item.started_at && !item.ended_at),
+    isEnded: Boolean(item.ended_at),
     video: isLoop ? null : item.video_url,
     channel: {
       id: item.channel?.id, name: item.channel?.name || 'Enshora',

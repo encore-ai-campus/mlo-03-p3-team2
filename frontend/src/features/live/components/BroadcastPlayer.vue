@@ -67,8 +67,9 @@ function go(delta) {
 // 채팅은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
 const stream = useTemplateRef('stream')
+const isOnAir = item.isStudio || item.isLoop
 const viewer = ref({
-  status: item.isStudio || item.isLoop ? '방송 연결 중' : '방송 종료',
+  status: isOnAir ? '방송 연결 중' : item.isEnded ? '방송 종료' : '방송 대기 중',
   isLive: false,
   isMuted: playerSound.isMuted,
 })

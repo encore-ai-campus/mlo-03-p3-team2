@@ -13,7 +13,6 @@ router = APIRouter(prefix="/api/internal", include_in_schema=False)
 
 class BroadcastInfo(BaseModel):
     broadcast_id: int
-    channel_id: int
     thumbnail_url: str | None
     product_ids: list[int]
 
@@ -36,7 +35,6 @@ def read_broadcast(
 ) -> dict:
     sql = """
         SELECT   id AS broadcast_id
-               , channel_id
                , thumbnail_url
         FROM     broadcasts
     """
@@ -96,7 +94,7 @@ def broadcast(
 def link_products(batch: LinkBatch, conn: Conn) -> list[ProductLink]:
     if len(set(batch.product_ids)) != len(batch.product_ids):
         raise AppError(422, "VALIDATION_ERROR", "상품 ID는 중복될 수 없습니다.")
-    info = read_broadcast(conn, batch.broadcast_id, None, lock=True)
+    read_broadcast(conn, batch.broadcast_id, None, lock=True)
     links = read_links(conn, batch.broadcast_id)
     new_ids = [
         product_id for product_id in batch.product_ids if product_id not in links
@@ -104,16 +102,12 @@ def link_products(batch: LinkBatch, conn: Conn) -> list[ProductLink]:
     if new_ids:
         query = text("""
             SELECT   id
-                   , channel_id
                    , is_deleted
             FROM     product_catalog
             WHERE    id IN :ids
         """).bindparams(bindparam("ids", expanding=True))
         products = conn.execute(query, {"ids": new_ids}).all()
-        if any(
-            is_deleted or channel_id != info["channel_id"]
-            for _, channel_id, is_deleted in products
-        ):
+        if any(is_deleted for _, is_deleted in products):
             raise AppError(
                 409, "PRODUCT_NOT_LINKABLE", "방송에 연결할 수 없는 상품입니다."
             )

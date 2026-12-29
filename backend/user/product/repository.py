@@ -96,7 +96,6 @@ def save(
         product_id = conn.execute(
             text("""
                 INSERT INTO products (product_key
-                                    , channel_id
                                     , name
                                     , image_url
                                     , list_price
@@ -105,7 +104,6 @@ def save(
                                     , is_free_shipping
                                      )
                 VALUES      (:product_key
-                           , :channel_id
                            , :name
                            , :image_url
                            , :list_price
@@ -121,7 +119,6 @@ def save(
             text("""
                 UPDATE   products
                 SET      product_key      = :product_key
-                       , channel_id       = COALESCE(:channel_id, channel_id)
                        , name             = :name
                        , image_url        = :image_url
                        , list_price       = :list_price

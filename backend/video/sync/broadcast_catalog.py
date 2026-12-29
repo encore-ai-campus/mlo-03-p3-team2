@@ -54,7 +54,6 @@ def apply_broadcast_event(
             route_key=row["route_key"],
             title=row["title"],
             broadcast_type=row.get("broadcast_type", "live"),
-            channel_id=row.get("channel_id"),
             category_id=row.get("category_id"),
             started_at=_timestamp(row.get("started_at")),
             ended_at=_timestamp(row.get("ended_at")),
@@ -63,7 +62,6 @@ def apply_broadcast_event(
                , route_key        = :route_key
                , title            = :title
                , broadcast_type   = :broadcast_type
-               , channel_id       = :channel_id
                , category_id      = :category_id
                , started_at       = :started_at
                , ended_at         = :ended_at"""

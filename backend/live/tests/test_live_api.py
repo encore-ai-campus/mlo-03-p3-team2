@@ -32,7 +32,8 @@ def test_broadcasts(client: TestClient) -> None:
     assert card["tags"] == ["산지직송", "한정수량"]
     detail = client.get(BASE + "/102").json()
     assert detail["products"][0] == card["representative_product"]
-    assert detail["channel"]["follower_count"] == 0
+    for item in (card, detail, detail["products"][0]):
+        assert not {"channel", "channel_id"} & item.keys()
     assert client.get(BASE + "/missing").status_code == 404
 
 
@@ -58,7 +59,7 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
         ("PATCH", STUDIO + "/sessions/1"),
         ("POST", STUDIO + "/sessions/1/end"),
     ]
-    payload = {"title": "신규 방송", "channel_id": 1, "category_id": 2, "body": "공지"}
+    payload = {"title": "신규 방송", "category_id": 2, "body": "공지"}
 
     def statuses() -> set[int]:
         return {client.request(m, url, json=payload).status_code for m, url in calls}
@@ -74,35 +75,21 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
 
 
 @pytest.mark.usefixtures("admin")
-@pytest.mark.parametrize("extra", [{}, {"channel_id": None}])
-def test_create_without_channel(client: TestClient, extra: dict) -> None:
-    payload = {"title": "채널 없는 방송", "category_id": 2}
-    response = client.post(BASE, json=payload | extra)
-    assert response.status_code == 201
-    data = response.json()
-    assert data["channel_id"] is None and data["channel"] is None
-    assert data == client.get(f"{BASE}/{data['route_key']}").json()
-    items = client.get(BASE).json()["items"]
-    assert data["id"] in {row["id"] for row in items}
-    assert client.post(BASE, json=payload | {"category_id": 999}).status_code == 409
-
-
-@pytest.mark.usefixtures("admin")
 def test_create(client: TestClient) -> None:
-    payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
+    payload = {"title": " 신규 방송 ", "category_id": 2}
     response = client.get(f"{BASE}/options")
     assert response.status_code == 200
     options = response.json()
-    assert payload["channel_id"] in {row["id"] for row in options["channels"]}
+    assert options.keys() == {"categories"}
     assert payload["category_id"] in {row["id"] for row in options["categories"]}
-    for field in ("title", "category_id"):
+    for field in payload:
         assert (
             client.post(
                 BASE, json={k: v for k, v in payload.items() if k != field}
             ).status_code
             == 422
         )
-    assert client.post(BASE, json={**payload, "channel_id": 99999}).status_code == 409
+    assert client.post(BASE, json={**payload, "category_id": 99999}).status_code == 409
     response = client.post(BASE, json=payload)
     assert response.status_code == 201
     data = response.json()
@@ -285,7 +272,7 @@ def test_studio(client: TestClient) -> None:
 
 
 def new_broadcast(client: TestClient) -> str:
-    payload = {"title": "송출 시험", "channel_id": 1, "category_id": 2}
+    payload = {"title": "송출 시험", "category_id": 2}
     return client.post(BASE, json=payload).json()["route_key"]
 
 

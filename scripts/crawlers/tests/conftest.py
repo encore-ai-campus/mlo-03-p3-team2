@@ -17,7 +17,6 @@ def database() -> Iterator[Database]:
             CREATE TABLE broadcasts (
                 id INTEGER PRIMARY KEY,
                 route_key TEXT UNIQUE,
-                channel_id INTEGER NOT NULL,
                 thumbnail_url TEXT
             )
         """)
@@ -27,7 +26,6 @@ def database() -> Iterator[Database]:
             CREATE TABLE products (
                 id INTEGER PRIMARY KEY,
                 product_key TEXT UNIQUE,
-                channel_id INTEGER NOT NULL,
                 name TEXT NOT NULL,
                 list_price INTEGER NOT NULL,
                 image_url TEXT
@@ -49,10 +47,10 @@ def database() -> Iterator[Database]:
         conn.execute(
             text("""
             INSERT INTO broadcasts VALUES
-                (1, 'KURLY_907_VEGETABLE', 11, 'https://image.test/1'),
-                (2, 'KURLY_908_FRUIT_GRAIN', 12, NULL),
-                (17, 'CJ_RICE', 13, 'https://image.test/17'),
-                (37, 'OASIS_53_HMR', 14, 'https://image.test/37')
+                (1, 'KURLY_907_VEGETABLE', 'https://image.test/1'),
+                (2, 'KURLY_908_FRUIT_GRAIN', NULL),
+                (17, 'CJ_RICE', 'https://image.test/17'),
+                (37, 'OASIS_53_HMR', 'https://image.test/37')
         """)
         )
     try:

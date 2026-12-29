@@ -14,7 +14,6 @@ def clips(
     after_id: Cursor = 0,
     limit: Limit = 20,
     category_id: int | None = None,
-    channel_id: int | None = None,
     q: Keyword | None = None,
     shuffle: bool = Query(default=False),
     live_first_limit: int = Query(default=3, ge=0, le=10),
@@ -25,10 +24,9 @@ def clips(
         after_id,
         limit,
         category_id,
-        channel_id,
         q,
-        shuffle,
-        live_first_limit,
+        shuffle=shuffle,
+        live_first_limit=live_first_limit,
     )
 
 
@@ -43,12 +41,9 @@ def replays(
     after_id: Cursor = 0,
     limit: Limit = 20,
     category_id: int | None = None,
-    channel_id: int | None = None,
     q: Keyword | None = None,
 ) -> dict:
-    return repository.assets(
-        conn, "replay", after_id, limit, category_id, channel_id, q
-    )
+    return repository.assets(conn, "replay", after_id, limit, category_id, q)
 
 
 @router.get("/replays/{route_key}", response_model=Asset)

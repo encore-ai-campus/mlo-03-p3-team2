@@ -1,7 +1,5 @@
 from sqlalchemy import Connection, text
 
-from user.errors import AppError
-
 
 def categories(conn: Connection) -> list[dict]:
     sql = """
@@ -22,42 +20,3 @@ def keywords(conn: Connection) -> list[dict]:
                , id
         """
     return [dict(row) for row in conn.execute(text(sql)).mappings()]
-
-
-def channel(conn: Connection, channel_id: int) -> dict:
-    row = (
-        conn.execute(text("SELECT * FROM channels WHERE id = :id"), {"id": channel_id})
-        .mappings()
-        .first()
-    )
-    if row is None:
-        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
-    result = dict(row)
-    result["follower_count"] = conn.execute(
-        text("SELECT COUNT(*) FROM channel_follows WHERE channel_id = :id"),
-        {"id": channel_id},
-    ).scalar()
-    return result
-
-
-def set_follow(
-    conn: Connection, channel_id: int, user_id: int, is_following: bool
-) -> dict:
-    if is_following:
-        sql = """
-            INSERT INTO channel_follows (channel_id
-                                       , user_id
-                                        )
-            VALUES      (:channel
-                       , :user
-                        )
-            ON DUPLICATE KEY UPDATE user_id = :user
-        """
-    else:
-        sql = """
-            DELETE FROM channel_follows
-            WHERE       channel_id = :channel
-            AND         user_id    = :user
-        """
-    conn.execute(text(sql), {"channel": channel_id, "user": user_id})
-    return channel(conn, channel_id)

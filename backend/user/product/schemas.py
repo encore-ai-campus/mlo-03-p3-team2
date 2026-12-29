@@ -6,7 +6,6 @@ from user.db import calc_sale_price
 class ProductInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     product_key: str = Field(min_length=1, max_length=50)
-    channel_id: int | None = Field(default=None, gt=0)
     name: str = Field(min_length=1, max_length=200)
     image_url: str | None = Field(default=None, max_length=2048)
     list_price: int = Field(ge=0, le=4294967295)
@@ -17,7 +16,6 @@ class ProductInput(BaseModel):
 
 class Product(ProductInput):
     id: int
-    channel_id: int | None = Field(gt=0)
 
     @computed_field
     @property

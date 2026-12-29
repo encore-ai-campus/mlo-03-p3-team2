@@ -65,8 +65,6 @@ def apply_list_event(conn: Connection, event: RealtimeEvent) -> None:
         key: date_value(row[key]) if key in DATE_FIELDS else row[key]
         for key in FIELDS[target]
     }
-    if target in (PRODUCT, BROADCAST):
-        record["channel_id"] = row.get("channel_id")
     conn.execute(
         text(
             "INSERT INTO admin_list_entries (entity_type, entity_id, payload) "

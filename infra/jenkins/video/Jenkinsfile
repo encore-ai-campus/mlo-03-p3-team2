@@ -16,10 +16,11 @@ pipeline {
         HAPROXY_SSH = 'mlo-02-haproxy'
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-video-env'
-        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD KAFKA_BOOTSTRAP_SERVERS'
         SERVICE_DIR = 'video'
         APP_ROOT = '/srv/fastapi-video'
         SERVICE_NAME = 'enshora-video.service'
+        SYNC_SERVICE_NAME = 'enshora-video-broadcast-sync.service'
         PYTHON_BIN = '/usr/bin/python3.14'
         LOCAL_HEALTH_URL = 'http://127.0.0.1:8200/health'
     }
@@ -148,14 +149,14 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
                             verbose: true,
                             transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env',
+                                sourceFiles: 'release.tar,.env,infra/jenkins/video/enshora-video-broadcast-sync.service',
                                 remoteDirectory: "video-${env.BUILD_NUMBER}",
                                 flatten: true,
                                 execTimeout: 1200000,
                                 execCommand: """set -eu
 cd
 cd "video-${env.BUILD_NUMBER}"
-trap 'rm -f -- release.tar .env; cd; rmdir -- "video-${env.BUILD_NUMBER}"' EXIT
+trap 'rm -f -- release.tar .env enshora-video-broadcast-sync.service; cd; rmdir -- "video-${env.BUILD_NUMBER}"' EXIT
 release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
@@ -179,6 +180,9 @@ install -d -o "\$user" -m 0755 "\$release/.venv"
     chown -hR root:root .venv
 )
 
+install -o root -g root -m 0644 enshora-video-broadcast-sync.service /etc/systemd/system/${env.SYNC_SERVICE_NAME}
+systemctl daemon-reload
+
 ln -s "\$release" "\$release.next"
 mv -Tf "\$release.next" ${env.APP_ROOT}/current
 systemctl restart ${env.SERVICE_NAME}
@@ -200,6 +204,10 @@ data = json.load(response)
 if not isinstance(data.get("items"), list):
     sys.exit("/api/video/clips?limit=1 응답의 items가 JSON 배열이 아닙니다.")
 '
+systemctl enable ${env.SYNC_SERVICE_NAME}
+systemctl restart ${env.SYNC_SERVICE_NAME}
+sleep 2
+systemctl is-active --quiet ${env.SYNC_SERVICE_NAME}
 """
                             )]
                         )])

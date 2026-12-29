@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from './console.js'
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchProductChannels, fetchRecentChat, saveNotice } from './console.js'
 
 test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
   const items = [{ route_key: 'clip-1' }]
@@ -79,6 +79,14 @@ test('상품 등록 요청에 관리자 토큰을 보내고 인증 실패를 표
     return Response.json({}, { status: 401 })
   })
   await assert.rejects(createProduct(product, 'test-admin'), /관리자 계정/)
+})
+
+test('상품 등록 채널은 User API에서 읽는다', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, '/api/channels')
+    return Response.json([{ id: 1, name: '채널' }])
+  })
+  assert.deepEqual(await fetchProductChannels(), [{ id: 1, name: '채널' }])
 })
 
 test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내고 route_key를 반환한다', async (t) => {

@@ -52,6 +52,12 @@ export async function fetchAdminVideos(kind, { afterId = 0, limit = 50, q = '' }
   return { items: data.items, next_after_id: data.next_after_id ?? null }
 }
 
+export async function fetchProductChannels(signal) {
+  const { ok, data } = await requestJson('/channels', { signal })
+  if (!ok || !Array.isArray(data)) throw new Error('상품 등록 채널을 불러오지 못했어요.')
+  return data
+}
+
 export async function fetchBroadcastList(type, signal) {
   const params = new URLSearchParams({ type, limit: '100', offset: '0' })
   const { ok, data } = await requestJson(`/live/broadcasts?${params}`, { signal })

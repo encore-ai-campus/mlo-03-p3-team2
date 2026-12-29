@@ -25,7 +25,7 @@
 | 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 통계·모니터링 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 집계 v2 배포 확인 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 방송 녹화·다시보기 연동 |
-| 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
+| 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 관리자 방송 목록·상세·채팅·생성은 Live API 연동 코드가 있고, 실제 환경 요청은 별도 검증 대기 | `구현` · 환경 검증 대기 | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | User 전용 스키마와 Live 전용 스키마 구현 | `구현` · User 운영 전환 대기 | DB별 계정과 CDC 소스 적용 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 시청자 수 집계, 녹화 |

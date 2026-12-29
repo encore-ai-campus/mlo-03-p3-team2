@@ -417,7 +417,6 @@ def admin_headers(
 def test_product_write_requires_admin(
     client: TestClient, admin_headers: dict[str, str]
 ) -> None:
-    assert client.get("/api/channels").json()[0]["id"] > 0
     for method, path in (("POST", "/api/products"), ("PUT", "/api/products/1")):
         assert client.request(method, path, json=product_payload()).status_code == 401
         result = client.request(

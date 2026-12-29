@@ -24,19 +24,6 @@ def keywords(conn: Connection) -> list[dict]:
     return [dict(row) for row in conn.execute(text(sql)).mappings()]
 
 
-def channels(conn: Connection) -> list[dict]:
-    sql = """
-        SELECT   id
-               , name
-               , avatar_emoji
-               , avatar_url
-        FROM     channels
-        ORDER BY name
-               , id
-        """
-    return [dict(row) for row in conn.execute(text(sql)).mappings()]
-
-
 def channel(conn: Connection, channel_id: int) -> dict:
     row = (
         conn.execute(text("SELECT * FROM channels WHERE id = :id"), {"id": channel_id})

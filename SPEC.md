@@ -56,7 +56,7 @@
 | 도메인 | 라우터 파일 | 구현된 엔드포인트 |
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
-| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
+| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
 
@@ -93,7 +93,7 @@
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
 - `frontend/src/features/*/api/`에는 과거 `v1` 기준 경로·응답 형식이나 브라우저 로컬 상태·데모 폴백이 남아 있는 화면이 섞여 있습니다.
-- 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, channel_id, category_id}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 환경에서 방송 생성과 상세 이동은 별도 확인이 필요합니다.
+- 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, category_id}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 환경에서 방송 생성과 상세 이동은 별도 확인이 필요합니다.
 - 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4절의 `backend/user/` 실제 엔드포인트(및 향후 `admin`·`video`·`live` 서비스)**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고, `docs/changes/`에 계약을 정리한 뒤 수정합니다.
 - 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.
 

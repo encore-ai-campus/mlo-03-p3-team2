@@ -23,8 +23,8 @@
 
 | 노드 (IP 끝자리) | 담당 | 확인 방식 | 스토리지 | 비고 |
 |---|---|---|---|---|
-| `.8` | 경호 | 직접 실측 | 512 GB NVMe SSD | 데이터/인프라 핵심 VM 호스트 |
-| `.20` | 세훈 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 · `mediamtx-01` VM 호스트 |
+| `.8` | 경호 | 직접 실측 | 512 GB NVMe SSD | 데이터 워커(`worker-01~03`) · 검증 DB(`testdb-01`) VM 호스트 |
+| `.20` | 세훈 | 동일 모델 기준 | 512 GB NVMe SSD | `mediamtx-01` · `gw-01` · `master-01` VM 호스트 |
 | `.14` | 자연 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
 | `.21` | 희정 | 동일 모델 기준 | 512 GB NVMe SSD | 개발·테스트 노드 |
 
@@ -109,7 +109,7 @@
 
 > 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 고해상도 이미지: [system-architecture.png](images/system-architecture.png)
 
-> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로 이관했습니다.
+> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 서비스 / 역할 | 포트 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|---|
@@ -129,9 +129,9 @@
 | `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |
 | `〃` | `〃` | Kafbat UI | `8080` | `〃` | `〃` |
 | `〃` | `〃` | Debezium Connect (Mongo / ES Sink) | `8083` | `〃` | `〃` |
-| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`) | — | `.8` | 2 vCPU / 2 GB |
+| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`) | — | `.20` | 2 vCPU / 2 GB |
 | `〃` | `〃` | Hive Standalone Metastore 4.1.0 (`db-01` `.169:3306` 연동) | `9083` | `〃` | `〃` |
-| `.182` | `master-01` | Hadoop HDFS NameNode (RPC / Web UI) | `9000`, `9870` | `.8` | 2 vCPU / 4 GB |
+| `.182` | `master-01` | Hadoop HDFS NameNode (RPC / Web UI) | `9000`, `9870` | `.20` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN ResourceManager (Web UI) | `8088` | `〃` | `〃` |
 | `〃` | `〃` | Spark History Server | `18080` | `〃` | `〃` |
 | `〃` | `〃` | Apache ZooKeeper 3.9.7 (Standalone) | `2181` | `〃` | `〃` |

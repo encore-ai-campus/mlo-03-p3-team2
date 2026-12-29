@@ -71,7 +71,7 @@
 - `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를 알리고, `{body}` 저장 후 같은 방송에 `message` 이벤트를 전송합니다. 단일 워커 기준입니다.
-- Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 실제 영상 연결은 후속 작업입니다.
+- Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 송출 시작 API는 방송의 송출 세션을 만듭니다. 이미 송출을 시작한 방송이면 새로 만들지 않고 기존 세션을 이어서 사용합니다. 영상이 들어오면 세션 상태가 `publishing`으로 바뀌고, 송출을 종료한 방송은 다시 시작할 수 없어 409를 반환합니다. 실제 영상 연결은 후속 작업입니다.
 
 ### 4.2. Live 데이터 계약
 - [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 Live가 운영 쓰기를 담당합니다.

@@ -19,7 +19,7 @@
 ## 2. 내가 소유·발행하는 토픽 (Debezium CDC)
 
 FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋 → Debezium CDC**로 자동 발행합니다.
-크롤러의 내부 User API는 `enshora_user.products`에 커밋합니다. [User 커넥터 예시](../../backend/user/sync/connector.example.json)는 기존 토픽·키를 유지합니다. 운영 전환 때 기존 커넥터의 상품·주문·주문상품 발행 범위를 정리한 뒤 새 소스를 연결합니다.
+크롤러의 내부 User API는 `enshora_user.products`에 커밋합니다. 아래 `v1` 표는 현재 운영 계약입니다. 새 DB의 `v2` 연결은 아래 전환 절차를 따릅니다.
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
@@ -31,6 +31,20 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 - **`product_id`**: 같은 상품의 가격/재고 수정이 항상 같은 파티션에 들어가 **구버전 가격이 최신 가격을 덮어쓰는 사고**를 막습니다.
 - **`order_id`**: 각 토픽 내부에서 주문 단위로 순서가 지켜집니다(`order.v1`에서는 `pending` → `paid` → `cancelled` 순서, `order-item.v1`에서는 동일 주문 품목이 한 파티션에 모임). 단, **서로 다른 두 토픽(`order.v1` vs `order-item.v1`) 간 도착 순서는 보장되지 않으므로** 컨슈머(Admin·Spark)는 어느 쪽이 먼저 와도 처리할 수 있어야 합니다.
   - `order_items`는 테이블 PK가 아니라 **`order_id`를 키**로 쓰도록 Debezium `message.key.columns`를 지정합니다(예: `.*order_items:order_id` — 단일 `enshora`에서 `enshora_user`로 DB가 바뀌어도 키 컬럼은 동일하게 유지).
+
+### User 운영 전환 · v2 토픽과 커넥터
+
+| 토픽 | 원본 (`enshora_user`) | 키 | 파티션 | 보관 |
+| --- | --- | --- | ---: | --- |
+| `enshora.catalog.product.v2` | `products` | `id` | 2 | `compact`, 삭제표시 7일 |
+| `enshora.commerce.order.v2` | `orders` | `id` | 2 | `delete`, 7일 |
+| `enshora.commerce.order-item.v2` | `order_items` | `order_id` | 1 | `delete`, 7일 |
+
+- `bash infra/kafka/create-topics.sh user-v2`는 `kafka-01`에서 저장소 루트를 기준으로 RF 1의 세 토픽을 생성하는 명령입니다. 적용 후 파티션·보관 정책을 대조합니다.
+- [Debezium 소스](../../backend/user/sync/connector.example.json)는 `enshora_user`의 세 테이블만 읽고 키·스키마·삭제 이벤트를 유지합니다. 전용 테이블 0건과 복제 서버 ID 미사용을 확인한 뒤 `no_data`로 먼저 시작할 수 있습니다. 기존 발행을 비운 뒤 공용 소스의 `table.include.list`에서 `enshora.products`, `enshora.orders`, `enshora.order_items`만 제거합니다.
+- [Elasticsearch Sink](../../backend/user/sync/product-es-sink.example.json)는 새 상품 토픽을 동명 인덱스 `enshora.catalog.product.v2`에 씁니다. 검색 읽기 경로는 새 인덱스에서 상품 생성·수정·삭제 검증을 마친 뒤 전환합니다.
+- [MongoDB Sink](../../backend/user/sync/product-mongodb-sink.example.json)는 새 상품 토픽만 `enshora.products`에 씁니다. 기존 `enshora-products-mongodb-sink`의 쓰기 중지와 컬렉션 0건을 확인한 뒤 신규 Sink를 등록합니다.
+- 설정 예시의 `<…>` 값은 운영 등록 시 보안 저장소에서 주입합니다. 신규 Sink는 신규 토픽의 첫 이벤트를 쓰기 전에 시작해 파티션 할당을 확인합니다. Admin 주문·주문상품 소비와 Live 상품 소비는 [운영 전환 계획](../changes/007-msa-user-service/PLAN.md)에 따라 전환합니다.
 
 ---
 

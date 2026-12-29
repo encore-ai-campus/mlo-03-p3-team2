@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 역할: MariaDB 서버 설치 및 원격 접속/DB 초기화
+# 역할: MariaDB 설정
 # 선택 환경변수:
 #   DB_NAME     (기본: enshora)
 #   DB_USER     (예: team)
@@ -22,16 +22,11 @@ INIT_SCHEMA="${INIT_SCHEMA:-true}"
 SCHEMA_SQL="${SCHEMA_SQL:-/tmp/vm-bootstrap/001_schema.sql}"
 
 echo "============================================================"
-echo "  [역할: db] MariaDB 설치 및 원격 접속 설정 (DB=${DB_NAME})"
+echo "  [역할: db] MariaDB 설정 - DB=${DB_NAME}"
 echo "============================================================"
 
-# 1. MariaDB 설치
-echo "[1/3] mariadb-server 설치..."
-apt-get update
-apt-get install -y mariadb-server
-
-# 2. 외부 접속 허용 (bind-address = 0.0.0.0)
-echo "[2/3] bind-address = 0.0.0.0 설정..."
+# 1. 외부 접속 허용 (bind-address = 0.0.0.0)
+echo "[1/2] bind-address = 0.0.0.0 설정..."
 CONF_FILE="/etc/mysql/mariadb.conf.d/50-server.cnf"
 if grep -qE '^[[:space:]]*bind-address' "${CONF_FILE}"; then
     sed -i -E 's|^[[:space:]]*bind-address.*|bind-address            = 0.0.0.0|' "${CONF_FILE}"
@@ -39,11 +34,11 @@ else
     echo "bind-address            = 0.0.0.0" >> "${CONF_FILE}"
 fi
 
-systemctl enable --now mariadb
+systemctl enable mariadb
 systemctl restart mariadb
 
-# 3. 데이터베이스 및 계정 생성
-echo "[3/3] 데이터베이스(${DB_NAME}) 생성..."
+# 2. 데이터베이스 및 계정 생성
+echo "[2/2] 데이터베이스(${DB_NAME}) 생성..."
 mariadb -e "CREATE DATABASE IF NOT EXISTS \`${DB_NAME}\` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 
 if [ -n "${DB_USER}" ] && [ -n "${DB_PASSWORD}" ]; then
@@ -72,4 +67,4 @@ if [ "${INIT_SCHEMA}" = "true" ] && [ -f "${SCHEMA_SQL}" ]; then
     fi
 fi
 
-echo "MariaDB 설치 완료: $(systemctl is-active mariadb)"
+echo "MariaDB 설정 완료: $(systemctl is-active mariadb)"

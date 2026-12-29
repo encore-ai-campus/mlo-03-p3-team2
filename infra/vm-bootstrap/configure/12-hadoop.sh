@@ -47,8 +47,6 @@ HADOOP_HOME="/opt/hadoop"
 HADOOP_CONF_DIR="${HADOOP_HOME}/etc/hadoop"
 HADOOP_DATA_DIR="${HADOOP_DATA_DIR:-/data/hadoop}"
 HADOOP_VERSION="${HADOOP_VERSION:-3.4.3}"
-HADOOP_TGZ_URL="${HADOOP_TGZ_URL:-https://downloads.apache.org/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz}"
-HADOOP_FALLBACK_URL="https://archive.apache.org/dist/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz"
 
 HDFS_RPC_PORT="${HDFS_RPC_PORT:-9000}"
 HDFS_HTTP_PORT="${HDFS_HTTP_PORT:-9870}"
@@ -241,25 +239,9 @@ if [[ -n "${HADOOP_HOSTS:-}" ]]; then
     done
 fi
 
-# 2. Java 17 및 필수 패키지 설치
-echo "[2/7] openjdk-17-jdk 및 필수 패키지 설치..."
-if [[ ! -d "${JAVA_HOME_DIR}" ]] || ! command -v wget >/dev/null || ! command -v rsync >/dev/null || ! command -v sshd >/dev/null; then
-    apt-get -o DPkg::Lock::Timeout=120 update
-    apt-get -o DPkg::Lock::Timeout=120 install -y openjdk-17-jdk openssh-server openssh-client wget rsync
-fi
-
-if [[ ! -d "${JAVA_HOME_DIR}" ]]; then
-    echo "[오류] JAVA_HOME(${JAVA_HOME_DIR})을 찾을 수 없습니다."
-    exit 1
-fi
 systemctl enable --now ssh
 
-# 3. hadoop 사용자 생성 및 SSH 준비
-echo "[3/7] hadoop 사용자 및 SSH 설정..."
-if ! id -u hadoop >/dev/null 2>&1; then
-    useradd -m -s /bin/bash hadoop
-fi
-
+# hadoop 계정 및 SSH 설정
 if [[ -n "${HADOOP_USER_PASSWORD:-}" ]]; then
     printf 'hadoop:%s\n' "${HADOOP_USER_PASSWORD}" | chpasswd
 else
@@ -308,56 +290,7 @@ else
     fi
 fi
 
-# 4. Hadoop 다운로드 및 설치 (/opt/hadoop)
-echo "[4/7] Apache Hadoop ${HADOOP_VERSION} 설치 확인..."
-if [[ ! -x "${HADOOP_HOME}/bin/hdfs" ]] || [[ ! -f "${HADOOP_HOME}/share/hadoop/common/hadoop-common-${HADOOP_VERSION}.jar" ]]; then
-    TMP_DIR="$(mktemp -d)"
-    trap 'rm -rf "${TMP_DIR}"' EXIT
-    if ! wget --timeout=15 --tries=2 -qO "${TMP_DIR}/hadoop.tar.gz" "${HADOOP_TGZ_URL}"; then
-        echo "  - 공식 다운로드 서버 실패 — Apache 보관 서버에서 다시 다운로드합니다..."
-        wget --timeout=30 --tries=2 -qO "${TMP_DIR}/hadoop.tar.gz" "${HADOOP_FALLBACK_URL}"
-    fi
-    tar -xzf "${TMP_DIR}/hadoop.tar.gz" -C "${TMP_DIR}"
-    EXTRACTED_DIR="${TMP_DIR}/hadoop-${HADOOP_VERSION}"
-    [[ -x "${EXTRACTED_DIR}/bin/hdfs" ]]
-    if [[ -d "${HADOOP_HOME}" ]]; then
-        mv "${HADOOP_HOME}" "${HADOOP_HOME}.bak.$(date +%Y%m%d%H%M%S)"
-    fi
-    mv "${EXTRACTED_DIR}" "${HADOOP_HOME}"
-fi
-chown -R hadoop:hadoop "${HADOOP_HOME}"
-
-# 5. 환경변수 설정 (/etc/profile.d/hadoop.sh 및 /home/hadoop/.bashrc)
-echo "[5/7] 환경변수 설정 (/etc/profile.d/hadoop.sh)..."
-cat <<EOF > /etc/profile.d/hadoop.sh
-export JAVA_HOME=${JAVA_HOME_DIR}
-export HADOOP_HOME=${HADOOP_HOME}
-export HADOOP_INSTALL=\$HADOOP_HOME
-export HADOOP_CONF_DIR=\$HADOOP_HOME/etc/hadoop
-export HADOOP_COMMON_HOME=\$HADOOP_HOME
-export HADOOP_HDFS_HOME=\$HADOOP_HOME
-export HADOOP_YARN_HOME=\$HADOOP_HOME
-export HADOOP_MAPRED_HOME=\$HADOOP_HOME
-export PATH=\$PATH:\$HADOOP_HOME/bin:\$HADOOP_HOME/sbin
-EOF
-chmod 0644 /etc/profile.d/hadoop.sh
-
-BASHRC_LINE='[ -f /etc/profile.d/hadoop.sh ] && . /etc/profile.d/hadoop.sh'
-if ! grep -Fqx "${BASHRC_LINE}" /home/hadoop/.bashrc; then
-    printf '\n%s\n' "${BASHRC_LINE}" >> /home/hadoop/.bashrc
-    chown hadoop:hadoop /home/hadoop/.bashrc
-fi
-
-# 6. HDFS/YARN/MapReduce 설정 파일 및 데이터 디렉터리 구성
-echo "[6/7] 데이터 디렉터리 및 Hadoop 설정 파일 구성..."
-if [[ "${ROLE}" == "master" ]]; then
-    mkdir -p "${HADOOP_DATA_DIR}/namenode" "${HADOOP_DATA_DIR}/tmp"
-elif [[ "${ROLE}" == "worker" ]]; then
-    mkdir -p "${HADOOP_DATA_DIR}/datanode" "${HADOOP_DATA_DIR}/tmp"
-else
-    mkdir -p "${HADOOP_DATA_DIR}/tmp"
-fi
-chown -R hadoop:hadoop "${HADOOP_DATA_DIR}"
+echo "[6/7] Hadoop 설정 파일 구성..."
 
 # hadoop-env.sh
 ENV_BEGIN="# BEGIN ENSHORA HADOOP ENV"
@@ -366,7 +299,6 @@ if grep -Fqx "${ENV_BEGIN}" "${HADOOP_CONF_DIR}/hadoop-env.sh"; then
     sed -i "/^${ENV_BEGIN}$/,/^${ENV_END}$/d" "${HADOOP_CONF_DIR}/hadoop-env.sh"
 fi
 cat <<EOF >> "${HADOOP_CONF_DIR}/hadoop-env.sh"
-
 ${ENV_BEGIN}
 export JAVA_HOME=${JAVA_HOME_DIR}
 export HADOOP_HOME=${HADOOP_HOME}
@@ -418,6 +350,21 @@ cat <<EOF > "${HADOOP_CONF_DIR}/hdfs-site.xml"
 </configuration>
 EOF
 
+# Spark 워커의 셔플 서비스 설정은 Hadoop 재설정 후에도 유지
+AUX_SERVICES=mapreduce_shuffle
+SHUFFLE_PROPERTIES=""
+if [[ "${ROLE}" == "worker" ]] && grep -q 'spark_shuffle' "${HADOOP_CONF_DIR}/yarn-site.xml"; then
+    AUX_SERVICES+=,spark_shuffle
+    SHUFFLE_PROPERTIES='    <property>
+        <name>yarn.nodemanager.aux-services.spark_shuffle.class</name>
+        <value>org.apache.spark.network.yarn.YarnShuffleService</value>
+    </property>
+    <property>
+        <name>yarn.nodemanager.vmem-check-enabled</name>
+        <value>false</value>
+    </property>'
+fi
+
 # yarn-site.xml
 cat <<EOF > "${HADOOP_CONF_DIR}/yarn-site.xml"
 <?xml version="1.0"?>
@@ -428,8 +375,9 @@ cat <<EOF > "${HADOOP_CONF_DIR}/yarn-site.xml"
     </property>
     <property>
         <name>yarn.nodemanager.aux-services</name>
-        <value>mapreduce_shuffle</value>
+        <value>${AUX_SERVICES}</value>
     </property>
+${SHUFFLE_PROPERTIES}
     <property>
         <name>yarn.nodemanager.env-whitelist</name>
         <value>JAVA_HOME,HADOOP_COMMON_HOME,HADOOP_HDFS_HOME,HADOOP_CONF_DIR,CLASSPATH_PREPEND_DISTCACHE,HADOOP_YARN_HOME,HADOOP_HOME,HADOOP_MAPRED_HOME,PATH,LANG,TZ</value>
@@ -500,6 +448,7 @@ if [[ "${ROLE}" == "master" ]]; then
     fi
 
     if [[ "${HADOOP_AUTO_START}" == "true" ]]; then
+        ALL_WORKERS_REACHABLE=false
         if [[ -s "${HADOOP_CONF_DIR}/workers" ]]; then
             ALL_WORKERS_REACHABLE=true
             while IFS= read -r w; do
@@ -509,16 +458,18 @@ if [[ "${ROLE}" == "master" ]]; then
                     echo "  [안내] 워커 ${w}에 아직 SSH 접속할 수 없어 마스터 데몬만 먼저 기동합니다."
                 fi
             done < "${HADOOP_CONF_DIR}/workers"
-
-            if [[ "${ALL_WORKERS_REACHABLE}" == "true" ]]; then
-                su - hadoop -c "source /etc/profile.d/hadoop.sh && start-all.sh"
-            else
-                su - hadoop -c "source /etc/profile.d/hadoop.sh && \
-                    (pgrep -f '[p]roc_namenode' >/dev/null || hdfs --daemon start namenode) && \
-                    (pgrep -f '[p]roc_secondarynamenode' >/dev/null || hdfs --daemon start secondarynamenode) && \
-                    (pgrep -f '[p]roc_resourcemanager' >/dev/null || yarn --daemon start resourcemanager)"
+        fi
+        if [[ "${ALL_WORKERS_REACHABLE}" == "true" ]]; then
+            if pgrep -u hadoop -f '[p]roc_(namenode|secondarynamenode|resourcemanager)' >/dev/null; then
+                su - hadoop -c "source /etc/profile.d/hadoop.sh && stop-all.sh"
             fi
+            su - hadoop -c "source /etc/profile.d/hadoop.sh && start-all.sh"
         else
+            # 실행 중인 마스터 데몬은 새 설정으로 다시 기동
+            su - hadoop -c 'source /etc/profile.d/hadoop.sh && set -e
+                if pgrep -f "[p]roc_resourcemanager" >/dev/null; then yarn --daemon stop resourcemanager; fi
+                if pgrep -f "[p]roc_secondarynamenode" >/dev/null; then hdfs --daemon stop secondarynamenode; fi
+                if pgrep -f "[p]roc_namenode" >/dev/null; then hdfs --daemon stop namenode; fi'
             su - hadoop -c "source /etc/profile.d/hadoop.sh && \
                 (pgrep -f '[p]roc_namenode' >/dev/null || hdfs --daemon start namenode) && \
                 (pgrep -f '[p]roc_secondarynamenode' >/dev/null || hdfs --daemon start secondarynamenode) && \
@@ -542,6 +493,14 @@ if [[ "${ROLE}" == "master" ]]; then
     echo "  [워커 부트스트랩 시 전달할 HADOOP_MASTER_PUBKEY]"
     cat /home/hadoop/.ssh/id_ed25519.pub
 elif [[ "${ROLE}" == "worker" ]]; then
+    # 이미 합류한 워커만 재기동
+    su - hadoop -c 'source /etc/profile.d/hadoop.sh && set -e
+        if pgrep -f "[p]roc_datanode" >/dev/null; then
+            hdfs --daemon stop datanode && hdfs --daemon start datanode
+        fi
+        if pgrep -f "[p]roc_nodemanager" >/dev/null; then
+            yarn --daemon stop nodemanager && yarn --daemon start nodemanager
+        fi'
     echo "[7/7] 워커(${VM_HOSTNAME}) 준비 완료!"
     echo "  - 마스터(${HADOOP_MASTER_HOST})에서 아래 명령으로 이 워커를 클러스터에 합류시키세요:"
     echo "    sudo hadoop-cluster-ctl add-worker ${VM_HOSTNAME} ${VM_IP}"

@@ -1,0 +1,19 @@
+{
+  "name": "enshora-user-products-mongodb-sink-v2",
+  "config": {
+    "connector.class": "com.mongodb.kafka.connect.MongoSinkConnector",
+    "tasks.max": "1",
+    "topics": "enshora.catalog.product.v2",
+    "connection.uri": "<MONGODB_URI>",
+    "database": "enshora",
+    "collection": "products",
+    "document.id.strategy": "com.mongodb.kafka.connect.sink.processor.id.strategy.ProvidedInKeyStrategy",
+    "writemodel.strategy": "com.mongodb.kafka.connect.sink.writemodel.strategy.UpdateOneDefaultStrategy",
+    "delete.on.null.values": "true",
+    "transforms": "extractAfter,renameKey",
+    "transforms.extractAfter.type": "org.apache.kafka.connect.transforms.ExtractField$Value",
+    "transforms.extractAfter.field": "after",
+    "transforms.renameKey.type": "org.apache.kafka.connect.transforms.ReplaceField$Key",
+    "transforms.renameKey.renames": "id:_id"
+  }
+}

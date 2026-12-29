@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 역할: Enshora Kafka 논리 도메인 토픽 9개(총 18파티션, RF=1) 멱등 생성
+# 인자 없이 실행하면 기존 v1 토픽 9개를, user-v2를 지정하면 User v2 토픽 3개를 생성
 # 실행 위치: kafka-01 VM (192.168.0.180) 또는 kafka-topics.sh가 설치된 호스트
 # 선택 환경변수:
 #   BOOTSTRAP_SERVERS (기본: 192.168.0.180:9092)
@@ -45,6 +45,20 @@ create_delete_topic() {
         --config cleanup.policy=delete \
         --config "retention.ms=${retention_ms}"
 }
+
+case "${1:-}" in
+    user-v2)
+        create_compact_topic "enshora.catalog.product.v2" 2
+        create_delete_topic "enshora.commerce.order.v2" 2 604800000
+        create_delete_topic "enshora.commerce.order-item.v2" 1 604800000
+        exit 0
+        ;;
+    '') ;;
+    *)
+        echo "사용법: $0 [user-v2]" >&2
+        exit 2
+        ;;
+esac
 
 # 1. 상태 동기화(compact) 토픽 — 최신 상태 유지, tombstone 7일 보관
 create_compact_topic "enshora.catalog.product.v1" 2

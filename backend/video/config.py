@@ -28,7 +28,7 @@ class Settings(BaseSettings):
     db_user: str | None = None
     db_password: SecretStr | None = None
 
-    kafka_bootstrap_servers: str = "localhost:9092"
+    kafka_bootstrap_servers: str = "192.168.0.180:9092"
     kafka_broadcast_topic: str = "enshora.live.broadcast.v1"
     kafka_broadcast_group_id: str = "enshora-video-broadcast-catalog-v1"
 

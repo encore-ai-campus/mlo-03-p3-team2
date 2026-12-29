@@ -1,6 +1,6 @@
 # Admin Jenkins 빌드 표시 — REVIEW
 
-- 관련 PLAN: [PLAN.md](PLAN.md) | PR: 생성 전
+- 관련 PLAN: [PLAN.md](PLAN.md) | PR: [#228](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/228)
 
 ## 검증 결과
 - `git diff --check`: 통과

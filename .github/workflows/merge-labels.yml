@@ -3,30 +3,80 @@ on:
   pull_request:
     branches: [main]
     types: [closed]
+  issues:
+    types: [labeled]
 
 permissions:
   contents: write
+  pull-requests: read
 
 jobs:
   record:
-    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name == 'pull_request' || github.event.issue.pull_request
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - name: 머지 상태와 현재 배포 라벨을 확인해 태그 기록
+        id: decision
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const number = context.eventName === "pull_request"
+              ? context.payload.pull_request.number
+              : context.payload.issue.number;
+            const { data: pr } = await github.rest.pulls.get({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              pull_number: number,
+            });
+
+            if (!pr.merged || pr.base.ref !== "main" ||
+                pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.info(`PR #${number}은 main에 병합된 같은 저장소 PR이 아니므로 건너뜁니다.`);
+              return;
+            }
+
+            const deployLabels = ["backend", "frontend", "video", "live", "admin"];
+            const labelNames = pr.labels.map((label) => label.name);
+            const scopes = deployLabels.filter((label) => labelNames.includes(label));
+            if (scopes.length === 0 && context.eventName === "issues") {
+              core.info(`PR #${number}에 배포 서비스 라벨이 없어 기존 태그를 유지합니다.`);
+              return;
+            }
+
+            const scope = scopes.join("-") || "none";
+            if (!pr.merge_commit_sha) throw new Error(`PR #${number}의 merge SHA가 없습니다.`);
+            core.setOutput("record", "true");
+            core.setOutput("pr", String(number));
+            core.setOutput("sha", pr.merge_commit_sha);
+            core.setOutput("scope", scope);
+
+      - name: main 기준 체크아웃
+        if: steps.decision.outputs.record == 'true'
+        uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-      - name: 머지 이벤트의 배포 영역을 Git 태그에 기록
+
+      - name: Jenkins 배포 태그를 push 이벤트로 기록
+        if: steps.decision.outputs.record == 'true'
         env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR: ${{ steps.decision.outputs.pr }}
+          SHA: ${{ steps.decision.outputs.sha }}
+          SCOPE: ${{ steps.decision.outputs.scope }}
         run: |
           set -euo pipefail
           [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SCOPE" =~ ^(none|(backend|frontend|video|live|admin)(-(backend|frontend|video|live|admin))*)$ ]]
           git rev-list --first-parent HEAD | grep -Fx "$SHA" >/dev/null
-          scope=$(python3 -c 'import json, os
-          labels = json.loads(os.environ["LABELS"])
-          print("-".join(d for d in ("backend", "frontend", "video", "live", "admin") if d in labels) or "none")')
-          git push origin "$SHA:refs/tags/jenkins/merge/$PR/$scope"
+          ref="refs/tags/jenkins/merge/$PR/$SCOPE"
+          remote_sha=$(git ls-remote origin "$ref" | awk 'NR == 1 { print $1 }')
+          if [[ "$remote_sha" == "$SHA" ]]; then
+            echo "$ref already points to $SHA"
+          elif [[ -n "$remote_sha" ]]; then
+            echo "$ref already points to another commit: $remote_sha" >&2
+            exit 1
+          elif ! git push origin "$SHA:$ref"; then
+            remote_sha=$(git ls-remote origin "$ref" | awk 'NR == 1 { print $1 }')
+            [[ "$remote_sha" == "$SHA" ]]
+          fi

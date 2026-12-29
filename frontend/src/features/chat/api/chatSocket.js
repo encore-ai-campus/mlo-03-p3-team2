@@ -6,14 +6,19 @@ const MAX_RETRY_MS = 10000
 const CLOSE_INVALID_TOKEN = 4401
 const CLOSE_NOT_ALLOWED = 1008
 
-export function connectChat(broadcastKey, { onStatus, onMessage }) {
+// 관리자 토큰은 회원 채팅에 쓸 수 없으므로 관리자 화면은 isReadOnly로 토큰 없이 접속한다.
+export function connectChat(
+  broadcastKey,
+  { onStatus, onMessage, onNotice = () => {}, onReady = () => {} },
+  { isReadOnly = false } = {},
+) {
   const url = webSocketUrl(`/live/broadcasts/${encodeURIComponent(broadcastKey)}/chat`)
   let socket
   let retry
   let delay = MIN_RETRY_MS
   let canSend = false
 
-  function open(accessToken = readSession()?.access_token ?? null) {
+  function open(accessToken = isReadOnly ? null : readSession()?.access_token ?? null) {
     onStatus('채팅 연결 중…', false)
     const connection = new WebSocket(url)
     socket = connection
@@ -25,8 +30,12 @@ export function connectChat(broadcastKey, { onStatus, onMessage }) {
         delay = MIN_RETRY_MS
         canSend = event.can_send
         onStatus(canSend ? '채팅을 입력해주세요' : '로그인 후 채팅할 수 있어요', canSend)
+        onNotice(event.notice)
+        onReady()
       } else if (event.type === 'message') {
         onMessage(event)
+      } else if (event.type === 'notice') {
+        onNotice(event.body)
       }
     }
     connection.onclose = ({ code }) => {

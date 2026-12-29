@@ -71,3 +71,14 @@ export async function fetchRecentChat(routeKey, signal) {
   if (!ok || !Array.isArray(data)) throw new Error('최근 채팅을 불러오지 못했어요.')
   return data
 }
+
+// body가 null이면 공지를 내린다.
+export async function saveNotice(routeKey, body, accessToken) {
+  const { ok, status } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/notice`, {
+    method: body === null ? 'DELETE' : 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: body === null ? undefined : JSON.stringify({ body }),
+  }).catch(() => ({ ok: false }))
+  if (status === 401) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+  if (!ok) throw new Error('공지를 반영하지 못했어요. 잠시 후 다시 시도해 주세요.')
+}

@@ -62,3 +62,20 @@ def send(conn: Connection, room: int, user: Member, body: str) -> dict:
     if row is None:
         raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
     return dict(row)
+
+
+def notice(conn: Connection, room: int) -> str | None:
+    return conn.execute(
+        text("SELECT notice_text FROM broadcasts WHERE id = :id"), {"id": room}
+    ).scalar()
+
+
+def set_notice(conn: Connection, room: int, body: str | None) -> None:
+    conn.execute(
+        text("""
+            UPDATE broadcasts
+            SET    notice_text = :body
+            WHERE  id          = :id
+        """),
+        {"id": room, "body": body},
+    )

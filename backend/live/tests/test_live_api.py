@@ -71,6 +71,20 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
 
 
 @pytest.mark.usefixtures("admin")
+@pytest.mark.parametrize("extra", [{}, {"channel_id": None}])
+def test_create_without_channel(client: TestClient, extra: dict) -> None:
+    payload = {"title": "채널 없는 방송", "category_id": 2}
+    response = client.post(BASE, json=payload | extra)
+    assert response.status_code == 201
+    data = response.json()
+    assert data["channel_id"] is None and data["channel"] is None
+    assert data == client.get(f"{BASE}/{data['route_key']}").json()
+    items = client.get(BASE).json()["items"]
+    assert data["id"] in {row["id"] for row in items}
+    assert client.post(BASE, json=payload | {"category_id": 999}).status_code == 409
+
+
+@pytest.mark.usefixtures("admin")
 def test_create(client: TestClient) -> None:
     payload = {"title": " 신규 방송 ", "channel_id": 1, "category_id": 2}
     response = client.get(f"{BASE}/options")
@@ -78,7 +92,7 @@ def test_create(client: TestClient) -> None:
     options = response.json()
     assert payload["channel_id"] in {row["id"] for row in options["channels"]}
     assert payload["category_id"] in {row["id"] for row in options["categories"]}
-    for field in payload:
+    for field in ("title", "category_id"):
         assert (
             client.post(
                 BASE, json={k: v for k, v in payload.items() if k != field}

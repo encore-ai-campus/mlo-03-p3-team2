@@ -3,7 +3,7 @@
 CREATE TABLE broadcasts (
     id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     route_key              VARCHAR(50)     NOT NULL,
-    channel_id             BIGINT UNSIGNED NOT NULL,
+    channel_id             BIGINT UNSIGNED NULL,
     category_id            BIGINT UNSIGNED NOT NULL,
     broadcast_type         VARCHAR(16)     NOT NULL,
     title                  VARCHAR(200)    NOT NULL,

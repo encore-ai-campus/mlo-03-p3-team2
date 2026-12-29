@@ -10,7 +10,7 @@ defineProps({ mode: { type: String, required: true } })
   <div class="admin-ops">
     <AdminTopbar :active="mode" />
     <main class="ops-main">
-      <h1>{{ mode === 'pipeline' ? 'Hadoop·Spark 상태' : '머신러닝 통계' }}</h1>
+      <h1>{{ mode === 'pipeline' ? '데이터 처리' : '대쉬보드' }}</h1>
       <AdminPipelinePanel v-if="mode === 'pipeline'" />
       <AdminAnalyticsPanel v-else />
     </main>

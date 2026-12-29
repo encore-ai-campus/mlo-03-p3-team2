@@ -29,8 +29,8 @@ const router = createRouter({
     { path: '/shorts', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '숏클립 관리 | Enshora' } },
     { path: '/replays', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '다시보기 관리 | Enshora' } },
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
-    { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: 'Hadoop·Spark 상태 | Enshora' } },
-    { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '머신러닝 통계 | Enshora' } },
+    { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: '데이터 처리 | Enshora' } },
+    { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '대쉬보드 | Enshora' } },
     {
       path: '/login',
       name: 'admin-login',

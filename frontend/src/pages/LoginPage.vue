@@ -42,7 +42,8 @@ function returnPath() {
   const path = route.query.returnTo
   if (isAdminSite || typeof path !== 'string') return null
   if (path === '/orders' || /^\/products\/\d+(?:[?#]|$)/.test(path)) return path
-  if (shouldReopenCart.value && /^\/(?:search|live\/[\w-]+)?(?:[?#]|$)/.test(path)) return path
+  if (/^\/live\/[\w-]+(?:[?#]|$)/.test(path)) return path
+  if (shouldReopenCart.value && /^\/(?:search)?(?:[?#]|$)/.test(path)) return path
   return null
 }
 

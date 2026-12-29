@@ -32,6 +32,7 @@ async function checkout() {
 }
 
 useBodyClass('no-scroll', isCartOpen)
+useBodyClass('cart-open', isCartOpen)
 useEventListener(() => document, 'keydown', (event) => {
   if (event.key !== 'Escape' || !isCartOpen.value) return
   event.preventDefault() // 플레이어까지 함께 닫히지 않게 한다.

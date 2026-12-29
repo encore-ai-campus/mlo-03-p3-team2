@@ -62,4 +62,5 @@
 | [020-admin-deploy-label-fallback](docs/changes/020-admin-deploy-label-fallback/PLAN.md) | 머지 후 추가된 배포 라벨을 Jenkins 태그로 기록하고 PR 라벨 안내 명확화 | R3 | [로컬 정적 확인 완료 · GitHub 이벤트/Jenkins 검증 대기](docs/changes/020-admin-deploy-label-fallback/REVIEW.md) | 이자연 |
 | [021-admin-chat-notice](docs/changes/021-admin-chat-notice/PLAN.md) | 관리자 공지 전송·내리기 API와 관리자 화면 실시간 채팅 수신 | R3 | [운영 배포 · 공지 전송·내리기 확인 완료](docs/changes/021-admin-chat-notice/REVIEW.md) | 이세훈 |
 | [024-split-video-routes](docs/changes/024-split-video-routes/PLAN.md) | 라이브·숏클립·다시보기 화면 주소 분리(`/live`·`/shorts`·`/replays`) | R2 | [구현 완료 · 배포 전](docs/changes/024-split-video-routes/REVIEW.md) | 이세훈 |
+| [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

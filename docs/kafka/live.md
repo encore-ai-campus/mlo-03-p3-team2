@@ -55,7 +55,7 @@
 
 | 토픽명 | 컨슈머 그룹 ID | 어디에 쓰나 |
 | --- | --- | --- |
-| `enshora.catalog.product.v1` | `enshora-live-product-catalog-v1` | `enshora_live` 내부에 `product_catalog` 로컬 조회본 유지 (방송 화면 상품 카드 표시, 방송-상품 연결 시 상품 존재 확인) |
+| `enshora.catalog.product.v2` | `enshora-live-product-catalog-v2` | `enshora_live` 내부에 `product_catalog` 로컬 조회본 유지 (방송 화면 상품 카드 표시, 방송-상품 연결 시 상품 존재 확인) |
 
 ---
 

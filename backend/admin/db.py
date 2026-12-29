@@ -12,9 +12,8 @@ from admin.errors import AppError
 
 
 class Database:
-    def __init__(self, settings: Settings, *, is_source: bool = False) -> None:
+    def __init__(self, settings: Settings) -> None:
         self.settings = settings
-        self.is_source = is_source
         self._engine: Engine | None = None
         self._lock = Lock()
 
@@ -22,7 +21,7 @@ class Database:
         with self._lock:
             if self._engine is None:
                 try:
-                    url = self.settings.get_database_url(is_source=self.is_source)
+                    url = self.settings.get_database_url()
                 except ValueError as exc:
                     raise AppError(
                         503, "DATABASE_NOT_CONFIGURED", "DB 설정이 필요합니다."
@@ -73,16 +72,6 @@ def get_conn(request: Request) -> Iterator[Connection]:
 Conn = Annotated[Connection, Depends(get_conn, scope="function")]
 
 
-def get_source_conn(request: Request, conn: Conn) -> Iterator[Connection]:
-    source_database = request.app.state.source_database
-    if source_database is None:
-        yield conn
-    else:
-        with source_database.connect() as source_conn:
-            yield source_conn
-
-
-SourceConn = Annotated[Connection, Depends(get_source_conn, scope="function")]
 Limit = Annotated[int, Query(ge=1, le=100)]
 Cursor = Annotated[int, Query(ge=0)]
 

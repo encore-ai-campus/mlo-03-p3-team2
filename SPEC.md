@@ -119,7 +119,7 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 | 방송 생성·스튜디오 세션 제어 (`/api/live/broadcasts` POST · `/api/live/studio/*` 쓰기) | 관리자 사이트의 Admin 토큰 확인 | 방송·세션 소유권 정책 확정 필요 |
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 
-관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 페이지를 조회하고, 별도 `ADMIN_SOURCE_DATABASE_URL`을 지정하면 원본 DB에서 읽습니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. 관리자 DB와 원본 DB는 팀 환경에서 `enshora_admin`과 `enshora`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
+관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 관리자 DB의 Kafka 조회본을 읽습니다. 초기 적재 확인 전에는 503을 반환합니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. Admin은 `enshora_admin`에만 접속합니다. 목록 이벤트 원본은 `enshora_user`와 `enshora_live`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
 
 ---
 

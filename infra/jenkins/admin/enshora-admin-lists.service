@@ -1,0 +1,19 @@
+[Unit]
+Description=Enshora Admin Kafka list projection worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=enshora-admin
+Group=enshora-admin
+WorkingDirectory=/srv/fastapi-admin/current
+ExecStart=/srv/fastapi-admin/current/.venv/bin/python -B -m admin.realtime.worker --lists
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=20
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

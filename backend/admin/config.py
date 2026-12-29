@@ -17,7 +17,6 @@ class Settings(BaseSettings):
 
     deployment_color: DeploymentColor = "local"
     admin_database_url: SecretStr | None = None
-    admin_source_database_url: SecretStr | None = None
     admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_secret_key: SecretStr | None = Field(
         default=None, min_length=32, validation_alias="ADMIN_AUTH_SECRET_KEY"
@@ -38,10 +37,15 @@ class Settings(BaseSettings):
         validation_alias="ADMIN_CORS_ALLOWED_ORIGINS",
     )
 
-    def get_database_url(self, *, is_source: bool = False) -> URL:
-        configured_url = (
-            self.admin_source_database_url if is_source else self.admin_database_url
-        )
-        if configured_url is None:
+    def get_database_url(self) -> URL:
+        if self.admin_database_url is None:
             raise ValueError("관리자 DB 접속 정보가 설정되지 않았습니다.")
-        return make_url(configured_url.get_secret_value())
+        url = make_url(self.admin_database_url.get_secret_value())
+        if url.get_backend_name() == "sqlite":
+            return url
+        if (
+            url.get_backend_name() not in ("mysql", "mariadb")
+            or url.database != "enshora_admin"
+        ):
+            raise ValueError("관리자 전용 DB인 enshora_admin을 지정해 주세요.")
+        return url

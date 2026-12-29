@@ -6,7 +6,7 @@ from pydantic import BaseModel
 
 from admin.auth.router import CurrentAdmin
 from admin.dashboard import repository
-from admin.db import Conn, Cursor, Limit, SourceConn
+from admin.db import Conn, Cursor, Limit
 
 router = APIRouter(prefix="/api/admin", tags=["관리자 조회"])
 
@@ -65,20 +65,20 @@ def dashboard(account: CurrentAdmin, conn: Conn) -> dict:
 
 @router.get("/products", response_model=Page[Product])
 def products(
-    account: CurrentAdmin, conn: SourceConn, after_id: Cursor = 0, limit: Limit = 20
+    account: CurrentAdmin, conn: Conn, after_id: Cursor = 0, limit: Limit = 20
 ) -> dict:
     return repository.products(conn, after_id, limit)
 
 
 @router.get("/broadcasts", response_model=Page[Broadcast])
 def broadcasts(
-    account: CurrentAdmin, conn: SourceConn, after_id: Cursor = 0, limit: Limit = 20
+    account: CurrentAdmin, conn: Conn, after_id: Cursor = 0, limit: Limit = 20
 ) -> dict:
     return repository.broadcasts(conn, after_id, limit)
 
 
 @router.get("/orders", response_model=Page[Order])
 def orders(
-    account: CurrentAdmin, conn: SourceConn, after_id: Cursor = 0, limit: Limit = 20
+    account: CurrentAdmin, conn: Conn, after_id: Cursor = 0, limit: Limit = 20
 ) -> dict:
     return repository.orders(conn, after_id, limit)

@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import hashlib
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from zoneinfo import ZoneInfo
 
 from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
 from pyspark.sql.functions import (
@@ -279,7 +280,7 @@ def sales_metrics(
     lines = (
         items.where(col("source_broadcast_id") == broadcast_id)
         .join(orders, "order_id", "inner")
-        .where((col("status") == "paid") & col("paid_at").isNotNull())
+        .where(col("paid_at").isNotNull())
     )
     unit_price = floor(
         (
@@ -288,13 +289,17 @@ def sales_metrics(
         )
         / 1000
     ) * 10
+    is_paid = col("status") == "paid"
     return (
         lines.withColumn("metric_date", to_date(col("paid_at")))
-        .withColumn("line_amount", unit_price * col("quantity"))
         .groupBy("metric_date")
         .agg(
-            spark_sum("quantity").cast("long").alias("sold_quantity"),
-            spark_sum("line_amount").cast("long").alias("sales_amount"),
+            spark_sum(when(is_paid, col("quantity")).otherwise(0))
+            .cast("long")
+            .alias("sold_quantity"),
+            spark_sum(when(is_paid, unit_price * col("quantity")).otherwise(0))
+            .cast("long")
+            .alias("sales_amount"),
         )
         .select(
             "metric_date",
@@ -441,8 +446,12 @@ def main() -> None:
         raise SystemExit("GOLD_BROADCAST_ID must be a positive integer.")
     grace = int(os.environ["END_GRACE_MINUTES"])
     lookback = int(os.environ["REPROCESS_DAYS"])
+    ttl_days = int(os.environ["CHAT_RAW_TTL_DAYS"])
     if grace < 0 or lookback < 1:
         raise SystemExit("END_GRACE_MINUTES는 0 이상, REPROCESS_DAYS는 1 이상이어야 합니다.")
+    if ttl_days < 1:
+        raise SystemExit("CHAT_RAW_TTL_DAYS는 1 이상이어야 합니다.")
+    chat_cutoff = datetime.now(ZoneInfo("Asia/Seoul")).date() - timedelta(days=ttl_days)
     if KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0:
         raise SystemExit("KNU 임계값은 positive >= 0, negative <= 0이어야 합니다.")
     spark = (
@@ -474,7 +483,14 @@ def main() -> None:
             if chat is None:
                 sales_only_rows.extend(sales.collect())
                 continue
-            merged = merge_metrics(chat, sales, model_name, version)
+            is_within_chat_ttl = col("metric_date") >= lit(chat_cutoff)
+            sales_only_rows.extend(sales.where(~is_within_chat_ttl).collect())
+            merged = merge_metrics(
+                chat.where(is_within_chat_ttl),
+                sales.where(is_within_chat_ttl),
+                model_name,
+                version,
+            )
             if trie is None:
                 no_sentiment_rows.extend(merged.collect())
             else:

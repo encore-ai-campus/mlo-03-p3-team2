@@ -26,7 +26,9 @@ infra/vm-bootstrap/
 │   ├── 10-kafka-sink-plugins.sh # [선택] Kafka Connect에 MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1, ES 8.x/9.x) 플러그인 설치
 │   ├── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 (WHIP/WHEP) + systemd 서비스
 │   ├── 12-hadoop.sh            # [선택] Apache Hadoop 3.4.3 단일 마스터 + 워커 증설형 클러스터 (HDFS/YARN, SSH + start-all.sh)
-│   └── 13-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
+│   ├── 13-spark.sh             # [선택] Apache Spark 4.1.4 (YARN 연동: gateway 클라이언트, history 서버, worker 외부 셔플 :7337)
+│   ├── 14-hive-metastore.sh    # [선택] Apache Hive Standalone Metastore 4.1.0 (gw-01 :9083 + db-01 MariaDB 연동, Spark 연동)
+│   └── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 (master-01 :2181, 단독 또는 앙상블 지원)
 └── README.md
 ```
 
@@ -280,6 +282,47 @@ su - hadoop -c "hdfs dfsadmin -report"
     -Ip "192.168.0.181" `
     -VmHostname "gw-01" `
     -Role "spark-gateway"
+```
+
+### 3-5. Hive Standalone Metastore 4.1.0 + Spark 연동 (`14-hive-metastore.sh`)
+
+`gw-01`에 Hive Standalone Metastore 4.1.0(`:9083`)을 구성해 기존 MariaDB(`db-01`, `192.168.0.169:3306`의 `metastore` DB)에 연결하고, `gw-01` Spark 클라이언트(`hive-site.xml`, `spark-defaults.conf`)를 연동합니다. 운영 게이트웨이(`gw-01`)에는 JupyterLab을 설치하지 않고 `spark-submit`·`spark-sql` 기반으로 운용합니다.
+
+1. **Metastore 서버 (`hive-metastore`, 포트 `9083`)** — `gw-01`에 실행 (`HIVE_DB_PASSWORD` 필수)
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "gw-01" `
+    -Role "hive-metastore" `
+    -RoleEnv @{
+        HIVE_DB_HOST     = "192.168.0.169"
+        HIVE_DB_PASSWORD = "<메타스토어_DB_비밀번호>"
+    }
+```
+> 외부 MariaDB(`db-01`)를 사용할 경우 대상 DB(`metastore`)·계정·권한을 사전에 생성해 두고 `HIVE_DB_HOST`에 외부 IP를 전달하면 로컬 MariaDB 설치를 생략하고 해당 DB에 연결합니다(`HIVE_DB_HOST`를 생략하면 `127.0.0.1` 로컬 MariaDB를 자동 설치). 설치 완료 시 HDFS `/warehouse` 생성 및 `/apps/hive-metastore-lib/*.jar` 업로드까지 자동 수행합니다.
+
+2. **Spark 클라이언트 연동 (`spark-hive`)** — `gw-01`에 실행
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "gw-01" `
+    -Role "spark-hive" `
+    -RoleEnv @{ HIVE_METASTORE_HOST = "gw-01" }
+```
+
+### 3-6. Apache ZooKeeper 3.9.7 (`15-zookeeper.sh`)
+
+`master-01`에 ZooKeeper 3.9.7(`:2181`, `zookeeper.service`)을 설치합니다. 기본값은 단일 마스터(`standalone`) 모드이며, 추후 3대 앙상블 확장 시 `ZK_MYID`·`ZK_SERVERS` 환경변수를 전달해 전환할 수 있습니다.
+
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
+    -Ip "192.168.0.182" `
+    -VmHostname "master-01" `
+    -RamMB 4096 `
+    -Role "zookeeper"
 ```
 
 ---

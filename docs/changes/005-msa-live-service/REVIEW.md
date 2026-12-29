@@ -1,6 +1,6 @@
 # 005 Live 서비스 검증 결과
 
-- [PLAN](PLAN.md) · `feat/live-api-phase2` · AC-01·AC-02 통과. AC-03 운영 쓰기 인계는 대기 중이다.
+- [PLAN](PLAN.md) · `feat/live-api-phase2` · AC-01·AC-02 통과. AC-03 운영 쓰기 인계는 [010](../010-live-write-cutover/REVIEW.md)에서 완료했다.
 
 ## Phase 1 구현 및 검증
 - `backend/live/`에 독립 FastAPI를 구성했다. User·Video Python 모듈을 가져오지 않는다.

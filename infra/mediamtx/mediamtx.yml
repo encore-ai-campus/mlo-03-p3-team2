@@ -20,5 +20,9 @@ paths:
   "~^media/([0-9A-Za-z-]{1,50})$":
     # 같은 방송은 먼저 송출한 연결을 유지한다.
     overridePublisher: false
+    # 업로더가 종료된 방송을 다시보기로 등록한 뒤 지운다. 처리하지 못한 파일은 3일 뒤 지운다.
+    record: true
+    recordPath: /var/lib/mediamtx/recordings/%path/%Y-%m-%d_%H-%M-%S-%f_%z
+    recordDeleteAfter: 3d
     # 영상이 들어오면 Live에 알린다. Live가 재시작 중이면 다시 시도한다.
     runOnOnline: curl -fsS -X POST --retry 15 --retry-delay 2 --retry-connrefused "http://127.0.0.1:8000/api/internal/media/online?route_key=$G1"

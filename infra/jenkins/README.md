@@ -72,8 +72,8 @@ infra/jenkins/
 
 `mediamtx-01`(`.173`) 한 대에 배포하므로 Blue/Green과 `switch.sh`를 사용하지 않습니다. PR의 `live` 라벨로 실행합니다.
 
-- **배포** — 새 릴리스를 설치하고 API와 상품 동기화 서비스를 재시작합니다. 헬스, 방송 목록, 상품 동기화 실행을 확인하고 실패하면 직전 릴리스로 되돌립니다. MediaMTX는 재시작하지 않습니다.
-- **서버 준비** — Python 3.14, `enshora-live` 시스템 계정, `/srv/fastapi-live/releases`를 만들고 `live/`의 systemd 유닛 2개를 등록·`enable`합니다.
+- **배포** — 새 릴리스를 설치하고 API, 상품 동기화, 녹화 업로더 서비스를 재시작합니다. 헬스, 방송 목록, 두 서비스의 실행을 확인하고 실패하면 직전 릴리스로 되돌립니다. MediaMTX는 재시작하지 않습니다.
+- **서버 준비** — Python 3.14, `enshora-live` 시스템 계정, `/srv/fastapi-live/releases`를 만들고 `live/`의 systemd 유닛 3개를 등록·`enable`합니다. 녹화 업로더는 `ffmpeg`, `mediamtx` 계정 소유의 `/var/lib/mediamtx`, `MINIO_ACCESS_KEY`·`MINIO_SECRET_KEY`를 적은 `/etc/enshora-live-recorder.env`가 필요합니다.
 - **Jenkins 준비** — SSH 키 `enshora-live-ssh`와 Secret file `enshora-live-env`를 `mlo-02` 폴더 자격 증명에 등록합니다. Jenkins 관리자가 `.173`을 SSH 서버로 등록하면 다른 서비스처럼 `sshPublisher`로 바꿀 수 있습니다. 필수 키는 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `USER_API_BASE_URL`, `ADMIN_API_BASE_URL`, `KAFKA_BOOTSTRAP_SERVERS`입니다. API 주소는 각각 `https://enshora.kro.kr/api`, `https://enshora.kro.kr/api/admin`으로 지정합니다.
 - **HAProxy** — Live 쓰기를 켠 뒤 설정을 반영합니다. `/api/live/*` 전체를 Live로 보내고 User의 기존 방송 쓰기 경로는 410으로 막습니다.
 

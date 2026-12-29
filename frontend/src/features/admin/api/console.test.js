@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat } from './console.js'
+import { createBroadcast, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from './console.js'
 
 test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
   const items = [{ route_key: 'clip-1' }]
@@ -50,6 +50,24 @@ test('관리자 방송 조회는 Live를 사용한다', async (t) => {
   assert.equal(fetchMock.mock.callCount(), 3)
 })
 
+test('공지는 관리자 토큰으로 저장하거나 내리고 실패를 알린다', async (t) => {
+  const responses = [
+    Response.json({ body: '무료배송' }), new Response(null, { status: 204 }),
+    Response.json({}, { status: 401 }), Response.json({}, { status: 503 }),
+  ]
+  const { mock } = t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  await saveNotice('live/1', '무료배송', 'test-admin')
+  await saveNotice('live/1', null, 'test-admin')
+  const [put, remove] = mock.calls.map((call) => call.arguments)
+  assert.equal(put[0], '/api/live/broadcasts/live%2F1/notice')
+  assert.equal(put[1].method, 'PUT')
+  assert.equal(put[1].headers.Authorization, 'Bearer test-admin')
+  assert.equal(put[1].body, '{"body":"무료배송"}')
+  assert.equal(remove[1].method, 'DELETE')
+  assert.equal(remove[1].body, undefined)
+  await assert.rejects(saveNotice('live/1', null, 'test-admin'), /다시 로그인/)
+  await assert.rejects(saveNotice('live/1', null, 'test-admin'), /반영하지 못했어요/)
+})
 
 test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내고 route_key를 반환한다', async (t) => {
   const payload = { title: '새 테스트 방송', channel_id: 2, category_id: 1 }

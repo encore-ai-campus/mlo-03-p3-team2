@@ -34,7 +34,7 @@ const CHAT_PLACEHOLDERS = {
   clip: '숏클립에서는 채팅을 할 수 없어요',
 }
 
-// 방송이 바뀌면 부모가 key로 새로 만들므로 item은 이 컴포넌트가 살아 있는 동안 바뀌지 않는다.
+// 방송이 바뀌면 부모가 key로 새로 만들므로 이 컴포넌트가 살아 있는 동안 다른 방송으로 바뀌지 않는다.
 const props = defineProps({ item: { type: Object, required: true } })
 const { item } = props
 const { type } = item
@@ -65,7 +65,9 @@ function go(delta) {
 }
 
 // 채팅은 라이브 방송에서만 연결한다.
-const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
+const { chat, sendMessage } = isLive
+  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
+  : {}
 const stream = useTemplateRef('stream')
 const isOnAir = item.isStudio || item.isLoop
 const viewer = ref({

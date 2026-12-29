@@ -59,6 +59,24 @@ test('준비된 뒤에만 메시지를 보내고 받은 메시지를 전달한�
   assert.deepEqual(messages, ['반가워요'])
 })
 
+test('읽기 전용은 세션이 있어도 토큰 없이 접속하고 공지를 전달한다', () => {
+  storedSession = JSON.stringify({
+    access_token: 'admin', user: { login_id: 'admin' }, expires_at: Date.now() + 60000,
+  })
+  const notices = []
+  const admin = connectChat('101', {
+    onStatus() {}, onMessage() {}, onNotice: (body) => notices.push(body),
+  }, { isReadOnly: true })
+  const socket = sockets.at(-1)
+  socket.onopen()
+  assert.deepEqual(socket.sent, [{ access_token: null }])
+  socket.receive({ type: 'ready', can_send: false, notice: '현재 공지' })
+  socket.receive({ type: 'notice', body: '새 공지' })
+  socket.receive({ type: 'notice', body: null })
+  assert.deepEqual(notices, ['현재 공지', '새 공지', null])
+  admin.close()
+})
+
 test('연결이 끊기면 간격을 늘려 다시 연결한다', () => {
   sockets[0].onclose({ code: 1006 })
   mock.timers.tick(1000)

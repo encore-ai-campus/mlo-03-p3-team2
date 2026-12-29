@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from unittest.mock import MagicMock
 from uuid import UUID
 
@@ -296,3 +297,27 @@ def test_media_online_is_local_only(client: TestClient) -> None:
     assert online(client, "missing") == 404
     client.app.state.settings.db_read_only = True
     assert online(client, "101") == 503
+
+
+@pytest.mark.usefixtures("admin")
+def test_times_are_utc(client: TestClient, token: str) -> None:
+    # 시간대 표시가 없으면 브라우저가 현지 시각으로 읽어 9시간 어긋난다.
+    key = new_broadcast(client)
+    session = client.post(f"{STUDIO}/{key}/sessions/start").json()
+    assert online(client, key) == 204
+    ended = client.post(f"{STUDIO}/sessions/{session['id']}/end").json()
+    detail = client.get(f"{BASE}/{key}").json()
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": token})
+        ws.receive_json()
+        ws.send_json({"body": "시각 확인"})
+        message = ws.receive_json()
+    times = [message["sent_at"], client.get(CHAT).json()[-1]["sent_at"]]
+    times += [
+        row[name] for row in (ended, detail) for name in ("started_at", "ended_at")
+    ]
+    assert times[0] == times[1]
+    for value in times:
+        parsed = datetime.fromisoformat(value)
+        assert parsed.tzinfo is not None
+        assert abs((datetime.now(UTC) - parsed).total_seconds()) < 60, value

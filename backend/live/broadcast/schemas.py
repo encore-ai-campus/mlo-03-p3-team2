@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
+
+from live.schemas import UtcDatetime
 
 
 class Channel(BaseModel):
@@ -70,8 +71,8 @@ class Broadcast(BaseModel):
     notice_text: str | None
     duration_sec: int | None
     view_count: int
-    started_at: datetime | None
-    ended_at: datetime | None
+    started_at: UtcDatetime | None
+    ended_at: UtcDatetime | None
     channel: Channel
     tags: list[str]
     representative_product: Product | None

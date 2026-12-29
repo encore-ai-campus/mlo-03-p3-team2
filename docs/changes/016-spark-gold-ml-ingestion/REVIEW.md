@@ -2,7 +2,7 @@
 
 ## 구현과 실제 검증
 
-- `pipeline/spark/`에 Kafka Bronze 스트리밍, CDC keyed Silver snapshot, 종료 방송 Gold 집계, KNU 약한 라벨 기준선, 채팅 보존 정리 잡을 추가했다.
+- `pipeline/spark/`에 Kafka Bronze 스트리밍, CDC keyed Silver snapshot, 종료 방송 Gold 집계, KNU 약한 라벨 기준선을 추가했다.
 - [인프라 하드웨어 문서](../../08-infra-hardware.md)에 따라 `gw-01` `.181`에서 `spark-submit --master yarn --deploy-mode cluster`로 실행했다. NameNode·ResourceManager는 `.182`, NodeManager 세 대는 `.183`~`.185`였다.
 - Live Debezium connector에 `studio_sessions` 캡처와 `enshora.live.studio-session.v1` 라우팅을 적용했다. connector가 RUNNING인 상태에서 종료 세션 CDC를 확인했다.
 - 테스트 방송 `broadcast_id=2`에 테스트 studio session을 추가하고 `ended` 상태로 전이했다. Live 쓰기 API에 사용할 관리자 인증 세션이 없어 테스트 세션은 공유 Live DB에 직접 기록했다. 운영 방송·사용자 데이터는 변경하지 않았다.
@@ -41,9 +41,9 @@
 
 ### 운영화 및 데이터 검증
 
-- Jenkins에 Bronze 상시 작업의 상태 확인·재제출과 Gold·채팅 정리 예약 작업을 등록한다. 채팅 Kafka 토픽 보존은 24시간이므로 HDFS Bronze 수집 중단 시 유실 가능성이 있다.
+- Jenkins에 Bronze 상시 작업의 상태 확인·재제출과 Gold 예약 작업을 등록한다. 채팅 Kafka 토픽 보존은 24시간이므로 HDFS Bronze 수집 중단 시 유실 가능성이 있다.
 - 운영 Admin API·프론트를 배포하고 설정된 HDFS/YARN/Spark History 주소, 관리자 Bearer 인증, 실제 Gold 결과 화면을 확인한다.
-- HDFS ACL, Spark 전용 Admin DB 쓰기 계정, JCEKS 자격 증명, 다시보기 삭제 CDC 및 `CHAT_RAW_TTL_DAYS` 정리 실행을 검증한다.
+- HDFS ACL, Spark 전용 Admin DB 쓰기 계정, JCEKS 자격 증명을 검증한다.
 - Gold의 `sold_quantity`와 `sales_amount`는 결제 완료(`paid`, `paid_at`) 기준이다. 주문 생성·대기 수량이 필요하면 결제 완료 수량 및 매출과 별도 지표로 정의한다. 늦은 결제·환불이 `REPROCESS_DAYS` 밖에서 바뀌는 경우도 검증한다.
 
 ### KNU 사전 적용과 모델 검증
@@ -57,3 +57,11 @@
 - Bronze YARN 앱이 실행 중이면 중지하고 Jenkins 재제출 작업을 비활성화한다. 이번 검증 종료 시 Bronze 앱은 중지 상태였다.
 - Live connector 설정은 기존 `table.include.list`와 SMT 라우팅에서 `studio_sessions` 항목을 빼면 되돌릴 수 있다. topic은 데이터 보존 확인 후 별도 정리한다.
 - Gold 결과 행과 test HDFS 경로는 자동 삭제하지 않는다. 삭제가 필요하면 백업·권한·대상을 확인한 뒤 별도 정리한다.
+
+## 환불·취소 매출 수정
+
+- 취소·환불로 유료 품목이 모두 사라진 날은 결과 행이 없어 기존 매출이 남았다. 결제 시각이 있는 주문 품목으로 날짜를 유지하고 `paid` 상태만 합산해 판매 수량과 금액을 0으로 갱신한다. `paid_at`이 지워지거나 품목이 삭제되어 집계할 행이 사라지면 0으로 갱신할 수 없다.
+
+## 채팅 원문 삭제 보류
+
+- 보존 기간과 다시보기 삭제 연동이 미정이므로 Spark 삭제 작업과 제출 경로를 제거한다. 기존 HDFS 데이터는 보존하며, 정책 확정 후 별도 변경으로 도입한다.

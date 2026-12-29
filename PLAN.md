@@ -47,7 +47,7 @@
 | [011-admin-db-boundary](docs/changes/011-admin-db-boundary/PLAN.md) | Admin 목록 조회를 `enshora_admin` Kafka 조회본으로 전환 | R3 | 코드·격리 DB 검증 완료 · 운영 스냅샷·배포 대기 | 관리자 백엔드·파이프라인 |
 | [012-admin-live-broadcast-create](docs/changes/012-admin-live-broadcast-create/PLAN.md) | 관리자 방송 생성 화면을 Live API에 연결 | R2 | 코드·로컬 검증 완료 · 실제 API 확인 대기 | 이자연 |
 | [015-admin-pipeline-analytics](docs/changes/015-admin-pipeline-analytics/PLAN.md) | Hadoop·Spark 상태와 머신러닝 통계 화면·API, 모니터링 항목과 리포트 CRUD | R3 | [로컬 검증 · 운영 연결 대기](docs/changes/015-admin-pipeline-analytics/REVIEW.md) | 관리자 백엔드·프론트엔드 |
-| [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 보존·정리, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·브랜치 API 1차 검증 완료 · 운영 API/화면 배포와 Jenkins 작업 대기 | 파이프라인·Live·관리자 백엔드 |
+| [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 적재, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·브랜치 API 1차 검증 완료 · 운영 API/화면 배포와 Jenkins 작업 대기 | 파이프라인·Live·관리자 백엔드 |
 | [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널 관리 화면·API와 채널·팔로우 기능 제거 | R3 | 취소 · 코드 제거 완료 | 이자연 |
 | [011-live-webrtc-lan](docs/changes/011-live-webrtc-lan/PLAN.md) | 내부망 라이브 송출(WHIP)·시청(WHEP) 연동 | R3 | [구현·운영 반영 완료 · 송출 제한 제외](docs/changes/011-live-webrtc-lan/REVIEW.md) | 이세훈 |
 | [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 반영 확인 중 | 이자연 |
@@ -61,5 +61,6 @@
 | [019-admin-live-product-layout](docs/changes/019-admin-live-product-layout/PLAN.md) | 다시보기 제외 관리자 라이브·상품 등록 화면 레이아웃 보완 | R2 | [프론트 테스트·빌드 통과 · 운영 화면 확인 대기](docs/changes/019-admin-live-product-layout/REVIEW.md) | 이자연 |
 | [020-admin-deploy-label-fallback](docs/changes/020-admin-deploy-label-fallback/PLAN.md) | 머지 후 추가된 배포 라벨을 Jenkins 태그로 기록하고 PR 라벨 안내 명확화 | R3 | [로컬 정적 확인 완료 · GitHub 이벤트/Jenkins 검증 대기](docs/changes/020-admin-deploy-label-fallback/REVIEW.md) | 이자연 |
 | [021-admin-chat-notice](docs/changes/021-admin-chat-notice/PLAN.md) | 관리자 공지 전송·내리기 API와 관리자 화면 실시간 채팅 수신 | R3 | [운영 배포 · 공지 전송·내리기 확인 완료](docs/changes/021-admin-chat-notice/REVIEW.md) | 이세훈 |
+| [024-split-video-routes](docs/changes/024-split-video-routes/PLAN.md) | 라이브·숏클립·다시보기 화면 주소 분리(`/live`·`/shorts`·`/replays`) | R2 | [구현 완료 · 배포 전](docs/changes/024-split-video-routes/REVIEW.md) | 이세훈 |
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

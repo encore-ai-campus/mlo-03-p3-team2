@@ -279,7 +279,7 @@ def sales_metrics(
     lines = (
         items.where(col("source_broadcast_id") == broadcast_id)
         .join(orders, "order_id", "inner")
-        .where((col("status") == "paid") & col("paid_at").isNotNull())
+        .where(col("paid_at").isNotNull())
     )
     unit_price = floor(
         (
@@ -288,13 +288,17 @@ def sales_metrics(
         )
         / 1000
     ) * 10
+    is_paid = col("status") == "paid"
     return (
         lines.withColumn("metric_date", to_date(col("paid_at")))
-        .withColumn("line_amount", unit_price * col("quantity"))
         .groupBy("metric_date")
         .agg(
-            spark_sum("quantity").cast("long").alias("sold_quantity"),
-            spark_sum("line_amount").cast("long").alias("sales_amount"),
+            spark_sum(when(is_paid, col("quantity")).otherwise(0))
+            .cast("long")
+            .alias("sold_quantity"),
+            spark_sum(when(is_paid, unit_price * col("quantity")).otherwise(0))
+            .cast("long")
+            .alias("sales_amount"),
         )
         .select(
             "metric_date",

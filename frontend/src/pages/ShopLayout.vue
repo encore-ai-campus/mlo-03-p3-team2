@@ -13,6 +13,7 @@ const MENU = [
   { id: '', name: '홈' },
   { id: 'live', name: '라이브' },
   { id: 'clip', name: '숏클립' },
+  { id: 'replay', name: '다시보기' },
 ]
 const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 

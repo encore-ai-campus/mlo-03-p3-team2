@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { searchProducts } from '../features/live/api/catalog'
 import ProductGrid from '../features/live/components/ProductGrid.vue'
+import { broadcastPath } from '../features/live/data/broadcastPath'
 import { useBroadcastSearch } from '../features/live/hooks/useBroadcastSearch'
 import { useProducts } from '../features/live/hooks/useProducts'
 import { queryText } from '../shared/query'
@@ -54,7 +55,7 @@ watch(() => route.query, (query) => {
           v-for="video in results.items"
           :is="video.route_key || video.broadcast_key ? 'RouterLink' : 'article'"
           :key="video.id"
-          :to="`/live/${encodeURIComponent(video.route_key || video.broadcast_key)}`"
+          :to="broadcastPath(video.playback_type, video.route_key || video.broadcast_key)"
           class="db-product-card"
         >
           <span class="db-product-card__label">

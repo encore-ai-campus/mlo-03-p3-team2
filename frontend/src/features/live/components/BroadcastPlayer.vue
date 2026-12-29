@@ -8,7 +8,7 @@ import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
-import { broadcasts, channelOf, catalogState, loadMoreClips } from '../data/broadcastCatalog'
+import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
 import { playerSound } from '../data/playerSound'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
@@ -16,7 +16,6 @@ import { useShop } from '../hooks/useShop'
 import { useStageSwipe } from '../hooks/useStageSwipe'
 import BroadcastMedia from './BroadcastMedia.vue'
 import BroadcastPanel from './BroadcastPanel.vue'
-import ChannelAvatar from './ChannelAvatar.vue'
 import LiveStream from './LiveStream.vue'
 import LoopStream from './LoopStream.vue'
 import ProductThumb from './ProductThumb.vue'
@@ -43,7 +42,6 @@ const isLive = type === 'live'
 const router = useRouter()
 const { showToast } = useToast()
 const { isCartOpen } = useShop()
-const channel = computed(() => channelOf(item))
 const mainProduct = computed(() => item.products[0])
 const siblings = computed(() => broadcasts[type])
 const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
@@ -255,12 +253,6 @@ useEventListener(() => document, 'keydown', (event) => {
         <div v-if="replay.isAvailable" class="stage__dim" />
 
         <div class="stage__top">
-          <div class="stage__channel">
-            <span><ChannelAvatar :channel="channel" large /></span>
-            <div class="stage__channel-text">
-              <strong>{{ channel.name }}</strong>
-            </div>
-          </div>
           <div class="stage__status">
             <span :class="badge.style">{{ badge.label }}</span>
             <span v-if="type === 'replay'" class="stage__meta">

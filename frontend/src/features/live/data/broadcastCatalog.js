@@ -16,7 +16,6 @@ export const catalogState = reactive({
   replay: { ...state(), nextAfterId: 0 },
 })
 
-export const channelOf = (item) => item.channel
 export const categoryName = (code) => categories.find((c) => c.code === code)?.name || code || '미분류'
 
 function mediaFields(item) {
@@ -56,11 +55,6 @@ function normalizeLive(item) {
     loopVideo: isLoop ? item.video_url : null,
     isStudio: Boolean(!isLoop && item.started_at && !item.ended_at),
     video: isLoop ? null : item.video_url,
-    channel: {
-      id: item.channel?.id, name: item.channel?.name || 'Enshora',
-      avatar: item.channel?.avatar_emoji || '🎥', avatarUrl: item.channel?.avatar_url || null,
-      color: '#e8283f',
-    },
     category: item.category || '',
     notice: item.notice_text || '',
     viewers: item.view_count || 0,
@@ -79,9 +73,6 @@ function normalizeVideo(item) {
     broadcastRouteKey: item.broadcast_route_key || (item.asset_type === 'replay' ? String(item.route_key) : null),
     get category() {
       return categories.find((c) => c.id === item.category_id)?.code || ''
-    },
-    channel: {
-      id: item.channel_id, name: item.channel_name || 'Enshora', avatar: '🎬', color: '#e8283f',
     },
     products: [],
   }
@@ -156,8 +147,8 @@ export async function resolveBroadcastByRoute(routeKey, signal) {
   if (key && String(key) !== String(routeKey)) {
     const linked = await fetchBroadcastDetail(key, signal)
     if (linked) {
-      const { products, channel, notice, likes, routeId } = normalizeLive(linked)
-      Object.assign(video, { products, channel, notice, likes, broadcastRouteKey: routeId })
+      const { products, notice, likes, routeId } = normalizeLive(linked)
+      Object.assign(video, { products, notice, likes, broadcastRouteKey: routeId })
     }
   }
   return video

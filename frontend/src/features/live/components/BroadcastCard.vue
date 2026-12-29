@@ -3,9 +3,7 @@ import { onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration } from '../../../shared/format'
-import { channelOf } from '../data/broadcastCatalog'
 import BroadcastMedia from './BroadcastMedia.vue'
-import ChannelLine from './ChannelLine.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
 import ViewersBadge from './ViewersBadge.vue'
@@ -63,10 +61,8 @@ onUnmounted(stopPreview)
     <div v-if="item.type === 'clip'" class="card__body">
       <h3 class="card__title">{{ item.title }}</h3>
       <p v-if="item.description" class="card__sub">{{ item.description }}</p>
-      <ChannelLine :channel="channelOf(item)" />
     </div>
     <div v-else class="card__body">
-      <ChannelLine :channel="channelOf(item)" />
       <h3 class="card__title">{{ item.title }}</h3>
       <p v-if="item.type === 'replay'" class="card__sub">{{ item.aired }} 방송</p>
       <ProductMini v-if="item.products.length" :product="item.products[0]" />

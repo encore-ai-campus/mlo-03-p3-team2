@@ -1,7 +1,7 @@
 # 관리자 Kafka 실시간 대시보드
 
 - 서비스: `admin:8100` / 관리자 집계 DB: `enshora_admin`
-- 대시보드 집계 그룹: enshora-admin-realtime-v1
+- 대시보드 집계 그룹: enshora-admin-realtime-v1-metrics-v2
 - Admin 목록 그룹: enshora-admin-realtime-v1-lists-v2
 - 관리자 집계 테이블은 Debezium CDC 대상에서 제외합니다.
 - 코드와 배포 설정은 이 변경 브랜치에 구현했습니다. 운영 반영은 Jenkins 배포와 실제 메시지 검증이 끝난 뒤 완료로 기록합니다.
@@ -10,15 +10,16 @@
 
 | 토픽 | 관리자 DB 투영 | 대시보드 지표 |
 | --- | --- | --- |
-| `enshora.catalog.product.v1` | 상품 ID별 최신 활성 상태 | 상품 수 |
+| `enshora.catalog.product.v2` | `enshora_user.products`의 최신 활성 상태 | 상품 수 |
 | `enshora.live.broadcast.v1` | 방송 ID별 최신 유형·삭제 상태 | 라이브 방송 수 |
 | `enshora.live.chat.v1` | 메시지 ID별 활성 상태 | 채팅 수 |
 | `enshora.live.like.v1` | `(broadcast_id, user_id)`별 최신 `tap_count` | 좋아요 수 |
-| `enshora.commerce.order.v1` | 주문 ID별 최신 상태·주문 금액 | 전체 주문, 결제 완료 주문·금액 |
-| `enshora.commerce.order-item.v1` | 품목 ID별 최신 주문·방송 연결 | 후속 방송별 집계용 상태 |
+| `enshora.commerce.order.v2` | `enshora_user.orders`의 최신 상태·주문 금액 | 전체 주문, 결제 완료 주문·금액 |
+| `enshora.commerce.order-item.v2` | `enshora_user.order_items`의 최신 주문·방송 연결 | 후속 방송별 집계용 상태 |
 
 시청자 수 토픽은 현재 관리자 API 지표 계약에 포함하지 않아 이 worker가 구독하지 않습니다.
 현재 `paid_order_amount`는 `orders.status = 'paid'`인 주문의 `total_amount` 합계입니다. 주문 품목 금액을 별도로 더하지 않아 주문 총액이 중복 합산되지 않습니다.
+상품·주문·주문품목은 User v2 전용 projection에 저장해 기존 v1 집계와 ID가 충돌하지 않게 합니다. `admin_realtime_v2_ready` 행을 기록하기 전까지 대시보드는 보존된 기존 수치를 표시합니다.
 
 ## Admin 목록 조회 토픽
 
@@ -28,7 +29,7 @@
 | enshora.commerce.order.v2 | enshora_user.orders | 주문 |
 | enshora.live.broadcast.v1 | enshora_live.broadcasts | 방송 |
 
-상품·주문 v2는 User 전용 CDC입니다. 대시보드 집계 worker는 별도 전환 전까지 기존 v1 토픽을 읽습니다.
+상품·주문 v2는 User 전용 CDC이며 목록과 상단 집계가 모두 이 토픽을 읽습니다. 방송·채팅·좋아요 지표는 Live v1 토픽을 유지합니다.
 
 ## 중복 방지와 처리 순서
 
@@ -46,9 +47,9 @@
 
 1. 기존 Admin 집계 기준선과 계정이 준비돼 있는지 확인합니다. enshora_user의 상품·주문·주문상품 v2 토픽을 원본이 비어 있을 때 no_data로 시작했는지 확인합니다.
 2. 초기 목록 그룹은 enshora-admin-realtime-v1-lists-v2입니다. 상품 v2는 compact 토픽이라 현재 키별 상태를 재현합니다. 주문 v2는 7일 보존이므로 최초 적재 시 각 파티션의 low watermark가 0이어야 합니다. 이 조건이 아니면 전체 주문을 재현했다고 표시하지 않습니다.
-3. Jenkins Admin 배포는 003_admin_lists.sql의 세 테이블을 IF NOT EXISTS로 준비하고, 새 목록 worker를 시작합니다. worker는 v2 상품·주문과 Live v1 방송 이벤트를 enshora_admin에 적재합니다.
-4. 배포는 모든 목록 토픽·파티션의 Kafka high watermark까지 admin_list_offsets가 따라온 뒤 admin_list_ready를 기록합니다. 준비가 시간 초과되거나 주문 기록이 만료됐으면 기존 HAProxy 슬롯을 유지합니다.
-5. 전환 뒤 API 응답에서 User 상품·주문 원본 담당자가 확인한 표본을 대조합니다. 이후 신규 이벤트가 Kafka를 거쳐 목록에 반영되는지 별도로 확인합니다.
+3. Jenkins Admin 배포는 목록 DDL과 `005_admin_realtime_v2.sql`을 멱등 적용하고 집계·목록 worker를 시작합니다. 집계 worker는 User v2 상품·주문·주문품목과 Live v1 방송·채팅·좋아요를 읽습니다.
+4. 모든 집계 토픽의 Kafka high watermark까지 `admin_realtime_offsets`가 따라온 뒤 `admin_realtime_v2_ready`를 기록합니다. 최초 재생에서 주문·주문품목 low watermark가 0이 아니거나 시간이 초과되면 기존 HAProxy 슬롯을 유지합니다.
+5. 목록 토픽도 high watermark까지 재생된 뒤 ready 처리합니다. 전환 뒤 상품·주문 목록과 상단 집계를 실제 User 원본 및 v2 Kafka 이벤트와 대조합니다.
 
 ## 일반 배포
 
@@ -61,7 +62,7 @@ systemctl status enshora-admin-realtime.service enshora-admin-lists.service --no
 systemctl show -p ActiveState -p ExecStart enshora-admin-realtime.service
 ```
 
-Kafbat에서 `enshora-admin-realtime-v1` 그룹과 각 토픽의 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
+Kafbat에서 `enshora-admin-realtime-v1-metrics-v2`와 `enshora-admin-realtime-v1-lists-v2` 그룹의 각 토픽 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
 
 ## 5초 및 중복 집계 검증
 
@@ -80,6 +81,6 @@ Kafbat에서 `enshora-admin-realtime-v1` 그룹과 각 토픽의 lag가 줄어�
 
 ## 호환성과 롤백
 
-- 목록 스키마 변경은 관리자 DB에 신규 `admin_list_*` 테이블만 추가합니다. 기존 관리자 계정과 원본 서비스 테이블은 수정하지 않습니다.
-- 문제가 있으면 HAProxy를 기존 관리자 API 슬롯으로 되돌리고, 해당 슬롯의 worker를 중지합니다. 대시보드 API와 frontend는 같은 버전으로 함께 롤백합니다.
-- 집계 테이블과 partition checkpoint는 롤백 중에도 삭제하지 않습니다. 원본 DB에 계속 남아 있어 다시 배포할 때 기준선을 재생성할 수 있습니다.
+- 목록·User v2 집계 스키마는 관리자 DB에 신규 projection 테이블만 추가합니다. 기존 관리자 계정, 집계 projection, 원본 서비스 테이블은 수정·삭제하지 않습니다.
+- 문제가 있으면 HAProxy를 이전 관리자 API 슬롯으로 되돌립니다. 이전 worker는 보존된 v1 projection과 metrics를 사용하고, 새 v2 테이블은 삭제하지 않습니다.
+- 집계 테이블과 partition checkpoint는 롤백 중에도 유지합니다. 재배포 시 v2 ready 상태와 consumer lag를 다시 확인합니다.

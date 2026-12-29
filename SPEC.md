@@ -22,7 +22,7 @@
 | 영역 | 현재 `v2` 실제 상태 | 상태 | 목표 아키텍처 |
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 전환 대기 | `enshora_user` 및 소비자 연동 검증 |
-| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, Kafka CDC 대시보드 투영 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 소비 검증 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
+| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 집계 v2 배포 확인 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 스튜디오 세션 검증과 MediaMTX 연동 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |

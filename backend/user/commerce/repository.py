@@ -24,7 +24,7 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
         ON       i.cart_id = c.id
         JOIN     products p
         ON       p.id      = i.product_id
-        JOIN     channels ch
+        LEFT JOIN channels ch
         ON       ch.id     = p.channel_id
         WHERE    c.user_id = :user
         ORDER BY i.id

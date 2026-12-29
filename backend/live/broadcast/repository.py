@@ -17,7 +17,7 @@ SELECT_BROADCAST = """
     FROM     broadcasts b
     JOIN     category_catalog c
     ON       c.id  = b.category_id
-    JOIN     channel_catalog ch
+    LEFT JOIN channel_catalog ch
     ON       ch.id = b.channel_id
 """
 
@@ -105,7 +105,9 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
             item["representative_product"] = product
 
 
-def channel(item: dict) -> dict:
+def channel(item: dict) -> dict | None:
+    if item["name"] is None:
+        return None
     return {
         "id": item["channel_id"],
         "name": item["name"],
@@ -215,10 +217,11 @@ def create(conn: Connection, payload: BroadcastCreate) -> dict:
     exists = conn.execute(
         text("""
             SELECT   1
-            FROM     channel_catalog ch
-            JOIN     category_catalog c
-            ON       c.id  = :category_id
-            WHERE    ch.id = :channel_id
+            FROM     category_catalog c
+            LEFT JOIN channel_catalog ch
+            ON       ch.id = :channel_id
+            WHERE    c.id  = :category_id
+            AND      (:channel_id IS NULL OR ch.id IS NOT NULL)
         """),
         payload.model_dump(),
     ).scalar()

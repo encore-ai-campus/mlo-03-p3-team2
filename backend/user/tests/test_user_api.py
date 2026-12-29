@@ -378,24 +378,69 @@ def test_product_not_found(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_cart_and_orders(member: TestClient) -> None:
+def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
+    with client.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql("INSERT INTO channels (id, name) VALUES (2, '다른 채널')")
+        conn.exec_driver_sql("UPDATE products SET channel_id = NULL WHERE id = 3")
+        conn.exec_driver_sql("""
+            INSERT INTO broadcast_product_catalog
+                (id, broadcast_id, product_id, source_partition, source_offset)
+            VALUES (5, 116, 1, 0, -1)
+            """)
+    path = "/api/products/2"
+    data = {"product_key": "demo-2", "name": "수정한 계란", "list_price": 9000}
+    changed = client.put(path, json=data | {"channel_id": 2})
+    assert changed.status_code == 200
+    assert changed.json()["channel_id"] == 2
+
+    invalid = client.put(path, json=data | {"channel_id": 0})
+    assert invalid.status_code == 422
+
+    for payload in [data, data | {"channel_id": None}]:
+        updated = client.put(path, json=payload)
+        assert updated.status_code == 200
+        assert updated.json()["id"] == 2
+        assert updated.json()["channel_id"] == 2
+
+    detail = client.get(path).json()
+    assert detail["broadcast_key"] == "116"
+    assert [(p["id"], p["channel_id"]) for p in detail["related_products"]] == [
+        (3, None),
+        (1, 1),
+    ]
+
+
+@pytest.mark.parametrize("source_broadcast_id", [None, 101])
+@pytest.mark.parametrize("with_channel", [True, False])
+def test_cart_and_orders(
+    member: TestClient, source_broadcast_id: int | None, with_channel: bool
+) -> None:
     data = {
         "product_key": "test",
         "name": "테스트",
-        "channel_id": 1,
         "list_price": 2010,
         "discount_rate": 50,
         "stock_qty": 99,
     }
+    if with_channel:
+        data["channel_id"] = 1
     created = member.post("/api/products", json=data)
     assert created.status_code == 201
     product = created.json()
+    assert product["channel_id"] == (1 if with_channel else None)
     assert product["sale_price"] == 1010
-    item = {"product_id": product["id"], "quantity": 50, "source_broadcast_id": 101}
+    product_path = f"/api/products/{product['id']}"
+    detail = member.get(product_path)
+    assert detail.status_code == 200
+    assert detail.json()["channel_id"] == product["channel_id"]
+    item = {"product_id": product["id"], "quantity": 50}
+    if source_broadcast_id is not None:
+        item["source_broadcast_id"] = source_broadcast_id
     path = f"/api/cart/items/{product['id']}"
     for _ in range(2):
         cart = member.post("/api/cart/items", json=item).json()
     assert cart["items"][0]["quantity"] == 99
+    assert cart["items"][0]["channel_name"] == ("테스트 채널" if with_channel else None)
     assert member.patch(path, json={"quantity": 100}).status_code == 422
     assert member.delete(path).json()["items"] == []
     member.post("/api/cart/items", json=item)
@@ -411,14 +456,13 @@ def test_cart_and_orders(member: TestClient) -> None:
     assert response.status_code == 201
     assert member.get("/api/cart").json()["items"] == []
     assert member.post("/api/orders").status_code == 400
-    updated = member.put(
-        f"/api/products/{product['id']}", json={**data, "list_price": 9000}
-    )
+    updated = member.put(product_path, json={**data, "list_price": 9000})
+    assert updated.status_code == 200
     assert updated.json()["sale_price"] == 4500
     orders = member.get("/api/orders").json()
     assert orders == [response.json()]
     assert orders[0]["items"][0]["list_price_snapshot"] == 2010
-    assert orders[0]["items"][0]["source_broadcast_id"] == 101
+    assert orders[0]["items"][0]["source_broadcast_id"] == source_broadcast_id
 
 
 def test_checkout_rollback(member: TestClient) -> None:

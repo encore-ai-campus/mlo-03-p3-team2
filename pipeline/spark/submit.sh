@@ -127,5 +127,3 @@ case "${JOB}" in
             "${SCRIPT_DIR}/purge_chat.py"
         ;;
 esac
-
-\n

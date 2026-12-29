@@ -1,6 +1,6 @@
 # 팀 인프라 하드웨어 현황 및 운용 제약 분석
 
-> 기준일: `2026-12-28` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 본 문서에서는 마지막 옥텟만 표기)
+> 기준일: `2026-12-29` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 본 문서에서는 마지막 옥텟만 표기)
 
 팀 프로젝트(Enshora)의 온프레미스 인프라 구성에 사용한 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 제약 사항, 그리고 노드별 VM 배치 현황을 정리한 문서입니다.
 
@@ -88,10 +88,12 @@
 | **삼성 `300E5K / 300E5Q`** | `.161`, `.162` | USB 3.0 Type-A **1개** + USB 2.0 Type-A **2개** *(USB-C 없음)* | **100 Mbps** (Fast Ethernet, 기가비트 미지원) | **802.11 b/g/n (1×1)** *(기본 2.4 GHz, ac 미지원)* |
 | **삼성 `300E5M / 300E5L`** | `.163` | USB 3.0 Type-A **1개** + USB 2.0 Type-A **2개** *(USB-C 없음)* | **100 Mbps** (Fast Ethernet, 기가비트 미지원) | **802.11ac (1×1, Wi-Fi 5)** *(최대 PHY 링크 속도 433.3 Mbps, 80 MHz · Short GI 기준)* |
 
-- **운용 참고**:
-  - `.161`, `.162` 노드는 Wi-Fi를 비활성화하고 유선랜(`이더넷`, 100 Mbps 고정 IP)으로 전환했으며, VMware Bridged(`VMnet0`)가 유선랜만 사용하도록 `Wi-Fi`·`Bluetooth` 어댑터의 `vmware_bridge` 바인딩을 해제해 운용 중임.
-  - 3대 모두 유선랜이 **100 Mbps**(이론상 최대 12.5 MB/s, 실효 전송속도 약 11–12 MB/s 예상) 한계이므로 대용량 파일 전송이나 고속 노드 간 트래픽에는 병목이 생길 수 있음.
-  - 외장 HDD 등 고속 저장장치는 **USB 3.0 포트(1개)** 사용을 권장함(실제 속도와 전원 안정성은 장치·케이블에 따라 다름). USB-C 포트가 없으므로 Type-C 저장장치 연결 시 규격 준수 **5 Gbps 이상 USB-A to USB-C 데이터 케이블** 사용 권장.
+- **운용 참고 (실측 반영)**:
+  - 3대 모두 내장 유선랜이 **100 Mbps** 한계이므로, 이를 해소하기 위해 각 노드의 **USB 3.0 포트(1개)에 USB 3.0 기가비트(1 Gbps) 랜카드**를 연결해 `이더넷 2` (`1 Gbps` 고정 IP)로 전환·운용 중임.
+    - **`.161`**: `Realtek USB GbE Family Controller` (`Belkin USB-C LAN`, RTL8153, `1 Gbps`) — 기존 내장 100M `이더넷`·`Wi-Fi` 비활성화, `이더넷 2`만 `vmware_bridge` 바인딩 유지.
+    - **`.162`**: `Realtek USB GbE Family Controller` (`USB 10/100/1000 LAN`, RTL8153, `1 Gbps`) — 기존 내장 100M `이더넷`·`Wi-Fi` 비활성화, `이더넷 2`만 `vmware_bridge` 바인딩 유지.
+    - **`.163`**: `ASIX AX88179 USB 3.0 to Gigabit Ethernet Adapter` (`AX88179B`, `1 Gbps`) — 기존 내장 100M `이더넷`·`Wi-Fi` 비활성화, `이더넷 2`만 `vmware_bridge` 바인딩 유지.
+  - 3대 모두 본체 USB 3.0 포트가 1개뿐이며 USB 3.0 랜카드가 해당 포트를 점유하므로, 외장 저장장치 등 추가 고속 USB 장치가 필요할 경우 USB 3.0 유전원 허브 또는 네트워크 스토리지(MinIO 등) 활용을 권장함.
 
 ### 내장 GPU 가속 참고
 
@@ -127,4 +129,5 @@
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))
+  - USB 3.0 1 Gbps 전환 후 128 MiB 실측 처리량: PUT 최대 `68.7 MiB/s` (`576 Mbps`), GET 최대 `107.1 MiB/s` (`898 Mbps`) ([실측 기록](evidence/benchmark/2026-12-29-minio-usb3-1gbe-throughput.md)).
   - 두 호스트 모두 `C:\enshora` 및 `C:\Users\Playdata\Documents\Virtual Machines`를 Windows Defender 실시간 검사 예외로 등록해 빌드 및 스토리지·VM 디스크 I/O 지연을 최소화함.

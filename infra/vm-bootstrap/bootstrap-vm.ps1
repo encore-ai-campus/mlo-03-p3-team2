@@ -2,7 +2,7 @@
 .SYNOPSIS
     -Phase all|install|configure로 전체(기본), 설치만, 설정만 실행합니다. configure는 공통 세팅을 건너뜁니다.
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter)을 자동 설치합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -37,7 +37,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -239,6 +239,7 @@ if ($Role -ne "none") {
         "hive-metastore" = "14-hive-metastore.sh"
         "spark-hive"     = "14-hive-metastore.sh"
         "zookeeper"      = "15-zookeeper.sh"
+        "node-exporter"  = "16-node-exporter.sh"
     }
     $roleFile = $roleMap[$Role]
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)

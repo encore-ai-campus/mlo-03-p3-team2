@@ -27,9 +27,10 @@ infra/vm-bootstrap/
 │   ├── 12-hadoop.sh            # [선택] Java 17 + Apache Hadoop 3.4.3 + hadoop 계정
 │   ├── 13-spark.sh             # [선택] Apache Spark 4.1.4 바이너리
 │   ├── 14-hive-metastore.sh    # [선택] Apache Hive Standalone Metastore 4.1.0 + MariaDB JDBC
-│   └── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 바이너리
+│   ├── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 바이너리
+│   └── 16-node-exporter.sh     # [선택] Prometheus Node Exporter 패키지
 ├── configure/                  # [설정 적용] 설정 파일·DB/HDFS 초기화·systemd 기동·헬스체크 (멱등 재실행 가능)
-│   └── 01-haproxy.sh ~ 15-zookeeper.sh
+│   └── 01-haproxy.sh ~ 16-node-exporter.sh
 ├── roles/
 │   └── 08-minio-win.ps1        # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러
 └── README.md
@@ -342,6 +343,21 @@ su - hadoop -c "hdfs dfsadmin -report"
     -RamMB 4096 `
     -Role "zookeeper"
 ```
+
+### 3-7. Prometheus Node Exporter (`16-node-exporter.sh`)
+
+모니터링 대상 Linux VM에 `prometheus-node-exporter`(`:9100`)를 설치·기동해 공유 Prometheus(`192.168.0.251:9090`)가 메트릭을 수집할 수 있도록 준비합니다. `ufw`가 활성화된 경우 `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`)에서 포트 접근을 자동 허용합니다.
+
+```powershell
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
+    -Ip "192.168.0.181" `
+    -VmHostname "gw-01" `
+    -Role "node-exporter" `
+    -Phase "all"
+```
+
+> 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash install/16-node-exporter.sh && sudo bash configure/16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1 -Phase all|install`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
 
 ---
 

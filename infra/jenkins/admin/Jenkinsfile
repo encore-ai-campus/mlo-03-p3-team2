@@ -212,6 +212,7 @@ PY
 (
     cd "\$release"
     runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_lists --ensure-schema
+    runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_realtime_v2 --ensure-schema
 )
 
 install -o root -g root -m 0644 enshora-admin-realtime.service /etc/systemd/system/enshora-admin-realtime.service
@@ -228,6 +229,7 @@ systemctl restart enshora-admin-lists.service
 systemctl is-active --quiet enshora-admin-lists.service
 (
     cd ${env.APP_ROOT}/current
+    runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_realtime_v2 --wait-and-mark-ready
     runuser -u "\$user" -- .venv/bin/python -m admin.realtime.prepare_lists --wait-and-mark-ready
 )
 health=\$(curl -fsS --retry 10 --retry-connrefused --retry-delay 2 ${env.LOCAL_HEALTH_URL})

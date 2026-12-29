@@ -17,12 +17,12 @@ from admin.realtime.repository import RealtimeEvent, apply_event, is_initialized
 logger = logging.getLogger(__name__)
 stopping = Event()
 TOPICS = (
-    "enshora.catalog.product.v1",
+    "enshora.catalog.product.v2",
     "enshora.live.broadcast.v1",
     "enshora.live.chat.v1",
     "enshora.live.like.v1",
-    "enshora.commerce.order.v1",
-    "enshora.commerce.order-item.v1",
+    "enshora.commerce.order.v2",
+    "enshora.commerce.order-item.v2",
 )
 
 
@@ -81,6 +81,11 @@ def process_message(database: Database, message: Any, *, lists: bool = False) ->
         conn.commit()
 
 
+def consumer_group_id(settings: Settings, *, lists: bool) -> str:
+    suffix = "lists-v2" if lists else "metrics-v2"
+    return f"{settings.kafka_group_id}-{suffix}"
+
+
 def run(*, lists: bool = False) -> None:
     settings = Settings()
     database = Database(settings)
@@ -88,9 +93,7 @@ def run(*, lists: bool = False) -> None:
         if not lists and not is_initialized(conn):
             raise RuntimeError("관리자 Kafka 투영 기준선이 준비되지 않았습니다.")
 
-    group_id = (
-        f"{settings.kafka_group_id}-lists-v2" if lists else settings.kafka_group_id
-    )
+    group_id = consumer_group_id(settings, lists=lists)
     consumer = Consumer(
         {
             "bootstrap.servers": settings.kafka_bootstrap_servers,

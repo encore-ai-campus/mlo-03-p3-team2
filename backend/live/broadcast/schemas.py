@@ -33,6 +33,16 @@ class Product(BaseModel):
         return (self.list_price * (100 - self.discount_rate) + 500) // 1000 * 10
 
 
+class BroadcastOption(BaseModel):
+    id: int
+    name: str
+
+
+class BroadcastOptions(BaseModel):
+    channels: list[BroadcastOption]
+    categories: list[BroadcastOption]
+
+
 class BroadcastCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=200)

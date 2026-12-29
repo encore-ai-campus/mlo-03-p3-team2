@@ -66,6 +66,7 @@
 
 - Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
 - `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회하며 실제 송출 여부와 동시 시청자 수는 MediaMTX 연동 범위입니다.
+- `GET /api/live/broadcasts/options`는 Live 카탈로그의 채널과 카테고리 선택지를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`channel_id`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket을 제공합니다. 좋아요와 채팅 작성은 User JWT를 검증합니다.

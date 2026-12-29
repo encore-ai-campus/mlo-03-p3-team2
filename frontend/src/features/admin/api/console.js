@@ -32,14 +32,11 @@ export async function createBroadcast(broadcast, accessToken, signal) {
 }
 
 export async function fetchBroadcastOptions(signal) {
-  const [channels, categories] = await Promise.all([
-    requestJson('/channels', { signal }),
-    requestJson('/categories', { signal }),
-  ])
-  if (!channels.ok || !Array.isArray(channels.data) || !categories.ok || !Array.isArray(categories.data)) {
+  const { ok, data } = await requestJson('/live/broadcasts/options', { signal })
+  if (!ok || !Array.isArray(data?.channels) || !Array.isArray(data?.categories)) {
     throw new Error('채널과 카테고리를 불러오지 못했어요.')
   }
-  return { channels: channels.data, categories: categories.data }
+  return data
 }
 
 export async function fetchBroadcastList(type, signal) {

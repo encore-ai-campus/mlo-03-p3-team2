@@ -126,3 +126,10 @@
 - Live 상품·Video 방송 워커의 CDC 필드 읽기와 조회본 갱신 SQL에서 `channel_id`를 제거했다. 신규 스키마의 `enshora_live.product_catalog`와 `enshora_video.broadcast_catalog`는 채널 컬럼 없이 생성한다.
 - 루프백 MariaDB 10.11.14에 두 스키마를 적용하고 Kafka 모의 브로커에서 채널 값 보유·NULL·누락 이벤트를 순서대로 소비했다. 두 워커 모두 조회본 필드와 원본 오프셋 `0 → 1 → 2`를 저장한 뒤 Kafka의 다음 오프셋을 `1 → 2 → 3`으로 커밋했다. 별도 소비자로 두 그룹의 최종 오프셋 `3`을 확인했다.
 - Live 방송 상품 조회와 Video 자산 조회를 포함한 백엔드 테스트 124개 및 Ruff를 통과했다. 기존 DB의 물리 컬럼 삭제와 운영 워커 버전 확인은 별도 배포 조건이다.
+
+## 2단계 · 채널 컬럼·FK·테이블 전체 삭제와 복구 검증
+
+- 루프백 MariaDB 10.11.14에 삭제 전 User·Live·Video 스키마와 시드를 구성했다. User `products.channel_id`, Live `broadcasts.channel_id`·`product_catalog.channel_id`, Video `broadcast_catalog.channel_id`를 제거했다. User의 두 채널 참조 FK와 두 채널 인덱스를 해제하고 `channels`·`channel_follows`·Live `channel_catalog`를 삭제했다. 이 세 DB에서 채널 컬럼과 참조가 0건임을 확인했다.
+- 삭제 상태에서 Live 카테고리 이관, 상품 등록·상세 조회, 관리자 방송 생성, 크롤러 상품 저장과 방송 연결, 장바구니 담기·수량 변경, 직접 주문·방송 경유 주문 및 내역 조회를 검증했다. CDC는 기존 적용 함수로 반영했다. 기존 방송 116의 연결 ID와 상품 순서 `[2, 3]`이 유지됐고, 새 방송의 크롤러 상품 두 개와 쇼츠도 조회됐다.
+- 저장해 둔 채널 테이블 정의·행, 네 컬럼의 타입·기본값·NULL 조건·기존 행 매핑, 원래 FK·인덱스를 복원했다. 삭제 중 생성한 상품·방송·연결·주문·영상과 조회본을 복구 전후 비교해 동일함을 확인했다. 새 행의 채널 값은 NULL로 유지했고 복구 후 주문 내역·방송 상품·쇼츠 조회를 다시 확인했다.
+- 회귀 테스트는 백엔드 124개와 크롤러 32개가 통과했다.

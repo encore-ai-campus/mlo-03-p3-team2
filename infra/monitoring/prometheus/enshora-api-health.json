@@ -1,0 +1,26 @@
+[
+  {
+    "targets": ["http://192.168.0.167:8000/api/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-01", "slot": "blue", "service": "user", "api_port": "8000"}
+  },
+  {
+    "targets": ["http://192.168.0.167:8100/api/admin/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-01", "slot": "blue", "service": "admin", "api_port": "8100"}
+  },
+  {
+    "targets": ["http://192.168.0.167:8200/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-01", "slot": "blue", "service": "video", "api_port": "8200"}
+  },
+  {
+    "targets": ["http://192.168.0.168:8000/api/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-02", "slot": "green", "service": "user", "api_port": "8000"}
+  },
+  {
+    "targets": ["http://192.168.0.168:8100/api/admin/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-02", "slot": "green", "service": "admin", "api_port": "8100"}
+  },
+  {
+    "targets": ["http://192.168.0.168:8200/health"],
+    "labels": {"team": "team02", "scope": "slot_health", "host": "fastapi-02", "slot": "green", "service": "video", "api_port": "8200"}
+  }
+]

@@ -1,0 +1,20 @@
+[
+  {"targets": ["192.168.0.164:9100"], "labels": {"host": "haproxy-01", "role": "edge", "os": "linux"}},
+  {"targets": ["192.168.0.165:9100"], "labels": {"host": "nginx-01", "role": "frontend", "os": "linux"}},
+  {"targets": ["192.168.0.166:9100"], "labels": {"host": "nginx-02", "role": "frontend", "os": "linux"}},
+  {"targets": ["192.168.0.167:9100"], "labels": {"host": "fastapi-01", "role": "api", "os": "linux"}},
+  {"targets": ["192.168.0.168:9100"], "labels": {"host": "fastapi-02", "role": "api", "os": "linux"}},
+  {"targets": ["192.168.0.169:9100"], "labels": {"host": "db-01", "role": "mariadb", "os": "linux"}},
+  {"targets": ["192.168.0.170:9100"], "labels": {"host": "es-01", "role": "elasticsearch", "os": "linux"}},
+  {"targets": ["192.168.0.172:9100"], "labels": {"host": "mongo-01", "role": "mongodb", "os": "linux"}},
+  {"targets": ["192.168.0.173:9100"], "labels": {"host": "mediamtx-01", "role": "live", "os": "linux"}},
+  {"targets": ["192.168.0.180:9100"], "labels": {"host": "kafka-01", "role": "kafka", "os": "linux"}},
+  {"targets": ["192.168.0.181:9100"], "labels": {"host": "gw-01", "role": "hadoop-gateway", "os": "linux"}},
+  {"targets": ["192.168.0.182:9100"], "labels": {"host": "master-01", "role": "hadoop-master", "os": "linux"}},
+  {"targets": ["192.168.0.183:9100"], "labels": {"host": "worker-01", "role": "hadoop-worker", "os": "linux"}},
+  {"targets": ["192.168.0.184:9100"], "labels": {"host": "worker-02", "role": "hadoop-worker", "os": "linux"}},
+  {"targets": ["192.168.0.185:9100"], "labels": {"host": "worker-03", "role": "hadoop-worker", "os": "linux"}},
+  {"targets": ["192.168.0.161:9182"], "labels": {"host": "windows-161", "role": "minio-vm-host", "os": "windows"}},
+  {"targets": ["192.168.0.162:9182"], "labels": {"host": "windows-162", "role": "minio-vm-host", "os": "windows"}},
+  {"targets": ["192.168.0.163:9182"], "labels": {"host": "windows-163", "role": "edge-kafka-vm-host", "os": "windows"}}
+]

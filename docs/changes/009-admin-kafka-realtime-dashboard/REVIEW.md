@@ -50,6 +50,13 @@
 - 분리 후 Ruff 포맷·검사와 user/admin 테스트 24건 통과. 기본 캐시 경로에 쓰지 못해 별도 임시 경로를 사용했다. 운영 DDL·초기 적재 및 변경된 Jenkins 실행은 미검증이다.
 - 배포 후 두 FastAPI 서버에서 worker 상태를 확인하고 Kafbat consumer group lag를 대조한다.
 - 실제 채팅·좋아요 변경 후 5초 이내 Dashboard 반영은 운영에서 측정해야 한다. 결제 완료 주문 토픽에 테스트 가능한 실제 이벤트가 없으면 매출 E2E도 미검증으로 남긴다.
+- 2026-12-29 Jenkins Admin #32는 PR #162의 `jenkins/merge/162/none` 태그로 Deploy·Switch를 건너뛰었다. `.167`·`.168`의 Admin health는 각각 Blue·Green으로 200 응답했다.
+- Kafbat에서 `enshora-admin-realtime-v1`은 확인 시점에 `PREPARING_REBALANCE`, 구성원 2, 할당 토픽·파티션 0이었다. 새 목록 그룹 `enshora-admin-realtime-v1-lists-v1`은 목록에 없었다. 두 서버의 22번 포트는 열려 있지만 개발 PC SSH 인증이 거절되어 `journalctl`의 DB 오류와 리밸런스 원인은 아직 확인하지 못했다.
+- Kafka Connect REST 읽기 결과, 기존 `enshora`와 `enshora_live` 소스는 실행 중이고 `enshora_user` 상품·주문 테스트 소스 두 개는 중지 상태였다. 실제 `enshora_user` 소스 커넥터는 없어서 새 제품·주문 이벤트의 Admin 집계는 아직 막혀 있다.
+- 사용자가 공유한 `.167` 로그에는 `enshora.live.chat.v1` 파티션 1 offset 0에서 SQLAlchemy·PyMySQL 실행 실패가 보인다. worker는 DB 처리 예외를 다시 던지고 Kafka commit은 그 다음에 하며 systemd는 실패 시 3초 뒤 재시작하므로 같은 offset이 반복되는 흐름과 맞는다. PyMySQL 최종 오류 문장이 없어 DB 실패 원인은 아직 특정되지 않았다.
+- 추가로 공유된 `.168` 로그(01:24~01:26)는 `enshora.live.like.v1` 파티션 2 offset 0이 반복되지만, 첨부 파일이 `_read_query_result` 호출에서 끝나 MariaDB 오류 코드와 메시지는 없다. 따라서 `updated_at` 변환 문제(예: 1292)는 아직 확정할 수 없다. 현재 브랜치 worker에는 숫자 timestamp 변환이 있고 회귀 테스트가 통과했지만, Jenkins #32는 배포를 생략해 서버 반영 여부는 확인되지 않았다.
+
+- `.167`의 추가 로그에서 채팅·좋아요 `updated_at`에 16자리 마이크로초 타임스탬프를 저장할 때 MariaDB 오류 1292가 발생함을 확인했다. 주문 품목의 실패 원인과 `.168`의 최종 오류 코드는 별도 확인이 필요하다. 수정 배포 후 실패 오프셋부터 재처리하고 체크포인트 및 대시보드 반영을 확인한다.
 
 ## 호환성 및 롤백
 

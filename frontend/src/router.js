@@ -27,6 +27,9 @@ const router = createRouter({
     { path: '/broadcasts/:routeKey', component: () => import('./pages/AdminBroadcastPage.vue'), props: true, meta: { requiresAdmin: true } },
     { path: '/replays', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
+    { path: '/channels', component: () => import('./pages/AdminChannelsPage.vue'), meta: { requiresAdmin: true, title: '채널 관리 | Enshora' } },
+    { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: 'Hadoop·Spark 상태 | Enshora' } },
+    { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '머신러닝 통계 | Enshora' } },
     {
       path: '/login',
       name: 'admin-login',

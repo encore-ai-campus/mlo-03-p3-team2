@@ -17,6 +17,33 @@ export async function createProduct(product, accessToken, signal) {
   return data
 }
 
+export async function createBroadcast(broadcast, accessToken, signal) {
+  const { status, data } = await requestJson('/live/broadcasts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(broadcast),
+    signal,
+  })
+  if (status === 401 || status === 403) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+  if (status === 503) throw new Error('방송 생성 서비스를 사용할 수 없습니다. 잠시 후 다시 시도해 주세요.')
+  if (status === 422) throw new Error('방송 제목, 채널, 카테고리를 확인해 주세요.')
+  if (status !== 201 || !data?.route_key) {
+    throw new Error('방송 생성 결과를 확인할 수 없습니다. 목록에서 등록 여부를 확인해 주세요.')
+  }
+  return data
+}
+
+export async function fetchBroadcastOptions(signal) {
+  const [channels, categories] = await Promise.all([
+    requestJson('/channels', { signal }),
+    requestJson('/categories', { signal }),
+  ])
+  if (!channels.ok || !Array.isArray(channels.data) || !categories.ok || !Array.isArray(categories.data)) {
+    throw new Error('채널과 카테고리를 불러오지 못했어요.')
+  }
+  return { channels: channels.data, categories: categories.data }
+}
+
 export async function fetchProductChannels(signal) {
   const { ok, data } = await requestJson('/channels', { signal })
   if (!ok || !Array.isArray(data)) throw new Error('상품 등록 채널을 불러오지 못했어요.')

@@ -9,7 +9,7 @@
 ## 1. 한눈에 보는 내 서비스의 Kafka 역할
 
 - **내가 발행(원본 DB → Debezium CDC / 런타임 지표)**:
-  - 방송 상태(`broadcasts` — `broadcast_tags`·`studio_sessions`는 초기 9토픽 범위에서 제외하고, 필요 시 후속 토픽 또는 Outbox로 확장)
+  - 방송 상태(`broadcasts`)와 스튜디오 세션(`studio_sessions`)
   - 방송-상품 연결(`broadcast_products`)
   - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 동시 시청자 수(런타임 측정값)
 - **내가 구독(읽기 전용 조회본)**:
@@ -22,6 +22,7 @@
 | 토픽명 | 원본 소스 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
 | `enshora.live.broadcast.v1` | `broadcasts` (CDC) | `broadcast_id` (`id`) | 2 | `compact` | ES, Spark, Admin, `user`, `video` |
+| `enshora.live.studio-session.v1` | `studio_sessions` (CDC) | `session_id` (`id`) | 1 | `compact` | Spark |
 | `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | Spark, `user` |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
 | `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Spark, Admin 실시간 |
@@ -29,7 +30,10 @@
 
 > **Debezium `message.key.columns` 설정 포인트**
 > - `broadcasts`, `chat_messages`는 기본 PK `id`를 그대로 씁니다.
+> - `studio_sessions`는 기본 PK `id`를 그대로 씁니다. Spark는 `stream_status`가 `publishing`에서 `ended`로 바뀐 이벤트만 방송 종료 신호로 사용합니다.
 > - `broadcast_products`는 `broadcast_id`, `broadcast_likes`는 `broadcast_id,user_id`를 키로 지정합니다.
+
+> `enshora.live.studio-session.v1`은 종료 배치용 목표 계약입니다. 현재 Live connector의 topic 목록에는 아직 포함되지 않았으며, connector 예시와 토픽 생성 스크립트만 갱신된 상태입니다.
 
 ---
 

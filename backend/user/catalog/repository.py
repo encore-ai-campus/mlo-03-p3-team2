@@ -2,6 +2,8 @@ from sqlalchemy import Connection, text
 
 from user.errors import AppError
 
+ChannelValues = dict[str, str | None]
+
 
 def categories(conn: Connection) -> list[dict]:
     sql = """
@@ -28,8 +30,10 @@ def channels(conn: Connection) -> list[dict]:
     sql = """
         SELECT   id
                , name
+               , description
                , avatar_emoji
                , avatar_url
+               , banner_url
         FROM     channels
         ORDER BY name
                , id
@@ -51,6 +55,39 @@ def channel(conn: Connection, channel_id: int) -> dict:
         {"id": channel_id},
     ).scalar()
     return result
+
+
+def create_channel(conn: Connection, payload: ChannelValues) -> dict:
+    sql = """
+        INSERT INTO channels (name
+                            , description
+                            , avatar_emoji
+                            , avatar_url
+                            , banner_url
+                             )
+        VALUES      (:name
+                    , :description
+                    , :avatar_emoji
+                    , :avatar_url
+                    , :banner_url
+                     )
+        """
+    result = conn.execute(text(sql), payload)
+    return channel(conn, int(result.lastrowid))
+
+
+def update_channel(conn: Connection, channel_id: int, payload: ChannelValues) -> dict:
+    columns = ("name", "description", "avatar_emoji", "avatar_url", "banner_url")
+    assignments = ",\n                       ".join(
+        f"{column} = :{column}" for column in columns if column in payload
+    )
+    sql = f"""
+        UPDATE   channels
+        SET      {assignments}
+        WHERE    id = :channel_id
+        """
+    conn.execute(text(sql), {**payload, "channel_id": channel_id})
+    return channel(conn, channel_id)
 
 
 def set_follow(

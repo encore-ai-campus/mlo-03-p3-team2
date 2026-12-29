@@ -19,6 +19,8 @@
 시청자 수 토픽은 현재 관리자 API 지표 계약에 포함하지 않아 이 worker가 구독하지 않습니다.
 현재 `paid_order_amount`는 `orders.status = 'paid'`인 주문의 `total_amount` 합계입니다. 주문 품목 금액을 별도로 더하지 않아 주문 총액이 중복 합산되지 않습니다.
 
+User MSA source는 주문·주문품목 v2를 발행하고 있지만, 이 실시간 Admin worker는 현재 v1 토픽을 계속 구독합니다. 기존 User source도 v1을 발행 중이라 이 경로는 유지되고 있습니다. Spark Gold는 v2를 읽습니다. Admin worker를 v2로 옮기거나 v1을 종료하려면 별도의 Admin CDC 전환·offset bootstrap 검증이 필요합니다.
+
 ## 중복 방지와 처리 순서
 
 1. 기존 집계와 체크포인트를 보존합니다. 신규 구축은 아래 절차에 따라 Kafka 스냅샷부터 재생합니다.

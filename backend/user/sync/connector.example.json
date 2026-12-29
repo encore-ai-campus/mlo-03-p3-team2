@@ -23,15 +23,15 @@
     "transforms": "products,orders,order_items",
     "transforms.products.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.products.topic.regex": "^enshora-user[.]enshora_user[.]products$",
-    "transforms.products.topic.replacement": "enshora.catalog.product.v1",
+    "transforms.products.topic.replacement": "enshora.catalog.product.v2",
     "transforms.products.key.enforce.uniqueness": "false",
     "transforms.orders.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.orders.topic.regex": "^enshora-user[.]enshora_user[.]orders$",
-    "transforms.orders.topic.replacement": "enshora.commerce.order.v1",
+    "transforms.orders.topic.replacement": "enshora.commerce.order.v2",
     "transforms.orders.key.enforce.uniqueness": "false",
     "transforms.order_items.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.order_items.topic.regex": "^enshora-user[.]enshora_user[.]order_items$",
-    "transforms.order_items.topic.replacement": "enshora.commerce.order-item.v1",
+    "transforms.order_items.topic.replacement": "enshora.commerce.order-item.v2",
     "transforms.order_items.key.enforce.uniqueness": "false"
   }
 }

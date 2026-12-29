@@ -22,12 +22,12 @@
 
 ## 2. 왜 지금 토픽을 먼저 나누나요? (단일 DB → 4개 DB 무중단 호환)
 
-토픽 이름에 물리 DB명(`enshora`, `enshora_user`)을 넣지 않고 **논리 도메인 이름(`enshora.<domain>.<entity>.v1`)**을 씁니다.
-Debezium의 토픽 라우팅 SMT(`ByLogicalTableRouter`)를 붙이면 DB가 쪼개져도 하위 컨슈머는 토픽·그룹·오프셋을 바꿀 필요가 없습니다.
+토픽 이름에 물리 DB명을 넣지 않고 **논리 도메인 이름(`enshora.<domain>.<entity>.vN`)**을 씁니다.
+같은 엔티티의 v1·v2는 호환 소비자가 남아 있을 때 함께 둘 수 있습니다. DB 분리만으로 토픽 버전을 올리지는 않으며, 현재 User MSA source는 v2를 발행하고 기존 Admin·Live 소비 경로는 필요한 v1을 유지합니다.
 
 ```text
-[지금 — 단일 DB]    enshora.products       ─▶ Debezium (+ SMT) ─▶ enshora.catalog.product.v1 ─▶ Mongo / ES / Spark / Live
-[나중 — 4개 DB 분리] enshora_user.products  ─▶ Debezium (+ SMT) ─▶ enshora.catalog.product.v1 ─▶ (컨슈머 설정 변경 없음)
+[기존 User source]  enshora.products       ─▶ Debezium (+ SMT) ─▶ product/order v1 ─▶ 기존 소비자
+[User MSA source]   enshora_user.*          ─▶ Debezium (+ SMT) ─▶ product/order v2 ─▶ 신규 소비자·Spark Gold
 ```
 
 > **호환성 필수 규칙 3가지**
@@ -37,18 +37,24 @@ Debezium의 토픽 라우팅 SMT(`ByLogicalTableRouter`)를 붙이면 DB가 쪼�
 
 ---
 
-## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (9개 토픽 / 18파티션)
+## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (13개 토픽 / 24파티션)
+
+표는 저장소가 관리하는 목표 계약이다. 현재 클러스터에서 User v1·v2와 Live·Video CDC는 확인됐고, `enshora.live.studio-session.v1`은 아직 Live connector가 발행하지 않는다. 토픽 생성 스크립트 변경은 저장소에만 반영했으며 클러스터에는 실행하지 않았다.
 
 | 토픽명 | 소유 서비스 | 메시지 키 | 파티션 | 정리 정책 / 보관 | 구독 컨슈머 그룹 |
 | --- | :---: | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `S`, `L` |
+| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E`, `A`, `L` |
+| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E` |
 | `enshora.live.broadcast.v1` | `live` | `broadcast_id` | 2 | `compact` (최신 유지) | `E`, `S`, `A`, `U`, `V` |
-| `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `S`, `U` |
-| `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `S`, `A` |
-| `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `S`, `A` |
-| `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | `S` |
-| `enshora.commerce.order.v1` | `user` | `order_id` | 2 | `delete` (7일) | `S`, `A` |
-| `enshora.commerce.order-item.v1` | `user` | `order_id` | 1 | `delete` (7일) | `S`, `A` |
+| `enshora.live.studio-session.v1` | `live` | `session_id` | 1 | `compact` (최신 유지) | `S` |
+| `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U` |
+| `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `C`, `A` |
+| `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A` |
+| `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | — |
+| `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | `A` |
+| `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | `A` |
+| `enshora.commerce.order.v2` | `user` | `order_id` | 2 | `delete` (7일) | `S` |
+| `enshora.commerce.order-item.v2` | `user` | `order_id` | 1 | `delete` (7일) | `S` |
 | `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S`, `U` |
 
 ### 파티션 수를 3 / 2 / 1로 나눈 이유
@@ -60,11 +66,12 @@ Debezium의 토픽 라우팅 SMT(`ByLogicalTableRouter`)를 붙이면 DB가 쪼�
 ### 컨슈머 그룹 규칙 (목적지별로 반드시 분리)
 **MongoDB, Elasticsearch, Spark, Admin은 절대 같은 컨슈머 그룹을 쓰지 않습니다.** 같은 그룹을 쓰면 메시지를 나눠 가져가 데이터가 빠집니다.
 
-| 약어 | 컨슈머 그룹 ID | 역할 |
+| 약어 | 컨슈머 그룹 / Connect sink | 역할 |
 | :---: | --- | --- |
-| `M` | `enshora-products-mongodb` | MongoDB 상품 상세 문서 동기화 |
-| `E` | `enshora-es-search-v1` | Elasticsearch 상품·방송·영상 검색 색인 |
-| `S` | `enshora-spark-silver-v1` | Spark Structured Streaming (`groupIdPrefix`, 쿼리별 독립 체크포인트) → HDFS Silver/Gold |
+| `M` | `enshora-user-products-mongodb-sink-v2` | User v2 상품의 MongoDB 상세 문서 동기화 |
+| `E` | `enshora-es-search-v1` · `enshora-products-es-sink` · `enshora-user-products-es-sink-v2` | Elasticsearch 상품·방송·영상 검색 색인 |
+| `S` | `enshora-spark-bronze-raw-v1` | Spark 일반 CDC Bronze → keyed Silver snapshot |
+| `C` | `enshora-spark-bronze-chat-v1` | Spark 채팅 Bronze (방송별 파티션·독립 checkpoint) |
 | `A` | `enshora-admin-realtime-v1` | 관리자 실시간 대시보드 통계 (5초 이내) |
 | `U` | `enshora-user-broadcast-catalog-v1` | `user` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
 | `L` | `enshora-live-product-catalog-v1` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |

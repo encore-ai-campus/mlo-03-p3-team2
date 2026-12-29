@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import ClassVar, Literal
 
-from pydantic import Field, SecretStr
+from pydantic import Field, HttpUrl, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
@@ -17,6 +17,10 @@ class Settings(BaseSettings):
 
     deployment_color: DeploymentColor = "local"
     admin_database_url: SecretStr | None = None
+    admin_user_api_base_url: HttpUrl = "http://127.0.0.1:8000/api/"
+    admin_hdfs_url: HttpUrl | None = None
+    admin_yarn_url: HttpUrl | None = None
+    admin_spark_history_url: HttpUrl | None = None
     admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_secret_key: SecretStr | None = Field(
         default=None, min_length=32, validation_alias="ADMIN_AUTH_SECRET_KEY"

@@ -27,8 +27,10 @@ CREATE TABLE categories (
 CREATE TABLE channels (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     name          VARCHAR(100)    NOT NULL,
+    description   VARCHAR(500)    DEFAULT NULL,
     avatar_emoji  VARCHAR(16)     DEFAULT NULL,
     avatar_url    VARCHAR(2048)   DEFAULT NULL,
+    banner_url    VARCHAR(2048)  DEFAULT NULL,
     created_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

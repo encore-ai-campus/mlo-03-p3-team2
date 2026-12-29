@@ -56,6 +56,7 @@ def seed_database(database: Database) -> None:
             "001_admin_accounts.sql",
             "002_admin_realtime.sql",
             "003_admin_lists.sql",
+            "004_admin_analytics.sql",
         )
     )
     with database.connect() as conn:
@@ -143,6 +144,112 @@ def login(client: TestClient) -> dict[str, str]:
     assert response.headers["Cache-Control"] == "no-store"
     assert response.json()["user"]["login_id"] == "manager"
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
+
+
+@pytest.mark.parametrize(
+    ("path", "payload", "invalid_patch", "valid_patch"),
+    [
+        (
+            "/api/admin/pipeline/monitors",
+            {"name": "Spark Gold", "source": "spark", "job_name": "gold"},
+            {"source": "hdfs"},
+            {"source": "hdfs", "job_name": None},
+        ),
+        (
+            "/api/admin/analytics/reports",
+            {"name": "일별 집계", "start_date": "2026-12-01", "end_date": "2026-12-07"},
+            {"start_date": "2026-12-08"},
+            {"metric": "sentiment", "broadcast_key": "broadcast-1"},
+        ),
+    ],
+)
+def test_saved_analytics_crud(
+    client: TestClient, path: str, payload: dict, invalid_patch: dict, valid_patch: dict
+) -> None:
+    assert client.get(path).status_code == 401
+    signup(client)
+    headers = login(client)
+    created = client.post(path, json=payload, headers=headers)
+    assert created.status_code == 201
+    item_id = created.json()["id"]
+    detail = f"{path}/{item_id}"
+    assert client.get(detail, headers=headers).json()["name"] == payload["name"]
+    assert client.patch(detail, json=invalid_patch, headers=headers).status_code == 422
+    assert client.patch(detail, json={"name": None}, headers=headers).status_code == 422
+    changed = client.patch(detail, json=valid_patch, headers=headers)
+    assert changed.status_code == 200
+    assert all(changed.json()[key] == value for key, value in valid_patch.items())
+    assert client.get(path, headers=headers).json()["items"] == [changed.json()]
+    assert client.delete(detail, headers=headers).status_code == 204
+    assert client.get(detail, headers=headers).status_code == 404
+    assert client.get(path, headers=headers).json()["items"] == []
+
+
+def test_analytics_results_preserve_zero_and_missing(client: TestClient) -> None:
+    signup(client)
+    headers = login(client)
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO admin_analytics_results"
+                " (metric_date, broadcast_key, sold_quantity, chat_count,"
+                " positive_count, analyzed_chat_count, total_chat_count)"
+                " VALUES ('2026-12-01', 'show1', 0, 4, 1, 2, 4),"
+                " ('2026-12-01', 'show2', 10, 3, NULL, NULL, NULL)"
+            )
+        )
+        conn.commit()
+    response = client.get(
+        "/api/admin/analytics/results",
+        params={
+            "start_date": "2026-12-01",
+            "end_date": "2026-12-01",
+            "broadcast_key": "show1",
+        },
+        headers=headers,
+    )
+    assert response.status_code == 200
+    (row,) = response.json()["items"]
+    assert row["sold_quantity"] == 0
+    assert row["sales_amount"] is None
+    assert row["analyzed_chat_count"] == 2
+
+
+def test_pipeline_status_isolates_source_errors(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pydantic import HttpUrl
+
+    from admin.analytics import pipeline
+
+    def fake_json(base: HttpUrl, path: str) -> dict:
+        if "cluster/metrics" in path:
+            return {
+                "clusterMetrics": {
+                    key: 0
+                    for key in (
+                        "activeNodes",
+                        "totalNodes",
+                        "appsRunning",
+                        "appsPending",
+                        "appsFailed",
+                    )
+                }
+            }
+        raise TimeoutError
+
+    settings = client.app.state.settings
+    monkeypatch.setattr(settings, "admin_hdfs_url", HttpUrl("http://localhost:9870"))
+    monkeypatch.setattr(settings, "admin_yarn_url", HttpUrl("http://localhost:8088"))
+    monkeypatch.setattr(settings, "admin_spark_history_url", None)
+    monkeypatch.setattr(pipeline, "read_json", fake_json)
+    signup(client)
+    response = client.get("/api/admin/pipeline/status", headers=login(client))
+    assert response.status_code == 200
+    hdfs, yarn, spark = response.json()
+    assert hdfs["status"] == "unavailable"
+    assert yarn["status"] == "ok" and yarn["metrics"]["running_apps"] == 0
+    assert spark["status"] == "not_configured" and spark["checked_at"] is None
 
 
 def apply_realtime(

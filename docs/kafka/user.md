@@ -19,27 +19,31 @@
 ## 2. 내가 소유·발행하는 토픽 (Debezium CDC)
 
 FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋 → Debezium CDC**로 자동 발행합니다.
-크롤러의 내부 User API는 `enshora_user.products`에 커밋합니다. [User 커넥터 예시](../../backend/user/sync/connector.example.json)는 기존 토픽·키를 유지합니다. 운영 전환 때 기존 커넥터의 상품·주문·주문상품 발행 범위를 정리한 뒤 새 소스를 연결합니다.
+실제 Connect에는 기존 `enshora-mariadb-source`가 v1을, MSA `enshora-user-mariadb-source`가 v2를 발행합니다. [User 커넥터 예시](../../backend/user/sync/connector.example.json)는 MSA source의 v2 계약입니다. 기존 v1은 Admin realtime·Live 상품 조회본 호환을 위해 유지하고, Spark Gold는 주문 v2를 읽습니다.
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | `products` | `product_id` (`id`) | 2 | `compact` | MongoDB, ES, Spark, `live` |
-| `enshora.commerce.order.v1` | `orders` | `order_id` (`id`) | 2 | `delete` (7일) | Spark, Admin 실시간 |
-| `enshora.commerce.order-item.v1` | `order_items` | `order_id` | 1 | `delete` (7일) | Spark, Admin 실시간 |
+| `enshora.catalog.product.v1` | 기존 User source `products` | `product_id` (`id`) | 2 | `compact` | Admin·기존 검색·`live` 호환 |
+| `enshora.catalog.product.v2` | MSA User source `products` | `product_id` (`id`) | 2 | `compact` | MSA MongoDB·ES sink |
+| `enshora.commerce.order.v1` | 기존 User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | 기존 Admin realtime |
+| `enshora.commerce.order-item.v1` | 기존 User source `order_items` | `order_id` | 1 | `delete` (7일) | 기존 Admin realtime |
+| `enshora.commerce.order.v2` | MSA User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | Spark Gold |
+| `enshora.commerce.order-item.v2` | MSA User source `order_items` | `order_id` | 1 | `delete` (7일) | Spark Gold |
 
 ### 키를 이렇게 잡은 이유
 - **`product_id`**: 같은 상품의 가격/재고 수정이 항상 같은 파티션에 들어가 **구버전 가격이 최신 가격을 덮어쓰는 사고**를 막습니다.
-- **`order_id`**: 각 토픽 내부에서 주문 단위로 순서가 지켜집니다(`order.v1`에서는 `pending` → `paid` → `cancelled` 순서, `order-item.v1`에서는 동일 주문 품목이 한 파티션에 모임). 단, **서로 다른 두 토픽(`order.v1` vs `order-item.v1`) 간 도착 순서는 보장되지 않으므로** 컨슈머(Admin·Spark)는 어느 쪽이 먼저 와도 처리할 수 있어야 합니다.
+- **`order_id`**: 각 토픽 내부에서 주문 단위로 순서가 지켜집니다(`order.v2`에서는 `pending` → `paid` → `cancelled` 순서, `order-item.v2`에서는 동일 주문 품목이 한 파티션에 모임). 단, **서로 다른 두 토픽(`order.v2` vs `order-item.v2`) 간 도착 순서는 보장되지 않으므로** Spark는 어느 쪽이 먼저 와도 처리할 수 있어야 합니다.
   - `order_items`는 테이블 PK가 아니라 **`order_id`를 키**로 쓰도록 Debezium `message.key.columns`를 지정합니다(예: `.*order_items:order_id` — 단일 `enshora`에서 `enshora_user`로 DB가 바뀌어도 키 컬럼은 동일하게 유지).
 
 ---
 
 ## 3. 내가 구독하는 토픽 (컨슈머 그룹)
 
-| 토픽명 | 컨슈머 그룹 ID | 어디에 쓰나 |
+| 토픽명 | 컨슈머 그룹 / Connect sink | 어디에 쓰나 |
 | --- | --- | --- |
-| `enshora.catalog.product.v1` | `enshora-products-mongodb` | MongoDB `enshora.products` 상품 상세 문서 upsert |
-| `enshora.catalog.product.v1`<br>`enshora.live.broadcast.v1`<br>`enshora.video.asset.v1` | `enshora-es-search-v1` | Elasticsearch 상품·방송·영상 검색 색인 갱신 |
+| `enshora.catalog.product.v2` | `enshora-user-products-mongodb-sink-v2` | MongoDB `enshora.products` 상품 상세 문서 upsert |
+| `enshora.catalog.product.v1`<br>`enshora.live.broadcast.v1`<br>`enshora.video.asset.v1` | 기존 ES 검색 consumer / `enshora-products-es-sink` | Elasticsearch 상품·방송·영상 검색 색인 갱신 |
+| `enshora.catalog.product.v2` | `enshora-user-products-es-sink-v2` | Elasticsearch 상품 검색 색인 갱신 |
 | `enshora.live.broadcast.v1`<br>`enshora.live.broadcast-product.v1` | `enshora-user-broadcast-catalog-v1` | `enshora_user`의 `broadcast_catalog`·`broadcast_product_catalog` 갱신 |
 
 > **왜 `broadcast_catalog` 조회본을 두나요?**
@@ -52,11 +56,11 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 ## 4. 코드 작성·수정 시 꼭 챙길 주의사항
 
 1. **MongoDB / ES 동기화는 Kafka Connect Sink 커넥터가 자동 처리합니다**
-   - `enshora.catalog.product.v1`은 `kafka-connect(:8083)`의 **MongoDB Sink (`3.2.0`)**와 **Confluent ES Sink (`16.0.1`)**가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
+   - v1은 기존 Admin·Live·검색 호환 경로에 유지하고, v2는 MSA MongoDB·ES sink가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
    - MongoDB Sink는 `UpdateOneDefaultStrategy`(`$set`) + `delete.on.null.values=true`를 사용하므로, MariaDB에서 가격·재고만 바뀌어도 MongoDB 전용 상세 필드(`detail_html` 등)가 보존되고 삭제 시 자동 제거됩니다.
 2. **결제·주문 금액 검증은 절대 조회본에 의존하지 않기**
    - `order_items`의 `product_name_snapshot`, `list_price_snapshot`, `discount_rate_snapshot`은 **주문 시점의 확정 스냅샷**으로 그대로 저장해야 합니다.
-   - 이 덕분에 Kafka `order-item.v1`은 **두꺼운 메시지(Fat)**를 계속 유지해도 나중에 상품 가격이 바뀌었을 때 과거 매출이 틀어지지 않습니다.
+   - 이 덕분에 Kafka `order-item.v2`는 **두꺼운 메시지(Fat)**를 계속 유지해도 나중에 상품 가격이 바뀌었을 때 과거 매출이 틀어지지 않습니다.
 3. **두꺼운(Fat) → 얇은(Thin) 전환 시 주의**
    - `enshora.catalog.product.v1`에 갑자기 `{"id": 1001}`만 보내면 MongoDB `replace_one`이 상품 이름·가격을 다 지워버립니다.
    - Thin 알림이 필요해지면 기존 토픽을 건드리지 말고 별도 알림 토픽(`enshora.catalog.product-notification.v1`)을 추가합니다.

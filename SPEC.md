@@ -22,10 +22,10 @@
 | 영역 | 현재 `v2` 실제 상태 | 상태 | 목표 아키텍처 |
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 전환 대기 | `enshora_user` 및 소비자 연동 검증 |
-| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, Kafka CDC 대시보드 투영 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 소비 검증 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
+| 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회, Kafka CDC 대시보드 투영, 채널 관리 API 위임 코드 ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/), [admin/channels/](backend/admin/channels/)) | `구현` · 운영 소비 검증 대기 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 조회본 동기화 ([video/application.py](backend/video/application.py)) | `구현` | HAProxy `/api/video/*` 라우팅 전환 및 MinIO 업로드 연동 |
 | 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` | 쓰기 인계와 MediaMTX 연동 |
-| 프론트엔드 (`frontend/`) | Vue 3 SPA 구현, 일부 API는 `v1` 경로·목업 혼재 | `목업`+`구현` | 모든 핵심 화면을 `v2` 실제 API와 연동 |
+| 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 관리자 방송 목록·상세·채팅·생성은 Live API 연동 코드가 있고, 실제 환경 요청은 별도 검증 대기 | `구현` · 환경 검증 대기 | 모든 핵심 화면을 `v2` 실제 API와 연동 |
 | RDB (MariaDB 10.11) | User 전용 스키마와 Live 전용 스키마 구현 | `구현` · User 운영 전환 대기 | DB별 계정과 CDC 소스 적용 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 브라우저 WebRTC 코드 + MediaMTX 설정·벤치마크 | `계획` | MediaMTX(WHIP/WHEP) + `live` 서비스 연동 |
@@ -56,7 +56,7 @@
 | 도메인 | 라우터 파일 | 구현된 엔드포인트 |
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
-| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
+| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels`, `GET /api/channels/{channel_id}`, 관리자 `POST /api/channels`·`PATCH /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
 
@@ -74,15 +74,25 @@
 
 ### 4.2. Live 데이터 계약
 - [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 기존 User가 아직 운영 쓰기를 담당합니다.
-- Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요를 발행합니다. 기존 User 소스와 같은 토픽을 사용하므로 두 서비스에서 동일 업무를 동시에 쓰지 않습니다.
+- Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요와 `studio_sessions` 종료 CDC를 발행합니다. `enshora.live.studio-session.v1`은 테스트 종료 방송으로 YARN 적재까지 확인했다. 기존 User 소스와 같은 토픽을 사용하는 업무는 두 서비스에서 동시에 쓰지 않는다.
 - [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v1`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
 - 채널·카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `channel_catalog`·`category_catalog`를 채웁니다. 변경 시 재실행해야 하며 팔로워 수는 마지막 갱신 시점의 값입니다.
 - Live JWT 검증 후 기존 User `GET /api/me`로 계정 상태와 표시명을 확인합니다. `chat_authors`는 채팅 작성자의 ID와 표시명만 저장하며 CDC에서 제외합니다.
 - User 상품 상세는 Live CDC로 갱신되는 로컬 방송·상품 연결 조회본을 읽습니다.
 
+### 4.3. 관리자 Hadoop·Spark 상태와 머신러닝 통계
+
+- 관리자 사이트는 `/pipeline`과 `/analytics`를 제공한다. 아래 API는 모두 기존 관리자 Bearer 인증을 사용한다.
+- `GET /api/admin/pipeline/status`는 HDFS·YARN·Spark History별 응답 상태와 확인 시각을 반환한다. 서버 환경변수로 읽기 주소를 설정하며 Spark는 최근 최대 20개 애플리케이션의 실행 이력을 제공한다.
+- `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
+- `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다.
+- [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 016 브랜치에서는 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재와 브랜치 API의 DB 조회를 테스트 방송으로 1차 검증했다. 운영 Admin API의 통계 경로는 `404`여서 운영 API·화면 검증과 배포는 대기 중이다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)
+- 016 작업 브랜치에 `pipeline/spark/` Bronze 스트리밍, keyed Silver snapshot, 종료 방송 Gold·KNU 기준선 batch, HDFS 채팅 정리 잡이 있다. Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하고, 기존 Admin realtime v1 경로는 별도 전환 전까지 유지한다. Live `studio_sessions` CDC와 테스트 방송 Gold 적재는 실제 클러스터에서 확인했다. Jenkins job은 아직 없고, KNU 파일·사람 검수 라벨 학습·최종 모델 평가는 구현하지 않았다. 온라인 감성 모델 서빙도 이 코드에 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
+
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
 - `frontend/src/features/*/api/`에는 과거 `v1` 기준 경로·응답 형식이나 브라우저 로컬 상태·데모 폴백이 남아 있는 화면이 섞여 있습니다.
+- 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, channel_id, category_id}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 환경에서 방송 생성과 상세 이동은 별도 확인이 필요합니다.
 - 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4절의 `backend/user/` 실제 엔드포인트(및 향후 `admin`·`video`·`live` 서비스)**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고, `docs/changes/`에 계약을 정리한 뒤 수정합니다.
 - 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.
 
@@ -120,6 +130,8 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 
 관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 관리자 DB의 Kafka 조회본을 읽습니다. 초기 적재 확인 전에는 503을 반환합니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. Admin은 `enshora_admin`에만 접속합니다. 목록 이벤트 원본은 `enshora_user`와 `enshora_live`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
 
+- **채널 상점 관리**: Admin의 `GET/POST /api/admin/channels`·`PATCH /api/admin/channels/{id}`가 관리자 토큰을 확인하고 User API에 요청을 전달합니다. `channels` 원본은 `enshora_user`에 유지하며 `description`·`banner_url`은 [추가 SQL](backend/user/sql/006_channel_store_profile.sql)로 확장합니다. Admin DB에 채널 원본을 복제하지 않습니다. [구현 계획](docs/changes/017-admin-channel-management/PLAN.md)
+
 ---
 
 ## 8. 인프라 · 파이프라인 · 비기능 기준
@@ -130,7 +142,7 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
   - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v1` → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) E2E 검증 완료 (기존 `pipeline/mongodb/` Python 컨슈머 대체)
   - 관리자 실시간 projection worker 코드와 systemd/Jenkins 설정은 [docs/kafka/admin.md](docs/kafka/admin.md)에 정리했습니다. 운영 소비·5초 목표 검증은 대기 중입니다.
   - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 제거 예정)
-  - Hadoop · Spark: `pipeline/` 아래 역할별 잡으로 추가 예정
+  - Hadoop · Spark: [pipeline/spark/](pipeline/spark/README.md)에 Bronze·Silver·Gold·보존 정리 잡을 두었다. 테스트 방송 1건의 YARN 실행과 Admin DB upsert, 브랜치 API 응답은 검증했다. 운영 Admin API 경로가 404여서 실제 운영 화면 표시는 아직 확인되지 않았다.
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)
   - 라이브 송출: P2P 8명(송출 CPU 99.6%, 11 FPS) → MediaMTX 20명(CPU 23.1%, 30 FPS)
   - 상품 검색(20만 건, 동시 50): MariaDB 158.3 RPS (P95 650ms) → Elasticsearch 792.4 RPS (P95 97ms)

@@ -14,5 +14,5 @@ class Session(BaseModel):
     stream_status: str
     is_muted: bool
     peak_viewer_connections: int
-    started_at: datetime
+    started_at: datetime | None
     ended_at: datetime | None

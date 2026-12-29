@@ -1,0 +1,78 @@
+<script setup>
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { fetchPipelineStatus } from '../api/analytics'
+import AdminSavedItems from './AdminSavedItems.vue'
+
+const defaultMonitor = { source: 'hdfs', job_name: '', is_enabled: true }
+const sourceNames = { hdfs: 'HDFS 저장소', yarn: 'YARN 작업 관리', spark: 'Spark 실행 이력' }
+const labels = { ok: '응답 정상', not_configured: '연결 설정 없음', unavailable: '조회 실패' }
+const sources = ref([])
+const sourcesByKey = computed(() => Object.fromEntries(sources.value.map((source) => [source.source, source])))
+const isLoading = ref(false)
+const error = ref('')
+const lifetime = new AbortController()
+const dateTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' })
+const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
+
+function bytes(value) {
+  return `${number.format(value / 1024 ** 3)} GiB`
+}
+
+async function loadStatus() {
+  isLoading.value = true
+  error.value = ''
+  try {
+    sources.value = await fetchPipelineStatus(lifetime.signal)
+  } catch (err) {
+    if (!lifetime.signal.aborted) error.value = err.message
+  } finally {
+    isLoading.value = false
+  }
+}
+
+onMounted(loadStatus)
+onUnmounted(() => lifetime.abort())
+</script>
+
+<template>
+  <section class="ops-panel" aria-labelledby="pipeline-heading">
+    <div class="ops-panel-heading">
+      <h2 id="pipeline-heading">클러스터 현황</h2>
+      <button class="ops-button" type="button" :disabled="isLoading" @click="loadStatus">새로고침</button>
+    </div>
+    <p v-if="isLoading" class="ops-muted" role="status">클러스터 상태를 확인하는 중…</p>
+    <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
+    <div class="ops-source-grid">
+      <article v-for="source in sources" :key="source.source" class="ops-source">
+        <h3>{{ sourceNames[source.source] }}</h3>
+        <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
+        <p v-if="source.checked_at" class="ops-muted">확인 {{ dateTime.format(new Date(source.checked_at)) }} KST</p>
+        <dl v-if="source.source === 'hdfs' && source.status === 'ok'">
+          <div><dt>활성 DataNode</dt><dd>{{ source.metrics.live_nodes }}</dd></div>
+          <div><dt>전체 용량</dt><dd>{{ bytes(source.metrics.capacity_bytes) }}</dd></div>
+          <div><dt>DFS 사용량</dt><dd>{{ bytes(source.metrics.used_bytes) }}</dd></div>
+          <div><dt>남은 용량</dt><dd>{{ bytes(source.metrics.free_bytes) }}</dd></div>
+        </dl>
+        <dl v-if="source.source === 'yarn' && source.status === 'ok'">
+          <div><dt>활성 노드 / 전체</dt><dd>{{ source.metrics.active_nodes }} / {{ source.metrics.total_nodes }}</dd></div>
+          <div><dt>실행 중</dt><dd>{{ source.metrics.running_apps }}</dd></div>
+          <div><dt>대기</dt><dd>{{ source.metrics.pending_apps }}</dd></div>
+          <div><dt>실패 누계</dt><dd>{{ source.metrics.failed_apps }}</dd></div>
+        </dl>
+        <template v-if="source.source === 'spark' && source.status === 'ok'">
+          <p v-if="!source.applications.length" class="ops-muted">기록된 실행 이력이 없습니다.</p>
+          <details v-else open>
+            <summary>최근 실행 {{ source.applications.length }}건</summary>
+            <ul class="ops-runs">
+              <li v-for="app in source.applications" :key="app.application_id">
+                <strong>{{ app.name }}</strong>
+                <span class="ops-muted">{{ dateTime.format(app.started_at_ms) }} · {{ app.is_completed ? '종료 기록 있음' : '완료 기록 없음' }}</span>
+              </li>
+            </ul>
+          </details>
+        </template>
+      </article>
+    </div>
+  </section>
+  <AdminSavedItems kind="monitors" :defaults="defaultMonitor" :sources="sourcesByKey" />
+</template>

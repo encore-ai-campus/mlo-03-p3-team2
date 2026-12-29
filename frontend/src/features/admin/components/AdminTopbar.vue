@@ -22,6 +22,8 @@ function signOut() {
       <RouterLink to="/shorts" :class="{ 'is-active': active === 'shorts' }">숏클립 관리</RouterLink>
       <RouterLink to="/replays" :class="{ 'is-active': active === 'replays' }">다시보기 관리</RouterLink>
       <RouterLink to="/products" :class="{ 'is-active': active === 'products' }">상품 등록</RouterLink>
+      <RouterLink to="/pipeline" :class="{ 'is-active': active === 'pipeline' }">Hadoop·Spark 상태</RouterLink>
+      <RouterLink to="/analytics" :class="{ 'is-active': active === 'analytics' }">머신러닝 통계</RouterLink>
     </nav>
     <div class="admin-account">
       <span>{{ user?.login_id }}</span>
@@ -34,7 +36,7 @@ function signOut() {
 .admin-topbar { min-height: 64px; display: flex; align-items: center; gap: 32px; padding: 0 clamp(20px, 4vw, 64px); background: #fff; border-bottom: 1px solid #e9eaed; }
 .admin-brand { display: inline-flex; align-items: center; gap: 9px; white-space: nowrap; font-size: 17px; font-weight: 780; letter-spacing: -.04em; }
 .admin-brand__mark { display: inline-grid; width: 34px; height: 25px; place-items: center; border-radius: 8px; background: #db3152; color: white; font-size: 12px; font-weight: 800; letter-spacing: -.03em; }
-.admin-nav { display: flex; align-self: stretch; gap: 4px; }
+.admin-nav { display: flex; align-self: stretch; gap: 4px; min-width: 0; overflow-x: auto; }
 .admin-nav a { display: inline-flex; align-items: center; padding: 0 16px; color: #636873; font-size: 14px; font-weight: 650; white-space: nowrap; }
 .admin-nav a:hover, .admin-nav a.is-active { color: #c7294a; background: #fff3f5; }
 .admin-account { display: flex; align-items: center; gap: 15px; margin-left: auto; color: #646a73; font-size: 13px; white-space: nowrap; }

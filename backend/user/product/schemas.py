@@ -3,7 +3,7 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field
 from user.db import calc_sale_price
 
 
-class ProductFields(BaseModel):
+class ProductInput(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     product_key: str = Field(min_length=1, max_length=50)
     name: str = Field(min_length=1, max_length=200)
@@ -14,11 +14,7 @@ class ProductFields(BaseModel):
     is_free_shipping: bool = True
 
 
-class ProductInput(ProductFields):
-    channel_id: int | None = Field(default=None, gt=0)
-
-
-class Product(ProductFields):
+class Product(ProductInput):
     id: int
 
     @computed_field

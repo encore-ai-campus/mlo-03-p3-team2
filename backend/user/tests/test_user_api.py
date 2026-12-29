@@ -386,7 +386,6 @@ def test_product_not_found(client: TestClient) -> None:
 
 def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
     with client.app.state.database.connect() as conn, conn.begin():
-        conn.exec_driver_sql("INSERT INTO channels (id, name) VALUES (2, '다른 채널')")
         conn.exec_driver_sql("UPDATE products SET channel_id = NULL WHERE id = 3")
         conn.exec_driver_sql("""
             INSERT INTO broadcast_product_catalog
@@ -395,14 +394,9 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
             """)
     path = "/api/products/2"
     data = {"product_key": "demo-2", "name": "수정한 계란", "list_price": 9000}
-    changed = client.put(path, json=data | {"channel_id": 2})
-    assert changed.status_code == 200
-    assert "channel_id" not in changed.json()
-
-    invalid = client.put(path, json=data | {"channel_id": 0})
-    assert invalid.status_code == 422
-
-    for payload in [data, data | {"channel_id": None}]:
+    schema = client.get("/openapi.json").json()["components"]["schemas"]
+    assert "channel_id" not in schema["ProductInput"]["properties"]
+    for payload in [data, data | {"channel_id": 2}]:
         updated = client.put(path, json=payload)
         assert updated.status_code == 200
         assert updated.json()["id"] == 2
@@ -411,7 +405,7 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
             stored = conn.exec_driver_sql(
                 "SELECT channel_id FROM products WHERE id = 2"
             )
-            assert stored.scalar_one() == 2
+            assert stored.scalar_one() == 1
 
     detail = client.get(path).json()
     assert detail["broadcast_key"] == "116"
@@ -419,7 +413,7 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
     assert all("channel_id" not in item for item in detail["related_products"])
 
 
-@pytest.mark.parametrize("source_broadcast_id", [None, 101])
+@pytest.mark.parametrize("source_broadcast_id", [None, 116])
 @pytest.mark.parametrize("with_channel", [True, False])
 def test_cart_and_orders(
     member: TestClient, source_broadcast_id: int | None, with_channel: bool
@@ -432,10 +426,12 @@ def test_cart_and_orders(
         "stock_qty": 99,
     }
     if with_channel:
-        data["channel_id"] = 1
-    created = member.post("/api/products", json=data)
-    assert created.status_code == 201
-    product = created.json()
+        saved = member.put("/api/products/2", json=data)
+        assert saved.status_code == 200
+    else:
+        saved = member.post("/api/products", json=data)
+        assert saved.status_code == 201
+    product = saved.json()
     assert "channel_id" not in product
     with member.app.state.database.connect() as conn:
         stored = conn.exec_driver_sql(

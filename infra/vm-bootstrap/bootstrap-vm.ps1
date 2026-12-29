@@ -2,7 +2,7 @@
 .SYNOPSIS
     -Phase all|install|configure로 전체(기본), 설치만, 설정만 실행합니다. configure는 공통 세팅을 건너뜁니다.
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus)을 자동 설치합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -37,7 +37,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -209,7 +209,7 @@ printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/00-common.sh
 
     $localCommonLog = Join-Path $env:TEMP "vm-bootstrap-common-${VmHostname}-${PID}.log"
     & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/common.log" $localCommonLog | Out-Null
-    Get-Content -LiteralPath $localCommonLog
+    Get-Content -LiteralPath $localCommonLog -Encoding UTF8
     Remove-Item -LiteralPath $localCommonLog -Force -ErrorAction SilentlyContinue
     if ($commonRc -ne 0) {
         throw "공통 세팅(00-common.sh) 실행 실패 (exit code: $commonRc)"
@@ -240,6 +240,7 @@ if ($Role -ne "none") {
         "spark-hive"     = "14-hive-metastore.sh"
         "zookeeper"      = "15-zookeeper.sh"
         "node-exporter"  = "16-node-exporter.sh"
+        "prometheus"     = "17-prometheus.sh"
     }
     $roleFile = $roleMap[$Role]
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)
@@ -281,6 +282,7 @@ if ($Role -ne "none") {
                 "haproxy"  { "infra\haproxy\haproxy.cfg" }
                 "nginx"    { "infra\nginx\nginx.conf", "infra\nginx\sites-available\default" }
                 "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
+                "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
             }
             foreach ($snapshot in $snapshots) {
                 $file = Join-Path $repoRoot $snapshot
@@ -303,7 +305,7 @@ printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$guestFile >
 
         $localRoleLog = Join-Path $env:TEMP "vm-bootstrap-role-${VmHostname}-${PID}.log"
         & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/role.log" $localRoleLog | Out-Null
-        Get-Content -LiteralPath $localRoleLog
+        Get-Content -LiteralPath $localRoleLog -Encoding UTF8
         Remove-Item -LiteralPath $localRoleLog -Force -ErrorAction SilentlyContinue
         if ($roleRc -ne 0) {
             throw "역할 스크립트($guestFile) 실행 실패 (exit code: $roleRc)"

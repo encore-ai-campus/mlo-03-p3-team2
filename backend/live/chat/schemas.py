@@ -1,6 +1,6 @@
-from datetime import datetime
-
 from pydantic import BaseModel, ConfigDict, Field
+
+from live.schemas import UtcDatetime
 
 
 class MessageInput(BaseModel):
@@ -12,7 +12,7 @@ class Message(MessageInput):
     id: int
     broadcast_id: int
     login_id: str
-    sent_at: datetime
+    sent_at: UtcDatetime
 
 
 class Join(BaseModel):

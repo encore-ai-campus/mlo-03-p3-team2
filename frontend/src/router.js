@@ -47,6 +47,11 @@ const router = createRouter({
         { path: '', name: 'home', component: HomePage },
         { path: 'search', name: 'search', component: () => import('./pages/SearchPage.vue') },
         {
+          path: 'orders',
+          component: () => import('./pages/OrdersPage.vue'),
+          meta: { title: '주문 내역 | Enshora' },
+        },
+        {
           path: 'products/:id',
           name: 'product-detail',
           component: () => import('./pages/ProductDetailPage.vue'),

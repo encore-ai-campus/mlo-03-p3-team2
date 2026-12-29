@@ -69,11 +69,14 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
         >
           <AppIcon name="search" boxed />
         </button>
-        <button v-if="user" class="btn-login" type="button" @click="logout">
-          {{ user.login_id }}
-        </button>
-        <RouterLink v-else class="btn-login" to="/login">로그인</RouterLink>
-        <RouterLink class="btn-login" to="/signup">회원가입</RouterLink>
+        <template v-if="user">
+          <RouterLink class="btn-login" to="/orders">주문 내역</RouterLink>
+          <button class="btn-login" type="button" @click="logout">{{ user.login_id }}</button>
+        </template>
+        <template v-else>
+          <RouterLink class="btn-login" to="/login">로그인</RouterLink>
+          <RouterLink class="btn-login" to="/signup">회원가입</RouterLink>
+        </template>
       </div>
     </div>
   </header>

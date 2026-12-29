@@ -15,7 +15,16 @@ class FakePeer {
   tracks = []
 
   constructor() { peers.push(this) }
-  addTransceiver(track, options) { this.tracks.push([track.kind, options.direction]) }
+  addTransceiver(track, options) {
+    this.tracks.push([track.kind, options.direction])
+    return {
+      setCodecPreferences: (codecs) => { this.codecs = codecs },
+      sender: {
+        getParameters: () => ({}),
+        setParameters: async (params) => { this.params = params },
+      },
+    }
+  }
   async createOffer() { return { type: 'offer', sdp: 'offer' } }
   async setLocalDescription(description) { this.localDescription = description }
   async setRemoteDescription(description) { this.remoteDescription = description }
@@ -45,6 +54,9 @@ beforeEach(async () => {
   states = []
   reply = { POST: 201, PATCH: 204, DELETE: 200 }
   globalThis.RTCPeerConnection = FakePeer
+  globalThis.RTCRtpSender = {
+    getCapabilities: () => ({ codecs: [{ mimeType: 'video/VP8' }, { mimeType: 'video/H264' }] }),
+  }
   mock.method(globalThis, 'fetch', async (url, { method }) => {
     requests.push([method, url])
     if (reply[method] === 'offline') throw new TypeError('offline')
@@ -70,6 +82,11 @@ test('세션이 남아 있는 것을 확인한 뒤에만 송출 중으로 바꾼
   assert.deepEqual(states, ['connecting'])
   await tick(1)
   assert.deepEqual(states, ['connecting', 'live'])
+})
+
+test('영상은 H.264로 보내고 해상도를 유지한다', () => {
+  assert.deepEqual(peers[0].codecs, [{ mimeType: 'video/H264' }])
+  assert.equal(peers[0].params.degradationPreference, 'maintain-resolution')
 })
 
 test('끊기면 이전 세션을 지우고 다시 송출한다', async () => {

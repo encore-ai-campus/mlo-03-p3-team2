@@ -105,6 +105,27 @@ test('라이브 상세는 바로 반환하고 좋아요에 인증 토큰을 보�
   assert.equal(options.headers.Authorization, 'Bearer token')
 })
 
+test('종료된 라이브는 다시보기가 있으면 재생하고 없으면 종료 화면을 보여준다', async (t) => {
+  const ended = { ...live, broadcast_type: 'live', ended_at: '2026-01-01T02:00:00Z' }
+  const asset = { id: 9, route_key: 'fruit', asset_type: 'replay', video_url: '/a.mp4', broadcast_id: 8 }
+  let replay = asset
+  t.mock.method(globalThis, 'fetch', async (path) => {
+    if (path === '/api/live/broadcasts/fruit') return Response.json(ended)
+    if (path === '/api/video/replays/fruit' && replay) return Response.json(replay)
+    return new Response(null, { status: 404 })
+  })
+  const item = await resolveBroadcastByRoute('fruit')
+  assert.equal(item.type, 'replay')
+  assert.equal(item.video, '/a.mp4')
+  assert.equal(item.channel.name, live.channel.name)
+  assert.equal(item.products[0].id, product.id)
+
+  replay = null
+  const endedItem = await resolveBroadcastByRoute('fruit')
+  assert.equal(endedItem.type, 'live')
+  assert.equal(endedItem.isEnded, true)
+})
+
 test('서버 오류는 빈 목록이나 다른 영상으로 대체하지 않는다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
   await loadClips()

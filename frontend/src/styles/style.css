@@ -468,7 +468,8 @@ svg { display: block; width: 100%; height: 100%; }
 .act__icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .15s; }
 .act:hover .act__icon { background: rgba(0, 0, 0, .45); }
 .act__icon [data-icon] { width: 22px; height: 22px; }
-.act--like .act__icon { color: #ff4d6d; }
+.act--like .act__icon { color: #b5b5b5; }
+.act--like.is-liked .act__icon { color: #ff4d6d; }
 .act--like.is-pop .act__icon { animation: pop .3s ease; }
 .hearts { position: absolute; right: 14px; bottom: 180px; width: 44px; height: 0; pointer-events: none; }
 .heart-fly { position: absolute; bottom: 0; left: 10px; font-size: 20px; animation: fly var(--d, 2.2s) ease-out forwards; }

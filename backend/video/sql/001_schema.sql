@@ -25,7 +25,6 @@ CREATE TABLE broadcast_catalog (
   , route_key        VARCHAR(120) NOT NULL
   , broadcast_type   VARCHAR(20) NOT NULL DEFAULT 'live'
   , title            VARCHAR(255) NOT NULL
-  , channel_id       BIGINT UNSIGNED NULL
   , category_id      BIGINT UNSIGNED NULL
   , started_at       DATETIME(6) NULL
   , ended_at         DATETIME(6) NULL

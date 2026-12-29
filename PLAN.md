@@ -48,12 +48,13 @@
 | [012-admin-live-broadcast-create](docs/changes/012-admin-live-broadcast-create/PLAN.md) | 관리자 방송 생성 화면을 Live API에 연결 | R2 | 코드·로컬 검증 완료 · 실제 API 확인 대기 | 이자연 |
 | [015-admin-pipeline-analytics](docs/changes/015-admin-pipeline-analytics/PLAN.md) | Hadoop·Spark 상태와 머신러닝 통계 화면·API, 모니터링 항목과 리포트 CRUD | R3 | [로컬 검증 · 운영 연결 대기](docs/changes/015-admin-pipeline-analytics/REVIEW.md) | 관리자 백엔드·프론트엔드 |
 | [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 보존·정리, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·브랜치 API 1차 검증 완료 · 운영 API/화면 배포와 Jenkins 작업 대기 | 파이프라인·Live·관리자 백엔드 |
-| [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널(상점) 관리 화면·API 제거(기존 채널 조회·팔로우는 유지) | R3 | 취소 · 코드 제거 완료 | 이자연 |
+| [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널 관리 화면·API와 채널·팔로우 기능 제거 | R3 | 취소 · 코드 제거 완료 | 이자연 |
 | [011-live-webrtc-lan](docs/changes/011-live-webrtc-lan/PLAN.md) | 내부망 라이브 송출(WHIP)·시청(WHEP) 연동 | R3 | [구현·운영 반영 완료 · 송출 제한 제외](docs/changes/011-live-webrtc-lan/REVIEW.md) | 이세훈 |
 | [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 반영 확인 중 | 이자연 |
 | [015-member-cart-orders](docs/changes/015-member-cart-orders/PLAN.md) | 회원 장바구니 주문 접수와 주문 내역 조회 | R3 | [구현 · 로컬 검증 완료](docs/changes/015-member-cart-orders/REVIEW.md) | 전희정 |
 | [017-admin-dashboard-v2-aggregate](docs/changes/017-admin-dashboard-v2-aggregate/PLAN.md) | Admin 상단 상품·주문 집계를 User v2 CDC로 전환하고 기존 v1 데이터 보존 | R3 | 구현·테스트 검증 완료 · 배포 대기 | 이자연 |
 | [018-jenkins-admin-duplicate-trigger](docs/changes/018-jenkins-admin-duplicate-trigger/PLAN.md) | 같은 main 커밋의 중복 Admin 배포 이벤트를 건너뛰어 HAProxy 슬롯이 불필요하게 왕복하지 않도록 함 | R3 | 구현·배포 검증 완료 | 이자연 |
+| [018-remove-channel-and-follows](docs/changes/018-remove-channel-and-follows/PLAN.md) | 채널 표시·팔로우 제거와 후속 DB 정리 | R3 | [로컬 통합·격리 DB 복구 검증 완료](docs/changes/018-remove-channel-and-follows/REVIEW.md) | 전희정·이세훈·이자연·조경호 |
 | [015-user-demo-data-cutover](docs/changes/015-user-demo-data-cutover/PLAN.md) | 사용자 화면 목업 전면 제거, MinIO/SMB 실미디어 및 MSA 기준 데모 데이터 전환 | R3 | [운영 배포 및 최종 검증 완료](docs/changes/015-user-demo-data-cutover/REVIEW.md) | 조경호 |
 | [015-admin-live-publisher](docs/changes/015-admin-live-publisher/PLAN.md) | 관리자 라이브 송출·다시보기 목록/상세·채팅 공지 UI·상품 영역 배치 | R3 | 프론트 구현 완료 · 채팅 공지 전송은 [021](docs/changes/021-admin-chat-notice/PLAN.md)에서 연동 | 이자연 |
 | [018-admin-shorts-replays](docs/changes/018-admin-shorts-replays/PLAN.md) | 관리자 사이트 숏클립·다시보기 목록 조회 및 영상 미리보기 연동 | R2 | [구현 · 로컬 검증 완료 · 배포 대기](docs/changes/018-admin-shorts-replays/REVIEW.md) | 조경호 |

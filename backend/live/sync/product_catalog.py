@@ -40,7 +40,6 @@ def apply_product_event(
             raise ValueError("상품 키와 본문 ID가 다릅니다.")
         params.update(
             product_key=row["product_key"],
-            channel_id=row.get("channel_id"),
             name=row["name"],
             image_url=row["image_url"],
             list_price=row["list_price"],
@@ -50,7 +49,6 @@ def apply_product_event(
         )
         fields = """
                , product_key      = :product_key
-               , channel_id       = :channel_id
                , name             = :name
                , image_url        = :image_url
                , list_price       = :list_price

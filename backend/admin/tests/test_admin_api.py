@@ -95,7 +95,6 @@ def product_row(row_id: int) -> dict:
     return {
         "id": row_id,
         "product_key": f"p{row_id}",
-        "channel_id": 1,
         "name": "상품",
         "list_price": 1000,
         "discount_rate": 0,
@@ -956,7 +955,7 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     ],
     ids=["products", "broadcasts"],
 )
-def test_list_worker_commits_with_or_without_channel(
+def test_list_worker_omits_channel_and_commits(
     client: TestClient,
     monkeypatch: pytest.MonkeyPatch,
     topic: str,
@@ -969,7 +968,7 @@ def test_list_worker_commits_with_or_without_channel(
     rows = [
         row | {"channel_id": 7},
         row | {"id": 4, "channel_id": None},
-        {key: value for key, value in (row | {"id": 5}).items() if key != "channel_id"},
+        row | {"id": 5},
     ]
     messages = [
         list_message(topic, item["id"], source_db, table, op="c", after=item)
@@ -992,9 +991,9 @@ def test_list_worker_commits_with_or_without_channel(
                 {"entity": entity, "id": message.offset()},
             ).scalar_one()
         assert checkpoint == message.offset()
-        assert json.loads(payload)["channel_id"] == rows[checkpoint - 3].get(
-            "channel_id"
-        )
+        record = json.loads(payload)
+        assert record["id"] == message.offset()
+        assert "channel_id" not in record
         if checkpoint == 5:
             stopping.set()
 
@@ -1016,11 +1015,27 @@ def test_list_worker_commits_with_or_without_channel(
     ]
     response = client.get(f"/api/admin/{table}?after_id=2", headers=headers)
     assert response.status_code == 200
-    assert [(item["id"], item["channel_id"]) for item in response.json()["items"]] == [
-        (3, 7),
-        (4, None),
-        (5, None),
-    ]
+    items = response.json()["items"]
+    assert [item["id"] for item in items] == [3, 4, 5]
+    assert all("channel_id" not in item for item in items)
+
+    legacy = items[-1] | {"id": 6}
+    with database.connect() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO admin_list_entries (entity_type, entity_id, payload) "
+                "VALUES (:entity, :id, :payload)"
+            ),
+            {
+                "entity": entity,
+                "id": 6,
+                "payload": json.dumps(legacy | {"channel_id": 7}),
+            },
+        )
+        conn.commit()
+    response = client.get(f"/api/admin/{table}?after_id=5", headers=headers)
+    assert response.status_code == 200
+    assert response.json()["items"] == [legacy]
 
 
 def test_realtime_v2_readiness_waits_for_topics_and_requires_initial_order_history() -> (

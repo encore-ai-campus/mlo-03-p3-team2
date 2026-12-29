@@ -56,9 +56,12 @@
 | 도메인 | 라우터 파일 | 구현된 엔드포인트 |
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
-| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords`, `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` |
+| 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords` |
 | 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
+
+- 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
+- User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.
 
 ---
 
@@ -77,7 +80,7 @@
 - [enshora_live 스키마](backend/live/sql/001_schema.sql)는 방송 관련 원본 6개 테이블과 조회용 4개 테이블로 구성합니다. MariaDB `.169`에 적용했으며 Live가 운영 쓰기를 담당합니다.
 - Kafka Connect `.180`의 `enshora-live-mariadb-source`(서버 ID `184056`)가 방송·상품 연결·채팅·좋아요와 `studio_sessions` 종료 CDC를 발행합니다. `enshora.live.studio-session.v1`은 테스트 종료 방송으로 YARN 적재까지 확인했습니다. 기존 User 소스와 같은 토픽을 사용하므로 두 서비스에서 동일 업무를 동시에 쓰지 않습니다.
 - [상품 소비자](backend/live/sync/product_catalog.py)가 `enshora.catalog.product.v1`에서 `product_catalog`를 갱신합니다. 삭제된 상품은 연결 기록을 유지하고 조회에서 제외합니다.
-- 채널·카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `channel_catalog`·`category_catalog`를 채웁니다. 변경 시 재실행해야 하며 팔로워 수는 마지막 갱신 시점의 값입니다.
+- 카테고리 전용 토픽이 없어 [이관 SQL](backend/live/sql/003_catalog.sql)로 `category_catalog`를 채웁니다. 카테고리 목록이 바뀌면 이 SQL을 다시 실행합니다.
 - Live JWT 검증 후 기존 User `GET /api/me`로 계정 상태와 표시명을 확인합니다. `chat_authors`는 채팅 작성자의 ID와 표시명만 저장하며 CDC에서 제외합니다.
 - User 상품 상세는 Live CDC로 갱신되는 로컬 방송·상품 연결 조회본을 읽습니다.
 
@@ -101,18 +104,18 @@
 
 ## 6. 데이터 모델과 소유권 (`v2` 기준)
 
-User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_schema.sql)에, 방송 원본은 [Live DDL](backend/live/sql/001_schema.sql)에 정의합니다.
+User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_schema.sql)에, 방송 원본은 [Live DDL](backend/live/sql/001_schema.sql)에 정의합니다. 새 User DB에는 `channels`, `channel_follows`, `products.channel_id`를 생성하지 않습니다. 기존 User DB의 컬럼·테이블 전환은 별도 배포로 진행합니다.
 
 | 도메인 | 원본 테이블 | 소유 DB |
 | --- | --- | --- |
 | 회원 · 계정 | `users` | `enshora_user` (관리자 계정은 `enshora_admin` 분리 검토) |
-| 카탈로그 · 검색어 | `categories`, `channels`, `channel_follows`, `popular_keywords` | `enshora_user` |
+| 카탈로그 · 검색어 | `categories`, `popular_keywords` | `enshora_user` |
 | 상품 | `products` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
 | 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` (영상 자산은 Video 소유) |
 | 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
-- **크롤러 API**: User 내부 API가 `enshora_user.products`를 저장하고, Live 내부 API가 `enshora_live.broadcast_products`를 갱신합니다. 연결만 실패하면 크롤러는 로컬 작업 기록의 상품 ID로 연결을 재시도합니다. 일반 적재·이미지 갱신에는 서비스 DB 계정이 필요 없습니다. [계약 및 전환 계획](docs/changes/008-crawler-user-api/PLAN.md)
+- **크롤러 API**: User 내부 API가 채널 입력 없이 `enshora_user.products`를 저장하고, Live 내부 API가 방송·상품 ID로 `enshora_live.broadcast_products`를 갱신합니다. 연결만 실패하면 크롤러는 로컬 작업 기록의 상품 ID로 연결을 재시도합니다. 일반 적재·이미지 갱신에는 서비스 DB 계정이 필요 없습니다. [계약 및 전환 계획](docs/changes/008-crawler-user-api/PLAN.md)
 - **주의**: [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/](scripts/db/README.md)는 `v1` 테이블명 기준으로 작성된 참고 설계입니다. 실제 4개 DB 분리는 `v2` 16테이블 기준으로 새 변경 `PLAN.md`에 계약과 롤백 절차를 정리하고 팀에 공유한 뒤 진행합니다.
 
 ---
@@ -124,12 +127,18 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 | 기능 | 현재 구현 상태 | 확정 필요 정책 |
 | --- | --- | --- |
 | 상품·방송·카탈로그 조회 | 비로그인 허용 | 유지 |
-| 채널 팔로우 · 좋아요 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` 로그인 필수 | 유지 |
+ | 좋아요 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` 로그인 필수 | 유지 |
 | 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`) | **관리자 Bearer 토큰 필수** | User가 Admin `GET /api/admin/me`로 활성 관리자 여부를 확인한 뒤 `enshora_user`에 저장 |
 | 방송 생성·스튜디오 세션 제어 (`/api/live/broadcasts` POST · `/api/live/studio/*` 쓰기) | 관리자 사이트의 Admin 토큰 확인 | 방송·세션 소유권 정책 확정 필요 |
 | 관리자 로그인·가입 (`/api/admin*`) | `POST /api/admin`, `POST /api/admin/signup`, `GET /api/admin/me` 구현 | `X-Admin-Signup-Key`로 가입을 제어하고, 독립 JWT와 `admin_accounts`의 활성 관리자 역할을 확인 |
 
 관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 관리자 DB의 Kafka 조회본을 읽습니다. 초기 적재 확인 전에는 503을 반환합니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. Admin은 `enshora_admin`에만 접속합니다. 목록 이벤트 원본은 `enshora_user`와 `enshora_live`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
+
+Admin 상품·방송 목록 응답과 새로 갱신하는 조회본에서 `channel_id`를 제거했습니다. 목록 워커는 해당 필드의 값 유무와 관계없이 CDC 이벤트를 처리합니다. 조회본 갱신과 `admin_list_offsets` 체크포인트를 같은 트랜잭션에 기록한 후 Kafka 오프셋을 커밋합니다.
+
+Video의 쇼츠·다시보기 목록은 카테고리·검색어로 필터링합니다. Video 자산 응답에서 `channel_id`와 `channel_name`을 제거했습니다. 쇼츠 메타데이터 병합은 `channel_name` 없이 실행할 수 있습니다.
+
+Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 사용하지 않습니다. 신규 Live 상품 조회본과 Video 방송 조회본은 채널 컬럼 없이 생성하며, 조회본 커밋 후 Kafka 오프셋을 커밋합니다.
 
 ---
 

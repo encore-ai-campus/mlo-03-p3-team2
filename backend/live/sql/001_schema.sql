@@ -97,7 +97,6 @@ CREATE TABLE studio_sessions (
 CREATE TABLE product_catalog (
     id                BIGINT UNSIGNED NOT NULL PRIMARY KEY,
     product_key       VARCHAR(50),
-    channel_id        BIGINT UNSIGNED,
     name              VARCHAR(200),
     image_url         VARCHAR(2048),
     list_price        INT UNSIGNED,

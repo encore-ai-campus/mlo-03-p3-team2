@@ -18,14 +18,11 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
                , p.list_price
                , p.discount_rate
                , p.stock_qty
-               , ch.name               AS channel_name
         FROM     carts c
         JOIN     cart_items i
         ON       i.cart_id = c.id
         JOIN     products p
         ON       p.id      = i.product_id
-        LEFT JOIN channels ch
-        ON       ch.id     = p.channel_id
         WHERE    c.user_id = :user
         ORDER BY i.id
     """

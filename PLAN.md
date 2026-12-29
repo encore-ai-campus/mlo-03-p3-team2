@@ -47,4 +47,5 @@
 | [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 반영 확인 중 | 이자연 |
 | [015-member-cart-orders](docs/changes/015-member-cart-orders/PLAN.md) | 회원 장바구니 주문 접수와 주문 내역 조회 | R3 | [구현 · 로컬 검증 완료](docs/changes/015-member-cart-orders/REVIEW.md) | 전희정 |
 | [017-admin-dashboard-v2-aggregate](docs/changes/017-admin-dashboard-v2-aggregate/PLAN.md) | Admin 상단 상품·주문 집계를 User v2 CDC로 전환하고 기존 v1 데이터 보존 | R3 | 구현·테스트 검증 완료 · 배포 대기 | 이자연 |
+| [015-user-demo-data-cutover](docs/changes/015-user-demo-data-cutover/PLAN.md) | 사용자 화면 목업 전면 제거, MinIO/SMB 실미디어 및 MSA 기준 데모 데이터 전환 | R3 | [DB·미디어 운영 반영 및 코드 로컬 검증 완료 · 배포 대기](docs/changes/015-user-demo-data-cutover/REVIEW.md) | 조경호 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

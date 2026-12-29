@@ -1,113 +1,84 @@
 <script setup>
-import { computed, ref, toRaw } from 'vue'
+import { computed, ref } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import {
-  broadcasts, CATEGORIES, loadTempShorts, tempShortsState,
+  broadcasts, categories, catalogState, loadCategories, loadClips, loadMoreClips,
+  loadReplays, loadMoreReplays,
 } from '../features/live/data/broadcastCatalog'
 import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
 
-loadTempShorts()
+loadCategories()
+loadClips()
+loadReplays()
 useLiveBroadcasts()
 
-const REPLAY_PAGE_SIZE = 10
 const category = ref('all')
-const replayLimit = ref(REPLAY_PAGE_SIZE)
-
-const byCategory = (items) => (
-  items.filter((item) => category.value === 'all' || item.category === category.value)
-)
-// 스튜디오에서 켠 라이브, 상시 라이브, 목업 순서로 보여 준다.
-const rank = (item) => (item.isStudio ? 0 : item.loopVideo ? 1 : 2)
-// 시청자 수가 갱신될 때마다 카드 순서가 바뀌지 않도록 원본 값으로 정렬한다.
-const lives = computed(() => (
-  byCategory(broadcasts.live).sort((a, b) => (
-    rank(a) - rank(b) || (a.isStudio ? 0 : toRaw(b).viewers - toRaw(a).viewers)
-  ))
+const byCategory = (items) => items.filter((item) => (
+  category.value === 'all' || item.category === category.value
 ))
+const lives = computed(() => byCategory(broadcasts.live).sort((a, b) => (
+  Number(b.isStudio) - Number(a.isStudio) || b.viewers - a.viewers
+)))
 const replays = computed(() => byCategory(broadcasts.replay))
-
-function selectCategory(id) {
-  category.value = id
-  replayLimit.value = REPLAY_PAGE_SIZE
-}
 </script>
 
 <template>
   <HeroCarousel />
   <section id="live" class="section container">
     <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
+    <p v-if="catalogState.categories.error" role="alert">{{ catalogState.categories.error }}</p>
     <div class="chips" role="tablist" aria-label="카테고리">
       <button
-        v-for="{ id, icon, name } in CATEGORIES"
-        :key="id"
+        v-for="{ code, icon, name } in categories"
+        :key="code"
         class="chip"
-        :class="{ 'is-active': category === id }"
+        :class="{ 'is-active': category === code }"
         type="button"
         role="tab"
-        :aria-selected="category === id"
-        @click="selectCategory(id)"
+        :aria-selected="category === code"
+        @click="category = code"
       >
         <span>{{ icon }}</span>{{ name }}
       </button>
     </div>
-    <ScrollRow :arrow-top="202" :reset-key="category">
+    <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
+    <p v-else-if="catalogState.live.isLoading && !broadcasts.live.length" role="status">라이브를 불러오는 중이에요.</p>
+    <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" description="다른 카테고리도 확인해 보세요." />
+    <ScrollRow v-if="lives.length" :arrow-top="202" :reset-key="category">
       <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
-      <EmptyState
-        v-if="!lives.length"
-        icon="📺"
-        title="지금 이 카테고리의 라이브가 없어요"
-        description="다른 카테고리를 선택해 보세요"
-      />
     </ScrollRow>
   </section>
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
-    <ScrollRow :arrow-top="160">
-      <template v-if="tempShortsState.isLoading && !tempShortsState.isLoaded">
-        <article
-          v-for="n in broadcasts.clip.length"
-          :key="`clip-sk-${n}`"
-          class="card card--clip card--skeleton"
-          aria-hidden="true"
-        >
-          <div class="card__thumb skeleton-box" />
-          <div class="card__body">
-            <div class="skeleton-line skeleton-line--title" />
-            <div class="skeleton-line skeleton-line--sub" />
-            <div class="skeleton-line skeleton-line--ch" />
-          </div>
-        </article>
-      </template>
-      <template v-else>
-        <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
-      </template>
+    <p v-if="catalogState.clip.error" role="alert">{{ catalogState.clip.error }}</p>
+    <p v-else-if="catalogState.clip.isLoading" role="status">숏클립을 불러오는 중이에요.</p>
+    <EmptyState v-else-if="!broadcasts.clip.length" icon="📺" title="등록된 숏클립이 없어요" description="새 영상이 등록되면 여기에서 볼 수 있어요." />
+    <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160">
+      <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
+      <button
+        v-if="catalogState.clip.nextAfterId != null" class="btn-more" type="button"
+        :disabled="catalogState.clip.isLoading" @click="loadMoreClips"
+      >더보기<AppIcon name="chevR" /></button>
     </ScrollRow>
   </section>
   <section id="replay" class="section container">
     <SectionHead title="다시보기" description="놓친 라이브를 다시 만나보세요" />
+    <p v-if="catalogState.replay.error" role="alert">{{ catalogState.replay.error }}</p>
+    <p v-else-if="catalogState.replay.isLoading" role="status">다시보기를 불러오는 중이에요.</p>
+    <EmptyState v-else-if="!replays.length" icon="📺" title="조건에 맞는 방송이 없어요" description="다른 카테고리도 확인해 보세요." />
     <div class="grid">
-      <BroadcastCard v-for="item in replays.slice(0, replayLimit)" :key="item.id" :item="item" />
-      <EmptyState
-        v-if="!replays.length"
-        icon="📺"
-        title="조건에 맞는 방송이 없어요"
-        description="다른 카테고리를 선택해 보세요"
-      />
+      <BroadcastCard v-for="item in replays" :key="item.id" :item="item" />
     </div>
-    <div class="more-wrap">
+    <div v-if="catalogState.replay.nextAfterId > 0" class="more-wrap">
       <button
-        v-show="replays.length > replayLimit"
-        class="btn-more"
-        type="button"
-        @click="replayLimit += REPLAY_PAGE_SIZE"
-      >
-        더보기<AppIcon name="chevD" />
-      </button>
+        class="btn-more" type="button"
+        :disabled="catalogState.replay.isLoading" @click="loadMoreReplays"
+      >더보기<AppIcon name="chevD" /></button>
     </div>
   </section>
 </template>

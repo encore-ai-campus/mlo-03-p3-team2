@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { formatDuration, formatNumber } from '../../../shared/format'
 import { categoryName, channelOf } from '../data/broadcastCatalog'
 import { useShop } from '../hooks/useShop'
@@ -15,7 +16,19 @@ const tab = defineModel('tab', { type: String, required: true })
 
 const panel = useTemplateRef('panel')
 const body = useTemplateRef('body')
-const { addToCart } = useShop()
+const route = useRoute()
+const router = useRouter()
+const { addProductToCart, isCartMutating } = useShop()
+
+async function putInCart(product) {
+  const { item } = props
+  const returnTo = route.fullPath
+  const result = await addProductToCart(product.id, 1, item.dbId || item.broadcastId)
+  if (result === 'login' && route.fullPath === returnTo) {
+    await router.push({ path: '/login', query: { returnTo } })
+  }
+}
+
 const channel = computed(() => channelOf(props.item))
 const schedule = computed(() => {
   const { type, startedMin, aired, sec } = props.item
@@ -69,7 +82,7 @@ defineExpose({ flash })
             <small v-if="index === 0">대표</small><ProductThumb :product="product" :size="180" />
           </span>
           <div class="pitem__info">
-            <RouterLink class="pitem__name" :to="`/products/demo-${item.routeId}-${index + 1}`">
+            <RouterLink class="pitem__name" :to="`/products/${product.id}`">
               {{ product.name }}
             </RouterLink>
             <p class="pitem__price"><b>{{ formatNumber(product.price) }}원</b></p>
@@ -77,8 +90,11 @@ defineExpose({ flash })
               <b>{{ product.stock }}개 남음</b>
             </p>
           </div>
-          <button class="btn-buy" type="button" @click="addToCart(item.id, index)">
-            장바구니 담기
+          <button
+            class="btn-buy" type="button" :disabled="isCartMutating || product.stock === 0"
+            @click="putInCart(product)"
+          >
+            {{ product.stock === 0 ? '품절' : '장바구니 담기' }}
           </button>
         </div>
       </template>

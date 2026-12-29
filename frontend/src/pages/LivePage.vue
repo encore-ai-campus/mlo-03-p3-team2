@@ -1,32 +1,35 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import BroadcastPlayer from '../features/live/components/BroadcastPlayer.vue'
 import {
-  findBroadcastByRoute, loadLiveBroadcasts, loadTempShorts,
+  categories, loadCategories, resolveBroadcastByRoute,
 } from '../features/live/data/broadcastCatalog'
 import AppFooter from '../shared/components/AppFooter.vue'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
 
 const props = defineProps({ id: { type: String, required: true } })
-const item = computed(() => findBroadcastByRoute(props.id))
+const item = ref(null)
+const message = ref('')
+if (!categories.length) loadCategories()
 
-loadTempShorts()
-
-// 공유 링크로 바로 들어온 새 라이브는 아직 목록에 없으므로 서버에서 확인한다.
-const isLoading = ref(false)
-watch(() => props.id, async () => {
-  if (item.value) return
-  isLoading.value = true
-  await loadLiveBroadcasts().catch(() => {})
-  isLoading.value = false
+watch(() => props.id, async (id, _, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  item.value = null
+  message.value = '방송을 불러오는 중이에요'
+  try {
+    const result = await resolveBroadcastByRoute(id, controller.signal)
+    if (controller.signal.aborted) return
+    item.value = result
+    if (result) document.title = `${result.title} | Enshora`
+    else message.value = '방송을 찾을 수 없어요'
+  } catch {
+    if (!controller.signal.aborted) message.value = '방송을 불러오지 못했어요'
+  }
 }, { immediate: true })
 
 useBodyClass('no-scroll', item)
 useBodyClass('player-open', item)
-
-watch(item, (value) => {
-  if (value) document.title = `${value.title} | Enshora`
-}, { immediate: true })
 </script>
 
 <template>
@@ -35,7 +38,7 @@ watch(item, (value) => {
   <template v-else>
     <main class="app">
       <div class="container page">
-        <h1>{{ isLoading ? '방송을 불러오는 중이에요' : '방송을 찾을 수 없어요' }}</h1>
+        <h1>{{ message }}</h1>
         <RouterLink to="/">Enshora 홈으로</RouterLink>
       </div>
     </main>

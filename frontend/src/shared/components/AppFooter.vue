@@ -16,8 +16,7 @@ import AppLogo from './AppLogo.vue'
       </div>
       <p>Enshora · 라이브 쇼핑</p>
       <p class="footer__note">
-        이 사이트는 Vue로 만든 라이브 커머스 학습용 데모입니다. 방송·상품·가격 정보는 모두 가상의
-        데이터입니다.
+        Enshora는 실시간 방송에서 상품을 만나고 구매할 수 있는 라이브 커머스 서비스입니다.
       </p>
     </div>
   </footer>

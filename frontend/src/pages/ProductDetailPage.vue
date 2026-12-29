@@ -193,7 +193,9 @@ function buyNow() {
               @click="buyNow"
             >{{ isSoldOut ? '품절' : '바로 구매' }}</button>
           </div>
-          <p class="product-detail__checkout-note">결제는 데모 단계이며 실제 주문은 접수되지 않습니다.</p>
+          <p class="product-detail__checkout-note">
+            {{ demo ? '데모 상품은 주문할 수 없어요.' : '장바구니에서 주문을 접수할 수 있어요.' }}
+          </p>
         </div>
       </div>
 

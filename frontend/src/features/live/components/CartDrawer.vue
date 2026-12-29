@@ -1,6 +1,6 @@
 <script setup>
 import { computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import EmptyState from '../../../shared/components/EmptyState.vue'
 import { formatNumber } from '../../../shared/format'
@@ -11,11 +11,13 @@ import { useShop } from '../hooks/useShop'
 import ProductThumb from './ProductThumb.vue'
 
 const route = useRoute()
+const router = useRouter()
 const { showToast } = useToast()
 const {
   cartRows, cartTotal, isCartOpen, changeQuantity, removeFromCart,
   memberCart, memberRows, isMemberCart, isCartLoading, isCartMutating, cartError, openMemberCart,
   changeMemberQuantity, removeMemberItem,
+  checkoutMemberCart, orderReceipt, orderError,
 } = useShop()
 const rows = computed(() => isMemberCart.value ? memberRows.value : cartRows.value)
 const memberActionsDisabled = computed(() => isMemberCart.value
@@ -32,7 +34,15 @@ function removeItem(key) {
 }
 
 const close = () => { isCartOpen.value = false }
-const checkout = () => showToast('데모 버전이라 실제 결제는 진행되지 않아요 🙂')
+const checkoutDemo = () => showToast('데모 버전이라 실제 결제는 진행되지 않아요 🙂')
+
+async function checkout() {
+  const returnTo = route.fullPath
+  const result = await checkoutMemberCart()
+  if (result === 'login' && route.fullPath === returnTo) {
+    await router.push({ path: '/login', query: { returnTo, cart: '1' } })
+  }
+}
 
 useBodyClass('no-scroll', isCartOpen)
 useEventListener(() => document, 'keydown', (event) => {
@@ -55,13 +65,23 @@ watch(() => route.path, close)
       </header>
       <div class="drawer__body">
         <p v-if="isMemberCart && isCartLoading" role="status">장바구니를 불러오는 중이에요.</p>
-        <p v-if="isMemberCart && isCartMutating" role="status">장바구니를 저장하는 중이에요.</p>
+        <p v-if="isMemberCart && isCartMutating" role="status">요청을 처리하는 중이에요.</p>
         <div v-if="isMemberCart && cartError" role="alert">
           <p>{{ cartError }}</p>
           <button type="button" @click="openMemberCart">다시 조회</button>
         </div>
+        <div v-if="isMemberCart && orderReceipt" role="status">
+          <p>주문이 접수됐어요.</p>
+          <p>주문번호 {{ orderReceipt.order_number }}</p>
+          <p>최종 금액 {{ formatNumber(orderReceipt.total_amount) }}원</p>
+          <RouterLink class="btn-login" to="/orders" @click="close">주문 내역 보기</RouterLink>
+        </div>
+        <div v-if="isMemberCart && orderError" role="alert">
+          <p>{{ orderError }}</p>
+          <RouterLink class="btn-login" to="/orders" @click="close">주문 내역 보기</RouterLink>
+        </div>
         <EmptyState
-          v-if="!rows.length && !memberActionsDisabled"
+          v-if="!rows.length && !memberActionsDisabled && (!isMemberCart || !orderReceipt)"
           icon="🛍️"
           title="장바구니가 비어 있어요"
           description="라이브에서 마음에 드는 상품을 담아보세요"
@@ -111,15 +131,22 @@ watch(() => route.path, close)
           <div><dt>배송비</dt><dd>{{ formatNumber(memberCart.shipping_fee) }}원</dd></div>
           <div><dt>합계</dt><dd>{{ formatNumber(memberCart.total_amount) }}원</dd></div>
         </dl>
+        <button class="btn-order" type="button" :disabled="memberActionsDisabled" @click="checkout">
+          {{ formatNumber(memberCart.total_amount) }}원 주문하기
+        </button>
       </footer>
       <footer v-else-if="!isMemberCart && cartRows.length" class="drawer__foot">
         <dl class="sum">
           <div><dt>총 상품 금액</dt><dd>{{ cartTotal }}원</dd></div>
         </dl>
-        <button class="btn-order" type="button" @click="checkout">
+        <button class="btn-order" type="button" @click="checkoutDemo">
           {{ cartTotal }}원 주문하기
         </button>
       </footer>
     </aside>
   </div>
 </template>
+
+<style scoped>
+.btn-order:disabled { opacity: .55; cursor: default; }
+</style>

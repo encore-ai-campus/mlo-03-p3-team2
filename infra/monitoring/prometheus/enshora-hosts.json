@@ -13,8 +13,5 @@
   {"targets": ["192.168.0.182:9100"], "labels": {"host": "master-01", "role": "hadoop-master", "os": "linux"}},
   {"targets": ["192.168.0.183:9100"], "labels": {"host": "worker-01", "role": "hadoop-worker", "os": "linux"}},
   {"targets": ["192.168.0.184:9100"], "labels": {"host": "worker-02", "role": "hadoop-worker", "os": "linux"}},
-  {"targets": ["192.168.0.185:9100"], "labels": {"host": "worker-03", "role": "hadoop-worker", "os": "linux"}},
-  {"targets": ["192.168.0.161:9182"], "labels": {"host": "windows-161", "role": "minio-vm-host", "os": "windows"}},
-  {"targets": ["192.168.0.162:9182"], "labels": {"host": "windows-162", "role": "minio-vm-host", "os": "windows"}},
-  {"targets": ["192.168.0.163:9182"], "labels": {"host": "windows-163", "role": "edge-kafka-vm-host", "os": "windows"}}
+  {"targets": ["192.168.0.185:9100"], "labels": {"host": "worker-03", "role": "hadoop-worker", "os": "linux"}}
 ]

@@ -4,7 +4,7 @@
 
 | 파일 | 수집 대상 | 서버 배치 경로 |
 | --- | --- | --- |
-| [enshora-hosts.json](enshora-hosts.json) | Linux VM 15대(`:9100`)와 Windows 호스트 3대(`:9182`)의 Exporter | `/etc/prometheus/targets/team02/enshora-hosts.json` |
+| [enshora-hosts.json](enshora-hosts.json) | Linux VM 15대(`:9100`)의 Node Exporter | `/etc/prometheus/targets/team02/enshora-hosts.json` |
 | [enshora-api-health.json](enshora-api-health.json) | FastAPI Blue·Green의 User `:8000`, Admin `:8100`, Video `:8200` 헬스체크 6개 | `/etc/prometheus/targets/team02/blackbox/enshora-api-health.json` |
 
 ## 등록 후 확인

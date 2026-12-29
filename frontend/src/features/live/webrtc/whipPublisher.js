@@ -6,6 +6,15 @@ const VERIFY_MS = 1500
 // 갑자기 끊긴 이전 송출을 서버가 정리하는 데 30초 넘게 걸린다.
 const REFUSED_LIMIT_MS = 45_000
 
+// MediaMTX는 VP8 영상을 mp4로 녹화하지 못한다. 녹화본의 해상도도 바뀌지 않게 한다.
+async function preferH264(transceiver) {
+  const { codecs } = RTCRtpSender.getCapabilities('video')
+  transceiver.setCodecPreferences(codecs.filter(({ mimeType }) => mimeType === 'video/H264'))
+  const params = transceiver.sender.getParameters()
+  params.degradationPreference = 'maintain-resolution'
+  await transceiver.sender.setParameters(params)
+}
+
 // 상태: connecting(연결 중), live(송출 중), reconnecting(재연결 중),
 //       waiting(이전 송출 정리 대기), occupied(다른 곳에서 송출 중, 재시도 안 함)
 export function publishStream(routeKey, stream, onState) {
@@ -81,7 +90,8 @@ export function publishStream(routeKey, stream, onState) {
     peer = connection
     try {
       for (const track of stream.getTracks()) {
-        connection.addTransceiver(track, { direction: 'sendonly', streams: [stream] })
+        const transceiver = connection.addTransceiver(track, { direction: 'sendonly', streams: [stream] })
+        if (track.kind === 'video') await preferH264(transceiver)
       }
       const location = await exchangeSdp(connection, endpoint)
       sessionUrls.add(location)

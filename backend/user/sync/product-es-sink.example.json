@@ -1,0 +1,22 @@
+{
+  "name": "enshora-user-products-es-sink-v2",
+  "config": {
+    "connector.class": "io.confluent.connect.elasticsearch.ElasticsearchSinkConnector",
+    "tasks.max": "1",
+    "topics": "enshora.catalog.product.v2",
+    "connection.url": "https://192.168.0.170:9200",
+    "connection.username": "<ES_USER>",
+    "connection.password": "<ES_PASSWORD>",
+    "elastic.security.protocol": "SSL",
+    "elastic.https.ssl.truststore.location": "/etc/kafka/config/es-truststore.jks",
+    "elastic.https.ssl.truststore.password": "<ES_TRUSTSTORE_PASSWORD>",
+    "key.ignore": "false",
+    "schema.ignore": "true",
+    "behavior.on.null.values": "delete",
+    "transforms": "extractAfter,extractKey",
+    "transforms.extractAfter.type": "org.apache.kafka.connect.transforms.ExtractField$Value",
+    "transforms.extractAfter.field": "after",
+    "transforms.extractKey.type": "org.apache.kafka.connect.transforms.ExtractField$Key",
+    "transforms.extractKey.field": "id"
+  }
+}

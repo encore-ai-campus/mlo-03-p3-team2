@@ -115,7 +115,7 @@ async function refreshDetail() {
 <template>
   <div class="admin-console">
     <AdminTopbar :active="detail?.broadcast_type === 'replay' ? 'replays' : 'live'" />
-    <main class="admin-detail-main">
+    <main class="admin-detail-main" :class="{ 'admin-detail-main--live': detail?.broadcast_type === 'live' }">
       <button class="admin-back" type="button" @click="router.push(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
         {{ detail?.broadcast_type === 'replay' ? '← 다시보기 목록으로' : '← 방송 목록으로' }}
       </button>
@@ -258,6 +258,7 @@ async function refreshDetail() {
 <style scoped>
 .admin-console { min-height: 100vh; background: #f4f5f7; color: #17191d; }
 .admin-detail-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 28px 0 56px; }
+.admin-detail-main--live { width: min(1360px, calc(100% - 48px)); }
 .admin-back { margin-bottom: 20px; color: #747983; font-size: 13px; font-weight: 650; }
 .admin-back:hover { color: #17191d; }
 .admin-detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 22px; }
@@ -276,13 +277,14 @@ async function refreshDetail() {
 .admin-detail-tabs button.is-active { color: #bd2949; }
 .admin-detail-tabs button.is-active::after { position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; background: #d53a58; content: ''; }
 .admin-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, .8fr); align-items: start; gap: 16px; }
-.admin-detail-grid--live { grid-template-columns: minmax(205px, 230px) minmax(300px, 360px) minmax(300px, 1fr); }
+.admin-detail-grid--live { grid-template-columns: minmax(260px, 320px) minmax(380px, 440px) minmax(260px, 320px); justify-content: center; }
 .admin-detail-grid--replay { grid-template-columns: minmax(205px, 260px) minmax(0, 1fr); }
 .admin-live-layout { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .admin-live-layout--live, .admin-live-layout--replay { display: contents; }
 .admin-card { overflow: hidden; border: 1px solid #e5e6e9; border-radius: 14px; background: #fff; box-shadow: 0 4px 20px rgb(24 30 44 / 3%); }
 .admin-preview-card, .admin-chat-card, .admin-products-card, .admin-broadcasts-card { min-width: 0; padding: 20px; }
 .admin-products-card--live, .admin-products-card--replay { grid-column: 2 / -1; }
+.admin-products-card--live { grid-column: 1 / -1; }
 .admin-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .admin-card-kicker { margin-bottom: 4px; color: #a2a5ac; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
 .admin-card-heading h2 { font-size: 17px; letter-spacing: -.03em; }
@@ -369,8 +371,18 @@ a.admin-detail-button--wide { text-decoration: none; }
   .admin-live-layout--live, .admin-live-layout--replay { display: contents; }
   .admin-preview-card, .admin-chat-card, .admin-products-card, .admin-broadcasts-card { padding: 15px; }
 }
+@media (max-width: 1040px) {
+  .admin-detail-grid--live { grid-template-columns: minmax(0, 1fr); }
+  .admin-detail-grid--live .admin-broadcasts-card,
+  .admin-detail-grid--live .admin-products-card--live { grid-column: 1 / -1; }
+  .admin-detail-grid--live .admin-broadcast-list { display: flex; gap: 7px; max-height: none; overflow-x: auto; }
+  .admin-detail-grid--live .admin-broadcast-link { min-width: 190px; flex: 0 0 min(240px, 65vw); border: 1px solid #f0f0f2; }
+  .admin-detail-grid--live .admin-chat-card { width: min(100%, 480px); justify-self: end; }
+}
 @media (max-width: 600px) {
   .admin-detail-main { width: calc(100% - 28px); padding-top: 20px; }
+  .admin-detail-main--live { width: calc(100% - 28px); }
+  .admin-detail-grid--live .admin-chat-card { width: 100%; }
   .admin-detail-heading { align-items: flex-start; flex-direction: column; }
 }
 </style>

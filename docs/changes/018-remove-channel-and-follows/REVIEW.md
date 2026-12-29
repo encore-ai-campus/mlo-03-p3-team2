@@ -140,3 +140,12 @@
 - 격리 MariaDB에서 채널 컬럼·FK·테이블을 제거한 뒤 상품 등록, 크롤러 상품 연결, 장바구니 담기·수량 변경, 직접·방송 경유 주문을 재검증했다. 기존 방송 116의 상품 순서와 복구 후 주문 내역을 확인했다.
 - 실제 FFmpeg로 무음 테스트 조각 2개를 62초 다시보기로 합쳤다. 썸네일과 영상은 임시 로컬 저장소로 보내고 Live·Video 테스트 API를 연결해 다시보기 등록, 최신순과 다음 페이지 조회를 확인했다. 관리자 공지 등록·해제도 테스트 API에서 확인했다.
 - Ego Lite의 로컬 관리자 화면에서 채널 입력 없이 상품을 등록하고 서버 가격과 상품 ID를 확인했다. 다시보기 최신순과 제목 검색도 확인했다. 백엔드 테스트 132개, 크롤러 테스트 32개, 프론트 테스트 50개 및 빌드, 백엔드 Ruff를 통과했다.
+
+## 운영 순차 배포 확인
+
+- [#221](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/221)은 `frontend` 라벨로 배포했다. 운영 방송과 상품 상세에서 채널·팔로우 표시 제거, 기존 상품 링크와 장바구니 버튼을 확인했다.
+- 운영 `enshora_user.products.channel_id`와 `enshora_live.broadcasts.channel_id`가 NULL을 허용한다고 작업자가 확인했다.
+- [#226](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/226)은 `live` 라벨로 배포했다. Jenkins Live #124가 성공했고, 운영 Live 헬스체크와 방송 116의 상품 순서 `[999911, 999912]`를 확인했다.
+- [#222](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/222)는 `admin` 라벨로 배포했다. Jenkins Admin #139의 배포와 HAProxy 전환이 성공했다. 운영 헬스체크는 200이고 Admin 목록 소비자 그룹은 `STABLE`, 지연은 0이었다. 상품·방송 목록 API는 관리자 인증이 필요해 응답 본문을 검증하지 못했다.
+- 운영 Kafka에서 Live 상품 v1 그룹은 `STABLE`, 지연 0이었다. v2 그룹은 `EMPTY`, 지연 4,394건으로 관측됐다. 기존 [v2 전환 기록](../015-user-demo-data-cutover/REVIEW.md)에 맞춰 운영 Live 워커의 실제 구독 토픽과 실행 설정을 확인해야 한다.
+- 문서에 정의된 Video 방송 소비자 그룹은 운영 Kafka에서 조회되지 않았다. Live v2와 Video 방송 워커를 확인할 때까지 [#223](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/223)을 보류한다. 이번 운영 검증에서 테스트용 데이터 쓰기나 오프셋 변경은 수행하지 않았다.

@@ -20,21 +20,25 @@ export const { CATEGORIES, CHANNELS, KEYWORDS } = demoData
 // 시청자 수가 주기적으로 바뀌므로 반응형으로 제공한다.
 export const broadcasts = reactive(GROUPS)
 
-// 스튜디오에서 켠 방송을 최근 순서로 목업보다 앞에 둔다. 표지와 상품은 아직 등록할 수 없다.
+// 송출 중인 방송을 최근에 시작한 순서로 목업보다 앞에 둔다. 상품은 아직 표시하지 않는다.
 export function applyLiveBroadcasts(items) {
   const demos = broadcasts.live.filter((item) => !item.isStudio)
-  const lives = items.map(({ id, title, started_at: startedAt, viewer_count: viewers }) => ({
-    id: `s${id}`,
-    routeId: id,
+  const onAir = items
+    .filter((item) => item.started_at && !item.ended_at)
+    .sort((a, b) => Date.parse(b.started_at) - Date.parse(a.started_at))
+  const lives = onAir.map(({ route_key: routeKey, title, channel, started_at: startedAt }) => ({
+    id: `s${routeKey}`,
+    routeId: routeKey,
     type: 'live',
     isStudio: true,
     featured: true,
     channel: 'enshora',
+    channelName: channel.name,
     categoryLabel: '실시간 방송',
     title,
     emoji: '🎥',
     theme: ['#ffc1cc', '#e8283f'],
-    viewers,
+    viewers: 0,
     likes: 0,
     startedMin: Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 60_000)),
     products: [],

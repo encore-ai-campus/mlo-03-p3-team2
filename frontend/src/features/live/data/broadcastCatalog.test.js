@@ -128,19 +128,23 @@ test('appendTempShorts는 기존 클립을 유지하면서 새 routeId로 쇼츠
   assert.equal(added[0].title, '추가1')
 })
 
-test('새 라이브를 목업 앞에 두고 끝난 라이브는 뺀다', () => {
+test('송출 중인 방송만 최근에 시작한 순서로 목업 앞에 둔다', () => {
   const demos = [...broadcasts.live]
-  const live = (id, title) => ({
-    id, title, started_at: new Date().toISOString(), viewer_count: 0,
+  const live = (key, startedAt, endedAt = null) => ({
+    route_key: key, title: `방송 ${key}`, channel: { name: '글로우랩' }, started_at: startedAt, ended_at: endedAt,
   })
-  applyLiveBroadcasts([live(2, '두 번째'), live(1, '첫 번째')])
-  assert.deepEqual(broadcasts.live.slice(0, 2).map(({ routeId }) => routeId), [2, 1])
+  applyLiveBroadcasts([
+    live('old', '2026-12-29T01:00:00Z'),
+    live('waiting', null),
+    live('new', '2026-12-29T02:00:00Z'),
+    live('ended', '2026-12-29T01:00:00Z', '2026-12-29T03:00:00Z'),
+  ])
+  assert.deepEqual(broadcasts.live.slice(0, 2).map(({ routeId }) => routeId), ['new', 'old'])
   assert.deepEqual(broadcasts.live.slice(2), demos)
-  assert.equal(findBroadcastByRoute('1').title, '첫 번째')
-  assert.equal(channelOf(findBroadcastByRoute('1')).name, 'Enshora')
+  assert.equal(channelOf(findBroadcastByRoute('new')).name, '글로우랩')
+  assert.equal(findBroadcastByRoute('waiting'), undefined)
+  assert.equal(findBroadcastByRoute('ended'), undefined)
 
-  applyLiveBroadcasts([live(2, '두 번째')])
-  assert.equal(findBroadcastByRoute('1'), undefined)
   applyLiveBroadcasts([])
   assert.deepEqual(broadcasts.live, demos)
 })

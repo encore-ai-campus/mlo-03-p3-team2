@@ -61,7 +61,7 @@ function go(delta) {
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
-// 채팅과 스튜디오 영상은 라이브 방송에서만 연결한다.
+// 채팅은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
 const stream = useTemplateRef('stream')
 const viewer = ref({ status: '방송 연결 중', isLive: false, isMuted: playerSound.isMuted })
@@ -257,9 +257,9 @@ useEventListener(() => document, 'keydown', (event) => {
             @change="viewer = $event"
           />
           <LiveStream
-            v-else-if="isLive"
+            v-else-if="item.isStudio"
             ref="stream"
-            :broadcast-key="item.routeId"
+            :route-key="item.routeId"
             @change="viewer = $event"
           />
         </div>

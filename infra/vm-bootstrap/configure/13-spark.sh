@@ -267,6 +267,11 @@ else
     echo ""
     echo "Spark 게이트웨이 클라이언트 설치 완료!"
     echo "  - Spark 버전    : ${SPARK_VERSION}"
+    if compgen -G "${SPARK_HOME}/jars/spark-sql-kafka-0-10_*.jar" >/dev/null; then
+        echo "  - Kafka 커넥터  : JAR 있음"
+    else
+        echo "  - Kafka 커넥터  : JAR 없음"
+    fi
     echo "  - YARN 아카이브 : ${HDFS_BASE_URI}/apps/spark-jars.zip"
     echo "  - History UI    : http://${SPARK_HISTORY_HOST}:${SPARK_HISTORY_PORT}"
     echo "  - 테스트 실행   : su - hadoop -c \"spark-submit --class org.apache.spark.examples.SparkPi ${SPARK_HOME}/examples/jars/spark-examples_*.jar 10\""

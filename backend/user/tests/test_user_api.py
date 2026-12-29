@@ -123,11 +123,12 @@ def test_auth_and_catalog(member: TestClient) -> None:
     )
     assert member.get("/api/categories").json()[1]["code"] == "beauty"
     assert member.get("/api/popular-keywords").json()[0]["keyword"] == "수분크림"
-    channel = "/api/channels/1"
-    assert member.get(channel).json()["follower_count"] == 0
-    for _ in range(2):
-        assert member.post(channel + "/follow").json()["follower_count"] == 1
-    assert member.delete(channel + "/follow").json()["follower_count"] == 0
+
+
+def test_channel_endpoints_removed(member: TestClient) -> None:
+    assert member.get("/api/channels/1").status_code == 404
+    assert member.post("/api/channels/1/follow").status_code == 404
+    assert member.delete("/api/channels/1/follow").status_code == 404
 
 
 @pytest.mark.parametrize("has_legacy_column", [True, False])
@@ -378,7 +379,8 @@ def test_product_not_found(client: TestClient) -> None:
     assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
-def test_cart_and_orders(member: TestClient) -> None:
+@pytest.mark.parametrize("source_broadcast_id", [None, 101])
+def test_cart_and_orders(member: TestClient, source_broadcast_id: int | None) -> None:
     data = {
         "product_key": "test",
         "name": "테스트",
@@ -391,7 +393,9 @@ def test_cart_and_orders(member: TestClient) -> None:
     assert created.status_code == 201
     product = created.json()
     assert product["sale_price"] == 1010
-    item = {"product_id": product["id"], "quantity": 50, "source_broadcast_id": 101}
+    item = {"product_id": product["id"], "quantity": 50}
+    if source_broadcast_id is not None:
+        item["source_broadcast_id"] = source_broadcast_id
     path = f"/api/cart/items/{product['id']}"
     for _ in range(2):
         cart = member.post("/api/cart/items", json=item).json()
@@ -418,7 +422,7 @@ def test_cart_and_orders(member: TestClient) -> None:
     orders = member.get("/api/orders").json()
     assert orders == [response.json()]
     assert orders[0]["items"][0]["list_price_snapshot"] == 2010
-    assert orders[0]["items"][0]["source_broadcast_id"] == 101
+    assert orders[0]["items"][0]["source_broadcast_id"] == source_broadcast_id
 
 
 def test_checkout_rollback(member: TestClient) -> None:

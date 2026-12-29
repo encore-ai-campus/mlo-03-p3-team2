@@ -19,7 +19,6 @@ def test_saves_with_cj_product_key_and_broadcast_image(conn: Connection) -> None
     assert conn.execute(
         text("""
         SELECT   p.product_key
-               , p.channel_id
                , p.name
                , p.list_price
                , p.image_url
@@ -30,7 +29,6 @@ def test_saves_with_cj_product_key_and_broadcast_image(conn: Connection) -> None
     """)
     ).one() == (
         "cjthemarket:17:40189153",
-        13,
         "Rice",
         45540,
         "https://image.test/17",

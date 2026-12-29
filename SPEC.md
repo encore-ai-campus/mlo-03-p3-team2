@@ -105,7 +105,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
-- **크롤러 API**: User 내부 API가 `enshora_user.products`를 저장하고, Live 내부 API가 `enshora_live.broadcast_products`를 갱신합니다. 연결만 실패하면 크롤러는 로컬 작업 기록의 상품 ID로 연결을 재시도합니다. 일반 적재·이미지 갱신에는 서비스 DB 계정이 필요 없습니다. [계약 및 전환 계획](docs/changes/008-crawler-user-api/PLAN.md)
+- **크롤러 API**: User 내부 API가 채널 입력 없이 `enshora_user.products`를 저장하고, Live 내부 API가 방송·상품 ID로 `enshora_live.broadcast_products`를 갱신합니다. 연결만 실패하면 크롤러는 로컬 작업 기록의 상품 ID로 연결을 재시도합니다. 일반 적재·이미지 갱신에는 서비스 DB 계정이 필요 없습니다. [계약 및 전환 계획](docs/changes/008-crawler-user-api/PLAN.md)
 - **주의**: [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/](scripts/db/README.md)는 `v1` 테이블명 기준으로 작성된 참고 설계입니다. 실제 4개 DB 분리는 `v2` 16테이블 기준으로 새 변경 `PLAN.md`에 계약과 롤백 절차를 정리하고 팀에 공유한 뒤 진행합니다.
 
 ---

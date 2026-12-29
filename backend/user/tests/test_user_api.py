@@ -207,7 +207,6 @@ def test_crawler_batch_only_writes_user_product(
     payload = {
         "source": source,
         "broadcast_id": 101,
-        "channel_id": 1,
         "thumbnail_url": "https://images.test/broadcast.jpg",
         "items": [item],
     }
@@ -217,12 +216,25 @@ def test_crawler_batch_only_writes_user_product(
     path = f"/api/products/{product_id}"
     assert client.get(path).json()["broadcast_key"] is None
     with client.app.state.database.connect() as conn, conn.begin():
+        assert (
+            conn.exec_driver_sql(
+                "SELECT channel_id FROM products WHERE id = ?", (product_id,)
+            ).scalar_one()
+            is None
+        )
         conn.exec_driver_sql(
-            "UPDATE products SET discount_rate=10, stock_qty=20, is_free_shipping=0 WHERE id=?",
+            "UPDATE products SET channel_id=1, discount_rate=10, stock_qty=20, is_free_shipping=0 WHERE id=?",
             (product_id,),
         )
     item.update(name="새 상품명", list_price=4500)
     assert client.post(CRAWLER_BATCH, json=payload).json() == response.json()
+    with client.app.state.database.connect() as conn:
+        assert (
+            conn.exec_driver_sql(
+                "SELECT channel_id FROM products WHERE id = ?", (product_id,)
+            ).scalar_one()
+            == 1
+        )
     product = client.get(path).json()
     assert product["sale_price"] == 4050
     assert product["stock_qty"] == 20
@@ -247,7 +259,6 @@ def test_crawler_images_only_affects_linked_products(client: TestClient) -> None
     payload = {
         "source": "kurly",
         "broadcast_id": 101,
-        "channel_id": 1,
         "items": [
             {"source_id": source_id, "name": "수집 상품", "list_price": 3000}
             for source_id in ("linked", "unlinked")
@@ -290,9 +301,8 @@ def test_crawler_default_disabled_and_batch_rollback(client: TestClient) -> None
     with TestClient(app) as disabled:
         assert disabled.post(CRAWLER_BATCH, json={}).status_code == 404
     item = {"source_id": "first", "name": "수집 상품", "list_price": 3000}
-    payload = {"source": "kurly", "broadcast_id": 101, "channel_id": 1, "items": [item]}
+    payload = {"source": "kurly", "broadcast_id": 101, "items": [item]}
     for changes, status in (
-        ({"channel_id": 999}, 409),
         ({"items": [item, item]}, 422),
         ({"items": [item | {"source_id": "a" * 50}]}, 422),
         ({"items": [item | {"image_url": "http://images.test/a"}]}, 422),

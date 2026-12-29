@@ -26,9 +26,9 @@ python -m scripts.crawlers.import_oasis --dry-run
 
 실제 적재는 `--dry-run`을 빼고 실행합니다.
 
-방송별 최대 1000개를 작업 파일에 먼저 기록합니다. User API가 `enshora_user.products`에 상품을 저장한 뒤 Live API가 `enshora_live.broadcast_products`에 연결합니다. 수집 이미지가 없으면 기존 상품 이미지 또는 Live 방송 썸네일을 사용합니다.
+방송별 최대 1000개를 작업 파일에 먼저 기록합니다. User API가 `enshora_user.products`에 상품을 저장한 뒤 Live API가 방송 ID와 상품 ID로 `enshora_live.broadcast_products`에 연결합니다. 채널 입력 없이 적재할 수 있으며, 수집 이미지가 없으면 기존 상품 이미지 또는 Live 방송 썸네일을 사용합니다.
 
-두 API가 모두 성공한 배치를 완료로 기록합니다. 다음 실행은 미완료 배치부터 처리합니다. 상품 저장 응답까지 기록했다면 같은 상품 ID로 Live 연결만 다시 요청합니다.
+두 API가 모두 성공한 배치를 완료로 기록합니다. 다음 실행은 미완료 배치부터 처리합니다. 이전 버전의 작업 파일도 재사용하며, 상품 저장 응답까지 기록했다면 같은 상품 ID로 Live 연결만 다시 요청합니다.
 
 ## 이미지만 갱신 (`--images-only`)
 
@@ -43,5 +43,7 @@ python -m scripts.crawlers.import_kurly --images-only --pages 45 --dry-run
 ## 운영 전환
 
 스케줄러를 중지하고 실행 중인 크롤러 작업을 종료합니다. `haproxy -c -f /etc/haproxy/haproxy.cfg`로 설정을 검사하고 내부 `8443` 접근을 크롤러 VM으로, User·Live 직접 포트 접근을 게이트웨이로 제한합니다. 두 API에서 `CRAWLER_API_ENABLED=true`를 설정한 뒤 내부 경로 접근·공개 경로 차단·CDC 반영을 확인하고 스케줄러를 재개합니다.
+
+채널 제거 버전으로 전환할 때는 상품 채널 컬럼의 NULL 허용과 Live·Admin 워커 호환성을 먼저 확인하고, 크롤러 실행 재개 전에 User·Live 내부 API와 크롤러 버전을 함께 맞춥니다.
 
 복구할 때는 스케줄러를 다시 멈추고 분리 DB와 호환되는 API 버전 및 미완료 작업 파일을 사용합니다.

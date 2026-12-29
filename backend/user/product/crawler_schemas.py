@@ -48,7 +48,6 @@ class CrawlerBatch(BaseModel, Generic[Item]):
 
 
 class ProductBatch(CrawlerBatch[ProductItem]):
-    channel_id: int = Field(strict=True, gt=0, le=2**63 - 1)
     thumbnail_url: str | None = Field(default=None, max_length=2048)
 
 

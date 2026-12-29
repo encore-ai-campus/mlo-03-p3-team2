@@ -98,6 +98,19 @@ for (const [type, first, more] of [
   })
 }
 
+test('카테고리를 바꾸면 이전 숏클립 응답을 버리고 다음 페이지도 같은 카테고리로 조회한다', async (t) => {
+  const clip = (id) => ({ id, route_key: String(id), asset_type: 'clip' })
+  const fetch = t.mock.method(globalThis, 'fetch', async (path) => Response.json({
+    items: [clip(path.includes('category_id=3') ? 3 : 1)], next_after_id: 7,
+  }))
+  await Promise.all([loadClips(), loadClips(3)])
+  assert.deepEqual(broadcasts.clip.map((item) => item.id), ['v-3'])
+  assert.equal(catalogState.clip.isLoading, false)
+  await loadMoreClips()
+  assert.equal(fetch.mock.calls[2].arguments[0],
+    '/api/video/clips?after_id=7&limit=10&shuffle=true&category_id=3')
+})
+
 test('라이브 상세는 바로 반환하고 좋아요에 인증 토큰을 보낸다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json(live))
   const item = await resolveBroadcastByRoute('fruit')

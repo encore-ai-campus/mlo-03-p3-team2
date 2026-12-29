@@ -1,6 +1,6 @@
 # Admin Jenkins 중복 배포 이벤트 방지 — REVIEW
 
-- 관련 PLAN: [PLAN.md](PLAN.md) | PR: 생성 전
+- 관련 PLAN: [PLAN.md](PLAN.md) | PR: #199
 
 ## 검증 결과
 - `git diff --check`: 통과

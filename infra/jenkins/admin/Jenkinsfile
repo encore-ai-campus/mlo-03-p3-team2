@@ -54,6 +54,27 @@ pipeline {
                         it ==~ 'jenkins/merge/[0-9]+/(.*-)?admin(-.*)?'
                     }
                     env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
+                    if (deployTags) {
+                        env.DEPLOY_COMMIT = sh(
+                            returnStdout: true, script: 'git rev-parse HEAD'
+                        ).trim()
+                        def previousAdminCommit = null
+                        def previousBuild = currentBuild.previousSuccessfulBuild
+                        while (previousBuild != null && previousAdminCommit == null) {
+                            def description = previousBuild.description ?: ''
+                            def deployedCommit = description =~ /admin-deployed:([0-9a-f]{40})/
+                            if (deployedCommit.find()) {
+                                previousAdminCommit = deployedCommit.group(1)
+                            } else {
+                                previousBuild = previousBuild.previousSuccessfulBuild
+                            }
+                        }
+                        if (previousAdminCommit == env.DEPLOY_COMMIT) {
+                            env.SHOULD_DEPLOY = 'false'
+                            currentBuild.description = "admin-deployed:${env.DEPLOY_COMMIT} duplicate-skipped"
+                            echo '같은 커밋의 Admin 배포가 이미 성공해 중복 실행을 건너뜁니다.'
+                        }
+                    }
                     if (!tags) {
                         echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
                     } else if (!deployTags) {
@@ -306,6 +327,15 @@ if status != "ok" or service != "admin" or color != sys.argv[1]:
 done
 curl -fsS --resolve "$PUBLIC_HOST:443:$PROXY_IP" --noproxy '*' "https://$PUBLIC_HOST/api/health" > /dev/null
 '''
+            }
+        }
+        stage('Record Successful Deployment') {
+            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            steps {
+                script {
+                    currentBuild.description = "admin-deployed:${env.DEPLOY_COMMIT}"
+                    echo 'HAProxy 검증을 통과한 Admin 커밋을 기록했습니다.'
+                }
             }
         }
     }

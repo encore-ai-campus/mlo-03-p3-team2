@@ -55,8 +55,8 @@ def assets(
     }
     if not shuffle:
         sql += """
-    AND      va.id         > :cursor
-    ORDER BY va.id
+    AND      (:cursor = 0 OR va.id < :cursor)
+    ORDER BY va.id DESC
     LIMIT    :size
     """
         params.update(cursor=after_id, size=limit + 1)

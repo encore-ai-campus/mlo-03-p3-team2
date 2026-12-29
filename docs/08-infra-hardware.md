@@ -129,4 +129,5 @@
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))
+  - USB 3.0 1 Gbps 전환 후 128 MiB 실측 처리량: PUT 최대 `68.7 MiB/s` (`576 Mbps`), GET 최대 `107.1 MiB/s` (`898 Mbps`) ([실측 기록](evidence/benchmark/2026-12-29-minio-usb3-1gbe-throughput.md)).
   - 두 호스트 모두 `C:\enshora` 및 `C:\Users\Playdata\Documents\Virtual Machines`를 Windows Defender 실시간 검사 예외로 등록해 빌드 및 스토리지·VM 디스크 I/O 지연을 최소화함.

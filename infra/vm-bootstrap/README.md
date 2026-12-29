@@ -286,7 +286,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 
 ### 3-5. Hive Standalone Metastore 4.1.0 + Spark 연동 (`14-hive-metastore.sh`)
 
-`gw-01`에 Hive Standalone Metastore 4.1.0(`:9083`)을 구성해 기존 MariaDB(`db-01`, `192.168.0.169:3306`의 `metastore` DB)에 연결하고, `gw-01` Spark 클라이언트(`hive-site.xml`, `spark-defaults.conf`)를 연동합니다. 운영 게이트웨이(`gw-01`)에는 JupyterLab을 설치하지 않고 `spark-submit`·`spark-sql` 기반으로 운용합니다.
+`gw-01`에 Hive Standalone Metastore 4.1.0(`:9083`)을 구성해 기존 MariaDB(`db-01`, `192.168.0.169:3306`의 `metastore` DB)에 연결하고, `gw-01` Spark 클라이언트(`hive-site.xml`, `spark-defaults.conf`)를 연동합니다.
 
 1. **Metastore 서버 (`hive-metastore`, 포트 `9083`)** — `gw-01`에 실행 (`HIVE_DB_PASSWORD` 필수)
 ```powershell

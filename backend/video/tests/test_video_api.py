@@ -60,9 +60,9 @@ def test_list_and_cursor(client: TestClient, kind: str) -> None:
     assert response.status_code == 200
     items = response.json()["items"]
     assert [item["id"] for item in items] == (
-        [1, 4, 6] if kind == "clip" else [2, 5, 7]
+        [6, 4, 1] if kind == "clip" else [7, 5, 2]
     )
-    assert [item["route_key"] for item in items] == [f"{kind}-{key}" for key in "abc"]
+    assert [item["route_key"] for item in items] == [f"{kind}-{key}" for key in "cba"]
     assert all(item["broadcast_type"] == kind for item in items)
     assert items[1]["like_count"] == 0
     first = client.get(path, params={"limit": 2}).json()
@@ -113,8 +113,8 @@ def test_shuffled_clips(client: TestClient) -> None:
 @pytest.mark.parametrize(
     ("query", "keys"),
     [
-        ("category_id=1", "ab"),
-        ("channel_id=1", "ac"),
+        ("category_id=1", "ba"),
+        ("channel_id=1", "ca"),
         ("q=사과", "a"),
         ("q=아침", "a"),
         ("category_id=1&channel_id=2&q=딸기", "b"),
@@ -156,7 +156,7 @@ def test_detail(client: TestClient, kind: str) -> None:
     response = client.get(f"{path}/{kind}-a")
     assert response.status_code == 200
     item = response.json()
-    assert item == client.get(path).json()["items"][0]
+    assert item == client.get(path).json()["items"][-1]
     assert item["route_key"] == f"{kind}-a"
     assert item["channel_name"] is None
     assert item["category_name"] is None

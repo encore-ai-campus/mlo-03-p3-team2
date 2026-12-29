@@ -1,7 +1,7 @@
 # Kafka 가이드 — 다시보기·쇼츠 서비스 (`backend/video/`)
 
 - **대상 담당자**: 총괄 · 인프라 · 쇼츠/다시보기 백엔드 (조경호)
-- **서비스 포트 / 향후 DB**: `video:8200` / `enshora_video`
+- **서비스 포트 / 전용 DB**: `video:8200` / `enshora_video`
 - **전체 요약**: [docs/kafka/README.md](README.md)
 
 ---
@@ -41,7 +41,7 @@
 
 | 토픽명 | 원본 소스 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
-| `enshora.video.asset.v1` | `enshora_video` 영상 테이블 (CDC) | `asset_id` | 2 | `compact` | ES, Spark, `user` |
+| `enshora.video.asset.v1` | `enshora_video` 영상 테이블 (CDC) | `asset_id` | 2 | `compact` | ES, Spark |
 
 - **키 (`asset_id`)**: 같은 다시보기/쇼츠의 상태 변화(`processing` → `published` → `archived` / `deleted`) 순서를 파티션 내에서 보장합니다.
 - **파티션 2개**: 평소 발행 빈도는 낮지만 대량 쇼츠 일괄 적재·재색인 시 컨슈머 2대 병렬 처리 여유를 확보합니다.
@@ -50,7 +50,7 @@
 
 | 토픽명 | 컨슈머 그룹 ID | 어디에 쓰나 |
 | --- | --- | --- |
-| `enshora.live.broadcast.v1` | `enshora-video-broadcast-catalog-v1` | `enshora_video` 내부의 `broadcast_catalog` 갱신 (다시보기 상세·목록 응답에 방송 제목·`route_key`·채널 정보 제공) |
+| `enshora.live.broadcast.v1` | `enshora-video-broadcast-catalog-v1` | `enshora_video` 내부의 `broadcast_catalog` 갱신 (다시보기 상세·목록 응답에 방송 제목·`route_key` 제공) |
 
 ---
 

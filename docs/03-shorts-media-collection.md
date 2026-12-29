@@ -1,6 +1,6 @@
-# 쇼츠 미디어 수집·메타데이터·서빙 구성 정리
+# 03. 쇼츠 미디어 수집·메타데이터·서빙 구성 정리
 
-> 대용량 미디어 파일(`.mp4`, `.jpg`)은 `AGENTS.md` 규칙에 따라 Git에 커밋하지 않고 별도 스토리지(Google Drive / 서버 SMB 공유)에 보관합니다. 이 문서는 현재까지 수집·구축한 쇼츠 데이터셋 현황과 서빙 아키텍처, 추후 확장 시 참고할 운영 기준을 정리합니다.
+> 대용량 미디어 파일(`.mp4`, `.jpg`)은 `AGENTS.md` 규칙에 따라 Git에 커밋하지 않고 별도 스토리지(Google Drive / 서버 SMB 공유 / MinIO)에 보관합니다. 이 문서는 수집·구축한 쇼츠 데이터셋 현황, Nginx SMB 서빙 아키텍처, 그리고 현행 `backend/video/` API 연동 기준을 정리합니다.
 
 ## 1. 수집 현황 요약 (`2026-12-24` 기준)
 
@@ -13,7 +13,7 @@
 - **영상 속성**:
   - `9:16` 크롭 인코딩 적용: `4,082개` / `9:16` 허용 오차(`±0.015`) 이내라 스트림 복사(`-c copy`): `312개`
   - 오디오 트랙 포함: `1,571개` / 무음: `2,823개`
-- **한국어 메타데이터**: 전체 **4,394개** 항목에 대해 `title`, `description`, `channel_name`, `product_name`, `product_price`, `product_stock`, `product_emoji`, `notice` 작성 및 검증 완료 (`MISSING=0`, `EMPTY=0`, `BAD=0`)
+- **한국어 메타데이터**: 전체 **4,394개** 항목에 대해 `title`, `description`, `product_name`, `product_price`, `product_stock`, `product_emoji`, `notice` 작성 및 검증 완료 (`MISSING=0`, `EMPTY=0`, `BAD=0`; `channel_name`은 채널 제거 이후 필수 항목 아님)
 
 ### 카테고리별 분포 (15개 카테고리)
 
@@ -46,7 +46,7 @@
 3. **하이브리드 보관 정책**:
    - **원본(`raw/*.mp4`)**: Google Drive `raw` 폴더로 업로드한 뒤 로컬 임시 원본을 즉시 삭제해 작업 노트북 디스크를 절약합니다.
    - **편집본(`shorts/*.mp4`, `*.jpg`)**: 로컬 폴더에 저장하고, 별도 증분 동기화 데몬이 `.part` → `rename` 원자적 SFTP 업로드로 서버 호스트에 실시간 반영합니다.
-4. **메타데이터 보강**: 신규 수집 항목은 `pixabay_id` 기준으로 샤드 분할 후 한국어 홈쇼핑 문구(제목·설명·대표 상품·가격·재고·이모지·공지)를 생성해 `manifest.json`에 병합·검증합니다. `channel_name`은 병합 입력과 검증에 필요하지 않습니다.
+4. **메타데이터 보강**: 신규 수집 항목은 `pixabay_id` 기준으로 샤드 분할 후 한국어 홈쇼핑 문구를 생성해 `manifest.json`에 병합·검증합니다(`channel_name`은 병합 입력·검증에 필요하지 않음).
 
 ## 3. 저장 및 서빙 아키텍처
 
@@ -59,14 +59,15 @@
                                           ▼                         ▼
                              [nginx-01 (192.168.0.165)] [nginx-02 (192.168.0.166)]
                                /srv/media/shorts (ro)     /srv/media/shorts (ro)
+                               + MinIO 프록시(/replays, /live-loops)
                                           └────────────┬────────────┘
                                                        ▼
                                           [HAProxy (192.168.0.164)]
                                                        ▼
                                             https://enshora.kro.kr
 
-[fastapi-01 (192.168.0.167) / fastapi-02 (192.168.0.168)]
-  /srv/media/shorts/pixabay/manifest.json ──▶ GET /api/temp/shorts?shuffle=true&limit=N
+[fastapi-01 (.167) / fastapi-02 (.168) :8200 — backend/video]
+  enshora_video.video_assets ──▶ GET /api/video/clips, GET /api/video/replays
 ```
 
 ### 중복 제거: Windows SMB 3.0 단일 공유 채택 배경
@@ -80,22 +81,24 @@
 | Nginx 동시 10×2 MB Range 서빙 | **172.94 MB/s** (`10/10`) | 97.51 MB/s (`10/10`) |
 
 - **SMB 마운트 설정**: 두 Nginx VM의 `/etc/fstab`에 `ro,vers=3.0,credentials=/etc/smb-shorts.cred,uid=www-data,gid=www-data,file_mode=0444,dir_mode=0555,_netdev,nofail,x-systemd.automount`로 영구 등록했습니다. (인증 파일은 `root:root`, `chmod 600`으로 관리하며 저장소에 커밋하지 않습니다.)
-- **Nginx 설정**: `/etc/nginx/sites-available/default`의 `location ^~ /media/shorts/` 블록에서 `root /srv; try_files $uri =404;`와 함께 SMB 안정성을 위해 `sendfile off;`를 적용했습니다.
+- **Nginx 설정**: [infra/nginx/sites-available/default](../infra/nginx/sites-available/default)의 `location ^~ /media/shorts/` 블록에서 `root /srv; try_files $uri =404;`와 함께 SMB 안정성을 위해 `sendfile off;`를 적용했습니다. 다시보기(`/media/replays/`)와 상시 라이브(`/media/live-loops/`)는 MinIO 2노드 클러스터로 프록시합니다.
 - **VMDK 용량 회수**: 중복 파일 제거 후 두 Nginx VM에서 `vmware-toolbox-cmd disk shrink /`를 무중단 실행해 VMDK 실사용 크기를 `27.91 / 28.04 GB` → **`8.62 / 8.59 GB`**로 축소했습니다(호스트 여유 공간 약 38.7 GB 회수).
 
-## 4. 백엔드·프론트엔드 연동 (`manifest.json`)
+## 4. 백엔드(`video`) · 프론트엔드 연동
 
-- **환경변수** (서비스별 `.env`에서 설정, 예: `backend/video/.env` 또는 `backend/user/.env`):
-  - `TEMP_SHORTS_MANIFEST_PATH=/srv/media/shorts/pixabay/manifest.json`
-  - `TEMP_SHORTS_MEDIA_BASE_URL=/media/shorts/pixabay`
-- **API 엔드포인트** (임시 쇼츠 서빙 기준):
-  - `GET /api/temp/shorts` (선택 파라미터: `shuffle=true|false`, `limit=1..200`)
-  - 응답 헤더에 `Cache-Control: no-store`를 설정해 캐싱을 방지하며, `shuffle=true`(기본값 `false`)와 `limit`를 조합하면 매 요청마다 무작위 목록을 받을 수 있습니다.
-  - 매 요청마다 `manifest.json`을 읽으므로 `manifest.json`만 갱신하면 FastAPI 재시작 없이 즉시 반영됩니다.
-- **주요 응답 필드** (`TempShortItem`):
-  - `id`, `video_url`, `thumbnail_url`, `title`, `description`, `category`, `channel_name`, `duration_sec`, `views`, `likes`, `tags`, `notice`, `product_name`, `product_price`, `product_stock`, `product_emoji`
-- **프론트엔드 동작**:
-  - 최초 로드(및 브라우저 새로고침) 시 `shuffle=true`로 무작위 쇼츠를 불러와 세션 내 캐시하며, 플레이어에서 한 영상이 끝나면 다음 클립으로 자동 전환되고 목록 끝에 도달하면 10개씩 추가 클립을 자동으로 이어 붙입니다.
+과거 임시 `GET /api/temp/shorts` (`manifest.json` 직접 읽기) 방식은 종료되었으며, 현재는 독립 **`backend/video/` (`:8200`)** 서비스가 `enshora_video.video_assets` 테이블을 기반으로 쇼츠와 다시보기 메타데이터를 제공합니다([backend/video/asset/router.py](../backend/video/asset/router.py)).
+
+| 메서드 | 경로 | 설명 |
+| --- | --- | --- |
+| `GET` | `/api/video/clips` | 숏클립 목록 조회 (`after_id`, `limit`, `category_id`, `q`, `shuffle`, `live_first_limit`) |
+| `GET` | `/api/video/clips/{route_key}` | 숏클립 단건 상세 조회 |
+| `GET` | `/api/video/replays` | 다시보기 목록 조회 (`after_id`, `limit`, `category_id`, `q`) |
+| `GET` | `/api/video/replays/{route_key}` | 다시보기 단건 상세 조회 |
+| `GET` | `/api/video/assets/{asset_id}` | 영상 자산 ID 단건 조회 |
+| `POST` | `/api/video/assets` | 영상 자산 등록 (종료 방송 녹화 업로더 등에서 호출) |
+
+- **방송 정보 동기화**: `enshora_video.broadcast_catalog`는 Kafka 워커(`enshora-video-broadcast-catalog-v1`, [backend/video/sync/broadcast_catalog.py](../backend/video/sync/broadcast_catalog.py))가 `enshora.live.broadcast.v1`을 구독해 갱신합니다.
+- **프론트엔드 연동**: 이용자 홈 및 `/shorts/{routeKey}`·`/replays/{routeKey}`는 [frontend/src/features/live/api/videoAssets.js](../frontend/src/features/live/api/videoAssets.js)를, 관리자 `/shorts`·`/replays` 화면은 [frontend/src/features/admin/api/console.js](../frontend/src/features/admin/api/console.js)를 통해 위 API를 호출하며, 영상 바이너리는 응답의 `video_url`(`https://enshora.kro.kr/media/shorts/...` 또는 `/media/replays/...`)로 재생합니다.
 
 ## 5. 데이터 백업 위치 및 추가 수집 시 참고
 
@@ -108,11 +111,11 @@
 - **추가 수집 시 주의사항**:
   - 기존 `manifest.json`의 `pixabay_id` 목록을 기준으로 중복을 자동 스킵하므로 이전 지점부터 이어서 수집할 수 있습니다.
   - `ffmpeg` 다중 워커 실행 시 CPU 점유가 높아질 수 있으므로, 작업 병행 시 `--workers 1 --ffmpeg-threads 4` 등 저부하 옵션을 권장합니다.
-  - 신규 영상 파일을 `192.168.0.162`에 먼저 적재한 뒤, 한국어 메타데이터 병합·검증이 끝난 `manifest.json`을 `fastapi-01`/`fastapi-02`에 배포해야 미번역 항목이 라이브에 노출되지 않습니다.
+  - 신규 영상 파일을 `192.168.0.162`에 먼저 적재한 뒤, 한국어 메타데이터 병합·검증을 마치고 `enshora_video.video_assets`에 등록해야 라이브에 정상 노출됩니다.
 - **관련 수집·운영 스크립트 (`scripts/shorts/`)**:
-  - `scripts/shorts/fetch_pixabay_shorts.py`: Pixabay 수집 → `9:16` 편집본·썸네일 생성 → (선택) Google Drive 원본 업로드 및 `manifest.json` 누적 (`PIXABAY_API_KEY` 환경변수 필요)
-  - `scripts/shorts/sync_shorts_sftp.py`: 로컬 편집본을 미디어 호스트로 원자적 SFTP 증분 동기화 (`SHORTS_HOST_IP`, `SHORTS_HOST_USER`, `SHORTS_HOST_PASSWORD` 환경변수 또는 CLI 인자)
-  - `scripts/shorts/merge_manifest_shards.py`: 한국어 메타데이터 샤드(`output_*.json`)를 `manifest.json`에 병합하고 필수 필드 검증
+  - [scripts/shorts/fetch_pixabay_shorts.py](../scripts/shorts/fetch_pixabay_shorts.py): Pixabay 수집 → `9:16` 편집본·썸네일 생성 → (선택) Google Drive 원본 업로드 및 `manifest.json` 누적 (`PIXABAY_API_KEY` 환경변수 필요)
+  - [scripts/shorts/sync_shorts_sftp.py](../scripts/shorts/sync_shorts_sftp.py): 로컬 편집본을 미디어 호스트로 원자적 SFTP 증분 동기화 (`SHORTS_HOST_IP`, `SHORTS_HOST_USER`, `SHORTS_HOST_PASSWORD` 환경변수 또는 CLI 인자)
+  - [scripts/shorts/merge_manifest_shards.py](../scripts/shorts/merge_manifest_shards.py): 한국어 메타데이터 샤드(`output_*.json`)를 `manifest.json`에 병합하고 필수 필드 검증
 - **알려진 보류 이슈**:
   - 고비트레이트 4K 쇼츠 버퍼링 이슈: GitHub Issue `#89` (보류)
   - Nginx 동시 접속/FD 부하 측정 기록: GitHub Issue `#91` (보류)

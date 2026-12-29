@@ -1,29 +1,35 @@
-# 07. 주문·카탈로그·채널 API 프론트 연동 가이드
+# 07. User API 프론트 연동 가이드 (주문·장바구니·카탈로그·상품)
 
-`user` 서비스의 현재 API 계약이다. 화면 연동 상태는 [사용자 API 연동 현황](06-user-api-integration.md)에서 확인할 수 있다. 예시의 ID, 이름, 금액은 설명용 값이다.
+`backend/user/` (`:8000`) 서비스의 핵심 API 계약 가이드입니다. 전체 4개 서비스의 연동 현황은 [06-user-api-integration.md](06-user-api-integration.md)에서 확인할 수 있습니다. 예시의 ID·이름·금액은 설명용 값입니다.
 
-로컬 Swagger는 [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)에서 열 수 있다. 아래는 전체 HTTP 경로다. 프론트의 [공통 요청 함수](../frontend/src/shared/api.js)는 기본 주소 `/api`를 붙이므로 `requestJson('/orders', options)`처럼 `/api` 뒤의 경로를 전달한다.
+로컬 Swagger는 `http://127.0.0.1:8000/docs`에서 확인할 수 있습니다. 프론트의 공통 요청 함수([frontend/src/shared/api.js](../frontend/src/shared/api.js))는 기본 접두사 `/api`를 붙이므로 `requestJson('/orders', options)`처럼 `/api` 뒤 경로만 전달합니다.
 
-| 요청 | 로그인 | 성공 응답 |
+| 요청 | 인증 | 성공 응답 |
 | --- | --- | --- |
-| `POST /api/orders` | 필요 | `201` 주문 객체 |
-| `GET /api/orders` | 필요 | `200` 주문 배열 |
 | `GET /api/categories` | 불필요 | `200` 카테고리 배열 |
 | `GET /api/popular-keywords` | 불필요 | `200` 인기 검색어 배열 |
-| `GET /api/channels/{channel_id}` | 불필요 | `200` 채널 객체 |
-| `POST /api/channels/{channel_id}/follow` | 필요 | `200` 팔로우 후 채널 객체 |
-| `DELETE /api/channels/{channel_id}/follow` | 필요 | `200` 팔로우 취소 후 채널 객체 |
+| `GET /api/products`, `/api/products/search` | 불필요 | `200` 상품 페이지 (`{items, next_after_id}`) |
+| `GET /api/products/{product_id}` | 불필요 | `200` 상품 상세 객체 (연결 방송 요약 포함) |
+| `POST /api/products`, `PUT /api/products/{product_id}` | **Admin Bearer 필수** | `201` / `200` 상품 객체 (`channel_id` 없음) |
+| `GET /api/cart` | User JWT 필수 | `200` 장바구니 객체 |
+| `POST /api/cart/items` | User JWT 필수 | `200` 장바구니 객체 |
+| `PATCH /api/cart/items/{product_id}` | User JWT 필수 | `200` 장바구니 객체 |
+| `DELETE /api/cart/items/{product_id}` | User JWT 필수 | `200` 장바구니 객체 |
+| `POST /api/orders` | User JWT 필수 | `201` 주문 객체 |
+| `GET /api/orders` | User JWT 필수 | `200` 주문 배열 |
 
-로그인 필수 요청에는 `Authorization: Bearer <access_token>` 헤더를 붙인다. 표의 요청에는 본문이나 쿼리 파라미터가 필요 없다.
+> **채널·팔로우 API 제거 안내**: 기존 `GET /api/channels/{channel_id}`, `POST/DELETE /api/channels/{channel_id}/follow` 엔드포인트는 `018-remove-channel-and-follows`에서 삭제되어 `404`를 반환합니다. 상품·장바구니 응답에서도 `channel_id`·`channel_name`이 제거되었습니다.
 
-## 주문
+---
+
+## 1. 주문 (`POST /api/orders`, `GET /api/orders`)
 
 ```http
 POST /api/orders
-Authorization: Bearer <access_token>
+Authorization: Bearer <user_access_token>
 ```
 
-서버가 로그인 회원의 장바구니 전체를 주문으로 저장하고 장바구니를 비운다. 금액은 서버가 계산한다. `201` 응답의 `pending`은 주문 저장 상태이며, 현재 API에는 결제 처리와 재고 확인·차감이 없다.
+서버가 로그인 회원의 장바구니 전체를 주문으로 저장하고 장바구니를 비웁니다. 금액은 서버가 계산합니다. `201` 응답의 `pending`은 주문 저장 상태이며, 외부 실결제(PG)와 재고 차감은 포함하지 않습니다.
 
 ```json
 {
@@ -48,86 +54,72 @@ Authorization: Bearer <access_token>
 
 ```http
 GET /api/orders
-Authorization: Bearer <access_token>
+Authorization: Bearer <user_access_token>
 ```
 
-`200` 응답은 위와 같은 주문 객체의 배열이다. 현재 회원의 주문만 ID 내림차순으로 반환하며, 주문이 없으면 `[]`다. 상품명·정가·할인율은 주문 당시 값이므로 주문 내역에는 `items`의 `*_snapshot` 필드를 사용한다.
+`200` 응답은 위와 같은 주문 객체의 배열입니다. 현재 회원의 주문만 ID 내림차순으로 반환하며, 주문이 없으면 `[]`입니다. 주문 내역 화면에서는 `items`의 `*_snapshot` 필드를 표시합니다.
 
-주문 요청이 성공하면 `GET /api/cart`로 빈 장바구니를 다시 읽을 수 있다. 요청 중에는 재제출을 막고, 응답을 받지 못했다면 다시 제출하기 전에 주문 내역과 장바구니를 확인한다. 서버의 주문 저장이 실패하면 기존 장바구니가 유지된다.
+- 주문 API 클라이언트(`createOrder`)는 [orders.js](../frontend/src/features/live/api/orders.js)에 준비되어 있습니다. 현재 장바구니 결제 화면(`CartDrawer.vue`)은 로컬 테스트 결제 흐름(`025-cart-checkout-flow`)으로 동작하며, 백엔드 `POST /api/orders` 실호출 연결 시 성공 후 `GET /api/cart`로 빈 장바구니를 다시 조회합니다.
+- 실호출 연결 시 요청 중 재제출을 막고, 네트워크 오류로 응답을 받지 못했다면 재제출 전에 주문 내역과 장바구니를 먼저 확인합니다.
 
-## 카탈로그
+---
 
-`GET /api/categories`의 `200` 응답 예시다. 방송 목록을 카테고리로 필터링할 때는 숫자 `id` 대신 `code`를 사용한다. 예를 들어 `GET /api/broadcasts?category=beauty`로 조회한다.
+## 2. 카탈로그 (`GET /api/categories`, `GET /api/popular-keywords`)
+
+`GET /api/categories`는 카테고리 목록을 반환합니다. Live 방송 목록을 카테고리로 필터링할 때는 숫자 `id` 대신 `code`를 사용합니다(예: `GET /api/live/broadcasts?category=beauty`).
 
 ```json
 [
-  { "id": 1, "code": "beauty", "name": "뷰티", "icon_emoji": "💄", "display_order": 1 }
+  {
+    "id": 1,
+    "code": "beauty",
+    "name": "뷰티",
+    "icon_emoji": "💄",
+    "display_order": 1
+  }
 ]
 ```
 
-`GET /api/popular-keywords`의 `200` 응답 예시다. 활성 검색어만 반환하고, 검색어 선택 시 `keyword`를 검색어로 사용한다.
+`GET /api/popular-keywords`는 인기 검색어 목록을 `display_order`, `id` 오름차순으로 반환합니다.
 
 ```json
 [
-  { "id": 1, "keyword": "보습 크림", "display_order": 1 }
+  {
+    "id": 1,
+    "keyword": "보습 크림",
+    "display_order": 1
+  }
 ]
 ```
 
-두 응답 모두 JSON 배열을 바로 반환한다. `display_order` 오름차순이며, 순서가 같으면 `id` 오름차순이다. 항목이 없으면 `200`과 `[]`를 반환한다.
+---
 
-## 채널
+## 3. 상품 등록·수정 (`POST /api/products`, `PUT /api/products/{product_id}`)
 
-```http
-GET /api/channels/1
-```
+관리자 콘솔(`admin.enshora.kro.kr`)에서는 현재 상품 등록(`POST /api/products`)이 연동되어 있으며([console.js](../frontend/src/features/admin/api/console.js)), 수정(`PUT /api/products/{product_id}`)은 백엔드 API가 구현되어 있습니다. 두 요청 모두 **`Authorization: Bearer <admin_access_token>`** 헤더가 필요하며, User 서비스가 Admin `GET /api/admin/me`로 활성 관리자 여부를 확인한 뒤 `enshora_user.products`에 저장합니다.
 
-```http
-POST /api/channels/1/follow
-Authorization: Bearer <access_token>
-```
+- 요청 본문에서 `channel_id`는 제거되었습니다.
+- 상품 상세(`GET /api/products/{product_id}`)의 연결 방송 요약은 Live CDC로 동기화된 로컬 `broadcast_catalog`·`broadcast_product_catalog` 조회본에서 읽습니다.
 
-```http
-DELETE /api/channels/1/follow
-Authorization: Bearer <access_token>
-```
+---
 
-세 요청 모두 `200`과 같은 형태의 채널 객체를 반환한다. 팔로우와 취소는 현재 회원에게만 적용된다. 같은 요청을 반복해도 팔로워 수는 중복해서 늘거나 줄지 않는다.
+## 4. 공통 오류 응답 (`AppError`)
 
-```json
-{
-  "id": 1,
-  "name": "예시 채널",
-  "avatar_emoji": null,
-  "avatar_url": null,
-  "follower_count": 4
-}
-```
-
-`follower_count`는 전체 팔로워 수다. 현재 회원의 팔로우 여부를 나타내는 `is_following` 필드가 없어서, 채널 상세 응답만으로 첫 진입이나 새로고침 시 버튼 상태를 복원할 수 없다.
-
-## 오류 응답과 화면 처리
-
-오류 응답은 `error.code`와 `error.message`를 제공한다. 예를 들어 빈 장바구니에 주문을 요청하면 `400`과 아래 JSON을 반환한다.
+[backend/user/errors.py](../backend/user/errors.py)의 표준 오류 형식(`{"error": {"code", "message"}}`)을 따릅니다.
 
 ```json
 {
   "error": {
-    "code": "EMPTY_CART",
-    "message": "장바구니가 비어 있습니다."
+    "code": "LOGIN_REQUIRED",
+    "message": "로그인이 필요합니다."
   }
 }
 ```
 
-| HTTP | `error.code` | 발생 조건과 화면 처리 |
+| 상태 코드 | 주요 `error.code` | 프론트 처리 기준 |
 | --- | --- | --- |
-| `400` | `EMPTY_CART` | 빈 장바구니로 주문 요청. 장바구니를 다시 조회하고 빈 상태를 표시한다. |
-| `401` | `LOGIN_REQUIRED` | 주문·팔로우 요청에 토큰이 없음. 로그인을 안내한다. |
-| `401` | `INVALID_TOKEN` | 토큰 만료 또는 유효하지 않은 인증 정보. 다시 로그인을 안내한다. |
-| `404` | `NOT_FOUND` | 없는 채널 상세 조회 또는 팔로우 취소. 채널을 찾을 수 없다는 상태를 표시한다. |
-| `409` | `DATA_CONFLICT` | 없는 채널 팔로우 또는 주문 저장 중 데이터 제약 위반. 성공 상태로 바꾸기 전에 채널이나 장바구니를 다시 조회한다. |
-| `422` | `VALIDATION_ERROR` | `channel_id`에 `abc`처럼 정수로 해석할 수 없는 값을 보냄. 호출에 사용한 ID를 확인한다. |
-| `503` | `DATABASE_UNAVAILABLE` | DB 요청 처리 실패. 오류 상태를 표시하고 재시도할 수 있게 한다. |
-
-현재 없는 채널에 대한 팔로우 등록은 `409`, 상세 조회와 팔로우 취소는 `404`다. 화면에서는 목록의 `200 + []`와 요청 실패를 구분한다.
-
-주문·채널 응답과 `400`·`401`·`404`·`409`·`422` 사례는 테스트용 MariaDB에서 확인했다. `503`은 공통 DB 오류 처리 코드에 정의된 응답이다. [주문 라우터](../backend/user/commerce/router.py) · [카탈로그 라우터](../backend/user/catalog/router.py) · [공통 DB 오류 처리](../backend/user/db.py)
+| `400` / `422` | `VALIDATION_ERROR`, `EMPTY_CART` | 입력값 검증 안내 또는 장바구니 비어 있음 안내 |
+| `401` | `LOGIN_REQUIRED`, `INVALID_TOKEN` | 로그인 페이지(`/login`) 이동 또는 토큰 재확인 |
+| `403` | `ADMIN_REQUIRED` | 관리자 권한 필요 안내 |
+| `404` | `NOT_FOUND` | 존재하지 않는 상품·리소스 안내 |
+| `503` | `ADMIN_UNAVAILABLE`, `DATABASE_UNAVAILABLE` | 일시적 서비스 오류 안내 (목업 데이터로 덮지 않음) |

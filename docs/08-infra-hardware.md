@@ -116,14 +116,14 @@
 | `.164` | `haproxy-01` | L4/L7 로드밸런서 (HTTP / HTTPS) | `80`, `443` | `.163` | 2 vCPU / 2 GB |
 | `.165` | `nginx-01` | 프론트엔드 · 리버스 프록시 #1 | `80` | `.162` | 2 vCPU / 2 GB |
 | `.166` | `nginx-02` | 프론트엔드 · 리버스 프록시 #2 | `80` | `.161` | 2 vCPU / 2 GB |
-| `.167` | `fastapi-01` | 백엔드 API 서버 #1 (`user`) | `8000` | `.162` | 2 vCPU / 4 GB |
-| `.168` | `fastapi-02` | 백엔드 API 서버 #2 (`user`) | `8000` | `.161` | 2 vCPU / 4 GB |
-| `.169` | `db-01` | 서비스 MariaDB (`enshora`) | `3306` | `.162` | 2 vCPU / 4 GB |
+| `.167` | `fastapi-01` | 백엔드 API 서버 #1 (`user` `:8000`, `admin` `:8100`, `video` `:8200`) | `8000`, `8100`, `8200` | `.162` | 2 vCPU / 4 GB |
+| `.168` | `fastapi-02` | 백엔드 API 서버 #2 (`user` `:8000`, `admin` `:8100`, `video` `:8200`) | `8000`, `8100`, `8200` | `.161` | 2 vCPU / 4 GB |
+| `.169` | `db-01` | 서비스 MariaDB (`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`) | `3306` | `.162` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hive Metastore 백엔드 DB (`metastore`, 공유) | `3306` | `〃` | `〃` |
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `9200` | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트 · 검증용 MariaDB | `3306` | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `27017` | `.161` | 1 vCPU / 2 GB |
-| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP (녹화 업로더 배치 예정) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
+| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP · 녹화 업로더 (`enshora-live-recorder`) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
 | `〃` | `〃` | Live API (`live`) | `8000` | `〃` | `〃` |
 | `〃` | `〃` | MediaMTX WebRTC 미디어 스트림 | `8189/UDP` | `〃` | `〃` |
 | `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |

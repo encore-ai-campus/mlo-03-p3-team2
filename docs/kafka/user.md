@@ -1,7 +1,7 @@
 # Kafka 가이드 — 회원·상품·주문 서비스 (`backend/user/`)
 
 - **대상 담당자**: 서비스 백엔드 (전희정)
-- **서비스 포트 / 향후 DB**: `user:8000` / `enshora_user`
+- **서비스 포트 / 전용 DB**: `user:8000` / `enshora_user`
 - **전체 요약**: [docs/kafka/README.md](README.md)
 
 ---
@@ -12,7 +12,7 @@
 - **내가 구독(읽기 전용 조회본·검색/상세)**:
   - 방송 목록·검색용 로컬 조회본(`broadcast_catalog`)
   - MongoDB 상품 상세 동기화, Elasticsearch 상품·방송 검색 색인
-- **Kafka에 보내지 않는 테이블**: `users`(비밀번호 해시 포함), `carts`, `cart_items`, `popular_keywords`, `channel_follows`
+- **Kafka에 보내지 않는 테이블**: `users`(비밀번호 해시 포함), `carts`, `cart_items`, `popular_keywords`
 
 ---
 

@@ -13,7 +13,7 @@ pipeline/
 └── spark/           # Kafka CDC → HDFS Bronze, 종료 방송 Gold·감성 집계와 보존 정리
 ```
 
-- **상품 CDC → MongoDB / Elasticsearch 동기화**: Kafka Connect(`kafka-01:8083`)의 Debezium MariaDB Source(`3.8.0.Final`) + MongoDB Sink(`3.2.0`) + Confluent ES Sink(`16.0.1`)로 통합 운영합니다([infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh](../infra/vm-bootstrap/roles/10-kafka-sink-plugins.sh)).
+- **상품 CDC → MongoDB / Elasticsearch 동기화**: Kafka Connect(`kafka-01:8083`)의 Debezium MariaDB Source(`3.8.0.Final`) + MongoDB Sink(`3.2.0`) + Confluent ES Sink(`16.0.1`)로 통합 운영합니다([install](../infra/vm-bootstrap/install/10-kafka-sink-plugins.sh) · [configure](../infra/vm-bootstrap/configure/10-kafka-sink-plugins.sh)).
 - **[logstash/](logstash/pipeline.conf)**: 과거 테스트용 Logstash 파이프라인 설정입니다.
 - [spark/](spark/README.md): YARN cluster mode로 실행하는 Bronze 스트리밍, 종료 방송 Gold 배치, 채팅 원문 정리 잡입니다. KNU 사전은 외부 파일 경로로 읽고 저장소에는 넣지 않습니다.
 

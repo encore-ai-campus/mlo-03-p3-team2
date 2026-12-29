@@ -56,7 +56,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ```
 
 4. KNU 사전 파일은 이용 조건 확인 후 제한된 HDFS 경로에 배치하고 `KNU_LEXICON_PATH`를 채웁니다. 파일을 저장소에 넣지 않습니다. 경로가 비어 있으면 감성 결과 컬럼은 `NULL`입니다.
-5. `END_GRACE_MINUTES`, `REPROCESS_DAYS`, `CHAT_RAW_TTL_DAYS`를 격리 데이터로 정한 뒤 Jenkins 예약 작업에서 `gold-batch`와 `purge-chat`을 실행합니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
+5. `END_GRACE_MINUTES`, `REPROCESS_DAYS`를 격리 데이터로 정한 뒤 Jenkins 예약 작업에서 `gold-batch`를 실행합니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
 
 ```bash
 ./submit.sh gold-batch
@@ -67,6 +67,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 
 ## 결과 해석과 현재 한계
 
+- 결제 시각이 남은 주문은 날짜별로 묶고 현재 상태가 `paid`인 품목만 합산합니다. 모두 취소·환불된 날도 품목이 남아 있으면 판매 수량과 금액을 0으로 갱신합니다. `paid_at`이 지워지거나 주문 품목이 삭제되어 집계할 행이 사라지면 기존 매출을 0으로 갱신할 수 없습니다.
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.
 - 방송의 다시보기 자산이 여러 개면 모두 `deleted`된 뒤 방송 채팅 디렉터리를 지웁니다. 해당 방송의 HDFS Gold 결과와 Admin 통계 행은 삭제하지 않습니다.

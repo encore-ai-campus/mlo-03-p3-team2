@@ -40,12 +40,7 @@ JAVA_HOME_DIR="/usr/lib/jvm/java-17-openjdk-amd64"
 HADOOP_HOME="/opt/hadoop"
 HADOOP_CONF_DIR="${HADOOP_HOME}/etc/hadoop"
 SPARK_VERSION="${SPARK_VERSION:-4.1.4}"
-SPARK_DIR="/opt/spark-${SPARK_VERSION}-bin-hadoop3"
 SPARK_HOME="/opt/spark"
-
-SPARK_MIRROR_URL="${SPARK_TGZ_URL:-https://mirror.navercorp.com/apache/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz}"
-SPARK_OFFICIAL_URL="https://downloads.apache.org/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz"
-SPARK_ARCHIVE_URL="https://archive.apache.org/dist/spark/spark-${SPARK_VERSION}/spark-${SPARK_VERSION}-bin-hadoop3.tgz"
 
 if [[ ! -d "${HADOOP_CONF_DIR}" ]] || ! id -u hadoop >/dev/null 2>&1; then
     echo "[오류] 먼저 12-hadoop.sh로 Hadoop과 hadoop 계정을 설치해 주세요."
@@ -56,14 +51,6 @@ fi
 CUR_HOST="$(hostname -s)"
 if grep -Eq "^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|$)" /etc/hosts; then
     sed -i -E "s#^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|\$).*#127.0.1.1\tlocalhost#" /etc/hosts
-fi
-
-# Ubuntu LVM 여유 공간 자동 확장 (기본: false, 구 10GB 베이스 이미지 등 필요 시 AUTO_EXTEND_LVM=true로 opt-in)
-if [[ "${AUTO_EXTEND_LVM:-false}" == "true" ]] && [[ -b /dev/ubuntu-vg/ubuntu-lv ]] && command -v lvextend >/dev/null 2>&1; then
-    if [[ "$(vgs --noheadings --units m --nosuffix -o vg_free ubuntu-vg 2>/dev/null | awk '{printf "%d", $1}')" -gt 100 ]]; then
-        echo "[사전] ubuntu-vg 여유 공간을 루트 볼륨에 자동 확장합니다..."
-        lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv >/dev/null 2>&1 || true
-    fi
 fi
 
 # core-site.xml에서 fs.defaultFS(hdfs://host:port) 자동 감지
@@ -101,52 +88,6 @@ echo "  [역할: spark-${ROLE}] Apache Spark ${SPARK_VERSION}"
 echo "  HDFS=${HDFS_BASE_URI} | HISTORY=${SPARK_HISTORY_HOST}:${SPARK_HISTORY_PORT}"
 echo "============================================================"
 
-# 1. 필수 패키지 확인 (wget, python3; gateway 모드만 zip 추가)
-echo "[1/5] 필수 패키지 확인..."
-NEED_PKGS=()
-command -v wget >/dev/null || NEED_PKGS+=(wget)
-command -v python3 >/dev/null || NEED_PKGS+=(python3)
-if [[ "${ROLE}" == "gateway" ]] && ! command -v zip >/dev/null; then
-    NEED_PKGS+=(zip)
-fi
-if [[ "${#NEED_PKGS[@]}" -gt 0 ]]; then
-    apt-get -o DPkg::Lock::Timeout=120 update
-    apt-get -o DPkg::Lock::Timeout=120 install -y "${NEED_PKGS[@]}"
-fi
-
-# 2. Spark 다운로드 및 설치 (/opt/spark)
-echo "[2/5] Apache Spark ${SPARK_VERSION} 설치 확인..."
-if [[ ! -x "${SPARK_DIR}/bin/spark-submit" ]]; then
-    TMP_DIR="$(mktemp -d)"
-    trap 'rm -rf -- "${TMP_DIR}"' EXIT
-    if ! wget --timeout=15 --tries=2 -qO "${TMP_DIR}/spark.tgz" "${SPARK_MIRROR_URL}"; then
-        echo "  - Naver 미러 실패 — Apache 공식 서버에서 다운로드합니다..."
-        if ! wget --timeout=15 --tries=2 -qO "${TMP_DIR}/spark.tgz" "${SPARK_OFFICIAL_URL}"; then
-            echo "  - 공식 서버 실패 — Apache 보관 서버에서 다운로드합니다..."
-            wget --timeout=30 --tries=2 -qO "${TMP_DIR}/spark.tgz" "${SPARK_ARCHIVE_URL}"
-        fi
-    fi
-    tar -xzf "${TMP_DIR}/spark.tgz" -C /opt
-    [[ -x "${SPARK_DIR}/bin/spark-submit" ]]
-fi
-ln -sfn "${SPARK_DIR}" "${SPARK_HOME}"
-chown -R hadoop:hadoop "${SPARK_DIR}"
-chown -h hadoop:hadoop "${SPARK_HOME}"
-
-# 3. 환경변수 설정 (/etc/profile.d/spark.sh 및 /home/hadoop/.bashrc)
-echo "[3/5] 환경변수 설정 (/etc/profile.d/spark.sh)..."
-cat <<EOF > /etc/profile.d/spark.sh
-export SPARK_HOME=${SPARK_HOME}
-export PATH=\$PATH:\$SPARK_HOME/bin:\$SPARK_HOME/sbin
-EOF
-chmod 0644 /etc/profile.d/spark.sh
-
-BASHRC_LINE='[ -f /etc/profile.d/spark.sh ] && . /etc/profile.d/spark.sh'
-if ! grep -Fqx "${BASHRC_LINE}" /home/hadoop/.bashrc; then
-    printf '\n%s\n' "${BASHRC_LINE}" >> /home/hadoop/.bashrc
-    chown hadoop:hadoop /home/hadoop/.bashrc
-fi
-
 # 4. spark-defaults.conf 작성 (공통)
 echo "[4/5] spark-defaults.conf 작성..."
 DRIVER_HOST_LINE=""
@@ -162,6 +103,11 @@ if [[ "${ROLE}" == "gateway" ]]; then
     if [[ -n "${VM_IP:-}" ]]; then
         DRIVER_HOST_LINE="spark.driver.host                     ${VM_IP}"
     fi
+fi
+# Hive 클라이언트가 추가한 Spark SQL 설정 유지
+SQL_DEFAULTS=""
+if [[ -f "${SPARK_HOME}/conf/spark-defaults.conf" ]]; then
+    SQL_DEFAULTS="$(grep -E '^[[:space:]]*spark\.sql\.' "${SPARK_HOME}/conf/spark-defaults.conf" || true)"
 fi
 cat <<EOF > "${SPARK_HOME}/conf/spark-defaults.conf"
 spark.master                          yarn
@@ -179,18 +125,14 @@ spark.history.fs.logDirectory         ${HDFS_BASE_URI}/spark-events
 spark.history.ui.port                 ${SPARK_HISTORY_PORT}
 spark.yarn.historyServer.address      ${SPARK_HISTORY_HOST}:${SPARK_HISTORY_PORT}
 EOF
+if [[ -n "${SQL_DEFAULTS}" ]]; then
+    printf '%s\n' "${SQL_DEFAULTS}" >> "${SPARK_HOME}/conf/spark-defaults.conf"
+fi
 chown hadoop:hadoop "${SPARK_HOME}/conf/spark-defaults.conf"
 
 # 5. 역할별 마무리
 if [[ "${ROLE}" == "worker" ]]; then
     echo "[5/5] 워커 YARN 외부 셔플 서비스(:7337) 구성 및 NodeManager 재기동..."
-    SHUFFLE_JAR="${SPARK_HOME}/yarn/spark-${SPARK_VERSION}-yarn-shuffle.jar"
-    if [[ ! -f "${SHUFFLE_JAR}" ]]; then
-        echo "[오류] 셔플 JAR를 찾을 수 없습니다: ${SHUFFLE_JAR}"
-        exit 1
-    fi
-    rm -f "${HADOOP_HOME}/share/hadoop/yarn/lib"/spark-*-yarn-shuffle.jar
-    install -m 0644 -o hadoop -g hadoop "${SHUFFLE_JAR}" "${HADOOP_HOME}/share/hadoop/yarn/lib/"
 
     python3 - "${HADOOP_CONF_DIR}/yarn-site.xml" <<'PY'
 import sys, xml.etree.ElementTree as ET

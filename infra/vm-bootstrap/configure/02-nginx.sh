@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 역할: 프론트엔드 Nginx + 미디어(/srv/media) + 쇼츠 SMB 마운트 설정
+# 역할: Nginx 및 미디어 서빙 환경 설정
 # 선택 환경변수:
 #   SHORTS_SMB_HOST  (예: 192.168.0.161 또는 192.168.0.162)
 #   SMB_USER         (예: playdata)
@@ -14,32 +14,23 @@ if [ "$(id -u)" -ne 0 ]; then
 fi
 
 echo "============================================================"
-echo "  [역할: nginx] Nginx 및 미디어 서빙 환경 설치"
+echo "  [역할: nginx] Nginx 및 미디어 서빙 환경 설정"
 echo "============================================================"
 
-# 1. Nginx, rsync(Jenkins 배포용), cifs-utils(쇼츠 SMB 마운트용) 설치
-echo "[1/4] nginx, rsync, cifs-utils 설치..."
-apt-get update
-apt-get install -y nginx rsync cifs-utils
-
-# 2. 웹 루트 및 미디어 디렉터리 생성
-echo "[2/4] /var/www/html, /srv/media 디렉터리 생성..."
-mkdir -p /var/www/html /srv/media/replays /srv/media/live-loops /srv/media/shorts
-chmod 755 /var/www/html /srv/media /srv/media/replays /srv/media/live-loops
-if ! mountpoint -q /srv/media/shorts; then
-    chmod 755 /srv/media/shorts
-fi
-
-# 3. 저장소 Nginx 설정 반영 (infra/nginx/ 스냅샷 우선 적용)
-echo "[3/4] Nginx 설정 반영..."
+# 1. 저장소 Nginx 설정 반영 (infra/nginx/ 스냅샷 우선 적용)
+echo "[1/2] Nginx 설정 반영..."
 if [ -f /tmp/vm-bootstrap/nginx.conf ]; then
-    cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
-    cp /tmp/vm-bootstrap/nginx.conf /etc/nginx/nginx.conf
+    if ! cmp -s /tmp/vm-bootstrap/nginx.conf /etc/nginx/nginx.conf; then
+        cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+        cp /tmp/vm-bootstrap/nginx.conf /etc/nginx/nginx.conf
+    fi
 fi
 
 if [ -f /tmp/vm-bootstrap/default ]; then
-    cp /etc/nginx/sites-available/default /etc/nginx/sites-available/default.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
-    cp /tmp/vm-bootstrap/default /etc/nginx/sites-available/default
+    if ! cmp -s /tmp/vm-bootstrap/default /etc/nginx/sites-available/default; then
+        cp /etc/nginx/sites-available/default /etc/nginx/sites-available/default.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+        cp /tmp/vm-bootstrap/default /etc/nginx/sites-available/default
+    fi
     ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
 else
     cat <<'EOF' > /etc/nginx/sites-available/default
@@ -91,34 +82,45 @@ nginx -t
 systemctl enable --now nginx
 systemctl reload nginx
 
-# 4. 쇼츠 SMB 공유 마운트 (SHORTS_SMB_HOST 지정 시)
+# 2. 쇼츠 SMB 공유 마운트 (SHORTS_SMB_HOST 지정 시)
 if [ -n "${SHORTS_SMB_HOST:-}" ]; then
-    echo "[4/4] 쇼츠 SMB 마운트 설정 (//${SHORTS_SMB_HOST}/shorts -> /srv/media/shorts)..."
+    echo "[2/2] 쇼츠 SMB 마운트 설정 (//${SHORTS_SMB_HOST}/shorts -> /srv/media/shorts)..."
+    REMOUNT=false
     if [ -n "${SMB_USER:-}" ] && [ -n "${SMB_PASSWORD:-}" ]; then
-        umask 077
-        cat <<EOF > /etc/smb-shorts.cred
+        if ! cmp -s /etc/smb-shorts.cred - <<EOF
 username=${SMB_USER}
 password=${SMB_PASSWORD}
 EOF
+        then
+            umask 077
+            printf 'username=%s\npassword=%s\n' "${SMB_USER}" "${SMB_PASSWORD}" > /etc/smb-shorts.cred
+            umask 022
+            REMOUNT=true
+        fi
         chmod 600 /etc/smb-shorts.cred
-        umask 022
     fi
 
     if [ -f /etc/smb-shorts.cred ]; then
         FSTAB_LINE="//${SHORTS_SMB_HOST}/shorts /srv/media/shorts cifs ro,vers=3.0,credentials=/etc/smb-shorts.cred,uid=www-data,gid=www-data,file_mode=0444,dir_mode=0555,_netdev,nofail,x-systemd.automount 0 0"
-        awk '$2 != "/srv/media/shorts"' /etc/fstab > /etc/fstab.tmp && mv /etc/fstab.tmp /etc/fstab
-        echo "${FSTAB_LINE}" >> /etc/fstab
-        systemctl daemon-reload
-        if mountpoint -q /srv/media/shorts; then
-            umount -l /srv/media/shorts || true
+        if ! grep -Fxq -- "${FSTAB_LINE}" /etc/fstab; then
+            awk '$2 != "/srv/media/shorts"' /etc/fstab > /etc/fstab.tmp
+            echo "${FSTAB_LINE}" >> /etc/fstab.tmp
+            mv /etc/fstab.tmp /etc/fstab
+            systemctl daemon-reload
+            REMOUNT=true
         fi
-        mount /srv/media/shorts
+        if [ "${REMOUNT}" = true ] && mountpoint -q /srv/media/shorts; then
+            umount -l /srv/media/shorts
+        fi
+        if ! findmnt -rn -t cifs -S "//${SHORTS_SMB_HOST}/shorts" -M /srv/media/shorts >/dev/null; then
+            mount /srv/media/shorts
+        fi
     else
         echo "[오류] /etc/smb-shorts.cred가 없습니다. SMB_USER와 SMB_PASSWORD를 함께 지정하세요."
         exit 1
     fi
 else
-    echo "[4/4] SHORTS_SMB_HOST 미지정 — 쇼츠 SMB 마운트 설정은 건너뜁니다."
+    echo "[2/2] SHORTS_SMB_HOST 미지정 — 쇼츠 SMB 마운트 설정은 건너뜁니다."
 fi
 
-echo "Nginx 설치 완료: $(systemctl is-active nginx)"
+echo "Nginx 설정 완료: $(systemctl is-active nginx)"

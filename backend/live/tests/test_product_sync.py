@@ -79,6 +79,23 @@ def test_sync(client: TestClient, deletion: dict | None) -> None:
     assert client.get(url).json()["representative_product"] == product
 
 
+@pytest.mark.parametrize("missing", [True, False])
+def test_sync_without_channel(client: TestClient, missing: bool) -> None:
+    url = "/api/live/broadcasts/102"
+    before = client.get(url).json()
+    product = before["representative_product"]
+    after = product | {"channel_id": None}
+    if missing:
+        del after["channel_id"]
+    with client.app.state.database.connect() as conn:
+        event = {"op": "u", "after": after}
+        assert apply_product_event(conn, product["id"], event, 0, 3)
+    data = client.get(url).json()
+    assert data["representative_product"] == product | {"channel_id": None}
+    assert [p["id"] for p in data["products"]] == [p["id"] for p in before["products"]]
+    assert data["channel"] == before["channel"]
+
+
 def test_tombstone_first(client: TestClient) -> None:
     with client.app.state.database.connect() as conn:
         assert apply_product_event(conn, 99999, None, 1, 7)

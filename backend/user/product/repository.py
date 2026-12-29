@@ -121,7 +121,7 @@ def save(
             text("""
                 UPDATE   products
                 SET      product_key      = :product_key
-                       , channel_id       = :channel_id
+                       , channel_id       = COALESCE(:channel_id, channel_id)
                        , name             = :name
                        , image_url        = :image_url
                        , list_price       = :list_price

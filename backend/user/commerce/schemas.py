@@ -14,7 +14,7 @@ class AddItem(Quantity):
 
 class CartItem(AddItem):
     name: str
-    channel_name: str
+    channel_name: str | None
     image_url: str | None
     list_price: int
     discount_rate: int

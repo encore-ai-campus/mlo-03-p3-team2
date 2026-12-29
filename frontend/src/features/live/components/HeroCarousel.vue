@@ -3,9 +3,8 @@ import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact } from '../../../shared/format'
-import { broadcasts, channelOf } from '../data/broadcastCatalog'
+import { broadcasts } from '../data/broadcastCatalog'
 import BroadcastMedia from './BroadcastMedia.vue'
-import ChannelAvatar from './ChannelAvatar.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
 import ViewersBadge from './ViewersBadge.vue'
@@ -102,9 +101,7 @@ onUnmounted(() => {
         <p class="hero__eyebrow"><span class="live-dot" />지금 가장 핫한 라이브</p>
         <div ref="copy">
           <h1 class="hero__title">{{ current.title }}</h1>
-          <p class="hero__ch">
-            <ChannelAvatar :channel="channelOf(current)" /><b>{{ channelOf(current).name }}</b>
-            <span class="sep" />
+          <p class="hero__viewers">
             <span><AppIcon name="eye" /><b>{{ formatCompact(current.viewers) }}</b>명 시청 중</span>
           </p>
           <div v-if="current.products.length" class="hero__prod">

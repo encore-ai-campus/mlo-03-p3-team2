@@ -48,7 +48,7 @@ CREATE TABLE channel_follows (
 CREATE TABLE products (
     id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     product_key       VARCHAR(50)      NOT NULL,
-    channel_id        BIGINT UNSIGNED  NOT NULL,
+    channel_id        BIGINT UNSIGNED  NULL,
     name              VARCHAR(200)     NOT NULL,
     image_url         VARCHAR(2048)    DEFAULT NULL,
     list_price        INT UNSIGNED     NOT NULL,

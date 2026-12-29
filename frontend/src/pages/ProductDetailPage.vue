@@ -19,7 +19,6 @@ let controller
 const isSoldOut = computed(() => detail.value?.stock_qty <= 0)
 const price = computed(() => detail.value?.sale_price ?? detail.value?.price ?? 0)
 const related = computed(() => detail.value?.related_products ?? [])
-const channelName = computed(() => detail.value?.broadcast_title ?? '')
 const productDescription = computed(() => detail.value?.description?.trim())
 
 watch(() => props.id, async (id) => {
@@ -94,10 +93,6 @@ async function putInCart() {
         </div>
 
         <div class="product-detail__info">
-          <div class="product-detail__seller">
-            <span class="product-detail__seller-mark">E</span>
-            <span>{{ channelName || 'Enshora 상품' }}</span>
-          </div>
           <h1>{{ detail.name }}</h1>
 
           <div class="product-detail__price">
@@ -127,7 +122,7 @@ async function putInCart() {
             <span class="product-detail__reason-icon"><AppIcon name="sparkle" /></span>
             <div>
               <h2 id="product-reason-title">방송에서 소개한 상품</h2>
-              <p>{{ channelName }} 방송과 연결된 상품이에요.</p>
+              <p v-if="detail.broadcast_title">{{ detail.broadcast_title }}</p>
               <RouterLink :to="`/live/${detail.broadcast_key}`">
                 방송 정보 보기
               </RouterLink>
@@ -230,8 +225,6 @@ async function putInCart() {
 }
 .product-detail__visual .product-fallback { font-size: clamp(28px, 4vw, 40px); }
 .product-detail__info { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
-.product-detail__seller { display: flex; align-items: center; gap: 9px; color: var(--text-2); font-size: 14px; font-weight: 700; }
-.product-detail__seller-mark { display: grid; width: 34px; height: 34px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--bg-soft); font-size: 20px; }
 .product-detail__info h1 { margin-top: 22px; font-size: clamp(25px, 3vw, 34px); font-weight: 800; line-height: 1.35; letter-spacing: -.04em; }
 .product-detail__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-top: 22px; }
 .product-detail__price strong { font-size: 34px; font-weight: 800; letter-spacing: -.04em; }

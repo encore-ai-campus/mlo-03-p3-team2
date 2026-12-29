@@ -410,7 +410,7 @@ def test_worker_commits_projection_before_replayed_kafka_offset(
             "body": "worker test",
             "sent_at": now,
             "created_at": now,
-            "updated_at": now,
+            "updated_at": 1798504456096431,
         },
     }
     message = FakeKafkaMessage("enshora.live.chat.v1", 2, 99, value)

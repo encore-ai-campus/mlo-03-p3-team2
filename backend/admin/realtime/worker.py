@@ -1,6 +1,7 @@
 import json
 import logging
 import signal
+from datetime import datetime, timedelta
 from threading import Event
 from typing import Any
 
@@ -33,6 +34,13 @@ def event_value(value: bytes | None) -> dict[str, Any] | None:
 
 def process_message(database: Database, message: Any) -> None:
     value = event_value(message.value())
+    if value is not None:
+        for image in ("before", "after"):
+            row = value.get(image)
+            if isinstance(row, dict) and isinstance(row.get("updated_at"), int):
+                row["updated_at"] = (
+                    datetime(1970, 1, 1) + timedelta(microseconds=row["updated_at"])
+                ).isoformat()
     raw_event_timestamp = value.get("ts_ms") if value is not None else None
     try:
         event_timestamp = (

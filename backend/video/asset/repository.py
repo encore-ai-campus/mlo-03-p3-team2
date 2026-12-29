@@ -33,27 +33,64 @@ def assets(
     limit: int,
     category_id: int | None,
     q: str | None,
+    shuffle: bool = False,
+    live_first_limit: int = 3,
 ) -> dict:
     sql = (
         SELECT_ASSET
         + PUBLISHED
         + """
-    AND      va.id         > :cursor
     AND      (:category_id IS NULL OR bc.category_id = :category_id)
     AND      (:pattern IS NULL OR va.title LIKE :pattern OR va.video_title LIKE :pattern)
-    ORDER BY va.id
-    LIMIT    :size
     """
     )
     params = {
         "kind": kind,
-        "cursor": after_id,
         "category_id": category_id,
         "pattern": f"%{q.strip()}%" if q else None,
-        "size": limit + 1,
     }
-    items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
-    return page(items, limit)
+    if not shuffle:
+        sql += """
+    AND      (:cursor = 0 OR va.id < :cursor)
+    ORDER BY va.id DESC
+    LIMIT    :size
+    """
+        params.update(cursor=after_id, size=limit + 1)
+        items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
+        return page(items, limit)
+
+    items = []
+    if after_id == 0 and live_first_limit > 0:
+        live_sql = (
+            sql
+            + """
+    AND      bc.broadcast_type = 'live'
+    ORDER BY bc.started_at DESC, va.id DESC
+    LIMIT    :size
+    """
+        )
+        params["size"] = min(live_first_limit, limit)
+        items = [dict(row) for row in conn.execute(text(live_sql), params).mappings()]
+
+    if len(items) < limit:
+        rand_fn = "RANDOM()" if conn.dialect.name == "sqlite" else "RAND()"
+        random_sql = (
+            sql
+            + f"""
+    AND      (bc.broadcast_type IS NULL OR bc.broadcast_type <> 'live')
+    ORDER BY {rand_fn}
+    LIMIT    :size
+    """
+        )
+        params["size"] = limit - len(items)
+        rows = conn.execute(text(random_sql), params).mappings()
+        items.extend(dict(row) for row in rows)
+
+    # 무작위 조회에서는 영상 ID 대신 페이지 번호를 커서로 사용합니다.
+    return {
+        "items": items,
+        "next_after_id": after_id + 1 if len(items) >= limit else None,
+    }
 
 
 def _one(conn: Connection, sql: str, params: dict) -> dict:

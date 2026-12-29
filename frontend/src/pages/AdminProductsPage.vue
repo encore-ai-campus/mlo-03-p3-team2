@@ -98,7 +98,7 @@ onMounted(async () => {
     <AdminTopbar active="products" />
     <main class="admin-product-main">
       <header class="admin-product-page-head">
-        <div><p class="admin-product-eyebrow">CATALOG</p><h1>상품 등록</h1><p>상품 정보를 입력하고 저장 전에 화면을 확인합니다.</p></div>
+        <div><p class="admin-product-eyebrow">상품 관리</p><h1>상품 등록</h1><p>필수 정보를 입력하고 오른쪽 미리보기에서 저장 전 내용을 확인하세요.</p></div>
       </header>
 
       <p v-if="error" class="admin-product-alert admin-product-alert--error" role="alert">{{ error }}</p>
@@ -106,39 +106,44 @@ onMounted(async () => {
       <div class="admin-product-layout">
         <form class="admin-product-form" @submit.prevent="save">
           <fieldset class="admin-form-fields" :disabled="saving || Boolean(saved)">
-          <section class="admin-form-section">
-            <div class="admin-form-heading"><span>01</span><div><h2>대상 방송</h2><p>상품 자체 저장과 방송 연결은 별도 API 작업입니다.</p></div></div>
-            <label class="admin-field"><span>대상 방송</span>
-              <select v-model="broadcastRouteKey" :disabled="isLoading">
-                <option value="">연결하지 않고 상품만 저장</option>
-                <option v-for="item in liveTargets" :key="item.route_key" :value="item.route_key">
-                  {{ item.title }} ({{ item.started_at ? '송출 중' : '송출 전' }})
-                </option>
-              </select>
-              <small v-if="selectedBroadcast">선택: {{ selectedBroadcast.title }} (방송 연결 저장 API는 미제공)</small>
-            </label>
-          </section>
+            <section class="admin-form-section" aria-labelledby="admin-product-target-title">
+              <div class="admin-form-heading"><span>01</span><div><h2 id="admin-product-target-title">대상 방송</h2><p>상품 등록과 방송 연결은 별도 작업입니다.</p></div></div>
+              <label class="admin-field"><span>연결할 방송 <b>선택</b></span>
+                <select v-model="broadcastRouteKey" :disabled="isLoading">
+                  <option value="">방송을 선택하지 않음</option>
+                  <option v-for="item in liveTargets" :key="item.route_key" :value="item.route_key">
+                    {{ item.title }} ({{ item.started_at ? '송출 중' : '송출 전' }})
+                  </option>
+                </select>
+                <small v-if="selectedBroadcast">선택한 방송: {{ selectedBroadcast.title }}</small>
+              </label>
+              <p class="admin-form-note">상품 저장 시 방송 연결과 상품 설명은 저장되지 않습니다.</p>
+            </section>
 
-          <section class="admin-form-section">
-            <div class="admin-form-heading"><span>02</span><div><h2>상품 정보</h2><p>저장 API의 상품 입력 필드 기준</p></div></div>
-            <label class="admin-field"><span>상품 키</span><input v-model.trim="productKey" required maxlength="50" placeholder="예: tomato-500g" /></label>
-            <label class="admin-field"><span>상품명</span><input v-model.trim="name" required maxlength="200" placeholder="상품명을 입력해 주세요" /></label>
-            <div class="admin-field-row">
-              <label class="admin-field"><span>정가 (원)</span><input v-model="listPrice" type="number" required min="0" max="4294967295" step="1" placeholder="0" /></label>
-              <label class="admin-field"><span>할인율 (%)</span><input v-model="discountRate" type="number" min="0" max="100" step="1" /></label>
-            </div>
-            <label class="admin-field"><span>재고 수량</span><input v-model="stockQty" type="number" min="0" max="4294967295" step="1" /></label>
-            <label class="admin-field"><span>이미지 주소 (선택)</span><input v-model.trim="imageUrl" type="url" maxlength="2048" placeholder="https://…" /></label>
-            <label class="admin-field">
-              <span>상품 설명 (선택)</span>
-              <textarea v-model.trim="description" rows="4" placeholder="상품의 특징을 입력해 주세요" />
-              <small>현재 상품 설명은 미리보기에서만 확인할 수 있습니다.</small>
-            </label>
-            <label class="admin-check"><input v-model="isFreeShipping" type="checkbox" /><span>무료 배송</span></label>
-            <button class="admin-save" type="submit">
-              {{ saving ? '저장 중…' : saved ? '상품 저장 완료' : selectedBroadcast || description ? '기본 정보만 저장' : '상품 저장' }}
-            </button>
-          </section>
+            <section class="admin-form-section" aria-labelledby="admin-product-info-title">
+              <div class="admin-form-heading"><span>02</span><div><h2 id="admin-product-info-title">상품 기본 정보</h2><p>상품을 구분하고 미리보기에 표시할 정보를 입력합니다.</p></div></div>
+              <label class="admin-field"><span>상품 키 <b>필수</b></span><input v-model.trim="productKey" required maxlength="50" placeholder="예: tomato-500g" /></label>
+              <label class="admin-field"><span>상품명 <b>필수</b></span><input v-model.trim="name" required maxlength="200" placeholder="상품명을 입력해 주세요" /></label>
+              <label class="admin-field"><span>이미지 주소 <b>선택</b></span><input v-model.trim="imageUrl" type="url" maxlength="2048" placeholder="https://…" /></label>
+              <label class="admin-field">
+                <span>상품 설명 <b>선택</b></span>
+                <textarea v-model.trim="description" rows="4" placeholder="상품의 특징을 입력해 주세요" />
+                <small>상품 설명은 미리보기에서만 확인할 수 있습니다.</small>
+              </label>
+            </section>
+
+            <section class="admin-form-section" aria-labelledby="admin-product-sale-title">
+              <div class="admin-form-heading"><span>03</span><div><h2 id="admin-product-sale-title">가격과 배송</h2><p>판매가와 재고는 저장 후 서버 응답으로 확인합니다.</p></div></div>
+              <div class="admin-field-row">
+                <label class="admin-field"><span>정가 (원) <b>필수</b></span><input v-model="listPrice" type="number" required min="0" max="4294967295" step="1" placeholder="0" /></label>
+                <label class="admin-field"><span>할인율 (%)</span><input v-model="discountRate" type="number" min="0" max="100" step="1" /></label>
+              </div>
+              <label class="admin-field"><span>재고 수량</span><input v-model="stockQty" type="number" min="0" max="4294967295" step="1" /></label>
+              <label class="admin-check"><input v-model="isFreeShipping" type="checkbox" /><span>무료 배송</span></label>
+              <button class="admin-save" type="submit">
+                {{ saving ? '저장 중…' : saved ? '상품 저장 완료' : selectedBroadcast || description ? '기본 정보만 저장' : '상품 저장' }}
+              </button>
+            </section>
           </fieldset>
           <p v-if="saveError" class="admin-save-result admin-save-result--error" role="alert">{{ saveError }}</p>
           <p v-if="saved" class="admin-save-result" role="status">
@@ -150,12 +155,12 @@ onMounted(async () => {
         </form>
 
         <aside class="admin-product-preview">
-          <div class="admin-preview-heading"><div><p>PREVIEW</p><h2>상품 미리보기</h2></div><span>실시간</span></div>
+          <div class="admin-preview-heading"><div><p>저장 전 확인</p><h2>상품 미리보기</h2></div><span>입력 내용 반영</span></div>
           <div class="admin-preview-image"><ProductThumb :product="{ image_url: imageUrl }" :size="560" :alt="name || '상품 미리보기 이미지'"><span>상품 이미지 자리</span></ProductThumb></div>
           <div class="admin-preview-copy">
             <h3>{{ name || '상품명' }}</h3>
             <div class="admin-preview-price"><strong>{{ previewPrice === null ? '판매가' : `${formatNumber(saved?.sale_price ?? previewPrice)}원` }}</strong><del v-if="Number(discountRate) > 0 && Number(listPrice) > 0">{{ formatNumber(Number(listPrice)) }}원</del></div>
-            <p class="admin-preview-caption">판매가는 저장 후 서버에서 계산합니다.</p>
+            <p class="admin-preview-caption">판매가는 저장 후 서버 응답으로 확정됩니다.</p>
             <p v-if="description" class="admin-preview-description">{{ description }}</p>
           </div>
           <div class="admin-preview-meta"><span>재고</span><strong>{{ Number(stockQty).toLocaleString('ko-KR') }}개</strong><span>배송</span><strong>{{ isFreeShipping ? '무료 배송' : '배송비 별도' }}</strong></div>
@@ -167,39 +172,42 @@ onMounted(async () => {
 
 <style scoped>
 .admin-console { min-height: 100vh; background: #f4f5f7; color: #17191d; }
-.admin-product-main { width: min(1120px, calc(100% - 48px)); margin: 0 auto; padding: 34px 0 58px; }
+.admin-product-main { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 34px 0 58px; }
 .admin-product-page-head { margin-bottom: 22px; }
 .admin-product-eyebrow { margin-bottom: 6px; color: #a0a3aa; font-size: 10px; font-weight: 800; letter-spacing: .13em; }
 .admin-product-page-head h1 { font-size: 30px; letter-spacing: -.05em; }
 .admin-product-page-head > div > p:last-child { margin-top: 8px; color: #898d96; font-size: 13px; }
 .admin-product-alert { margin-bottom: 12px; padding: 12px 15px; border: 1px solid #f0d8a7; border-radius: 10px; background: #fffaf0; color: #775c27; font-size: 12px; }
 .admin-product-alert--error { border-color: #efc6ce; background: #fff5f6; color: #a52c46; }
-.admin-product-layout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(320px, .8fr); align-items: start; gap: 18px; }
+.admin-product-layout { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(320px, .8fr); align-items: start; gap: 22px; }
 .admin-product-form, .admin-product-preview { overflow: hidden; border: 1px solid #e5e6e9; border-radius: 14px; background: #fff; box-shadow: 0 4px 20px rgb(24 30 44 / 3%); }
+.admin-product-preview { position: sticky; top: 24px; }
 .admin-form-fields { min-width: 0; border: 0; }
-.admin-form-section { padding: 22px; }
+.admin-form-section { padding: 24px; }
 .admin-form-section + .admin-form-section { border-top: 1px solid #eeeef0; }
 .admin-form-heading { display: flex; gap: 12px; margin-bottom: 20px; }
 .admin-form-heading > span { display: grid; width: 30px; height: 30px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: #fff0f3; color: #c52e4d; font-size: 10px; font-weight: 800; }
 .admin-form-heading h2 { font-size: 15px; letter-spacing: -.02em; }
-.admin-form-heading p { margin-top: 4px; color: #91949c; font-size: 11px; }
-.admin-field { display: grid; gap: 7px; margin-top: 15px; color: #40434b; font-size: 12px; font-weight: 680; }
+.admin-form-heading p { margin-top: 4px; color: #777b84; font-size: 12px; }
+.admin-field { display: grid; gap: 7px; margin-top: 15px; color: #40434b; font-size: 13px; font-weight: 680; }
+.admin-field > span b { margin-left: 5px; color: #8b8f98; font-size: 10px; font-weight: 500; }
 .admin-field input, .admin-field select, .admin-field textarea { width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid #dfe1e5; border-radius: 9px; background: #fff; color: #24262b; font: inherit; font-weight: 450; }
 .admin-field textarea { padding-block: 10px; resize: vertical; }
 .admin-field input:focus, .admin-field select:focus, .admin-field textarea:focus { outline: 2px solid rgb(219 49 82 / 18%); border-color: #bc7180; }
-.admin-field small { color: #9498a0; font-size: 10px; font-weight: 450; }
+.admin-field small { color: #777b84; font-size: 11px; font-weight: 450; }
+.admin-form-note { margin-top: 15px; padding: 11px 12px; border-radius: 9px; background: #f5f6f7; color: #6e727b; font-size: 11px; line-height: 1.55; }
 .admin-field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .admin-check { display: inline-flex; align-items: center; gap: 8px; margin-top: 17px; color: #474a52; font-size: 12px; }
 .admin-check input { accent-color: #c52e4d; }
 .admin-save { width: 100%; min-height: 44px; margin-top: 20px; border-radius: 10px; background: #17191d; color: #fff; font-size: 13px; font-weight: 750; }
 .admin-save:disabled { background: #c9cbd0; cursor: not-allowed; }
-.admin-save-result { margin: 0 22px 16px; color: #2c6d43; font-size: 13px; }
-.admin-save-result--error { color: #a52c46; }
-.admin-new-product { margin: 0 22px 22px; text-decoration: underline; text-underline-offset: 3px; }
+.admin-save-result { margin: 0 24px 16px; padding: 12px 14px; border-radius: 9px; background: #eff7f1; color: #2c6d43; font-size: 12px; line-height: 1.5; }
+.admin-save-result--error { background: #fff5f6; color: #a52c46; }
+.admin-new-product { margin: 0 24px 22px; color: #33363d; font-size: 12px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .admin-preview-heading { display: flex; align-items: center; justify-content: space-between; padding: 19px 20px; }
 .admin-preview-heading p { color: #a0a3aa; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
 .admin-preview-heading h2 { margin-top: 4px; font-size: 16px; }
-.admin-preview-heading > span { padding: 5px 9px; border-radius: 999px; background: #eef8f1; color: #43825a; font-size: 10px; font-weight: 700; }
+.admin-preview-heading > span { padding: 5px 9px; border-radius: 999px; background: #f1f2f4; color: #686c75; font-size: 10px; font-weight: 650; }
 .admin-preview-image { aspect-ratio: 1.25; display: grid; place-items: center; overflow: hidden; background: #f2f3f5; color: #a4a7ae; font-size: 12px; }
 .admin-preview-image :deep(.pimg) { width: 100%; height: 100%; object-fit: cover; }
 .admin-preview-copy { padding: 19px 20px; }
@@ -211,6 +219,15 @@ onMounted(async () => {
 .admin-preview-description { margin-top: 14px; overflow-wrap: anywhere; white-space: pre-wrap; font-size: 13px; }
 .admin-preview-meta { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; padding: 15px 20px; border-top: 1px solid #eeeef0; color: #898d96; font-size: 11px; }
 .admin-preview-meta strong { color: #3c3f46; text-align: right; }
-@media (max-width: 780px) { .admin-product-layout { grid-template-columns: 1fr; } }
-@media (max-width: 600px) { .admin-product-main { width: calc(100% - 28px); padding-top: 24px; } .admin-form-section { padding: 17px; } .admin-field-row { grid-template-columns: 1fr; gap: 0; } }
+@media (max-width: 860px) {
+  .admin-product-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .admin-product-preview { position: static; }
+}
+@media (max-width: 600px) {
+  .admin-product-main { width: calc(100% - 28px); padding-top: 24px; }
+  .admin-form-section { padding: 18px; }
+  .admin-field-row { grid-template-columns: 1fr; gap: 0; }
+  .admin-save-result { margin-right: 18px; margin-left: 18px; }
+  .admin-new-product { margin-right: 18px; margin-left: 18px; }
+}
 </style>

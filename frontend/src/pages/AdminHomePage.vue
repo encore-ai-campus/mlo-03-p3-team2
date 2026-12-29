@@ -1,16 +1,12 @@
 <script setup>
-import { computed, onScopeDispose, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onScopeDispose, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import AdminDashboard from '../features/admin/components/AdminDashboard.vue'
 import { createBroadcast, fetchBroadcastList, fetchBroadcastOptions } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 
-const route = useRoute()
 const router = useRouter()
-const isReplayPage = computed(() => route.path === '/replays')
-const title = computed(() => isReplayPage.value ? '다시보기 관리' : '방송 목록')
-const activeType = computed(() => isReplayPage.value ? 'replay' : 'live')
 const broadcasts = ref([])
 const statusFilter = ref('all')
 const query = ref('')
@@ -36,7 +32,7 @@ const counts = computed(() => ({
   ended: broadcasts.value.filter((item) => stateOf(item) === 'ended').length,
 }))
 const visibleBroadcasts = computed(() => broadcasts.value.filter((item) => {
-  const matchesState = isReplayPage.value || statusFilter.value === 'all'
+  const matchesState = statusFilter.value === 'all'
     || stateOf(item) === statusFilter.value
   const text = `${item.title} ${item.category ?? ''}`.toLocaleLowerCase()
   return matchesState && text.includes(query.value.trim().toLocaleLowerCase())
@@ -58,7 +54,7 @@ async function loadList() {
   error.value = ''
   broadcasts.value = []
   try {
-    broadcasts.value = await fetchBroadcastList(activeType.value, requestController.signal)
+    broadcasts.value = await fetchBroadcastList('live', requestController.signal)
   } catch (cause) {
     if (!requestController.signal.aborted) error.value = cause.message
   } finally {
@@ -66,7 +62,7 @@ async function loadList() {
   }
 }
 
-watch(activeType, loadList, { immediate: true })
+loadList()
 onScopeDispose(() => {
   requestController?.abort()
   optionsController?.abort()
@@ -133,20 +129,17 @@ async function submitBroadcast() {
 
 <template>
   <div class="admin-console">
-    <AdminTopbar :active="isReplayPage ? 'replays' : 'live'" />
+    <AdminTopbar active="live" />
 
     <main class="admin-main">
-      <AdminDashboard v-if="!isReplayPage" />
+      <AdminDashboard />
       <div class="admin-page-head">
         <div>
           <p class="admin-eyebrow">ENSHORA CONSOLE</p>
-          <h1>{{ title }}</h1>
-          <p class="admin-page-subtitle">
-            {{ isReplayPage ? '라이브 송출이 끝난 방송 기록' : '실제 방송 API에서 불러온 운영 목록' }}
-          </p>
+          <h1>방송 목록</h1>
+          <p class="admin-page-subtitle">실제 방송 API에서 불러온 운영 목록</p>
         </div>
         <button
-          v-if="!isReplayPage"
           class="admin-btn admin-btn--dark"
           type="button"
           @click="openCreateForm"
@@ -157,9 +150,9 @@ async function submitBroadcast() {
         <span>{{ notice }}</span><button type="button" aria-label="안내 닫기" @click="notice = ''">닫기</button>
       </p>
 
-      <section class="admin-panel" :aria-label="title">
+      <section class="admin-panel" aria-label="방송 목록">
         <div class="admin-list-toolbar">
-          <div v-if="!isReplayPage" class="admin-filters" role="group" aria-label="방송 상태">
+          <div class="admin-filters" role="group" aria-label="방송 상태">
             <button
               v-for="filter in [
                 { id: 'all', name: '전체' },
@@ -175,14 +168,13 @@ async function submitBroadcast() {
               @click="statusFilter = filter.id"
             >{{ filter.name }} <span>{{ counts[filter.id] }}</span></button>
           </div>
-          <p v-else class="admin-result-count">전체 {{ broadcasts.length }}개</p>
           <label class="admin-search">
             <span class="admin-search__icon" aria-hidden="true">⌕</span>
             <input
               v-model="query"
               type="search"
-              :placeholder="isReplayPage ? '다시보기 제목 검색' : '방송 제목 검색'"
-              :aria-label="isReplayPage ? '다시보기 제목 검색' : '방송 제목 검색'"
+              placeholder="방송 제목 검색"
+              aria-label="방송 제목 검색"
             />
           </label>
         </div>
@@ -190,23 +182,20 @@ async function submitBroadcast() {
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
-              <tr v-if="isReplayPage">
-                <th>다시보기</th><th>대표 상품</th><th>방송일</th><th><span class="sr-only">관리</span></th>
-              </tr>
-              <tr v-else>
+              <tr>
                 <th>상태</th><th>방송</th><th>대표 상품</th><th>시작 시각</th><th><span class="sr-only">관리</span></th>
               </tr>
             </thead>
             <tbody>
-              <tr v-if="isLoading"><td :colspan="isReplayPage ? 4 : 5" class="admin-table-state">방송 목록을 불러오는 중…</td></tr>
-              <tr v-else-if="error"><td :colspan="isReplayPage ? 4 : 5" class="admin-table-state admin-table-state--error">
+              <tr v-if="isLoading"><td colspan="5" class="admin-table-state">방송 목록을 불러오는 중…</td></tr>
+              <tr v-else-if="error"><td colspan="5" class="admin-table-state admin-table-state--error">
                 {{ error }} <button class="admin-inline-action" type="button" @click="loadList">다시 시도</button>
               </td></tr>
-              <tr v-else-if="!visibleBroadcasts.length"><td :colspan="isReplayPage ? 4 : 5" class="admin-table-state">
+              <tr v-else-if="!visibleBroadcasts.length"><td colspan="5" class="admin-table-state">
                 {{ query ? '검색 결과가 없습니다.' : '표시할 방송이 없습니다.' }}
               </td></tr>
               <tr v-for="item in visibleBroadcasts" v-else :key="item.id">
-                <td v-if="!isReplayPage">
+                <td>
                   <span class="admin-status" :class="`admin-status--${stateOf(item)}`">{{ statusLabel(stateOf(item)) }}</span>
                 </td>
                 <td class="admin-broadcast-cell">
@@ -214,7 +203,7 @@ async function submitBroadcast() {
                   <span>{{ item.category }}</span>
                 </td>
                 <td>{{ item.representative_product?.name || '없음' }}</td>
-                <td>{{ dateLabel(isReplayPage ? item.ended_at || item.started_at : item.started_at) }}</td>
+                <td>{{ dateLabel(item.started_at) }}</td>
                 <td class="admin-row-actions">
                   <RouterLink class="admin-btn admin-btn--small" :to="`/broadcasts/${encodeURIComponent(item.route_key)}`">관리</RouterLink>
                   <button class="admin-btn admin-btn--small" type="button" @click="unavailable('stats')">통계</button>
@@ -282,7 +271,6 @@ async function submitBroadcast() {
 .admin-filter:hover { border-color: #c9cbd0; }
 .admin-filter.is-selected { border-color: #17191d; background: #17191d; color: #fff; }
 .admin-filter.is-selected span { color: #d8d9dc; }
-.admin-result-count { font-size: 14px; font-weight: 700; }
 .admin-search { width: min(270px, 34vw); min-height: 42px; display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 1px solid #dfe1e5; border-radius: 10px; color: #9b9ea6; }
 .admin-search:focus-within { border-color: #ad7e87; box-shadow: 0 0 0 3px rgb(219 49 82 / 8%); }
 .admin-search__icon { font-size: 24px; line-height: 1; }

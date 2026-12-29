@@ -1,0 +1,103 @@
+import logging
+import shutil
+import subprocess
+import time
+from pathlib import Path
+
+import httpx
+from minio import Minio
+from pydantic_settings import BaseSettings
+
+logger = logging.getLogger(__name__)
+
+POLL_SECONDS = 30
+IDLE_SECONDS = 60
+MIN_REPLAY_SECONDS = 60
+BUCKET = "enshora-media"
+
+
+class Settings(BaseSettings):
+    recordings_dir: Path = Path("/var/lib/mediamtx/recordings/media")
+    live_api_url: str = "http://127.0.0.1:8000/api/live"
+    video_api_url: str = "https://enshora.kro.kr/api/video"
+    minio_endpoint: str = "192.168.0.161:9000"
+    minio_access_key: str
+    minio_secret_key: str
+
+
+def merge(files: list[Path], video: Path, thumbnail: Path) -> float:
+    """끊겨서 나뉜 녹화를 이어 붙이고 썸네일을 만든 뒤 영상 길이를 반환한다."""
+    ffmpeg = ["ffmpeg", "-v", "error", "-y"]
+    playlist = video.with_suffix(".txt")
+    playlist.write_text("".join(f"file '{file.as_posix()}'\n" for file in files))
+    source = ["-f", "concat", "-safe", "0", "-i", str(playlist)]
+    encoding = ["-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart"]
+    subprocess.run([*ffmpeg, *source, *encoding, str(video)], check=True)
+    frame = ["-ss", "1", "-i", str(video), "-frames:v", "1", str(thumbnail)]
+    subprocess.run([*ffmpeg, *frame], check=True)
+    probe = ["ffprobe", "-v", "error", "-show_entries", "format=duration"]
+    return float(
+        subprocess.check_output([*probe, "-of", "csv=p=0", str(video)], text=True)
+    )
+
+
+def process(folder: Path, settings: Settings, storage: Minio) -> None:
+    files = sorted(folder.glob("*.mp4"))
+    if not files or time.time() - files[-1].stat().st_mtime < IDLE_SECONDS:
+        return
+    key = folder.name
+    response = httpx.get(f"{settings.live_api_url}/broadcasts/{key}")
+    broadcast = response.raise_for_status().json()
+    if broadcast["ended_at"] is None:
+        return
+
+    # 중단돼도 합친 파일이 쌓이지 않도록 작업 폴더 하나를 비우고 다시 쓴다.
+    work = settings.recordings_dir.parent / "work"
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir()
+    video, thumbnail = work / f"{key}.mp4", work / f"{key}.jpg"
+    duration = merge(files, video, thumbnail)
+    if duration >= MIN_REPLAY_SECONDS:
+        for file, content_type in ((video, "video/mp4"), (thumbnail, "image/jpeg")):
+            storage.fput_object(
+                BUCKET, f"replays/{file.name}", str(file), content_type=content_type
+            )
+        asset = {
+            "route_key": key,
+            "asset_type": "replay",
+            "title": broadcast["title"],
+            "video_url": f"/media/replays/{video.name}",
+            "thumbnail_url": f"/media/replays/{thumbnail.name}",
+            "broadcast_id": broadcast["id"],
+            "duration_sec": round(duration),
+        }
+        response = httpx.post(f"{settings.video_api_url}/assets", json=asset)
+        if response.status_code != 409:  # 409는 이전 실행에서 이미 등록한 경우다.
+            response.raise_for_status()
+    shutil.rmtree(work)
+    shutil.rmtree(folder)
+    logger.info("녹화 처리 완료: %s (%.0f초)", key, duration)
+
+
+def run() -> None:
+    settings = Settings()
+    storage = Minio(
+        settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=False,
+        region="us-east-1",
+    )
+    while True:
+        for folder in settings.recordings_dir.glob("*"):
+            try:
+                process(folder, settings, storage)
+            except Exception:
+                logger.exception("녹화 처리 실패, 다시 시도합니다: %s", folder.name)
+        time.sleep(POLL_SECONDS)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    run()

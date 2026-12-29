@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toggleBroadcastLike } from '../api/liveBroadcasts.js'
+import { fetchVideoClips } from '../api/videoAssets.js'
 import {
   broadcasts, catalogState, categories, keywords, loadCategories, loadKeywords,
   loadLiveBroadcasts, loadClips, loadMoreClips, loadReplays, loadMoreReplays,
@@ -43,14 +44,24 @@ test('진행 중인 스튜디오와 상시 방송만 남기고 대표 상품을 
   assert.equal(item.products[0].price, 0)
 })
 
+test('클립 기본 조회는 무작위 정렬 없이 12개를 요청한다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ items: [] }))
+  await fetchVideoClips()
+  assert.equal(fetch.mock.calls[0].arguments[0], '/api/video/clips?after_id=0&limit=12')
+})
+
 for (const [type, first, more] of [
   ['clip', loadClips, loadMoreClips], ['replay', loadReplays, loadMoreReplays],
 ]) {
   test(`${type} 커서를 따라 다음 페이지만 추가한다`, async (t) => {
     const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
       const id = path.includes('after_id=0') ? 5 : 8
+      const items = [{ id, route_key: String(id), asset_type: type, category_id: 2 }]
+      if (type === 'clip' && id === 8) {
+        items.push({ ...items[0], id: 9, route_key: '5' }, { ...items[0], id: 10 })
+      }
       return Response.json({
-        items: [{ id, route_key: String(id), asset_type: type, category_id: 2 }],
+        items,
         next_after_id: id === 5 ? 5 : null,
       })
     })
@@ -59,7 +70,11 @@ for (const [type, first, more] of [
     await more()
     assert.deepEqual(broadcasts[type].map((item) => item.id), ['v-5', 'v-8'])
     assert.equal(fetch.mock.callCount(), 2)
-    assert.equal(fetch.mock.calls[1].arguments[0], `/api/video/${type}s?after_id=5&limit=10`)
+    const suffix = type === 'clip' ? '&shuffle=true' : ''
+    assert.deepEqual(fetch.mock.calls.map((call) => call.arguments[0]), [
+      `/api/video/${type}s?after_id=0&limit=10${suffix}`,
+      `/api/video/${type}s?after_id=5&limit=10${suffix}`,
+    ])
   })
 
   test(`${type} 직접 진입 시 원본 방송 상품과 좋아요를 연결한다`, async (t) => {
@@ -94,6 +109,28 @@ test('라이브 상세는 바로 반환하고 좋아요에 인증 토큰을 보�
   assert.equal(path, '/api/live/broadcasts/fruit/likes')
   assert.equal(options.method, 'POST')
   assert.equal(options.headers.Authorization, 'Bearer token')
+})
+
+test('종료된 라이브는 다시보기가 있으면 재생하고 없으면 종료 화면을 보여준다', async (t) => {
+  const ended = { ...live, broadcast_type: 'live', ended_at: '2026-01-01T02:00:00Z' }
+  const asset = { id: 9, route_key: 'fruit', asset_type: 'replay', video_url: '/a.mp4', broadcast_id: 8 }
+  let replay = asset
+  t.mock.method(globalThis, 'fetch', async (path) => {
+    if (path === '/api/live/broadcasts/fruit') return Response.json(ended)
+    if (path === '/api/video/replays/fruit' && replay) return Response.json(replay)
+    return new Response(null, { status: 404 })
+  })
+  const item = await resolveBroadcastByRoute('fruit')
+  assert.equal(item.type, 'replay')
+  assert.equal(item.video, '/a.mp4')
+  assert.equal(Object.hasOwn(item, 'channel'), false)
+  assert.equal(item.broadcastRouteKey, 'fruit')
+  assert.deepEqual(item.products.map(({ id }) => id), [product.id, 10])
+
+  replay = null
+  const endedItem = await resolveBroadcastByRoute('fruit')
+  assert.equal(endedItem.type, 'live')
+  assert.equal(endedItem.isEnded, true)
 })
 
 test('서버 오류는 빈 목록이나 다른 영상으로 대체하지 않는다', async (t) => {

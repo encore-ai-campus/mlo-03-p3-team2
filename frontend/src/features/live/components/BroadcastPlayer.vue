@@ -33,7 +33,7 @@ const CHAT_PLACEHOLDERS = {
   clip: '숏클립에서는 채팅을 할 수 없어요',
 }
 
-// 방송이 바뀌면 부모가 key로 새로 만들므로 item은 이 컴포넌트가 살아 있는 동안 바뀌지 않는다.
+// 방송이 바뀌면 부모가 key로 새로 만들므로 이 컴포넌트가 살아 있는 동안 다른 방송으로 바뀌지 않는다.
 const props = defineProps({ item: { type: Object, required: true } })
 const { item } = props
 const { type } = item
@@ -46,23 +46,30 @@ const mainProduct = computed(() => item.products[0])
 const siblings = computed(() => broadcasts[type])
 const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
 
-const close = () => router.push('/')
+const close = () => {
+  const back = window.history.state?.back
+  if (typeof back === 'string' && !back.startsWith('/live/')) router.back()
+  else router.push(`/#${type}`)
+}
 
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
 
 function go(delta) {
   const next = siblings.value[index.value + delta]
-  if (next) router.push(`/live/${next.routeId}`)
+  if (next) router.replace(`/live/${next.routeId}`)
   else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
 // 채팅은 라이브 방송에서만 연결한다.
-const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
+const { chat, sendMessage } = isLive
+  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
+  : {}
 const stream = useTemplateRef('stream')
+const isOnAir = item.isStudio || item.isLoop
 const viewer = ref({
-  status: item.isStudio || item.isLoop ? '방송 연결 중' : '방송 종료',
+  status: isOnAir ? '방송 연결 중' : item.isEnded ? '방송 종료' : '방송 대기 중',
   isLive: false,
   isMuted: playerSound.isMuted,
 })
@@ -76,7 +83,7 @@ async function advanceClip() {
   if (isUnmounted) return
   if (catalogState.clip.error) return showToast(catalogState.clip.error)
   const next = siblings.value[index.value + 1] || siblings.value[0]
-  if (next && next.routeId !== item.routeId) router.push(`/live/${next.routeId}`)
+  if (next && next.routeId !== item.routeId) router.replace(`/live/${next.routeId}`)
   else showToast('마지막 숏클립이에요')
 }
 

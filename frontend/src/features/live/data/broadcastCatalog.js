@@ -54,6 +54,7 @@ function normalizeLive(item) {
     isLoop,
     loopVideo: isLoop ? item.video_url : null,
     isStudio: Boolean(!isLoop && item.started_at && !item.ended_at),
+    isEnded: Boolean(item.ended_at),
     video: isLoop ? null : item.video_url,
     category: item.category || '',
     notice: item.notice_text || '',
@@ -121,10 +122,17 @@ function loadVideos(type, fetchPage, afterId) {
   const status = catalogState[type]
   if (status.isLoading || afterId == null) return
   return load(type, async () => {
-    const page = await fetchPage(undefined, { afterId, limit: 10 })
+    const page = await fetchPage(undefined, { afterId, limit: 10, shuffle: type === 'clip' })
     const items = page.items.map(normalizeVideo)
     if (afterId === 0) broadcasts[type] = items
-    else broadcasts[type].push(...items)
+    else if (type === 'clip') {
+      const seen = new Set(broadcasts.clip.map((item) => item.routeId))
+      for (const item of items) {
+        if (seen.has(item.routeId)) continue
+        seen.add(item.routeId)
+        broadcasts.clip.push(item)
+      }
+    } else broadcasts[type].push(...items)
     status.nextAfterId = page.next_after_id
   }, '영상 목록을 불러오지 못했어요.')
 }
@@ -134,22 +142,30 @@ export const loadReplays = () => loadVideos('replay', fetchVideoReplays, 0)
 export const loadMoreClips = () => loadVideos('clip', fetchVideoClips, catalogState.clip.nextAfterId)
 export const loadMoreReplays = () => loadVideos('replay', fetchVideoReplays, catalogState.replay.nextAfterId)
 
+// 영상에 없는 상품·공지·좋아요는 연결된 방송에서 가져온다.
+function linkBroadcast(asset, broadcast) {
+  const { products, notice, likes, routeId } = normalizeLive(broadcast)
+  return Object.assign(normalizeVideo(asset), {
+    products, notice, likes, broadcastRouteKey: routeId,
+  })
+}
+
 export async function resolveBroadcastByRoute(routeKey, signal) {
   const live = await fetchBroadcastDetail(routeKey, signal)
-  if (live) return normalizeLive(live)
+  if (live) {
+    // 종료된 라이브는 같은 주소로 등록된 다시보기를 보여준다.
+    const isEndedLive = live.broadcast_type === 'live' && live.ended_at
+    const replay = isEndedLive ? await fetchVideoReplayDetail(routeKey, signal) : null
+    return replay ? linkBroadcast(replay, live) : normalizeLive(live)
+  }
 
   const asset = await fetchVideoClipDetail(routeKey, signal)
     ?? await fetchVideoReplayDetail(routeKey, signal)
   if (!asset) return null
 
-  const video = normalizeVideo(asset)
   const key = asset.broadcast_route_key || asset.broadcast_id
-  if (key && String(key) !== String(routeKey)) {
-    const linked = await fetchBroadcastDetail(key, signal)
-    if (linked) {
-      const { products, notice, likes, routeId } = normalizeLive(linked)
-      Object.assign(video, { products, notice, likes, broadcastRouteKey: routeId })
-    }
-  }
-  return video
+  const linked = key && String(key) !== String(routeKey)
+    ? await fetchBroadcastDetail(key, signal)
+    : null
+  return linked ? linkBroadcast(asset, linked) : normalizeVideo(asset)
 }

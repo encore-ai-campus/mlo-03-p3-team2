@@ -1,11 +1,15 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
-import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat } from '../features/admin/api/console.js'
+import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from '../features/admin/api/console.js'
+import { readSession } from '../features/auth/data/session.js'
+import { connectChat } from '../features/chat/api/chatSocket.js'
 import LivePublisher from '../features/live/components/LivePublisher.vue'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import { formatNumber } from '../shared/format.js'
+
+const MAX_MESSAGES = 60
 
 const props = defineProps({ routeKey: { type: String, required: true } })
 const router = useRouter()
@@ -19,6 +23,10 @@ const listError = ref('')
 const panel = ref('broadcast')
 const notice = ref('')
 const chatDraft = ref('')
+const chatStatus = ref('')
+const chatError = ref('')
+const isNoticeSaving = ref(false)
+const chatList = useTemplateRef('chatList')
 const status = computed(() => detail.value?.ended_at
   ? '종료'
   : detail.value?.started_at ? '송출 중' : '송출 전')
@@ -50,6 +58,57 @@ async function loadBroadcasts(signal) {
   }
 }
 
+// 재접속 때 다시 받은 이력과 실시간 메시지가 겹치면 id로 한 번만 남긴다.
+function addMessages(items) {
+  const byId = new Map([...messages.value, ...items].map((message) => [message.id, message]))
+  messages.value = [...byId.values()].sort((a, b) => a.id - b.id).slice(-MAX_MESSAGES)
+}
+
+async function loadMessages(routeKey, signal) {
+  try {
+    const items = await fetchRecentChat(routeKey, signal)
+    if (!signal.aborted) addMessages(items)
+  } catch (cause) {
+    if (!signal.aborted) chatError.value = cause.message
+  }
+}
+
+function openChat(routeKey, signal) {
+  const connection = connectChat(routeKey, {
+    onStatus: (status) => { chatStatus.value = status },
+    onReady: () => {
+      chatStatus.value = '실시간'
+      loadMessages(routeKey, signal)
+    },
+    onMessage: (message) => addMessages([message]),
+    onNotice: (body) => { detail.value.notice_text = body },
+  }, { isReadOnly: true })
+  signal.addEventListener('abort', connection.close, { once: true })
+}
+
+// body가 null이면 공지를 내린다.
+async function changeNotice(body) {
+  const { routeKey } = props
+  const previous = detail.value.notice_text
+  isNoticeSaving.value = true
+  chatError.value = ''
+  try {
+    await saveNotice(routeKey, body, readSession()?.access_token)
+    if (routeKey !== props.routeKey) return
+    detail.value.notice_text = body
+    if (body) chatDraft.value = ''
+    else if (!chatDraft.value.trim()) chatDraft.value = previous
+  } catch (cause) {
+    if (routeKey === props.routeKey) chatError.value = cause.message
+  } finally {
+    isNoticeSaving.value = false
+  }
+}
+
+watch(() => messages.value.at(-1)?.id, () => {
+  if (chatList.value) chatList.value.scrollTop = chatList.value.scrollHeight
+}, { flush: 'post' })
+
 watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
@@ -60,6 +119,7 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   listLoading.value = false
   panel.value = 'broadcast'
   chatDraft.value = ''
+  chatError.value = ''
   detail.value = null
   broadcasts.value = []
   messages.value = []
@@ -74,19 +134,8 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   }
   const broadcastType = detail.value?.broadcast_type
   if (controller.signal.aborted || (broadcastType !== 'live' && broadcastType !== 'replay')) return
-  listLoading.value = true
-  const [listResult, recentResult] = await Promise.allSettled([
-    fetchBroadcastList(broadcastType, controller.signal),
-    broadcastType === 'live' ? fetchRecentChat(routeKey, controller.signal) : Promise.resolve([]),
-  ])
-  if (controller.signal.aborted) return
-  if (listResult.status === 'fulfilled') broadcasts.value = listResult.value
-  else listError.value = broadcastType === 'replay' ? '다시보기 목록을 불러오지 못했습니다.' : '방송 목록을 불러오지 못했습니다.'
-  if (broadcastType === 'live') {
-    if (recentResult.status === 'fulfilled') messages.value = recentResult.value
-    else notice.value = '최근 채팅 이력을 불러오지 못했습니다.'
-  }
-  listLoading.value = false
+  if (broadcastType === 'live') openChat(routeKey, controller.signal)
+  loadBroadcasts(controller.signal)
 }, { immediate: true })
 
 function refreshBroadcasts() {
@@ -115,7 +164,7 @@ async function refreshDetail() {
 <template>
   <div class="admin-console">
     <AdminTopbar :active="detail?.broadcast_type === 'replay' ? 'replays' : 'live'" />
-    <main class="admin-detail-main">
+    <main class="admin-detail-main" :class="{ 'admin-detail-main--live': detail?.broadcast_type === 'live' }">
       <button class="admin-back" type="button" @click="router.push(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
         {{ detail?.broadcast_type === 'replay' ? '← 다시보기 목록으로' : '← 방송 목록으로' }}
       </button>
@@ -191,41 +240,34 @@ async function refreshDetail() {
             </section>
 
             <section v-if="detail.broadcast_type === 'live'" class="admin-card admin-chat-card">
-              <div class="admin-card-heading"><div><p class="admin-card-kicker">REST HISTORY</p><h2>최근 채팅</h2></div><span class="admin-source-tag">최근 {{ messages.length }}개</span></div>
-              <p class="admin-chat-caption">방송 채팅 이력 API에서 조회한 내용입니다. 실시간 수신은 연결되지 않았습니다.</p>
-              <article v-if="detail.notice_text" class="admin-chat-notice" aria-label="방송 공지">
-                <span>공지</span>
+              <div class="admin-card-heading"><div><p class="admin-card-kicker">LIVE CHAT</p><h2>채팅</h2></div><span class="admin-source-tag" role="status">{{ chatStatus }}</span></div>
+              <article v-if="detail.notice_text" class="admin-chat-notice" aria-label="현재 공지">
+                <div><span>현재 공지</span><button type="button" :disabled="isNoticeSaving" @click="changeNotice(null)">내리기</button></div>
                 <p>{{ detail.notice_text }}</p>
               </article>
-              <div v-if="messages.length" class="admin-chat-list" aria-label="최근 채팅 메시지">
+              <div v-if="messages.length" ref="chatList" class="admin-chat-list" aria-label="최근 채팅 메시지">
                 <article v-for="message in messages" :key="message.id" class="admin-chat-message">
                   <div><strong>{{ message.login_id }}</strong><time>{{ dateLabel(message.sent_at) }}</time></div>
                   <p>{{ message.body }}</p>
                 </article>
               </div>
               <p v-else class="admin-empty-chat">최근 채팅이 없습니다.</p>
-              <div class="admin-chat-composer">
+              <form class="admin-chat-composer" @submit.prevent="changeNotice(chatDraft.trim())">
                 <label for="admin-chat-draft">방송 공지 작성</label>
                 <textarea
                   id="admin-chat-draft"
                   v-model="chatDraft"
                   maxlength="60"
                   rows="3"
-                  placeholder="공지 내용을 입력해 보세요"
-                  aria-describedby="admin-chat-compose-help"
+                  :placeholder="detail.ended_at ? '종료된 방송에는 공지를 보낼 수 없습니다' : '공지 내용을 입력해 보세요'"
+                  :disabled="isNoticeSaving || Boolean(detail.ended_at)"
                 />
                 <div class="admin-chat-compose-actions">
-                  <span>{{ chatDraft.length }}/60 · 작성자 없이 노란색으로 표시</span>
-                  <button type="button" disabled title="관리자 공지 전송 API가 필요합니다">전송</button>
+                  <span>{{ chatDraft.length }}/60</span>
+                  <button type="submit" :disabled="isNoticeSaving || Boolean(detail.ended_at) || !chatDraft.trim()">공지 전송</button>
                 </div>
-                <p id="admin-chat-compose-help" class="admin-chat-compose-help">
-                  지금은 미리보기만 됩니다. 관리자 공지 전송 API가 연결되면 시청자 채팅에도 표시됩니다.
-                </p>
-                <article v-if="chatDraft.trim()" class="admin-chat-notice admin-chat-notice--preview" aria-label="공지 미리보기">
-                  <span>공지 미리보기</span>
-                  <p>{{ chatDraft.trim() }}</p>
-                </article>
-              </div>
+                <p v-if="chatError" class="admin-chat-error" role="alert">{{ chatError }}</p>
+              </form>
             </section>
           </div>
 
@@ -258,6 +300,7 @@ async function refreshDetail() {
 <style scoped>
 .admin-console { min-height: 100vh; background: #f4f5f7; color: #17191d; }
 .admin-detail-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 28px 0 56px; }
+.admin-detail-main--live { width: min(1360px, calc(100% - 48px)); }
 .admin-back { margin-bottom: 20px; color: #747983; font-size: 13px; font-weight: 650; }
 .admin-back:hover { color: #17191d; }
 .admin-detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 20px; margin-bottom: 22px; }
@@ -276,13 +319,14 @@ async function refreshDetail() {
 .admin-detail-tabs button.is-active { color: #bd2949; }
 .admin-detail-tabs button.is-active::after { position: absolute; right: 10px; bottom: -1px; left: 10px; height: 2px; background: #d53a58; content: ''; }
 .admin-detail-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(300px, .8fr); align-items: start; gap: 16px; }
-.admin-detail-grid--live { grid-template-columns: minmax(205px, 230px) minmax(300px, 360px) minmax(300px, 1fr); }
+.admin-detail-grid--live { grid-template-columns: minmax(260px, 320px) minmax(380px, 440px) minmax(260px, 320px); justify-content: center; }
 .admin-detail-grid--replay { grid-template-columns: minmax(205px, 260px) minmax(0, 1fr); }
 .admin-live-layout { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; gap: 16px; }
 .admin-live-layout--live, .admin-live-layout--replay { display: contents; }
 .admin-card { overflow: hidden; border: 1px solid #e5e6e9; border-radius: 14px; background: #fff; box-shadow: 0 4px 20px rgb(24 30 44 / 3%); }
 .admin-preview-card, .admin-chat-card, .admin-products-card, .admin-broadcasts-card { min-width: 0; padding: 20px; }
 .admin-products-card--live, .admin-products-card--replay { grid-column: 2 / -1; }
+.admin-products-card--live { grid-column: 1 / -1; }
 .admin-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
 .admin-card-kicker { margin-bottom: 4px; color: #a2a5ac; font-size: 9px; font-weight: 800; letter-spacing: .12em; }
 .admin-card-heading h2 { font-size: 17px; letter-spacing: -.03em; }
@@ -312,9 +356,11 @@ async function refreshDetail() {
 .admin-video-empty p { max-width: 330px; color: #a7a9ae; font-size: 11px; }
 .admin-preview-note { margin-top: 10px; color: #828690; font-size: 11px; line-height: 1.5; }
 .admin-preview-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 14px; color: #828690; font-size: 11px; }
-.admin-chat-caption { margin-top: -7px; margin-bottom: 13px; color: #92959d; font-size: 11px; }
 .admin-chat-notice { display: grid; gap: 5px; margin-bottom: 12px; padding: 12px 14px; border: 1px solid #efd37b; border-radius: 10px; background: #fff6cf; color: #594515; }
-.admin-chat-notice > span { color: #846200; font-size: 10px; font-weight: 800; letter-spacing: .06em; }
+.admin-chat-notice > div { display: flex; align-items: center; justify-content: space-between; }
+.admin-chat-notice button { color: #846200; font-size: 11px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.admin-chat-notice button:disabled { opacity: .5; }
+.admin-chat-notice span { color: #846200; font-size: 10px; font-weight: 800; letter-spacing: .06em; }
 .admin-chat-notice p { font-size: 13px; font-weight: 700; line-height: 1.5; overflow-wrap: anywhere; }
 .admin-chat-list { max-height: min(520px, 65dvh); overflow: auto; }
 .admin-chat-message { padding: 12px 0; border-top: 1px solid #f0f0f2; }
@@ -328,9 +374,9 @@ async function refreshDetail() {
 .admin-chat-composer textarea:focus { border-color: #d9b441; box-shadow: 0 0 0 3px rgb(239 211 123 / 24%); }
 .admin-chat-compose-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .admin-chat-compose-actions span { color: #9699a1; font-size: 10px; }
-.admin-chat-compose-actions button { min-height: 32px; padding: 0 12px; border-radius: 8px; background: #f2f2f3; color: #92959d; font-size: 11px; font-weight: 700; cursor: not-allowed; }
-.admin-chat-compose-help { margin-top: 7px; color: #92959d; font-size: 10px; line-height: 1.5; }
-.admin-chat-notice--preview { margin-top: 12px; margin-bottom: 0; }
+.admin-chat-compose-actions button { min-height: 32px; padding: 0 12px; border-radius: 8px; background: #d53a58; color: #fff; font-size: 11px; font-weight: 700; }
+.admin-chat-compose-actions button:disabled { background: #f2f2f3; color: #92959d; cursor: not-allowed; }
+.admin-chat-error { margin-top: 7px; color: #ae2d49; font-size: 11px; }
 .admin-empty-chat, .admin-products-empty { padding: 30px 0; color: #9699a1; font-size: 12px; text-align: center; }
 .admin-product-hint { margin-top: -7px; margin-bottom: 13px; color: #92959d; font-size: 11px; }
 .admin-product-list { border-top: 1px solid #efeff1; }
@@ -369,8 +415,18 @@ a.admin-detail-button--wide { text-decoration: none; }
   .admin-live-layout--live, .admin-live-layout--replay { display: contents; }
   .admin-preview-card, .admin-chat-card, .admin-products-card, .admin-broadcasts-card { padding: 15px; }
 }
+@media (max-width: 1040px) {
+  .admin-detail-grid--live { grid-template-columns: minmax(0, 1fr); }
+  .admin-detail-grid--live .admin-broadcasts-card,
+  .admin-detail-grid--live .admin-products-card--live { grid-column: 1 / -1; }
+  .admin-detail-grid--live .admin-broadcast-list { display: flex; gap: 7px; max-height: none; overflow-x: auto; }
+  .admin-detail-grid--live .admin-broadcast-link { min-width: 190px; flex: 0 0 min(240px, 65vw); border: 1px solid #f0f0f2; }
+  .admin-detail-grid--live .admin-chat-card { width: min(100%, 480px); justify-self: end; }
+}
 @media (max-width: 600px) {
   .admin-detail-main { width: calc(100% - 28px); padding-top: 20px; }
+  .admin-detail-main--live { width: calc(100% - 28px); }
+  .admin-detail-grid--live .admin-chat-card { width: 100%; }
   .admin-detail-heading { align-items: flex-start; flex-direction: column; }
 }
 </style>

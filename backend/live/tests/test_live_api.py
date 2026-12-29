@@ -10,6 +10,7 @@ from starlette.websockets import WebSocketDisconnect
 BASE = "/api/live/broadcasts"
 STUDIO = "/api/live/studio"
 CHAT = BASE + "/101/chat"
+NOTICE = BASE + "/101/notice"
 
 
 def test_health(client: TestClient) -> None:
@@ -52,11 +53,13 @@ def test_search(client: TestClient) -> None:
 def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
     calls = [
         ("POST", BASE),
+        ("PUT", NOTICE),
+        ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
         ("PATCH", STUDIO + "/sessions/1"),
         ("POST", STUDIO + "/sessions/1/end"),
     ]
-    payload = {"title": "신규 방송", "category_id": 2}
+    payload = {"title": "신규 방송", "category_id": 2, "body": "공지"}
 
     def statuses() -> set[int]:
         return {client.request(m, url, json=payload).status_code for m, url in calls}
@@ -133,6 +136,8 @@ def test_read_only(client: TestClient, token: str) -> None:
     ]:
         assert client.post(url, json={"body": "메시지"}).status_code == 503
     assert client.patch(STUDIO + "/sessions/1", json={}).status_code == 503
+    assert client.put(NOTICE, json={"body": "공지"}).status_code == 503
+    assert client.delete(NOTICE).status_code == 503
     with client.websocket_connect(CHAT) as ws:
         ws.send_json({"access_token": token})
         assert not ws.receive_json()["can_send"]
@@ -151,10 +156,12 @@ def test_chat(client: TestClient, token: str) -> None:
         client.websocket_connect(CHAT) as guest,
         client.websocket_connect(CHAT) as member,
     ):
+        notice = client.get(BASE + "/101").json()["notice_text"]
+        ready = {"type": "ready", "notice": notice}
         guest.send_json({"access_token": None})
-        assert guest.receive_json() == {"type": "ready", "can_send": False}
+        assert guest.receive_json() == {**ready, "can_send": False}
         member.send_json({"access_token": token})
-        assert member.receive_json() == {"type": "ready", "can_send": True}
+        assert member.receive_json() == {**ready, "can_send": True}
         client.post(BASE + "/102/chat", json={"body": "다른 방"})
         member.send_json({"body": " 안녕 "})
         first = guest.receive_json()
@@ -171,6 +178,27 @@ def test_chat(client: TestClient, token: str) -> None:
             second,
         ]
     assert client.app.state.rooms == {}
+
+
+@pytest.mark.usefixtures("admin")
+def test_notice(client: TestClient) -> None:
+    for body in [" ", "a" * 61]:
+        assert client.put(NOTICE, json={"body": body}).status_code == 422
+    for key in ("missing", "301"):
+        assert client.delete(f"{BASE}/{key}/notice").status_code == 404
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        ws.receive_json()
+        response = client.put(NOTICE, json={"body": " 무료배송 "})
+        assert response.json() == {"body": "무료배송"}
+        assert ws.receive_json() == {"type": "notice", "body": "무료배송"}
+        with client.websocket_connect(CHAT) as late:
+            late.send_json({"access_token": None})
+            assert late.receive_json()["notice"] == "무료배송"
+        assert client.delete(NOTICE).status_code == 204
+        assert ws.receive_json() == {"type": "notice", "body": None}
+    assert client.get(BASE + "/101").json()["notice_text"] is None
+    assert client.get(CHAT).json() == []
 
 
 @pytest.mark.parametrize(

@@ -20,7 +20,7 @@ class Product(BaseModel):
     id: int
     model_config = ConfigDict(str_strip_whitespace=True)
     product_key: str = Field(min_length=1, max_length=50)
-    channel_id: int = Field(gt=0)
+    channel_id: int | None
     name: str = Field(min_length=1, max_length=200)
     image_url: str | None = Field(default=None, max_length=2048)
     list_price: int = Field(ge=0, le=4294967295)

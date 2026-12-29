@@ -3,6 +3,8 @@ import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from threading import Event
+from unittest.mock import Mock
 
 import jwt
 import pytest
@@ -12,6 +14,7 @@ from sqlalchemy import text
 from admin.application import create_app
 from admin.config import Settings
 from admin.db import Database
+from admin.realtime import worker
 from admin.realtime.bootstrap import initialize_projection
 from admin.realtime.lists import TOPICS as LIST_TOPICS
 from admin.realtime.prepare_lists import (
@@ -60,6 +63,9 @@ class FakeKafkaMessage:
 
     def offset(self) -> int:
         return self._offset
+
+    def error(self) -> None:
+        return None
 
 
 def seed_database(database: Database) -> None:
@@ -823,6 +829,91 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     assert items("broadcasts")[0]["started_at"] == "1970-01-01T00:00:01"
     assert len(items("broadcasts")) == 1
     assert items("orders")[0]["order_number"] == "TEST"
+
+
+@pytest.mark.parametrize(
+    "topic, row",
+    [
+        ("enshora.catalog.product.v2", product_row(3)),
+        (
+            "enshora.live.broadcast.v1",
+            {
+                "id": 3,
+                "route_key": "live-3",
+                "title": "테스트 라이브",
+                "started_at": None,
+                "ended_at": None,
+                "broadcast_type": "live",
+            },
+        ),
+    ],
+    ids=["products", "broadcasts"],
+)
+def test_list_worker_commits_with_or_without_channel(
+    client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+    topic: str,
+    row: dict,
+) -> None:
+    signup(client)
+    headers = login(client)
+    database = client.app.state.database
+    entity, source_db, table = LIST_TOPICS[topic]
+    rows = [
+        row | {"channel_id": 7},
+        row | {"id": 4, "channel_id": None},
+        {key: value for key, value in (row | {"id": 5}).items() if key != "channel_id"},
+    ]
+    messages = [
+        list_message(topic, item["id"], source_db, table, op="c", after=item)
+        for item in rows
+    ]
+    stopping = Event()
+
+    def commit(message: FakeKafkaMessage, asynchronous: bool) -> None:
+        assert asynchronous is False
+        with database.connect() as conn:
+            checkpoint = conn.execute(
+                text("SELECT last_offset FROM admin_list_offsets WHERE topic = :topic"),
+                {"topic": topic},
+            ).scalar_one()
+            payload = conn.execute(
+                text(
+                    "SELECT payload FROM admin_list_entries "
+                    "WHERE entity_type = :entity AND entity_id = :id"
+                ),
+                {"entity": entity, "id": message.offset()},
+            ).scalar_one()
+        assert checkpoint == message.offset()
+        assert json.loads(payload)["channel_id"] == rows[checkpoint - 3].get(
+            "channel_id"
+        )
+        if checkpoint == 5:
+            stopping.set()
+
+    consumer = Mock()
+    consumer.poll.side_effect = messages
+    consumer.commit.side_effect = commit
+    monkeypatch.setattr(worker, "Consumer", Mock(return_value=consumer))
+    monkeypatch.setattr(worker, "Settings", lambda: client.app.state.settings)
+    monkeypatch.setattr(worker, "Database", lambda settings: database)
+    monkeypatch.setattr(worker, "stopping", stopping)
+    worker.run(lists=True)
+
+    assert [
+        call.kwargs["message"].offset() for call in consumer.commit.call_args_list
+    ] == [
+        3,
+        4,
+        5,
+    ]
+    response = client.get(f"/api/admin/{table}?after_id=2", headers=headers)
+    assert response.status_code == 200
+    assert [(item["id"], item["channel_id"]) for item in response.json()["items"]] == [
+        (3, 7),
+        (4, None),
+        (5, None),
+    ]
 
 
 def test_realtime_v2_readiness_waits_for_topics_and_requires_initial_order_history() -> (

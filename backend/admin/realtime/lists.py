@@ -20,13 +20,12 @@ FIELDS = {
     PRODUCT: (
         "id",
         "product_key",
-        "channel_id",
         "name",
         "list_price",
         "discount_rate",
         "stock_qty",
     ),
-    BROADCAST: ("id", "route_key", "channel_id", "title", "started_at", "ended_at"),
+    BROADCAST: ("id", "route_key", "title", "started_at", "ended_at"),
     ORDER: ("id", "order_number", "status", "total_amount", "created_at", "paid_at"),
 }
 DATE_FIELDS = {"started_at", "ended_at", "created_at", "paid_at"}
@@ -66,6 +65,8 @@ def apply_list_event(conn: Connection, event: RealtimeEvent) -> None:
         key: date_value(row[key]) if key in DATE_FIELDS else row[key]
         for key in FIELDS[target]
     }
+    if target in (PRODUCT, BROADCAST):
+        record["channel_id"] = row.get("channel_id")
     conn.execute(
         text(
             "INSERT INTO admin_list_entries (entity_type, entity_id, payload) "

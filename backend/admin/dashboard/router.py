@@ -25,7 +25,7 @@ class Dashboard(BaseModel):
 class Product(BaseModel):
     id: int
     product_key: str
-    channel_id: int
+    channel_id: int | None = None
     name: str
     list_price: int
     discount_rate: int
@@ -35,7 +35,7 @@ class Product(BaseModel):
 class Broadcast(BaseModel):
     id: int
     route_key: str
-    channel_id: int
+    channel_id: int | None = None
     title: str
     started_at: datetime | None
     ended_at: datetime | None

@@ -9,6 +9,7 @@
 
 ## 등록 후 확인
 
+- Linux VM에 Node Exporter를 설치·설정할 때는 [infra/vm-bootstrap](../../vm-bootstrap/README.md)의 `node-exporter` 역할(`install/16-node-exporter.sh` → `configure/16-node-exporter.sh`)을 사용합니다.
 - 서버 타깃은 Exporter 설치 및 공유 서버에서의 `/metrics` 접근 확인 후 배치합니다. 기존 `team02` 작업이 `/etc/prometheus/targets/team02/*.json`을 탐색합니다. [Prometheus Targets](http://192.168.0.251:9090/targets) 또는 `up{job="team02"}`에서 수집 상태를 확인합니다.
 - API 타깃은 기존 `blackbox-http-check` 작업이 하위 폴더를 탐색하도록 아래 설정을 추가한 뒤 수집합니다. 공유 설정의 검증과 반영은 운영 담당자가 진행합니다.
 

@@ -39,6 +39,17 @@ export async function fetchBroadcastOptions(signal) {
   return data
 }
 
+export async function fetchAdminVideos(kind, { afterId = 0, limit = 50, q = '' } = {}, signal) {
+  const path = kind === 'clip' ? '/video/clips' : '/video/replays'
+  const params = new URLSearchParams({ limit })
+  if (afterId > 0) params.set('after_id', afterId)
+  if (q.trim()) params.set('q', q.trim())
+  const { ok, data } = await requestJson(`${path}?${params}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data?.items)) throw new Error('영상 목록을 불러오지 못했어요.')
+  return { items: data.items, next_after_id: data.next_after_id ?? null }
+}
+
 export async function fetchBroadcastList(type, signal) {
   const params = new URLSearchParams({ type, limit: '100', offset: '0' })
   const { ok, data } = await requestJson(`/live/broadcasts?${params}`, { signal })

@@ -1,7 +1,36 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat } from './console.js'
+import { createBroadcast, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat } from './console.js'
+
+test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
+  const items = [{ route_key: 'clip-1' }]
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, '/api/video/clips?limit=50')
+    return Response.json({ items })
+  })
+  assert.deepEqual(await fetchAdminVideos('clip'), { items, next_after_id: null })
+})
+
+test('다시보기는 커서와 공백을 제거한 검색어를 보내고 다음 커서를 반환한다', async (t) => {
+  const signal = new AbortController().signal
+  const page = { items: [{ id: 23 }], next_after_id: 23 }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { pathname, searchParams } = new URL(url, 'https://example.com')
+    assert.equal(pathname, '/api/video/replays')
+    assert.deepEqual(Object.fromEntries(searchParams), { limit: '10', after_id: '13', q: '봄 & 여름' })
+    assert.equal(options.signal, signal)
+    return Response.json(page)
+  })
+  assert.deepEqual(await fetchAdminVideos('replay', { afterId: 13, limit: 10, q: ' 봄 & 여름 ' }, signal), page)
+})
+
+test('영상 조회 실패와 잘못된 목록 응답은 오류로 처리한다', async (t) => {
+  const responses = [Response.json({ items: [] }, { status: 503 }), Response.json({ items: {} })]
+  t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  await assert.rejects(fetchAdminVideos('clip'), /영상 목록을 불러오지 못했어요/)
+  await assert.rejects(fetchAdminVideos('replay'), /영상 목록을 불러오지 못했어요/)
+})
 
 test('관리자 방송 조회는 Live를 사용한다', async (t) => {
   const broadcast = { route_key: 'live/1' }

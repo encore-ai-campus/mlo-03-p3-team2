@@ -2,7 +2,7 @@
 
 ## 범위
 - 위험도: R3 (Jenkins 배포 흐름과 HAProxy 전환)
-- 상태: 사용자 승인 완료
+- 상태: 구현·배포 검증 완료
 - 담당: Admin·인프라
 - 동일 main 커밋에 대해 GitHub main 푸시와 배포 태그 푸시가 각각 Admin Jenkins를 실행하는 문제를 막는다.
 - PR #196 병합 커밋 `5e5b656a192734dfac6e8339cfc929dee1bcf0`에서 #95와 #96이 각각 시작됐다.

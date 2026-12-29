@@ -16,7 +16,6 @@ export const catalogState = reactive({
   replay: { ...state(), nextAfterId: 0 },
 })
 
-export const channelOf = (item) => item.channel
 export const categoryName = (code) => categories.find((c) => c.code === code)?.name || code || '미분류'
 
 function mediaFields(item) {
@@ -57,11 +56,6 @@ function normalizeLive(item) {
     isStudio: Boolean(!isLoop && item.started_at && !item.ended_at),
     isEnded: Boolean(item.ended_at),
     video: isLoop ? null : item.video_url,
-    channel: {
-      id: item.channel?.id, name: item.channel?.name || 'Enshora',
-      avatar: item.channel?.avatar_emoji || '🎥', avatarUrl: item.channel?.avatar_url || null,
-      color: '#e8283f',
-    },
     category: item.category || '',
     notice: item.notice_text || '',
     viewers: item.view_count || 0,
@@ -80,9 +74,6 @@ function normalizeVideo(item) {
     broadcastRouteKey: item.broadcast_route_key || (item.asset_type === 'replay' ? String(item.route_key) : null),
     get category() {
       return categories.find((c) => c.id === item.category_id)?.code || ''
-    },
-    channel: {
-      id: item.channel_id, name: item.channel_name || 'Enshora', avatar: '🎬', color: '#e8283f',
     },
     products: [],
   }
@@ -151,11 +142,11 @@ export const loadReplays = () => loadVideos('replay', fetchVideoReplays, 0)
 export const loadMoreClips = () => loadVideos('clip', fetchVideoClips, catalogState.clip.nextAfterId)
 export const loadMoreReplays = () => loadVideos('replay', fetchVideoReplays, catalogState.replay.nextAfterId)
 
-// 영상에 없는 상품·채널·공지는 연결된 방송에서 가져온다.
+// 영상에 없는 상품·공지·좋아요는 연결된 방송에서 가져온다.
 function linkBroadcast(asset, broadcast) {
-  const { products, channel, notice, likes, routeId } = normalizeLive(broadcast)
+  const { products, notice, likes, routeId } = normalizeLive(broadcast)
   return Object.assign(normalizeVideo(asset), {
-    products, channel, notice, likes, broadcastRouteKey: routeId,
+    products, notice, likes, broadcastRouteKey: routeId,
   })
 }
 

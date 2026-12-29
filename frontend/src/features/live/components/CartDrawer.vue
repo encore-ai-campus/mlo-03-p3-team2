@@ -76,7 +76,6 @@ watch(() => route.path, close)
         <div v-for="row in memberRows" :key="row.key" class="citem">
           <span class="citem__thumb"><ProductThumb :product="row.product" /></span>
           <div class="citem__info">
-            <p class="citem__ch">{{ row.channel.name }}</p>
             <p class="citem__name">{{ row.product.name }}</p>
             <p class="citem__price">
               <b>{{ formatNumber(row.total) }}원</b>

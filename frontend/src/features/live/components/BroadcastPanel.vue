@@ -2,9 +2,8 @@
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatDuration, formatNumber } from '../../../shared/format'
-import { categoryName, channelOf } from '../data/broadcastCatalog'
+import { categoryName } from '../data/broadcastCatalog'
 import { useShop } from '../hooks/useShop'
-import ChannelAvatar from './ChannelAvatar.vue'
 import ProductThumb from './ProductThumb.vue'
 
 const props = defineProps({
@@ -29,7 +28,6 @@ async function putInCart(product) {
   }
 }
 
-const channel = computed(() => channelOf(props.item))
 const schedule = computed(() => {
   const { type, startedMin, aired, sec } = props.item
   if (type === 'live') return `${startedMin}분 전 시작`
@@ -99,14 +97,6 @@ defineExpose({ flash })
         </div>
       </template>
       <template v-else>
-        <div class="pblock">
-          <div class="chinfo">
-            <ChannelAvatar :channel="channel" large />
-            <div>
-              <strong>{{ channel.name }}</strong>
-            </div>
-          </div>
-        </div>
         <div v-if="item.notice" class="pblock">
           <h3>📢 공지사항</h3>
           <p>{{ item.notice }}</p>

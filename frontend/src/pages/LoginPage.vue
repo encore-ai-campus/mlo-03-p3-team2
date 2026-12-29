@@ -4,14 +4,20 @@ import { useRoute, useRouter } from 'vue-router'
 import AuthForm from '../features/auth/components/AuthForm.vue'
 import { LOGIN_ID_FIELD } from '../features/auth/data/validation'
 import { useSession } from '../features/auth/hooks/useSession'
+import { useShop } from '../features/live/hooks/useShop'
 import { isAdminSite } from '../shared/site'
 
 const route = useRoute()
 const router = useRouter()
 const { login } = useSession()
-const notice = computed(() => 'registered' in route.query
-  ? '회원가입이 완료됐어요. 로그인해 주세요.'
-  : productReturnPath() ? '상품을 담으려면 로그인해 주세요.' : '')
+const { openMemberCart } = useShop()
+const shouldReopenCart = computed(() => !isAdminSite && route.query.cart === '1')
+const notice = computed(() => {
+  if ('registered' in route.query) return '회원가입이 완료됐어요. 로그인해 주세요.'
+  if (shouldReopenCart.value) return '장바구니를 확인하려면 로그인해 주세요.'
+  if (route.query.returnTo === '/orders' && !isAdminSite) return '주문 내역을 보려면 로그인해 주세요.'
+  return returnPath() ? '상품을 담으려면 로그인해 주세요.' : ''
+})
 const errorNotice = computed(() => isAdminSite && route.query.unavailable === '1'
   ? '관리자 권한을 확인할 수 없습니다. 잠시 후 다시 로그인해 주세요.'
   : '')
@@ -32,15 +38,19 @@ const fields = [
   },
 ]
 
-function productReturnPath() {
+function returnPath() {
   const path = route.query.returnTo
-  if (isAdminSite || typeof path !== 'string' || !/^\/products\/\d+(?:[?#]|$)/.test(path)) return null
-  return path
+  if (isAdminSite || typeof path !== 'string') return null
+  if (path === '/orders' || /^\/products\/\d+(?:[?#]|$)/.test(path)) return path
+  if (shouldReopenCart.value && /^\/(?:search|live\/[\w-]+)?(?:[?#]|$)/.test(path)) return path
+  return null
 }
 
 async function submit(values, signal) {
   await login(values, signal)
-  await router.push(productReturnPath() ?? '/')
+  const reopenCart = shouldReopenCart.value
+  await router.push(returnPath() ?? '/')
+  if (reopenCart) await openMemberCart()
 }
 </script>
 

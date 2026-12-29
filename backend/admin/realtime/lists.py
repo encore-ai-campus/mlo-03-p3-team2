@@ -12,9 +12,9 @@ PRODUCT = ("product", "enshora_user", "products")
 BROADCAST = ("broadcast", "enshora_live", "broadcasts")
 ORDER = ("order", "enshora_user", "orders")
 TOPICS = {
-    "enshora.catalog.product.v1": PRODUCT,
+    "enshora.catalog.product.v2": PRODUCT,
     "enshora.live.broadcast.v1": BROADCAST,
-    "enshora.commerce.order.v1": ORDER,
+    "enshora.commerce.order.v2": ORDER,
 }
 FIELDS = {
     PRODUCT: (

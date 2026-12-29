@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# 역할: Nginx 및 미디어 서빙 환경 설정
+# 선택 환경변수:
+#   SHORTS_SMB_HOST  (예: 192.168.0.161 또는 192.168.0.162)
+#   SMB_USER         (예: playdata)
+#   SMB_PASSWORD     (호스트 공유 비밀번호)
+
+set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "[오류] root 권한으로 실행해 주세요."
+    exit 1
+fi
+
+echo "============================================================"
+echo "  [역할: nginx] Nginx 및 미디어 서빙 환경 설정"
+echo "============================================================"
+
+# 1. 저장소 Nginx 설정 반영 (infra/nginx/ 스냅샷 우선 적용)
+echo "[1/2] Nginx 설정 반영..."
+if [ -f /tmp/vm-bootstrap/nginx.conf ]; then
+    if ! cmp -s /tmp/vm-bootstrap/nginx.conf /etc/nginx/nginx.conf; then
+        cp /etc/nginx/nginx.conf /etc/nginx/nginx.conf.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+        cp /tmp/vm-bootstrap/nginx.conf /etc/nginx/nginx.conf
+    fi
+fi
+
+if [ -f /tmp/vm-bootstrap/default ]; then
+    if ! cmp -s /tmp/vm-bootstrap/default /etc/nginx/sites-available/default; then
+        cp /etc/nginx/sites-available/default /etc/nginx/sites-available/default.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
+        cp /tmp/vm-bootstrap/default /etc/nginx/sites-available/default
+    fi
+    ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+else
+    cat <<'EOF' > /etc/nginx/sites-available/default
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+
+    root /var/www/html;
+    index index.html index.htm;
+    server_name _;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location ^~ /media/replays/ {
+        root /srv;
+        try_files $uri =404;
+    }
+
+    location ^~ /media/live-loops/ {
+        root /srv;
+        try_files $uri =404;
+    }
+
+    location ^~ /media/shorts/ {
+        sendfile off;
+        root /srv;
+        try_files $uri =404;
+    }
+
+    location ^~ /assets/ {
+        try_files $uri =404;
+    }
+
+    location ^~ /enshora/assets/ {
+        try_files $uri =404;
+    }
+
+    location ~ ^/api(?:/|$) {
+        try_files $uri $uri/ =404;
+    }
+}
+EOF
+    ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+fi
+
+nginx -t
+systemctl enable --now nginx
+systemctl reload nginx
+
+# 2. 쇼츠 SMB 공유 마운트 (SHORTS_SMB_HOST 지정 시)
+if [ -n "${SHORTS_SMB_HOST:-}" ]; then
+    echo "[2/2] 쇼츠 SMB 마운트 설정 (//${SHORTS_SMB_HOST}/shorts -> /srv/media/shorts)..."
+    REMOUNT=false
+    if [ -n "${SMB_USER:-}" ] && [ -n "${SMB_PASSWORD:-}" ]; then
+        if ! cmp -s /etc/smb-shorts.cred - <<EOF
+username=${SMB_USER}
+password=${SMB_PASSWORD}
+EOF
+        then
+            umask 077
+            printf 'username=%s\npassword=%s\n' "${SMB_USER}" "${SMB_PASSWORD}" > /etc/smb-shorts.cred
+            umask 022
+            REMOUNT=true
+        fi
+        chmod 600 /etc/smb-shorts.cred
+    fi
+
+    if [ -f /etc/smb-shorts.cred ]; then
+        FSTAB_LINE="//${SHORTS_SMB_HOST}/shorts /srv/media/shorts cifs ro,vers=3.0,credentials=/etc/smb-shorts.cred,uid=www-data,gid=www-data,file_mode=0444,dir_mode=0555,_netdev,nofail,x-systemd.automount 0 0"
+        if ! grep -Fxq -- "${FSTAB_LINE}" /etc/fstab; then
+            awk '$2 != "/srv/media/shorts"' /etc/fstab > /etc/fstab.tmp
+            echo "${FSTAB_LINE}" >> /etc/fstab.tmp
+            mv /etc/fstab.tmp /etc/fstab
+            systemctl daemon-reload
+            REMOUNT=true
+        fi
+        if [ "${REMOUNT}" = true ] && mountpoint -q /srv/media/shorts; then
+            umount -l /srv/media/shorts
+        fi
+        if ! findmnt -rn -t cifs -S "//${SHORTS_SMB_HOST}/shorts" -M /srv/media/shorts >/dev/null; then
+            mount /srv/media/shorts
+        fi
+    else
+        echo "[오류] /etc/smb-shorts.cred가 없습니다. SMB_USER와 SMB_PASSWORD를 함께 지정하세요."
+        exit 1
+    fi
+else
+    echo "[2/2] SHORTS_SMB_HOST 미지정 — 쇼츠 SMB 마운트 설정은 건너뜁니다."
+fi
+
+echo "Nginx 설정 완료: $(systemctl is-active nginx)"

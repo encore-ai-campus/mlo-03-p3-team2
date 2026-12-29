@@ -3,8 +3,9 @@ import asyncio
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
 from starlette.concurrency import run_in_threadpool
+from starlette.datastructures import State
 
-from live.auth.dependencies import CurrentUser, Member, authenticate
+from live.auth.dependencies import CurrentUser, Member, authenticate, require_admin
 from live.broadcast.repository import broadcast_id
 from live.db import Conn, Database, require_writable
 from live.errors import AppError
@@ -12,7 +13,7 @@ from live.errors import AppError
 from . import repository
 from .schemas import Join, Message, MessageInput
 
-router = APIRouter(tags=["채팅"], prefix="/broadcasts/{route_key}/chat")
+router = APIRouter(tags=["채팅"], prefix="/broadcasts/{route_key}")
 
 
 class Room:
@@ -26,13 +27,20 @@ class Room:
         # 단일 워커에서 같은 방송의 저장 순서와 전송 순서를 맞춘다.
         async with self.lock:
             message = await run_in_threadpool(save_message, db, room_id, user, body)
-            event = {"type": "message", **message.model_dump(mode="json")}
-            for client in self.clients.copy():
-                try:
-                    await client.send_json(event)
-                except (WebSocketDisconnect, RuntimeError, OSError):
-                    self.clients.discard(client)
+            await self.send_all({"type": "message", **message.model_dump(mode="json")})
             return message
+
+    async def set_notice(self, db: Database, room_id: int, body: str | None) -> None:
+        async with self.lock:
+            await run_in_threadpool(save_notice, db, room_id, body)
+            await self.send_all({"type": "notice", "body": body})
+
+    async def send_all(self, event: dict) -> None:
+        for client in self.clients.copy():
+            try:
+                await client.send_json(event)
+            except (WebSocketDisconnect, RuntimeError, OSError):
+                self.clients.discard(client)
 
 
 def save_message(db: Database, room_id: int, user: Member, body: str) -> Message:
@@ -40,12 +48,17 @@ def save_message(db: Database, room_id: int, user: Member, body: str) -> Message
         return Message.model_validate(repository.send(conn, room_id, user, body))
 
 
-@router.get("", response_model=list[Message])
+def save_notice(db: Database, room_id: int, body: str | None) -> None:
+    with db.connect() as conn:
+        repository.set_notice(conn, room_id, body)
+
+
+@router.get("/chat", response_model=list[Message])
 def recent(route_key: str, conn: Conn) -> list[dict]:
     return repository.recent(conn, route_key)
 
 
-@router.post("", response_model=Message, dependencies=[Depends(require_writable)])
+@router.post("/chat", response_model=Message, dependencies=[Depends(require_writable)])
 async def send(
     request: Request,
     route_key: str,
@@ -58,12 +71,44 @@ async def send(
     return await room.publish(state.database, room_id, user, message.body)
 
 
+@router.put(
+    "/notice",
+    response_model=MessageInput,
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+async def put_notice(
+    request: Request, route_key: str, notice: MessageInput
+) -> MessageInput:
+    await change_notice(request.app.state, route_key, notice.body)
+    return notice
+
+
+@router.delete(
+    "/notice",
+    status_code=204,
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+async def delete_notice(request: Request, route_key: str) -> None:
+    await change_notice(request.app.state, route_key, None)
+
+
+async def change_notice(state: State, route_key: str, body: str | None) -> None:
+    room_id = await run_in_threadpool(get_room_id, state.database, route_key)
+    room = state.rooms.get(room_id) or Room()
+    await room.set_notice(state.database, room_id, body)
+
+
+def get_notice(db: Database, room_id: int) -> str | None:
+    with db.connect() as conn:
+        return repository.notice(conn, room_id)
+
+
 def get_room_id(db: Database, route_key: str) -> int:
     with db.connect() as conn:
         return broadcast_id(conn, route_key, live_only=True)
 
 
-@router.websocket("")
+@router.websocket("/chat")
 async def chat(websocket: WebSocket, route_key: str) -> None:
     state = websocket.app.state
     db = state.database
@@ -74,7 +119,10 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
             await run_in_threadpool(authenticate, state, token)
         room_id = await run_in_threadpool(get_room_id, db, route_key)
         can_send = token is not None and not db.settings.db_read_only
-        await websocket.send_json({"type": "ready", "can_send": can_send})
+        notice = await run_in_threadpool(get_notice, db, room_id)
+        await websocket.send_json(
+            {"type": "ready", "can_send": can_send, "notice": notice}
+        )
         room = state.rooms.setdefault(room_id, Room())
         room.clients.add(websocket)
         try:

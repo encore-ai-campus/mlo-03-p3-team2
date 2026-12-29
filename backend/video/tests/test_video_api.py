@@ -59,7 +59,10 @@ def test_list_and_cursor(client: TestClient, kind: str) -> None:
     response = client.get(path)
     assert response.status_code == 200
     items = response.json()["items"]
-    assert [item["route_key"] for item in items] == [f"{kind}-{key}" for key in "abc"]
+    assert [item["id"] for item in items] == (
+        [6, 4, 1] if kind == "clip" else [7, 5, 2]
+    )
+    assert [item["route_key"] for item in items] == [f"{kind}-{key}" for key in "cba"]
     assert all(item["broadcast_type"] == kind for item in items)
     assert items[1]["like_count"] == 0
     first = client.get(path, params={"limit": 2}).json()
@@ -68,12 +71,50 @@ def test_list_and_cursor(client: TestClient, kind: str) -> None:
     assert last.json() == {"items": items[2:], "next_after_id": None}
 
 
+def test_shuffled_clips(client: TestClient) -> None:
+    with client.app.state.database.get_engine().begin() as conn:
+        conn.execute(
+            text("""
+            UPDATE broadcast_catalog
+            SET    started_at = CASE WHEN broadcast_id = 11 THEN '2026-02-01 00:00:00'
+                                     ELSE '2026-01-01 00:00:00' END
+                 , broadcast_type = CASE WHEN broadcast_id = 13 THEN 'replay'
+                                         ELSE 'live' END
+        """)
+        )
+        conn.execute(
+            text("""
+            INSERT INTO video_assets
+                   (id, route_key, asset_type, broadcast_id, title, video_url)
+            VALUES (8, 'clip-d', 'clip', 11, '사과', '/8')
+                 , (9, 'clip-e', 'clip', NULL, '수건', '/9')
+                 , (10, 'clip-f', 'clip', 12, '딸기', '/10')
+        """)
+        )
+
+    path = "/api/video/clips?shuffle=true&limit=5"
+    first = client.get(path).json()
+    ids = [item["id"] for item in first["items"]]
+    assert ids[:3] == [8, 1, 10]
+    assert sorted(ids[3:]) == [6, 9]
+    assert first["next_after_id"] == 1
+
+    more = client.get(f"{path}&after_id=1").json()
+    assert sorted(item["id"] for item in more["items"]) == [6, 9]
+    assert more["next_after_id"] is None
+
+    full = client.get("/api/video/clips?shuffle=true&after_id=1&limit=2").json()
+    assert full["next_after_id"] == 2
+    past = client.get(f"{path}&live_first_limit=0&channel_id=1&q=수건").json()
+    assert [item["id"] for item in past["items"]] == [6]
+
+
 @pytest.mark.parametrize("kind", ["clip", "replay"])
 @pytest.mark.parametrize(
     ("query", "keys"),
     [
-        ("category_id=1", "ab"),
-        ("channel_id=1", "ac"),
+        ("category_id=1", "ba"),
+        ("channel_id=1", "ca"),
         ("q=사과", "a"),
         ("q=아침", "a"),
         ("category_id=1&channel_id=2&q=딸기", "b"),
@@ -115,7 +156,7 @@ def test_detail(client: TestClient, kind: str) -> None:
     response = client.get(f"{path}/{kind}-a")
     assert response.status_code == 200
     item = response.json()
-    assert item == client.get(path).json()["items"][0]
+    assert item == client.get(path).json()["items"][-1]
     assert item["route_key"] == f"{kind}-a"
     assert item["channel_name"] is None
     assert item["category_name"] is None
@@ -138,6 +179,7 @@ def test_create(client: TestClient, broadcast_id: int | None) -> None:
     assert response.status_code == 201
     item = response.json()
     assert item["broadcast_id"] == broadcast_id
+    assert item["broadcast_route_key"] == ("live-a" if broadcast_id == 11 else None)
     assert item["broadcast_title"] == ("과일 방송" if broadcast_id == 11 else None)
     assert item["duration_sec"] == 0
     assert item["status"] == "published"

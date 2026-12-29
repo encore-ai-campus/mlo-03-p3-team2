@@ -1,4 +1,4 @@
-import { requestJson } from '../../../shared/api'
+import { requestJson } from '../../../shared/api.js'
 
 const PRODUCT_ERROR = '상품 정보를 불러오지 못했어요. 백엔드와 DB 실행 상태를 확인해 주세요.'
 const BROADCAST_ERROR = '방송을 불러오지 못했어요.'
@@ -27,3 +27,12 @@ export function searchBroadcasts(keyword, afterId, signal) {
   if (afterId !== null) params.after_id = afterId
   return fetchPage('/live/broadcasts/search', params, signal, BROADCAST_ERROR)
 }
+
+async function fetchList(path, signal) {
+  const { ok, data } = await requestJson(path, { signal })
+  if (!ok || !Array.isArray(data)) throw new Error('목록을 불러오지 못했어요.')
+  return data
+}
+
+export const fetchCategories = (signal) => fetchList('/categories', signal)
+export const fetchPopularKeywords = (signal) => fetchList('/popular-keywords', signal)

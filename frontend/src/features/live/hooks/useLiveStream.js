@@ -1,0 +1,72 @@
+import { onMounted, onUnmounted, reactive } from 'vue'
+import { isBroadcastEnded } from '../api/liveBroadcasts'
+import { playerSound } from '../data/playerSound'
+import { exchangeSdp } from '../webrtc/sdp'
+
+const RETRY_MS = 2500
+
+// 라이브 영상을 받고, 끊기면 방송이 종료될 때까지 다시 연결한다.
+export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
+  const viewer = reactive({
+    status: '방송 연결 중', isLive: false, isMuted: isPreview || playerSound.isMuted,
+  })
+  let peer
+  let timer
+
+  function play(stream) {
+    video.value.srcObject = stream
+    video.value.play().catch((error) => {
+      if (error.name !== 'NotAllowedError') return
+      // 브라우저가 소리 있는 자동 재생을 막으면 음소거로 다시 재생한다.
+      viewer.isMuted = true
+      video.value.muted = true
+      video.value.play()
+    })
+  }
+
+  function close() {
+    clearTimeout(timer)
+    peer?.close()
+    peer = null
+  }
+
+  async function retry() {
+    close()
+    Object.assign(viewer, { status: '다시 연결 중', isLive: false })
+    timer = setTimeout(connect, RETRY_MS)
+    if (await isBroadcastEnded(routeKey)) {
+      clearTimeout(timer)
+      viewer.status = '방송 종료'
+    }
+  }
+
+  async function connect() {
+    const current = new RTCPeerConnection()
+    peer = current
+    const stream = new MediaStream()
+    for (const kind of ['video', 'audio']) {
+      stream.addTrack(current.addTransceiver(kind, { direction: 'recvonly' }).receiver.track)
+    }
+    current.onconnectionstatechange = () => {
+      if (current.connectionState === 'connected') play(stream)
+      if (['disconnected', 'failed'].includes(current.connectionState)) retry()
+    }
+    try {
+      await exchangeSdp(current, `/media/${routeKey}/whep`)
+    } catch {
+      if (peer === current) retry()
+    }
+  }
+
+  onMounted(connect)
+  onUnmounted(close)
+
+  return {
+    viewer,
+    handlePlaying: () => Object.assign(viewer, { status: 'LIVE', isLive: true }),
+    toggleAudio: () => {
+      viewer.isMuted = !viewer.isMuted
+      playerSound.isMuted = viewer.isMuted
+    },
+  }
+}

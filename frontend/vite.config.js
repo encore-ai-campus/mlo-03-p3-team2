@@ -15,6 +15,8 @@ export default defineConfig(({ mode }) => ({
   server: {
     proxy: {
       '/api': { target: 'http://127.0.0.1:8000', ws: true },
+      // 라이브 송출·시청은 로컬 MediaMTX로 보낸다. 다른 /media/ 파일은 replayMedia가 제공한다.
+      '^/media/[^/]+/(whip|whep)': { target: 'http://127.0.0.1:8889' },
     },
   },
 }))

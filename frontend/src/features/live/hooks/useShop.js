@@ -2,20 +2,18 @@ import { computed, ref, watch } from 'vue'
 import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
 import { addCartItem, deleteCartItem, fetchCart, updateCartItem } from '../api/cart'
-import { formatNumber } from '../../../shared/format'
+import { createOrder } from '../api/orders'
 import { useToast } from '../../../shared/hooks/useToast'
-import { channelOf, findBroadcast } from '../data/broadcastCatalog'
 import { clampQuantity } from '../data/cart'
-import { createStoredLists } from '../data/storedLists'
 
 const { showToast } = useToast()
-const cart = ref([]) // [{ key, itemId, idx, qty }]
 const isCartOpen = ref(false)
-const isMemberCart = ref(false)
 const memberCart = ref(null)
 const isCartLoading = ref(false)
 const cartError = ref('')
 const isCartMutating = ref(false)
+const orderReceipt = ref(null)
+const orderError = ref('')
 const { user, logout } = useSession()
 let cartRequest = 0
 let cartMutation = 0
@@ -27,7 +25,9 @@ watch(() => user.value?.login_id, () => {
   isCartLoading.value = false
   isCartMutating.value = false
   cartError.value = ''
-  if (isMemberCart.value) isCartOpen.value = false
+  orderReceipt.value = null
+  orderError.value = ''
+  isCartOpen.value = false
 }, { flush: 'sync' })
 
 const memberRows = computed(() => (memberCart.value?.items ?? []).map((item) => ({
@@ -43,10 +43,14 @@ function isCurrentSession(token) {
 }
 
 async function openMemberCart() {
+  if (!readSession()) return
+  isCartOpen.value = true
+  await refreshMemberCart()
+}
+
+async function refreshMemberCart() {
   const token = readSession()?.access_token
   if (!token) return
-  isMemberCart.value = true
-  isCartOpen.value = true
   if (isCartMutating.value) return
   isCartLoading.value = true
   cartError.value = ''
@@ -68,44 +72,6 @@ async function openMemberCart() {
   } finally {
     if (request === cartRequest) isCartLoading.value = false
   }
-}
-
-const { reload, update } = createStoredLists({
-  'lo.cart': { get: () => cart.value, set: (values) => { cart.value = values } },
-})
-
-reload()
-// 다른 탭에서 바꾼 내용을 화면에 반영한다.
-window.addEventListener('storage', reload)
-window.addEventListener('pageshow', ({ persisted }) => { if (persisted) reload() })
-
-const cartRows = computed(() => cart.value.flatMap((entry) => {
-  if (entry.product) {
-    const total = entry.product.price * entry.qty
-    return [{ ...entry, channel: { name: entry.channelName || 'Enshora 상품' }, total }]
-  }
-  const broadcast = findBroadcast(entry.itemId)
-  const product = broadcast?.products[entry.idx]
-  if (!product) return []
-  const total = product.price * entry.qty
-  return [{ ...entry, product, channel: channelOf(broadcast), total }]
-}))
-
-const cartTotal = computed(() => (
-  formatNumber(cartRows.value.reduce((sum, row) => sum + row.total, 0))
-))
-
-function addToCart(itemId, idx, quantity = 1) {
-  const key = `${itemId}:${idx}`
-  update(() => {
-    const entry = cart.value.find((item) => item.key === key)
-    if (entry) entry.qty = clampQuantity(entry.qty + quantity)
-    else cart.value.push({ key, itemId, idx, qty: clampQuantity(quantity) })
-  })
-  showToast('장바구니에 담았어요', {
-    label: '보러가기',
-    onClick: () => { isMemberCart.value = false; isCartOpen.value = true },
-  })
 }
 
 async function submitCartChange(send, failureMessage) {
@@ -139,9 +105,9 @@ async function submitCartChange(send, failureMessage) {
   }
 }
 
-async function addProductToCart(productId, quantity) {
+async function addProductToCart(productId, quantity, broadcastId) {
   const message = '담기 결과를 확인하지 못했어요. 장바구니를 확인해 주세요.'
-  const result = await submitCartChange((token) => addCartItem(token, productId, quantity), message)
+  const result = await submitCartChange((token) => addCartItem(token, productId, quantity, broadcastId), message)
   if (result === 'saved') {
     showToast('장바구니에 담았어요', { label: '보러가기', onClick: openMemberCart })
   }
@@ -149,6 +115,59 @@ async function addProductToCart(productId, quantity) {
     showToast(message, { label: '장바구니 확인', onClick: openMemberCart })
   }
   return result
+}
+
+async function checkoutMemberCart() {
+  if (!memberRows.value.length
+    || isCartLoading.value || isCartMutating.value || cartError.value) return
+
+  const token = readSession()?.access_token
+  if (!token) {
+    logout()
+    return 'login'
+  }
+
+  cartRequest += 1
+  const mutation = ++cartMutation
+  isCartMutating.value = true
+  orderReceipt.value = null
+  orderError.value = ''
+  try {
+    const { status, data } = await createOrder(token)
+    if (mutation !== cartMutation) return
+    const currentToken = readSession()?.access_token
+    if (currentToken && currentToken !== token) return
+    if (status === 401 || !currentToken) {
+      logout()
+      return 'login'
+    }
+    if (status === 409 && data?.error?.code === 'INSUFFICIENT_STOCK') {
+      orderError.value = '재고가 부족해요. 장바구니에서 수량을 조정해 주세요.'
+      return
+    }
+    if (status === 400 && data?.error?.code === 'EMPTY_CART') {
+      orderError.value = '장바구니가 비어 있어요. 최신 장바구니를 불러올게요.'
+    } else if (status === 201 && data?.order_number && Number.isFinite(data.total_amount)) {
+      orderReceipt.value = data
+    } else {
+      throw new Error('주문 접수 응답을 확인할 수 없습니다.')
+    }
+    memberCart.value = null
+  } catch {
+    if (mutation !== cartMutation) return
+    const currentToken = readSession()?.access_token
+    if (!currentToken) {
+      logout()
+      return 'login'
+    }
+    if (currentToken !== token) return
+    orderError.value = '주문 결과를 확인하지 못했어요. 다시 주문하기 전에 주문 내역을 확인해 주세요.'
+    cartError.value = '최신 장바구니를 다시 조회해 주세요.'
+    return
+  } finally {
+    if (mutation === cartMutation) isCartMutating.value = false
+  }
+  await refreshMemberCart()
 }
 
 async function editMemberCart(send, failureMessage) {
@@ -179,22 +198,12 @@ function removeMemberItem(productId) {
   )
 }
 
-function changeQuantity(key, delta) {
-  update(() => {
-    const entry = cart.value.find((item) => item.key === key)
-    if (entry) entry.qty = clampQuantity(entry.qty + delta)
-  })
-}
-
-function removeFromCart(key) {
-  update(() => { cart.value = cart.value.filter((item) => item.key !== key) })
-}
-
 export function useShop() {
   return {
-    cartRows, cartTotal, isCartOpen,
-    addToCart, addProductToCart, openMemberCart,
-    memberCart, memberRows, isMemberCart, isCartLoading, isCartMutating, cartError,
-    changeQuantity, removeFromCart, changeMemberQuantity, removeMemberItem,
+    isCartOpen,
+    addProductToCart, openMemberCart,
+    memberCart, memberRows, isCartLoading, isCartMutating, cartError,
+    checkoutMemberCart, orderReceipt, orderError,
+    changeMemberQuantity, removeMemberItem,
   }
 }

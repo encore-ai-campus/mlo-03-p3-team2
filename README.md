@@ -46,10 +46,10 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 
 그림은 서비스 분리와 데이터 처리를 포함한 목표 구조를 보여줍니다. 현재 구현 범위는 [SPEC.md](SPEC.md)에서 확인할 수 있습니다.
 
-- **웹 요청과 API** — HAProxy가 HTTPS를 받으면 Vue 화면은 Nginx Blue/Green이 제공합니다. 현재 API 요청은 FastAPI `user` Blue/Green으로 들어갑니다. 분리 후에는 `/api/admin`을 관리자 서비스, `/api/video`를 다시보기·쇼츠 서비스, `/api/live/`를 전용 라이브 서비스로 보냅니다. `/api/live/broadcasts/search`와 나머지 API는 `user`가 처리합니다.
-- **서비스별 저장소** — 현재 `v2`는 단일 MariaDB `enshora`의 16개 테이블을 사용합니다. 목표 구조에서는 각 서비스가 `enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live` 중 자신의 DB를 사용하며, 같은 서비스의 Blue와 Green은 해당 DB를 공유합니다. [v2 스키마](backend/user/sql/001_schema.sql)
-- **변경 데이터와 조회용 저장소** — Debezium이 MariaDB의 변경 내역(binlog)을 Kafka로 전달합니다. 컨슈머는 이 변경을 받아 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송 검색 색인을 갱신합니다. 그림은 조회 API가 이 저장소를 사용하는 방향을 보여줍니다.
-- **데이터 적재와 집계** — Spark Structured Streaming이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. Spark Batch가 데이터를 검증하고 중복을 제거해 Silver를 만들고, 다시 집계해 Gold를 만듭니다. 관리자 대시보드는 관리자 DB에 반영된 집계 결과를 조회합니다.
+- **웹 요청과 API** — HAProxy가 HTTPS를 받으면 Vue 화면은 Nginx Blue/Green이 제공합니다. `/api/admin`은 관리자 서비스, `/api/video`는 다시보기·쇼츠 서비스, `/api/live`(방송 검색 포함)는 실시간 라이브 서비스로 전달하고, 나머지 공개 API는 `user` 서비스가 처리합니다.
+- **서비스별 저장소** — 목표 구조에서는 각 서비스가 독립된 MariaDB VM(`enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live`)을 소유하며, 같은 서비스의 Blue와 Green API만 자신의 DB를 공유합니다. 현재 구현 범위는 [SPEC.md](SPEC.md)와 [실배포 구성도](docs/images/system-architecture.png)에서 확인할 수 있습니다.
+- **변경 데이터와 조회용 저장소** — Debezium이 3개 서비스 MariaDB(`user`·`video`·`live`, 집계 재순환 방지를 위해 `admin` 제외)의 binlog를 Kafka로 발행합니다. Kafka Connect Sink는 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송·영상 검색 색인을 갱신하며, 각 서비스의 로컬 조회본과 관리자 실시간 대시보드는 독립 컨슈머 그룹으로 토픽을 구독합니다.
+- **데이터 적재와 집계** — Spark Structured Streaming(YARN cluster)이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. PySpark Batch(YARN client)가 데이터를 검증·중복 제거해 Silver를 만들고 Hive Metastore에 등록한 뒤, Gold로 집계해 `enshora_admin` 통계 테이블에 반영합니다.
 - **라이브와 다시보기** — MediaMTX가 송출 영상과 음성을 받아 시청 브라우저에 WebRTC로 전달하는 구조입니다. 녹화 영상은 업로더를 거쳐 MinIO에 저장하고 다시보기·쇼츠에 활용합니다.
 - **Blue/Green 배포** — 배포 라벨(`backend`·`frontend`)이 붙은 GitHub PR이 병합되면 Jenkins가 현재 트래픽을 받지 않는 쪽에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다.
 

@@ -1,14 +1,43 @@
-import assert from 'node:assert/strict'
-import test from 'node:test'
-import { createBroadcast, createProduct, fetchBroadcastDetail, fetchBroadcastList, fetchBroadcastOptions, fetchProductChannels, fetchRecentChat } from './console.js'
+import assert from "node:assert/strict"
+import test from "node:test"
 
-test('관리자 방송 조회는 Live를 사용하고 채널은 User에서 읽는다', async (t) => {
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchProductChannels, fetchRecentChat, saveNotice } from './console.js'
+
+test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
+  const items = [{ route_key: 'clip-1' }]
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, '/api/video/clips?limit=50')
+    return Response.json({ items })
+  })
+  assert.deepEqual(await fetchAdminVideos('clip'), { items, next_after_id: null })
+})
+
+test('다시보기는 커서와 공백을 제거한 검색어를 보내고 다음 커서를 반환한다', async (t) => {
+  const signal = new AbortController().signal
+  const page = { items: [{ id: 23 }], next_after_id: 23 }
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const { pathname, searchParams } = new URL(url, 'https://example.com')
+    assert.equal(pathname, '/api/video/replays')
+    assert.deepEqual(Object.fromEntries(searchParams), { limit: '10', after_id: '13', q: '봄 & 여름' })
+    assert.equal(options.signal, signal)
+    return Response.json(page)
+  })
+  assert.deepEqual(await fetchAdminVideos('replay', { afterId: 13, limit: 10, q: ' 봄 & 여름 ' }, signal), page)
+})
+
+test('영상 조회 실패와 잘못된 목록 응답은 오류로 처리한다', async (t) => {
+  const responses = [Response.json({ items: [] }, { status: 503 }), Response.json({ items: {} })]
+  t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  await assert.rejects(fetchAdminVideos('clip'), /영상 목록을 불러오지 못했어요/)
+  await assert.rejects(fetchAdminVideos('replay'), /영상 목록을 불러오지 못했어요/)
+})
+
+test('관리자 방송 조회는 Live를 사용한다', async (t) => {
   const broadcast = { route_key: 'live/1' }
   const replies = [
     ['/api/live/broadcasts?type=live&limit=100&offset=0', { items: [broadcast] }],
     ['/api/live/broadcasts/live%2F1', broadcast],
     ['/api/live/broadcasts/live%2F1/chat', []],
-    ['/api/channels', [{ id: 1, name: '채널' }]],
   ]
   const fetchMock = t.mock.method(globalThis, 'fetch', async (url) => {
     const [path, body] = replies.shift()
@@ -18,8 +47,26 @@ test('관리자 방송 조회는 Live를 사용하고 채널은 User에서 읽�
   assert.deepEqual(await fetchBroadcastList('live'), [broadcast])
   assert.deepEqual(await fetchBroadcastDetail('live/1'), broadcast)
   assert.deepEqual(await fetchRecentChat('live/1'), [])
-  assert.equal((await fetchProductChannels())[0].id, 1)
-  assert.equal(fetchMock.mock.callCount(), 4)
+  assert.equal(fetchMock.mock.callCount(), 3)
+})
+
+test('공지는 관리자 토큰으로 저장하거나 내리고 실패를 알린다', async (t) => {
+  const responses = [
+    Response.json({ body: '무료배송' }), new Response(null, { status: 204 }),
+    Response.json({}, { status: 401 }), Response.json({}, { status: 503 }),
+  ]
+  const { mock } = t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  await saveNotice('live/1', '무료배송', 'test-admin')
+  await saveNotice('live/1', null, 'test-admin')
+  const [put, remove] = mock.calls.map((call) => call.arguments)
+  assert.equal(put[0], '/api/live/broadcasts/live%2F1/notice')
+  assert.equal(put[1].method, 'PUT')
+  assert.equal(put[1].headers.Authorization, 'Bearer test-admin')
+  assert.equal(put[1].body, '{"body":"무료배송"}')
+  assert.equal(remove[1].method, 'DELETE')
+  assert.equal(remove[1].body, undefined)
+  await assert.rejects(saveNotice('live/1', null, 'test-admin'), /다시 로그인/)
+  await assert.rejects(saveNotice('live/1', null, 'test-admin'), /반영하지 못했어요/)
 })
 
 test('상품 등록 요청에 관리자 토큰을 보내고 인증 실패를 표시한다', async (t) => {
@@ -34,6 +81,14 @@ test('상품 등록 요청에 관리자 토큰을 보내고 인증 실패를 표
   await assert.rejects(createProduct(product, 'test-admin'), /관리자 계정/)
 })
 
+test('상품 등록 채널은 User API에서 읽는다', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    assert.equal(url, '/api/channels')
+    return Response.json([{ id: 1, name: '채널' }])
+  })
+  assert.deepEqual(await fetchProductChannels(), [{ id: 1, name: '채널' }])
+})
+
 test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내고 route_key를 반환한다', async (t) => {
   const payload = { title: '새 테스트 방송', channel_id: 2, category_id: 1 }
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -46,18 +101,14 @@ test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내�
   assert.deepEqual(await createBroadcast(payload, 'test-admin'), { route_key: 'broadcast-test' })
 })
 
-test('방송 생성 폼 선택지는 User 채널·카테고리 API에서 읽는다', async (t) => {
-  const replies = [
-    ['/api/channels', [{ id: 2, name: 'CJ더마켓' }]],
-    ['/api/categories', [{ id: 1, name: '푸드' }]],
-  ]
+test('방송 생성 폼 선택지는 Live 채널·카테고리 API에서 읽는다', async (t) => {
+  const options = {
+    channels: [{ id: 2, name: 'CJ' }],
+    categories: [{ id: 1, name: 'Food' }],
+  }
   t.mock.method(globalThis, 'fetch', async (url) => {
-    const [expectedUrl, body] = replies.shift()
-    assert.equal(url, expectedUrl)
-    return Response.json(body)
+    assert.equal(url, '/api/live/broadcasts/options')
+    return Response.json(options)
   })
-  assert.deepEqual(await fetchBroadcastOptions(), {
-    channels: [{ id: 2, name: 'CJ더마켓' }],
-    categories: [{ id: 1, name: '푸드' }],
-  })
+  assert.deepEqual(await fetchBroadcastOptions(), options)
 })

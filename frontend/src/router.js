@@ -65,11 +65,6 @@ const router = createRouter({
       component: () => import('./pages/SignupPage.vue'),
       meta: { title: '회원가입 | Enshora' },
     },
-    {
-      path: '/studio',
-      component: () => import('./features/live/components/BroadcastStudio.vue'),
-      meta: { title: '스튜디오 | Enshora' },
-    },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

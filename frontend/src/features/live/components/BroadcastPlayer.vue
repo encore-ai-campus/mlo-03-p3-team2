@@ -48,14 +48,18 @@ const mainProduct = computed(() => item.products[0])
 const siblings = computed(() => broadcasts[type])
 const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
 
-const close = () => router.push('/')
+const close = () => {
+  const back = window.history.state?.back
+  if (typeof back === 'string' && !back.startsWith('/live/')) router.back()
+  else router.push(`/#${type}`)
+}
 
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
 
 function go(delta) {
   const next = siblings.value[index.value + delta]
-  if (next) router.push(`/live/${next.routeId}`)
+  if (next) router.replace(`/live/${next.routeId}`)
   else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
@@ -78,7 +82,7 @@ async function advanceClip() {
   if (isUnmounted) return
   if (catalogState.clip.error) return showToast(catalogState.clip.error)
   const next = siblings.value[index.value + 1] || siblings.value[0]
-  if (next && next.routeId !== item.routeId) router.push(`/live/${next.routeId}`)
+  if (next && next.routeId !== item.routeId) router.replace(`/live/${next.routeId}`)
   else showToast('마지막 숏클립이에요')
 }
 

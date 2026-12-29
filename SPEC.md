@@ -124,6 +124,8 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 
 관리자 조회는 `GET /api/admin/dashboard`, `/api/admin/products`, `/api/admin/broadcasts`, `/api/admin/orders`를 제공합니다. 세 목록은 `after_id`와 `limit`으로 관리자 DB의 Kafka 조회본을 읽습니다. 초기 적재 확인 전에는 503을 반환합니다. 대시보드는 관리자 DB에 적재한 Kafka CDC 투영값을 읽습니다. 결제 완료 매출은 `orders.status = 'paid'`인 `total_amount` 합계이며, 채팅·좋아요는 엔티티별 최신 상태로 집계합니다. `admin_realtime_offsets`의 토픽·파티션별 checkpoint를 projection 갱신과 같은 트랜잭션에서 기록하고, 그 뒤 Kafka offset을 커밋합니다. Admin은 `enshora_admin`에만 접속합니다. 목록 이벤트 원본은 `enshora_user`와 `enshora_live`입니다. 운영 worker와 5초 이내 반영은 Jenkins 배포 및 실제 이벤트 검증 후 완료로 표시합니다. [전환 계획](docs/changes/006-msa-admin-service/PLAN.md), [Kafka 구현 계획](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md)
 
+Admin 상품·방송 목록의 `channel_id`는 정수 또는 `null`입니다. 목록 워커는 CDC 이벤트에 값이 있으면 보존하고 값이 `null`이거나 필드가 없으면 `null`로 저장합니다. 조회본 갱신과 `admin_list_offsets` 체크포인트를 같은 트랜잭션에 기록한 후 Kafka 오프셋을 커밋합니다.
+
 ---
 
 ## 8. 인프라 · 파이프라인 · 비기능 기준

@@ -1,49 +1,73 @@
 name: Record deployment labels
 on:
-  pull_request:
+  pull_request_target:
     branches: [main]
-    types: [closed]
-  issues:
-    types: [labeled]
+    types: [opened, reopened, synchronize, closed, labeled]
 
 permissions:
   contents: write
-  pull-requests: read
+  pull-requests: write
 
 jobs:
   record:
-    if: github.event_name == 'pull_request' || github.event.issue.pull_request
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: 머지 상태와 현재 배포 라벨을 확인해 태그 기록
+      - name: 변경 경로에서 운영 배포 라벨 결정
         id: decision
         uses: actions/github-script@v7
         with:
           script: |
-            const number = context.eventName === "pull_request"
-              ? context.payload.pull_request.number
-              : context.payload.issue.number;
+            const number = context.payload.number;
+            const repo = context.repo;
             const { data: pr } = await github.rest.pulls.get({
-              owner: context.repo.owner,
-              repo: context.repo.repo,
+              ...repo,
               pull_number: number,
             });
 
-            if (!pr.merged || pr.base.ref !== "main" ||
-                pr.head.repo?.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
-              core.info(`PR #${number}은 main에 병합된 같은 저장소 PR이 아니므로 건너뜁니다.`);
-              return;
-            }
+            if (pr.base.ref !== "main" ||
+                pr.head.repo?.full_name !== `${repo.owner}/${repo.repo}`) return;
+            if (pr.state === "closed" && !pr.merged) return;
+            if (context.payload.action === "labeled" && !pr.merged) return;
 
-            const deployLabels = ["backend", "frontend", "video", "live", "admin"];
-            const labelNames = pr.labels.map((label) => label.name);
-            const scopes = deployLabels.filter((label) => labelNames.includes(label));
-            if (scopes.length === 0 && context.eventName === "issues") {
-              core.info(`PR #${number}에 배포 서비스 라벨이 없어 기존 태그를 유지합니다.`);
-              return;
+            const servicePaths = {
+              backend: "backend/user/",
+              frontend: "frontend/",
+              video: "backend/video/",
+              live: "backend/live/",
+              admin: "backend/admin/",
+            };
+            if (context.payload.action === "labeled" &&
+                !Object.hasOwn(servicePaths, context.payload.label?.name)) return;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...repo,
+              pull_number: number,
+              per_page: 100,
+            });
+            if (files.length < pr.changed_files) {
+              throw new Error(`PR #${number}의 전체 변경 경로를 가져오지 못했습니다.`);
             }
+            const paths = files.flatMap(({ filename, previous_filename }) =>
+              previous_filename ? [filename, previous_filename] : [filename]);
+            const labels = new Set(pr.labels.map(({ name }) => name));
+            const automatic = Object.entries(servicePaths)
+              .filter(([, prefix]) => paths.some((path) => path.startsWith(prefix)))
+              .map(([name]) => name);
+            const missing = automatic.filter((name) => !labels.has(name));
 
+            if (missing.length) {
+              try {
+                await github.rest.issues.addLabels({ ...repo, issue_number: number, labels: missing });
+              } catch (error) {
+                if (!pr.merged) throw error;
+                core.warning(`PR #${number} 라벨 추가 실패. 계산한 라벨로 태그 생성을 계속합니다: ${error.message}`);
+              }
+            }
+            if (!pr.merged || !["closed", "labeled"].includes(context.payload.action)) return;
+
+            const scopes = Object.keys(servicePaths)
+              .filter((name) => labels.has(name) || automatic.includes(name));
+            if (!scopes.length && context.payload.action === "labeled") return;
             const scope = scopes.join("-") || "none";
             if (!pr.merge_commit_sha) throw new Error(`PR #${number}의 merge SHA가 없습니다.`);
             core.setOutput("record", "true");

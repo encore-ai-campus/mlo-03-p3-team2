@@ -86,7 +86,7 @@ case "${JOB}" in
             echo "GOLD_BROADCAST_ID must be a positive integer." >&2
             exit 2
         fi
-        for key in ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH END_GRACE_MINUTES REPROCESS_DAYS CHAT_RAW_TTL_DAYS; do
+        for key in ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH END_GRACE_MINUTES REPROCESS_DAYS; do
             if [[ -z "${!key:-}" ]]; then
                 echo "[오류] ${key} 설정이 필요합니다." >&2
                 exit 1
@@ -108,7 +108,7 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.KNU_NEGATIVE_THRESHOLD=${KNU_NEGATIVE_THRESHOLD:-0}" \
             --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES}" \
             --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS}" \
-            --conf "spark.yarn.appMasterEnv.CHAT_RAW_TTL_DAYS=${CHAT_RAW_TTL_DAYS}" \
+            --conf "spark.yarn.appMasterEnv.CHAT_RAW_TTL_DAYS=${CHAT_RAW_TTL_DAYS:-}" \
             --conf "spark.yarn.appMasterEnv.GOLD_BROADCAST_ID=${GOLD_BROADCAST_ID:-}" \
             --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \

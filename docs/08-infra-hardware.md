@@ -105,7 +105,7 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-> 2026-12-28 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로 이관했습니다.
+> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로 이관했습니다.
 
 | VM IP (끝자리) | VM 이름 | 역할 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|
@@ -124,6 +124,7 @@
 | `.182` | `master-01` | Hadoop 마스터 (NameNode `:9870`, ResourceManager `:8088`) + Spark History (`:18080`) | `.8` | 2 vCPU / 3 GB |
 | `.183` | `worker-01` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
 | `.184` | `worker-02` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
+| `.185` | `worker-03` | Hadoop 워커 (DataNode `:9866`, NodeManager `:8042`) + Spark 셔플 (`:7337`) | `.8` | 2 vCPU / 3 GB |
 
 - **계획** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)는 `mediamtx-01`(`.173`)에서 Live API·MediaMTX·녹화 업로더를 분리 실행합니다. 현재 MediaMTX만 설치했습니다.
 

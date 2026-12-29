@@ -9,6 +9,7 @@ import { formatCompact, formatDuration, formatNumber } from '../../../shared/for
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
+import { BROADCAST_PATHS, broadcastPath } from '../data/broadcastPath'
 import { playerSound } from '../data/playerSound'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
@@ -48,7 +49,8 @@ const index = computed(() => siblings.value.findIndex((entry) => entry.routeId =
 
 const close = () => {
   const back = window.history.state?.back
-  if (typeof back === 'string' && !back.startsWith('/live/')) router.back()
+  const isFromPlayer = Object.values(BROADCAST_PATHS).some((path) => back?.startsWith(`${path}/`))
+  if (back && !isFromPlayer) router.back()
   else router.push(`/#${type}`)
 }
 
@@ -57,7 +59,7 @@ onUnmounted(() => { isUnmounted = true })
 
 function go(delta) {
   const next = siblings.value[index.value + delta]
-  if (next) router.replace(`/live/${next.routeId}`)
+  if (next) router.replace(broadcastPath(type, next.routeId))
   else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
@@ -83,7 +85,7 @@ async function advanceClip() {
   if (isUnmounted) return
   if (catalogState.clip.error) return showToast(catalogState.clip.error)
   const next = siblings.value[index.value + 1] || siblings.value[0]
-  if (next && next.routeId !== item.routeId) router.replace(`/live/${next.routeId}`)
+  if (next && next.routeId !== item.routeId) router.replace(broadcastPath(type, next.routeId))
   else showToast('마지막 숏클립이에요')
 }
 
@@ -155,7 +157,7 @@ useEventListener(() => window.matchMedia(DESKTOP_QUERY), 'change', () => {
 })
 
 async function share() {
-  const url = `${window.location.origin}/live/${item.routeId}`
+  const url = `${window.location.origin}${broadcastPath(type, item.routeId)}`
   try {
     await navigator.clipboard.writeText(url)
     showToast('방송 링크를 복사했어요. 친구에게 공유해 보세요!')

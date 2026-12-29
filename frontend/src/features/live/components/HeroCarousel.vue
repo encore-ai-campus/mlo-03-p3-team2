@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact } from '../../../shared/format'
 import { broadcasts } from '../data/broadcastCatalog'
+import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
@@ -35,7 +36,7 @@ function go(next) {
   )
 }
 
-const open = () => router.push(`/live/${current.value.routeId}`)
+const open = () => router.push(broadcastPath('live', current.value.routeId))
 const select = (cardIndex) => (cardIndex === index.value ? open() : go(cardIndex))
 
 const cardLayouts = computed(() => items.value.map((_, cardIndex) => {

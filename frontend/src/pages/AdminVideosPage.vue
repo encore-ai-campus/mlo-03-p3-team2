@@ -3,6 +3,7 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { fetchAdminVideos } from '../features/admin/api/console.js'
+import { broadcastPath } from '../features/live/data/broadcastPath'
 
 const route = useRoute()
 const kind = computed(() => route.path === '/shorts' ? 'clip' : 'replay')
@@ -130,7 +131,7 @@ onScopeDispose(() => controller?.abort())
           <button type="button" aria-label="미리보기 닫기" @click="preview.close()">×</button>
         </div>
         <video :src="previewItem.video_url" :poster="previewItem.thumbnail_url || undefined" controls autoplay playsinline></video>
-        <a :href="'https://enshora.kro.kr/live/' + encodeURIComponent(previewItem.route_key)" target="_blank" rel="noopener noreferrer">스토어에서 보기 ↗</a>
+        <a :href="'https://enshora.kro.kr' + broadcastPath(kind, previewItem.route_key)" target="_blank" rel="noopener noreferrer">스토어에서 보기 ↗</a>
       </div>
     </dialog>
   </div>

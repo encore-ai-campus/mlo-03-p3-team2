@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import HomePage from './pages/HomePage.vue'
 import ShopLayout from './pages/ShopLayout.vue'
 import { useSession } from './features/auth/hooks/useSession'
+import { BROADCAST_PATHS } from './features/live/data/broadcastPath'
 import { legacySearchQuery } from './shared/query'
 import { isAdminSite } from './shared/site'
 
@@ -62,7 +63,9 @@ const router = createRouter({
         },
       ],
     },
-    { path: '/live/:id', component: () => import('./pages/LivePage.vue'), props: true },
+    ...Object.values(BROADCAST_PATHS).map((path) => (
+      { path: `${path}/:id`, component: () => import('./pages/LivePage.vue'), props: true }
+    )),
     {
       path: '/login',
       component: () => import('./pages/LoginPage.vue'),

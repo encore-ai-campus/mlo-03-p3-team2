@@ -180,7 +180,7 @@ async function refreshDetail() {
               <h1>{{ detail.title }}</h1>
               <span class="admin-status" :class="`admin-status--${status === '송출 중' ? 'live' : status === '종료' ? 'ended' : 'waiting'}`">{{ status }}</span>
             </div>
-            <p>{{ detail.channel?.name }}<template v-if="detail.category"> · {{ detail.category }}</template> · {{ dateLabel(detail.started_at) }} 시작</p>
+            <p><template v-if="detail.category">{{ detail.category }} · </template>{{ dateLabel(detail.started_at) }} 시작</p>
           </div>
         </div>
 
@@ -215,7 +215,7 @@ async function refreshDetail() {
               >
                 <span class="admin-broadcast-link__status" :class="`admin-broadcast-link__status--${broadcastStatus(broadcast) === '송출 중' ? 'live' : broadcastStatus(broadcast) === '종료' ? 'ended' : 'waiting'}`">{{ broadcastStatus(broadcast) }}</span>
                 <strong>{{ broadcast.title }}</strong>
-                <small>{{ broadcast.channel?.name }}<template v-if="broadcast.category"> · {{ broadcast.category }}</template></small>
+                <small>{{ broadcast.category }}</small>
               </RouterLink>
             </nav>
             <p v-else class="admin-list-state">표시할 {{ detail.broadcast_type === 'replay' ? '다시보기가' : '방송이' }} 없습니다.</p>
@@ -277,7 +277,7 @@ async function refreshDetail() {
             <div v-if="detail.products.length" class="admin-product-list">
               <article v-for="(product, index) in detail.products" :key="product.id" class="admin-product-row">
                 <div class="admin-product-thumb"><span v-if="index === 0" class="admin-product-badge">대표</span><ProductThumb :product="product" :size="144" :alt="`${product.name} 이미지`"><span>상품</span></ProductThumb></div>
-                <div class="admin-product-copy"><strong>{{ product.name }}</strong><b>{{ formatNumber(product.sale_price) }}원</b><span>{{ detail.channel?.name }} · 재고 {{ product.stock_qty.toLocaleString('ko-KR') }}개</span></div>
+                <div class="admin-product-copy"><strong>{{ product.name }}</strong><b>{{ formatNumber(product.sale_price) }}원</b><span>재고 {{ product.stock_qty.toLocaleString('ko-KR') }}개</span></div>
               </article>
             </div>
             <p v-else class="admin-products-empty">연결된 상품이 없습니다.</p>

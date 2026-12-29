@@ -2,31 +2,106 @@ name: Record deployment labels
 on:
   pull_request:
     branches: [main]
-    types: [closed]
+    types: [opened, reopened, synchronize, closed, labeled]
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   record:
-    if: github.event.pull_request.merged == true && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - name: 변경 경로에서 운영 배포 라벨 결정
+        id: decision
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const number = context.payload.number;
+            const repo = context.repo;
+            const { data: pr } = await github.rest.pulls.get({
+              ...repo,
+              pull_number: number,
+            });
+
+            if (pr.base.ref !== "main" ||
+                pr.head.repo?.full_name !== `${repo.owner}/${repo.repo}`) return;
+            if (pr.state === "closed" && !pr.merged) return;
+            if (context.payload.action === "labeled" && !pr.merged) return;
+
+            const servicePaths = {
+              backend: "backend/user/",
+              frontend: "frontend/",
+              video: "backend/video/",
+              live: "backend/live/",
+              admin: "backend/admin/",
+            };
+            if (context.payload.action === "labeled" &&
+                !Object.hasOwn(servicePaths, context.payload.label?.name)) return;
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...repo,
+              pull_number: number,
+              per_page: 100,
+            });
+            if (files.length < pr.changed_files) {
+              throw new Error(`PR #${number}의 전체 변경 경로를 가져오지 못했습니다.`);
+            }
+            const paths = files.flatMap(({ filename, previous_filename }) =>
+              previous_filename ? [filename, previous_filename] : [filename]);
+            const labels = new Set(pr.labels.map(({ name }) => name));
+            const automatic = Object.entries(servicePaths)
+              .filter(([, prefix]) => paths.some((path) => path.startsWith(prefix)))
+              .map(([name]) => name);
+            const missing = automatic.filter((name) => !labels.has(name));
+
+            if (missing.length) {
+              try {
+                await github.rest.issues.addLabels({ ...repo, issue_number: number, labels: missing });
+              } catch (error) {
+                if (!pr.merged) throw error;
+                core.warning(`PR #${number} 라벨 추가 실패. 계산한 라벨로 태그 생성을 계속합니다: ${error.message}`);
+              }
+            }
+            if (!pr.merged || !["closed", "labeled"].includes(context.payload.action)) return;
+
+            const scopes = Object.keys(servicePaths)
+              .filter((name) => labels.has(name) || automatic.includes(name));
+            if (!scopes.length && context.payload.action === "labeled") return;
+            const scope = scopes.join("-") || "none";
+            if (!pr.merge_commit_sha) throw new Error(`PR #${number}의 merge SHA가 없습니다.`);
+            core.setOutput("record", "true");
+            core.setOutput("pr", String(number));
+            core.setOutput("sha", pr.merge_commit_sha);
+            core.setOutput("scope", scope);
+
+      - name: main 기준 체크아웃
+        if: steps.decision.outputs.record == 'true'
+        uses: actions/checkout@v4
         with:
           ref: main
           fetch-depth: 0
-      - name: 머지 이벤트의 배포 영역을 Git 태그에 기록
+
+      - name: Jenkins 배포 태그를 push 이벤트로 기록
+        if: steps.decision.outputs.record == 'true'
         env:
-          PR: ${{ github.event.pull_request.number }}
-          SHA: ${{ github.event.pull_request.merge_commit_sha }}
-          LABELS: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          PR: ${{ steps.decision.outputs.pr }}
+          SHA: ${{ steps.decision.outputs.sha }}
+          SCOPE: ${{ steps.decision.outputs.scope }}
         run: |
           set -euo pipefail
           [[ "$PR" =~ ^[1-9][0-9]*$ && "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$SCOPE" =~ ^(none|(backend|frontend|video|live|admin)(-(backend|frontend|video|live|admin))*)$ ]]
           git rev-list --first-parent HEAD | grep -Fx "$SHA" >/dev/null
-          scope=$(python3 -c 'import json, os
-          labels = json.loads(os.environ["LABELS"])
-          print("-".join(d for d in ("backend", "frontend", "video", "live", "admin") if d in labels) or "none")')
-          git push origin "$SHA:refs/tags/jenkins/merge/$PR/$scope"
+          ref="refs/tags/jenkins/merge/$PR/$SCOPE"
+          remote_sha=$(git ls-remote origin "$ref" | awk 'NR == 1 { print $1 }')
+          if [[ "$remote_sha" == "$SHA" ]]; then
+            echo "$ref already points to $SHA"
+          elif [[ -n "$remote_sha" ]]; then
+            echo "$ref already points to another commit: $remote_sha" >&2
+            exit 1
+          elif ! git push origin "$SHA:$ref"; then
+            remote_sha=$(git ls-remote origin "$ref" | awk 'NR == 1 { print $1 }')
+            [[ "$remote_sha" == "$SHA" ]]
+          fi

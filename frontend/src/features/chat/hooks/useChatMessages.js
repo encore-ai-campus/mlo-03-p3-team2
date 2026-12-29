@@ -4,7 +4,7 @@ import { connectChat } from '../api/chatSocket'
 
 const MAX_MESSAGES = 60
 
-export function useChatMessages(broadcastKey) {
+export function useChatMessages(broadcastKey, onNotice) {
   const chat = reactive({ messages: [], status: '', canSend: false })
   let connection
   let nextId = 0
@@ -15,6 +15,7 @@ export function useChatMessages(broadcastKey) {
       onStatus(status, canSend) {
         Object.assign(chat, { status, canSend })
       },
+      onNotice,
       onMessage({ login_id, body }) {
         chat.messages.push({ id: nextId++, login_id, body })
         if (chat.messages.length > MAX_MESSAGES) chat.messages.shift()

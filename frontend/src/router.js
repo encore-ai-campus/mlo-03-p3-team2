@@ -25,7 +25,8 @@ const router = createRouter({
   routes: isAdminSite ? [
     { path: '/', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
     { path: '/broadcasts/:routeKey', component: () => import('./pages/AdminBroadcastPage.vue'), props: true, meta: { requiresAdmin: true } },
-    { path: '/replays', component: () => import('./pages/AdminHomePage.vue'), meta: { requiresAdmin: true } },
+    { path: '/shorts', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '숏클립 관리 | Enshora' } },
+    { path: '/replays', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '다시보기 관리 | Enshora' } },
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
     { path: '/channels', component: () => import('./pages/AdminChannelsPage.vue'), meta: { requiresAdmin: true, title: '채널 관리 | Enshora' } },
     { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: 'Hadoop·Spark 상태 | Enshora' } },
@@ -50,6 +51,11 @@ const router = createRouter({
         { path: '', name: 'home', component: HomePage },
         { path: 'search', name: 'search', component: () => import('./pages/SearchPage.vue') },
         {
+          path: 'orders',
+          component: () => import('./pages/OrdersPage.vue'),
+          meta: { title: '주문 내역 | Enshora' },
+        },
+        {
           path: 'products/:id',
           name: 'product-detail',
           component: () => import('./pages/ProductDetailPage.vue'),
@@ -67,11 +73,6 @@ const router = createRouter({
       path: '/signup',
       component: () => import('./pages/SignupPage.vue'),
       meta: { title: '회원가입 | Enshora' },
-    },
-    {
-      path: '/studio',
-      component: () => import('./features/live/components/BroadcastStudio.vue'),
-      meta: { title: '스튜디오 | Enshora' },
     },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

@@ -37,16 +37,27 @@
 | [003-debezium-bootstrap](docs/changes/003-debezium-bootstrap/PLAN.md) | Kafka 4.4.0에서 Debezium 3.8.0.Final VM 설치 | R3 | 구현 및 배포 검증 완료 | 인프라 |
 | [003-kafka-topology](docs/changes/003-kafka-topology/PLAN.md) | 사전 MSA Kafka 9개 토픽·키·파티션·컨슈머 그룹 설계 및 생성 | R3 | 구현 및 검증 완료 | 조경호 |
 | [004-msa-video-service](docs/changes/004-msa-video-service/PLAN.md) | MSA 1차 선행 파일럿: Video API 선분리(`/api/video/*`) → `enshora_video` DB 분리·Eventual Consistency | R3 | Phase 1·2 구현·E2E 완료 | 조경호 |
-| [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | [Phase 2 DB·CDC 실서버 검증 완료 · 쓰기 인계 대기](docs/changes/005-msa-live-service/REVIEW.md) | 이세훈 |
+| [005-msa-live-service](docs/changes/005-msa-live-service/PLAN.md) | MSA 1차 선행: Live API 선분리(`/api/live/*`) → DB 후분리·Eventual Consistency | R3 | [운영 중 · 쓰기 전환 완료(010) · MediaMTX 연동 완료(011)](docs/changes/005-msa-live-service/REVIEW.md) | 이세훈 |
 | [006-msa-admin-service](docs/changes/006-msa-admin-service/PLAN.md) | MSA 1차 선행: Admin API 선분리(`/api/admin*`) → DB 후분리·Eventual Consistency | R3 | E1 구현 및 로컬 검증 완료 · HAProxy 연동 검증 대기 | 관리자 백엔드 |
 | [007-msa-user-service](docs/changes/007-msa-user-service/PLAN.md) | User API 정리 및 `enshora_user` 원본 DB 분리 | R3 | 구현 · 운영 전환 대기 | 전희정 |
 | [008-crawler-user-api](docs/changes/008-crawler-user-api/PLAN.md) | 크롤러 상품·이미지 저장은 User, 방송 연결은 Live API로 전환 | R3 | 구현 · 운영 전환 대기 | 전희정 |
 | [009-admin-kafka-realtime-dashboard](docs/changes/009-admin-kafka-realtime-dashboard/PLAN.md) | Admin Kafka 실시간 집계·중복 방지·5초 내 반영 | R3 | 코드·로컬 검증 완료 · 운영 검증 대기 | 관리자 백엔드·프론트엔드 |
-| [010-live-write-cutover](docs/changes/010-live-write-cutover/PLAN.md) | 방송·채팅·좋아요 쓰기를 Live로 전환 (005 AC-03) | R3 | 권한 검사·HAProxy 규칙 구현 · 운영 전환 대기 | 이세훈 |
+| [010-live-write-cutover](docs/changes/010-live-write-cutover/PLAN.md) | 방송·채팅·좋아요 쓰기를 Live로 전환 (005 AC-03) | R3 | [운영 전환 완료 · 스튜디오 세션 확인 완료(011) · Admin 집계 확인 대기](docs/changes/010-live-write-cutover/REVIEW.md) | 이세훈 |
 | [010-user-role-column](docs/changes/010-user-role-column/PLAN.md) | User DB의 `role` 컬럼 제거 및 인증 계약 유지 | R3 | 구현·운영 스키마 적용 완료 · 코드 배포 대기 | 전희정 |
 | [011-admin-db-boundary](docs/changes/011-admin-db-boundary/PLAN.md) | Admin 목록 조회를 `enshora_admin` Kafka 조회본으로 전환 | R3 | 코드·격리 DB 검증 완료 · 운영 스냅샷·배포 대기 | 관리자 백엔드·파이프라인 |
 | [012-admin-live-broadcast-create](docs/changes/012-admin-live-broadcast-create/PLAN.md) | 관리자 방송 생성 화면을 Live API에 연결 | R2 | 코드·로컬 검증 완료 · 실제 API 확인 대기 | 이자연 |
 | [015-admin-pipeline-analytics](docs/changes/015-admin-pipeline-analytics/PLAN.md) | Hadoop·Spark 상태와 머신러닝 통계 화면·API, 모니터링 항목과 리포트 CRUD | R3 | [로컬 검증 · 운영 연결 대기](docs/changes/015-admin-pipeline-analytics/REVIEW.md) | 관리자 백엔드·프론트엔드 |
 | [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 보존·정리, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·브랜치 API 1차 검증 완료 · 운영 API/화면 배포와 Jenkins 작업 대기 | 파이프라인·Live·관리자 백엔드 |
 | [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널(상점) 프론트·Admin API·User DB 소개글/배너 관리 | R3 | 코드 완료 · DB/실 API 확인 대기 | 이자연 · User 백엔드 계약 공유 |
+| [011-live-webrtc-lan](docs/changes/011-live-webrtc-lan/PLAN.md) | 내부망 라이브 송출(WHIP)·시청(WHEP) 연동 | R3 | [구현·운영 반영 완료 · 송출 제한 제외](docs/changes/011-live-webrtc-lan/REVIEW.md) | 이세훈 |
+| [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 반영 확인 중 | 이자연 |
+| [015-member-cart-orders](docs/changes/015-member-cart-orders/PLAN.md) | 회원 장바구니 주문 접수와 주문 내역 조회 | R3 | [구현 · 로컬 검증 완료](docs/changes/015-member-cart-orders/REVIEW.md) | 전희정 |
+| [017-admin-dashboard-v2-aggregate](docs/changes/017-admin-dashboard-v2-aggregate/PLAN.md) | Admin 상단 상품·주문 집계를 User v2 CDC로 전환하고 기존 v1 데이터 보존 | R3 | 구현·테스트 검증 완료 · 배포 대기 | 이자연 |
+| [018-jenkins-admin-duplicate-trigger](docs/changes/018-jenkins-admin-duplicate-trigger/PLAN.md) | 같은 main 커밋의 중복 Admin 배포 이벤트를 건너뛰어 HAProxy 슬롯이 불필요하게 왕복하지 않도록 함 | R3 | 구현·배포 검증 완료 | 이자연 |
+| [015-user-demo-data-cutover](docs/changes/015-user-demo-data-cutover/PLAN.md) | 사용자 화면 목업 전면 제거, MinIO/SMB 실미디어 및 MSA 기준 데모 데이터 전환 | R3 | [운영 배포 및 최종 검증 완료](docs/changes/015-user-demo-data-cutover/REVIEW.md) | 조경호 |
+| [015-admin-live-publisher](docs/changes/015-admin-live-publisher/PLAN.md) | 관리자 라이브 송출·다시보기 목록/상세·채팅 공지 UI·상품 영역 배치 | R3 | 프론트 구현 완료 · 채팅 공지 전송은 [021](docs/changes/021-admin-chat-notice/PLAN.md)에서 연동 | 이자연 |
+| [018-admin-shorts-replays](docs/changes/018-admin-shorts-replays/PLAN.md) | 관리자 사이트 숏클립·다시보기 목록 조회 및 영상 미리보기 연동 | R2 | [구현 · 로컬 검증 완료 · 배포 대기](docs/changes/018-admin-shorts-replays/REVIEW.md) | 조경호 |
+| [019-admin-live-product-layout](docs/changes/019-admin-live-product-layout/PLAN.md) | 다시보기 제외 관리자 라이브·상품 등록 화면 레이아웃 보완 | R2 | [프론트 테스트·빌드 통과 · 운영 화면 확인 대기](docs/changes/019-admin-live-product-layout/REVIEW.md) | 이자연 |
+| [020-admin-deploy-label-fallback](docs/changes/020-admin-deploy-label-fallback/PLAN.md) | 머지 후 추가된 배포 라벨을 Jenkins 태그로 기록하고 PR 라벨 안내 명확화 | R3 | [로컬 정적 확인 완료 · GitHub 이벤트/Jenkins 검증 대기](docs/changes/020-admin-deploy-label-fallback/REVIEW.md) | 이자연 |
+| [021-admin-chat-notice](docs/changes/021-admin-chat-notice/PLAN.md) | 관리자 공지 전송·내리기 API와 관리자 화면 실시간 채팅 수신 | R3 | [운영 배포 · 공지 전송·내리기 확인 완료](docs/changes/021-admin-chat-notice/REVIEW.md) | 이세훈 |
 | [관리자 상품 등록 API 연동](docs/changes/issue-119-admin-product-integration/PLAN.md) | 상품 설명 저장, 관리자 권한, 방송 연결 계약 협의 | R3 | 백엔드 요청 초안 | 관리자·상품·라이브 백엔드 및 프론트 |

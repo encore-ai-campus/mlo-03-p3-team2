@@ -1,16 +1,14 @@
 <script setup>
 import { useTemplateRef, watch } from 'vue'
-import { useStudioStream } from '../hooks/useStudioStream'
+import { useLiveStream } from '../hooks/useLiveStream'
 
 const props = defineProps({
-  broadcastKey: { type: [String, Number], required: true },
+  routeKey: { type: String, required: true },
   isPreview: Boolean,
 })
 const emit = defineEmits(['change'])
 const video = useTemplateRef('video')
-const { stream, viewer, handlePlaying, toggleAudio } = useStudioStream(
-  props.broadcastKey, video, props,
-)
+const { viewer, handlePlaying, toggleAudio } = useLiveStream(props.routeKey, video, props)
 
 watch(viewer, () => emit('change', { ...viewer }), { immediate: true })
 defineExpose({ toggleAudio })
@@ -21,7 +19,6 @@ defineExpose({ toggleAudio })
     v-show="viewer.isLive"
     ref="video"
     class="stage__stream"
-    :srcObject="stream"
     :muted="viewer.isMuted"
     playsinline
     @playing="handlePlaying"

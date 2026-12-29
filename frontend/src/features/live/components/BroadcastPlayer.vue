@@ -8,9 +8,8 @@ import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
-import { broadcasts, channelOf, loadMoreTempShorts } from '../data/broadcastCatalog'
+import { broadcasts, channelOf, catalogState, loadMoreClips } from '../data/broadcastCatalog'
 import { playerSound } from '../data/playerSound'
-import { useDemoProgress } from '../hooks/useDemoProgress'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
 import { useShop } from '../hooks/useShop'
@@ -35,7 +34,7 @@ const CHAT_PLACEHOLDERS = {
   clip: '숏클립에서는 채팅을 할 수 없어요',
 }
 
-// 방송이 바뀌면 부모가 key로 새로 만들므로 item은 이 컴포넌트가 살아 있는 동안 바뀌지 않는다.
+// 방송이 바뀌면 부모가 key로 새로 만들므로 이 컴포넌트가 살아 있는 동안 다른 방송으로 바뀌지 않는다.
 const props = defineProps({ item: { type: Object, required: true } })
 const { item } = props
 const { type } = item
@@ -46,57 +45,54 @@ const { showToast } = useToast()
 const { isCartOpen } = useShop()
 const channel = computed(() => channelOf(item))
 const mainProduct = computed(() => item.products[0])
-const siblings = broadcasts[type]
-const index = siblings.findIndex(({ id }) => id === item.id)
+const siblings = computed(() => broadcasts[type])
+const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
 
-const close = () => router.push('/')
+const close = () => {
+  const back = window.history.state?.back
+  if (typeof back === 'string' && !back.startsWith('/live/')) router.back()
+  else router.push(`/#${type}`)
+}
 
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
 
 function go(delta) {
-  const next = siblings[index + delta]
-  if (next) router.push(`/live/${next.routeId}`)
+  const next = siblings.value[index.value + delta]
+  if (next) router.replace(`/live/${next.routeId}`)
   else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
-// 채팅과 스튜디오 영상은 라이브 방송에서만 연결한다.
-const { chat, sendMessage } = isLive ? useChatMessages(item.routeId) : {}
+// 채팅은 라이브 방송에서만 연결한다.
+const { chat, sendMessage } = isLive
+  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
+  : {}
 const stream = useTemplateRef('stream')
-const viewer = ref({ status: '방송 연결 중', isLive: false, isMuted: playerSound.isMuted })
+const isOnAir = item.isStudio || item.isLoop
+const viewer = ref({
+  status: isOnAir ? '방송 연결 중' : item.isEnded ? '방송 종료' : '방송 대기 중',
+  isLive: false,
+  isMuted: playerSound.isMuted,
+})
 
 let isAdvancingClip = false
 async function advanceClip() {
-  if (isAdvancingClip) return true
+  if (isAdvancingClip) return
   isAdvancingClip = true
-  if (index < siblings.length - 1) {
-    go(1)
-    return true
-  }
-  const added = await loadMoreTempShorts(10)
-  if (!isUnmounted) {
-    if (added.length) router.push(`/live/${added[0].routeId}`)
-    else if (siblings[0]) router.push(`/live/${siblings[0].routeId}`)
-  }
-  return true
+  if (index.value >= siblings.value.length - 1) await loadMoreClips()
+  isAdvancingClip = false
+  if (isUnmounted) return
+  if (catalogState.clip.error) return showToast(catalogState.clip.error)
+  const next = siblings.value[index.value + 1] || siblings.value[0]
+  if (next && next.routeId !== item.routeId) router.replace(`/live/${next.routeId}`)
+  else showToast('마지막 숏클립이에요')
 }
 
 const media = useTemplateRef('media')
-const { replay, listeners, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
+const { replay, listeners, seek, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
   onEnded: advanceClip,
 })
-const hasDemoProgress = computed(() => (type === 'clip' || type === 'replay') && !replay.isAvailable)
-const demo = useDemoProgress(item, {
-  isEnabled: () => hasDemoProgress.value,
-  onClipEnd: advanceClip,
-})
-const progress = computed(() => (
-  hasDemoProgress.value
-    ? { position: demo.position.value, duration: item.sec }
-    : { position: replay.position, duration: replay.duration }
-))
-const seek = (position) => (hasDemoProgress.value ? demo.seek(position) : replayVideo.seek(position))
 
 const badge = computed(() => (
   isLive
@@ -130,9 +126,8 @@ function togglePlayback() {
 }
 
 const notice = computed(() => {
-  if (replay.hasError) return { label: '안내', text: '다시보기 영상을 불러오지 못했어요.' }
-  const hasNotice = item.notice && isLive
-  return hasNotice ? { label: '공지', text: item.notice } : null
+  if (replay.hasError) return { label: '안내', text: '영상을 불러오지 못했어요.' }
+  return item.notice ? { label: '공지', text: item.notice } : null
 })
 
 const { likes, hearts, like: addLike, removeHeart } = useLikes(item)
@@ -218,7 +213,7 @@ useEventListener(() => document, 'keydown', (event) => {
 
     <div class="player__layout">
       <div class="player__nav">
-        <button type="button" aria-label="이전 방송" :disabled="index === 0" @click="go(-1)">
+        <button type="button" aria-label="이전 방송" :disabled="index <= 0" @click="go(-1)">
           <AppIcon name="chevU" boxed />
         </button>
         <button
@@ -257,9 +252,9 @@ useEventListener(() => document, 'keydown', (event) => {
             @change="viewer = $event"
           />
           <LiveStream
-            v-else-if="isLive"
+            v-else-if="item.isStudio"
             ref="stream"
-            :broadcast-key="item.routeId"
+            :route-key="item.routeId"
             @change="viewer = $event"
           />
         </div>
@@ -277,15 +272,16 @@ useEventListener(() => document, 'keydown', (event) => {
             <span :class="badge.style">{{ badge.label }}</span>
             <span v-if="type === 'replay'" class="stage__meta">
               조회 {{ formatCompact(item.views) }} · {{ item.aired }} 방송 ·
-              {{ formatDuration(progress.position) }} / {{ formatDuration(progress.duration) }}
+              {{ formatDuration(replay.position) }} / {{ formatDuration(replay.duration) }}
             </span>
             <span v-else-if="type === 'clip'" class="stage__meta">
               <AppIcon name="play" />재생 {{ formatCompact(item.views) }}
             </span>
           </div>
           <StageProgress
-            v-if="type === 'replay' || type === 'clip'"
-            v-bind="progress"
+            v-if="replay.isAvailable && replay.duration > 0"
+            :position="replay.position"
+            :duration="replay.duration"
             @seek="seek"
           />
           <h2 class="stage__title">{{ item.title }}</h2>

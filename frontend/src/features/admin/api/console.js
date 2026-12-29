@@ -34,20 +34,22 @@ export async function createBroadcast(broadcast, accessToken, signal) {
 }
 
 export async function fetchBroadcastOptions(signal) {
-  const [channels, categories] = await Promise.all([
-    requestJson('/channels', { signal }),
-    requestJson('/categories', { signal }),
-  ])
-  if (!channels.ok || !Array.isArray(channels.data) || !categories.ok || !Array.isArray(categories.data)) {
+  const { ok, data } = await requestJson('/live/broadcasts/options', { signal })
+  if (!ok || !Array.isArray(data?.channels) || !Array.isArray(data?.categories)) {
     throw new Error('채널과 카테고리를 불러오지 못했어요.')
   }
-  return { channels: channels.data, categories: categories.data }
+  return data
 }
 
-export async function fetchProductChannels(signal) {
-  const { ok, data } = await requestJson('/channels', { signal })
-  if (!ok || !Array.isArray(data)) throw new Error('상품 등록 채널을 불러오지 못했어요.')
-  return data
+export async function fetchAdminVideos(kind, { afterId = 0, limit = 50, q = '' } = {}, signal) {
+  const path = kind === 'clip' ? '/video/clips' : '/video/replays'
+  const params = new URLSearchParams({ limit })
+  if (afterId > 0) params.set('after_id', afterId)
+  if (q.trim()) params.set('q', q.trim())
+  const { ok, data } = await requestJson(`${path}?${params}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data?.items)) throw new Error('영상 목록을 불러오지 못했어요.')
+  return { items: data.items, next_after_id: data.next_after_id ?? null }
 }
 
 export async function fetchBroadcastList(type, signal) {
@@ -70,4 +72,15 @@ export async function fetchRecentChat(routeKey, signal) {
     .catch(() => ({ ok: false }))
   if (!ok || !Array.isArray(data)) throw new Error('최근 채팅을 불러오지 못했어요.')
   return data
+}
+
+// body가 null이면 공지를 내린다.
+export async function saveNotice(routeKey, body, accessToken) {
+  const { ok, status } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/notice`, {
+    method: body === null ? 'DELETE' : 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: body === null ? undefined : JSON.stringify({ body }),
+  }).catch(() => ({ ok: false }))
+  if (status === 401) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+  if (!ok) throw new Error('공지를 반영하지 못했어요. 잠시 후 다시 시도해 주세요.')
 }

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact } from '../../../shared/format'
@@ -62,20 +62,23 @@ const cardLayouts = computed(() => items.value.map((_, cardIndex) => {
 }))
 
 function observeCard() {
-  const [firstCard] = cards.value
   observer?.disconnect()
+  const firstCard = cards.value?.[0]
+  if (!firstCard) return
   observer = new ResizeObserver(() => {
     cardWidth.value = firstCard.offsetWidth || DEFAULT_CARD_WIDTH
   })
   observer.observe(firstCard)
 }
 
-onMounted(() => {
-  observeCard()
+watch(hero, (element) => {
+  screenObserver?.disconnect()
+  if (!element) return
   screenObserver = new IntersectionObserver(([entry]) => {
     isOnScreen.value = entry.isIntersecting
   })
-  screenObserver.observe(hero.value)
+  screenObserver.observe(element)
+  observeCard()
 })
 // 새 라이브가 켜지면 첫 카드로 보여 주고, 그 외에는 보고 있던 카드를 유지한다.
 watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
@@ -86,13 +89,13 @@ watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
 }, { flush: 'sync' })
 watch(items, observeCard, { flush: 'post' })
 onUnmounted(() => {
-  observer.disconnect()
-  screenObserver.disconnect()
+  observer?.disconnect()
+  screenObserver?.disconnect()
 })
 </script>
 
 <template>
-  <section ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
+  <section v-if="current" ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
     <div class="hero__bg" />
     <div class="hero__inner container">
       <div class="hero__copy">

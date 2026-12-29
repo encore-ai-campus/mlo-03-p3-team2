@@ -2,6 +2,7 @@
 import { onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
+import { useShop } from '../features/live/hooks/useShop'
 import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
 import AppIcon from '../shared/components/AppIcon.vue'
@@ -17,6 +18,7 @@ const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 
 const route = useRoute()
 const { user, logout } = useSession()
+const { openMemberCart } = useShop()
 const header = useTemplateRef('header')
 const activeId = ref(null)
 const isScrolled = ref(false)
@@ -69,11 +71,17 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
         >
           <AppIcon name="search" boxed />
         </button>
-        <button v-if="user" class="btn-login" type="button" @click="logout">
-          {{ user.login_id }}
-        </button>
-        <RouterLink v-else class="btn-login" to="/login">로그인</RouterLink>
-        <RouterLink class="btn-login" to="/signup">회원가입</RouterLink>
+        <template v-if="user">
+          <button type="button" class="icon-btn" aria-label="장바구니" @click="openMemberCart">
+            <AppIcon name="bag" boxed />
+          </button>
+          <RouterLink class="btn-login" to="/orders">주문 내역</RouterLink>
+          <button class="btn-login" type="button" @click="logout">{{ user.login_id }}</button>
+        </template>
+        <template v-else>
+          <RouterLink class="btn-login" to="/login">로그인</RouterLink>
+          <RouterLink class="btn-login" to="/signup">회원가입</RouterLink>
+        </template>
       </div>
     </div>
   </header>

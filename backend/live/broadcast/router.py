@@ -11,6 +11,7 @@ from .schemas import (
     BroadcastCreate,
     BroadcastDetail,
     BroadcastList,
+    BroadcastOptions,
     BroadcastType,
     Likes,
     SearchPage,
@@ -48,6 +49,11 @@ def create(payload: BroadcastCreate, conn: Conn) -> dict:
 @router.get("/search", response_model=SearchPage)
 def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> dict:
     return repository.search(conn, q, after_id, limit)
+
+
+@router.get("/options", response_model=BroadcastOptions)
+def options(conn: Conn) -> dict:
+    return repository.options(conn)
 
 
 @router.get("/{route_key}", response_model=BroadcastDetail)

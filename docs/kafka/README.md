@@ -23,7 +23,7 @@
 ## 2. 왜 지금 토픽을 먼저 나누나요? (단일 DB → 4개 DB 무중단 호환)
 
 토픽 이름에 물리 DB명을 넣지 않고 **논리 도메인 이름(`enshora.<domain>.<entity>.vN`)**을 씁니다.
-같은 엔티티의 v1·v2는 호환 소비자가 남아 있을 때 함께 둘 수 있습니다. DB 분리만으로 토픽 버전을 올리지는 않으며, 현재 User MSA source는 v2를 발행하고 기존 Admin·Live 소비 경로는 필요한 v1을 유지합니다.
+같은 엔티티의 v1·v2는 호환 소비자가 남아 있을 때 함께 둘 수 있습니다. DB 분리만으로 토픽 버전을 올리지는 않으며, 현재 User MSA source는 v2를 발행합니다. Admin은 상품·주문·주문품목 v2를 읽고, 기존 Live·검색 소비 경로는 필요한 v1을 유지합니다.
 
 ```text
 [기존 User source]  enshora.products       ─▶ Debezium (+ SMT) ─▶ product/order v1 ─▶ 기존 소비자
@@ -43,18 +43,18 @@
 
 | 토픽명 | 소유 서비스 | 메시지 키 | 파티션 | 정리 정책 / 보관 | 구독 컨슈머 그룹 |
 | --- | :---: | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E`, `A`, `L` |
-| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E` |
+| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E`, `L` |
+| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A` |
 | `enshora.live.broadcast.v1` | `live` | `broadcast_id` | 2 | `compact` (최신 유지) | `E`, `S`, `A`, `U`, `V` |
 | `enshora.live.studio-session.v1` | `live` | `session_id` | 1 | `compact` (최신 유지) | `S` |
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U` |
 | `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `C`, `A` |
 | `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A` |
 | `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | — |
-| `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | `A` |
-| `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | `A` |
-| `enshora.commerce.order.v2` | `user` | `order_id` | 2 | `delete` (7일) | `S` |
-| `enshora.commerce.order-item.v2` | `user` | `order_id` | 1 | `delete` (7일) | `S` |
+| `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | — |
+| `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | — |
+| `enshora.commerce.order.v2` | `user` | `order_id` | 2 | `delete` (7일) | `S`, `A` |
+| `enshora.commerce.order-item.v2` | `user` | `order_id` | 1 | `delete` (7일) | `S`, `A` |
 | `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S`, `U` |
 
 ### 파티션 수를 3 / 2 / 1로 나눈 이유
@@ -72,7 +72,7 @@
 | `E` | `enshora-es-search-v1` · `enshora-products-es-sink` · `enshora-user-products-es-sink-v2` | Elasticsearch 상품·방송·영상 검색 색인 |
 | `S` | `enshora-spark-bronze-raw-v1` | Spark 일반 CDC Bronze → keyed Silver snapshot |
 | `C` | `enshora-spark-bronze-chat-v1` | Spark 채팅 Bronze (방송별 파티션·독립 checkpoint) |
-| `A` | `enshora-admin-realtime-v1` | 관리자 실시간 대시보드 통계 (5초 이내) |
+| `A` | `enshora-admin-realtime-v1-metrics-v2` · `enshora-admin-realtime-v1-lists-v2` | 관리자 실시간 대시보드 통계 (5초 이내) |
 | `U` | `enshora-user-broadcast-catalog-v1` | `user` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
 | `L` | `enshora-live-product-catalog-v1` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |
 | `V` | `enshora-video-broadcast-catalog-v1` | `video` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |

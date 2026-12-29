@@ -74,9 +74,7 @@ def create_channel(
     authorization: Annotated[str, Header()],
     client: UserApi,
 ) -> Any:
-    return request_user(
-        client, "POST", "channels", authorization, payload.model_dump()
-    )
+    return request_user(client, "POST", "channels", authorization, payload.model_dump())
 
 
 @router.patch("/{channel_id}", response_model=Channel)

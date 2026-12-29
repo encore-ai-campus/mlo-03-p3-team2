@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 역할: Enshora Kafka 논리 도메인 토픽 13개(총 24파티션, RF=1) 멱등 생성
+# 인자 없이 실행하면 v1 토픽 10개를, user-v2를 지정하면 User v2 토픽 3개를 생성
 # 실행 위치: kafka-01 VM (192.168.0.180) 또는 kafka-topics.sh가 설치된 호스트
 # 선택 환경변수:
 #   BOOTSTRAP_SERVERS (기본: 192.168.0.180:9092)
@@ -46,9 +46,22 @@ create_delete_topic() {
         --config "retention.ms=${retention_ms}"
 }
 
+case "${1:-}" in
+    user-v2)
+        create_compact_topic "enshora.catalog.product.v2" 2
+        create_delete_topic "enshora.commerce.order.v2" 2 604800000
+        create_delete_topic "enshora.commerce.order-item.v2" 1 604800000
+        exit 0
+        ;;
+    '') ;;
+    *)
+        echo "사용법: $0 [user-v2]" >&2
+        exit 2
+        ;;
+esac
+
 # 1. 상태 동기화(compact) 토픽 — 최신 상태 유지, tombstone 7일 보관
 create_compact_topic "enshora.catalog.product.v1" 2
-create_compact_topic "enshora.catalog.product.v2" 2
 create_compact_topic "enshora.live.broadcast.v1"  2
 create_compact_topic "enshora.live.studio-session.v1" 1
 create_compact_topic "enshora.video.asset.v1"     2
@@ -60,8 +73,6 @@ create_delete_topic "enshora.live.like.v1"              3 172800000  # 48시간
 create_delete_topic "enshora.live.viewer.v1"            2 86400000   # 24시간
 create_delete_topic "enshora.commerce.order.v1"         2 604800000  # 7일
 create_delete_topic "enshora.commerce.order-item.v1"    1 604800000  # 7일
-create_delete_topic "enshora.commerce.order.v2"         2 604800000  # 7일
-create_delete_topic "enshora.commerce.order-item.v2"    1 604800000  # 7일
 
 echo ""
 echo "=== 생성 완료 토픽 상태 (${BOOTSTRAP_SERVERS}) ==="

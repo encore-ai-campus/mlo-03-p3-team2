@@ -1,0 +1,18 @@
+[Unit]
+Description=Enshora Live recording uploader
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+# 녹화 파일을 읽고 지울 수 있도록 MediaMTX와 같은 계정으로 실행한다.
+User=mediamtx
+WorkingDirectory=/srv/fastapi-live/current
+EnvironmentFile=/etc/enshora-live-recorder.env
+ExecStart=/srv/fastapi-live/current/.venv/bin/python -m live.recording.uploader
+# 영상 합치기가 송출·시청을 방해하지 않게 한다.
+Nice=19
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

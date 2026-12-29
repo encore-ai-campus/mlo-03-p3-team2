@@ -18,11 +18,19 @@ class RealtimeEvent:
 
 TOPIC_HANDLERS = {
     "enshora.catalog.product.v1": "product",
+    "enshora.catalog.product.v2": "product_v2",
     "enshora.live.broadcast.v1": "broadcast",
     "enshora.live.chat.v1": "chat",
     "enshora.live.like.v1": "like",
     "enshora.commerce.order.v1": "order",
+    "enshora.commerce.order.v2": "order_v2",
     "enshora.commerce.order-item.v1": "order_item",
+    "enshora.commerce.order-item.v2": "order_item_v2",
+}
+USER_V2_SOURCES = {
+    "product_v2": "products",
+    "order_v2": "orders",
+    "order_item_v2": "order_items",
 }
 
 
@@ -34,8 +42,22 @@ def apply_event(conn: Connection, event: RealtimeEvent) -> bool:
     if event.value is not None:
         payload = event.value
         handler = TOPIC_HANDLERS.get(event.topic)
+        expected_table = USER_V2_SOURCES.get(handler)
+        if expected_table is not None:
+            source = payload.get("source")
+            if (
+                not isinstance(source, dict)
+                or source.get("db") != "enshora_user"
+                or source.get("table") != expected_table
+            ):
+                raise ValueError(
+                    f"Unexpected CDC source for {event.topic}: "
+                    f"expected enshora_user.{expected_table}"
+                )
         if handler == "product":
             _apply_product(conn, payload)
+        elif handler == "product_v2":
+            _apply_product_v2(conn, payload)
         elif handler == "broadcast":
             _apply_broadcast(conn, payload)
         elif handler == "chat":
@@ -44,8 +66,14 @@ def apply_event(conn: Connection, event: RealtimeEvent) -> bool:
             _apply_like(conn, payload)
         elif handler == "order":
             _apply_order(conn, payload)
+        elif handler == "order_v2":
+            _apply_order(
+                conn, payload, table="admin_realtime_orders_v2", update_metrics=False
+            )
         elif handler == "order_item":
             _apply_order_item(conn, payload)
+        elif handler == "order_item_v2":
+            _apply_order_item(conn, payload, table="admin_realtime_order_items_v2")
 
     lag = _event_lag(event.event_time_ms)
     timestamp = (
@@ -120,7 +148,42 @@ def is_initialized(conn: Connection) -> bool:
     return row is not None and row[0] is not None
 
 
+def is_v2_ready(conn: Connection) -> bool:
+    row = conn.execute(
+        text("SELECT ready_at FROM admin_realtime_v2_ready WHERE id = 1")
+    ).first()
+    return row is not None and row[0] is not None
+
+
 def dashboard(conn: Connection) -> dict[str, int | None]:
+    if is_v2_ready(conn):
+        row = (
+            conn.execute(
+                text(
+                    "SELECT (SELECT COUNT(*) FROM admin_realtime_products_v2 "
+                    "WHERE is_deleted = 0) AS product_count, "
+                    "m.broadcast_count, m.chat_count, m.like_count, "
+                    "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "
+                    "WHERE is_deleted = 0) AS order_count, "
+                    "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "
+                    "WHERE is_deleted = 0 AND status = 'paid') AS paid_order_count, "
+                    "(SELECT COALESCE(SUM(total_amount), 0) "
+                    "FROM admin_realtime_orders_v2 "
+                    "WHERE is_deleted = 0 AND status = 'paid') AS paid_order_amount, "
+                    "m.last_event_lag_ms FROM admin_realtime_metrics m WHERE m.id = 1"
+                )
+            )
+            .mappings()
+            .first()
+        )
+        if row is None:
+            raise AppError(
+                503,
+                "REALTIME_PROJECTION_NOT_READY",
+                "관리자 대시보드 집계 준비 중입니다.",
+            )
+        return dict(row)
+
     row = (
         conn.execute(
             text(
@@ -148,6 +211,17 @@ def _apply_product(conn: Connection, payload: dict[str, Any]) -> None:
         table="admin_realtime_products",
         id_column="product_id",
         metric="product_count",
+        entity_id_column="id",
+    )
+
+
+def _apply_product_v2(conn: Connection, payload: dict[str, Any]) -> None:
+    _apply_counted_entity(
+        conn,
+        payload,
+        table="admin_realtime_products_v2",
+        id_column="product_id",
+        metric=None,
         entity_id_column="id",
     )
 
@@ -227,7 +301,7 @@ def _apply_counted_entity(
     *,
     table: str,
     id_column: str,
-    metric: str,
+    metric: str | None,
     entity_id_column: str,
 ) -> None:
     op = payload.get("op")
@@ -249,7 +323,8 @@ def _apply_counted_entity(
                 f"UPDATE {table} SET is_deleted = 1 WHERE {id_column} = :entity_id",
                 {"entity_id": entity_id},
             )
-            _adjust_metrics(conn, **{metric: -1})
+            if metric is not None:
+                _adjust_metrics(conn, **{metric: -1})
         return
 
     updated_at = row.get("updated_at")
@@ -272,7 +347,8 @@ def _apply_counted_entity(
             ),
             {"entity_id": entity_id, "updated_at": updated_at},
         )
-    _adjust_metrics(conn, **{metric: delta})
+    if metric is not None:
+        _adjust_metrics(conn, **{metric: delta})
 
 
 def _apply_chat(conn: Connection, payload: dict[str, Any]) -> None:
@@ -384,7 +460,13 @@ def _apply_like(conn: Connection, payload: dict[str, Any]) -> None:
     _adjust_metrics(conn, like_count=tap_count - old_count)
 
 
-def _apply_order(conn: Connection, payload: dict[str, Any]) -> None:
+def _apply_order(
+    conn: Connection,
+    payload: dict[str, Any],
+    *,
+    table: str = "admin_realtime_orders",
+    update_metrics: bool = True,
+) -> None:
     op = payload.get("op")
     row = payload.get("before") if op == "d" else payload.get("after")
     if not isinstance(row, dict) or row.get("id") is None:
@@ -392,7 +474,7 @@ def _apply_order(conn: Connection, payload: dict[str, Any]) -> None:
     order_id = row["id"]
     existing = _select(
         conn,
-        "admin_realtime_orders",
+        table,
         "order_id = :order_id",
         {"order_id": order_id},
     )
@@ -404,10 +486,11 @@ def _apply_order(conn: Connection, payload: dict[str, Any]) -> None:
         ):
             _write_state(
                 conn,
-                "UPDATE admin_realtime_orders SET is_deleted = 1 WHERE order_id = :order_id",
+                f"UPDATE {table} SET is_deleted = 1 WHERE order_id = :order_id",
                 {"order_id": order_id},
             )
-            _adjust_order_metrics(conn, existing, None)
+            if update_metrics:
+                _adjust_order_metrics(conn, existing, None)
         return
 
     updated_at = row.get("updated_at")
@@ -423,7 +506,7 @@ def _apply_order(conn: Connection, payload: dict[str, Any]) -> None:
     if existing:
         _write_state(
             conn,
-            "UPDATE admin_realtime_orders SET status = :status, "
+            f"UPDATE {table} SET status = :status, "
             "total_amount = :total_amount, is_deleted = 0, updated_at = :updated_at "
             "WHERE order_id = :order_id",
             new_state,
@@ -431,16 +514,22 @@ def _apply_order(conn: Connection, payload: dict[str, Any]) -> None:
     else:
         conn.execute(
             text(
-                "INSERT INTO admin_realtime_orders "
+                f"INSERT INTO {table} "
                 "(order_id, status, total_amount, is_deleted, updated_at) "
                 "VALUES (:order_id, :status, :total_amount, 0, :updated_at)"
             ),
             new_state,
         )
-    _adjust_order_metrics(conn, existing, new_state)
+    if update_metrics:
+        _adjust_order_metrics(conn, existing, new_state)
 
 
-def _apply_order_item(conn: Connection, payload: dict[str, Any]) -> None:
+def _apply_order_item(
+    conn: Connection,
+    payload: dict[str, Any],
+    *,
+    table: str = "admin_realtime_order_items",
+) -> None:
     op = payload.get("op")
     row = payload.get("before") if op == "d" else payload.get("after")
     if not isinstance(row, dict) or row.get("id") is None:
@@ -448,7 +537,7 @@ def _apply_order_item(conn: Connection, payload: dict[str, Any]) -> None:
     item_id = row["id"]
     existing = _select(
         conn,
-        "admin_realtime_order_items",
+        table,
         "item_id = :item_id",
         {"item_id": item_id},
     )
@@ -460,7 +549,7 @@ def _apply_order_item(conn: Connection, payload: dict[str, Any]) -> None:
         ):
             _write_state(
                 conn,
-                "UPDATE admin_realtime_order_items SET is_deleted = 1 WHERE item_id = :item_id",
+                f"UPDATE {table} SET is_deleted = 1 WHERE item_id = :item_id",
                 {"item_id": item_id},
             )
         return
@@ -479,7 +568,7 @@ def _apply_order_item(conn: Connection, payload: dict[str, Any]) -> None:
     if existing:
         _write_state(
             conn,
-            "UPDATE admin_realtime_order_items SET order_id = :order_id, "
+            f"UPDATE {table} SET order_id = :order_id, "
             "source_broadcast_id = :source_broadcast_id, "
             "list_price_snapshot = :list_price_snapshot, "
             "discount_rate_snapshot = :discount_rate_snapshot, quantity = :quantity, "
@@ -489,7 +578,7 @@ def _apply_order_item(conn: Connection, payload: dict[str, Any]) -> None:
     else:
         conn.execute(
             text(
-                "INSERT INTO admin_realtime_order_items "
+                f"INSERT INTO {table} "
                 "(item_id, order_id, source_broadcast_id, list_price_snapshot, "
                 "discount_rate_snapshot, quantity, is_deleted, updated_at) "
                 "VALUES (:item_id, :order_id, :source_broadcast_id, :list_price_snapshot, "

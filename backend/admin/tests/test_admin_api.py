@@ -13,8 +13,21 @@ from admin.application import create_app
 from admin.config import Settings
 from admin.db import Database
 from admin.realtime.bootstrap import initialize_projection
+from admin.realtime.lists import TOPICS as LIST_TOPICS
+from admin.realtime.prepare_lists import (
+    ensure_order_history_available,
+    lagging_partitions,
+)
+from admin.realtime.prepare_realtime_v2 import (
+    ensure_order_history_available as ensure_v2_order_history_available,
+)
+from admin.realtime.prepare_realtime_v2 import (
+    lagging_partitions as aggregate_lagging_partitions,
+)
+from admin.realtime.prepare_realtime_v2 import mark_ready as mark_aggregate_v2_ready
 from admin.realtime.repository import RealtimeEvent, apply_event
-from admin.realtime.worker import process_message
+from admin.realtime.worker import TOPICS as AGGREGATE_TOPICS
+from admin.realtime.worker import consumer_group_id, process_message
 
 BACKEND = Path(__file__).resolve().parents[2]
 SIGNING_KEY = "admin-test-signing-key-" * 2
@@ -57,6 +70,7 @@ def seed_database(database: Database) -> None:
             "002_admin_realtime.sql",
             "003_admin_lists.sql",
             "004_admin_analytics.sql",
+            "005_admin_realtime_v2.sql",
         )
     )
     with database.connect() as conn:
@@ -111,7 +125,7 @@ def client(tmp_path: Path) -> Iterator[TestClient]:
         process_message(
             app.state.database,
             list_message(
-                "enshora.catalog.product.v1",
+                "enshora.catalog.product.v2",
                 row_id,
                 "enshora_user",
                 "products",
@@ -450,6 +464,200 @@ def test_realtime_paid_order_status_is_applied_once(client: TestClient) -> None:
     assert after_cancel["paid_order_amount"] == initial["paid_order_amount"]
 
 
+def test_dashboard_switches_to_user_v2_without_mixing_legacy_ids(
+    client: TestClient,
+) -> None:
+    legacy_product = {
+        "op": "c",
+        "before": None,
+        "after": {"id": 1, "updated_at": "2026-12-28T10:00:00"},
+    }
+    legacy_order = {
+        "op": "c",
+        "before": None,
+        "after": {
+            "id": 1,
+            "status": "paid",
+            "total_amount": 900,
+            "updated_at": "2026-12-28T10:00:00",
+        },
+    }
+    assert apply_realtime(client, "enshora.catalog.product.v1", 1, legacy_product)
+    assert apply_realtime(client, "enshora.commerce.order.v1", 1, legacy_order)
+
+    product = {
+        "source": {"db": "enshora_user", "table": "products"},
+        "op": "c",
+        "before": None,
+        "after": {"id": 1, "updated_at": 1_000_000},
+    }
+    pending = {
+        "source": {"db": "enshora_user", "table": "orders"},
+        "op": "c",
+        "before": None,
+        "after": {
+            "id": 1,
+            "status": "pending",
+            "total_amount": 1200,
+            "updated_at": 1_000_000,
+        },
+    }
+    database = client.app.state.database
+    process_message(
+        database, FakeKafkaMessage("enshora.catalog.product.v2", 0, 1, product)
+    )
+    process_message(
+        database, FakeKafkaMessage("enshora.commerce.order.v2", 0, 1, pending)
+    )
+
+    signup(client)
+    headers = login(client)
+    before_ready = client.get("/api/admin/dashboard", headers=headers).json()
+    assert before_ready["product_count"] == 1
+    assert before_ready["order_count"] == 1
+    assert before_ready["paid_order_amount"] == 900
+
+    mark_aggregate_v2_ready(database)
+    mark_aggregate_v2_ready(database)
+    after_ready = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_ready["product_count"] == 1
+    assert after_ready["order_count"] == 1
+    assert after_ready["paid_order_count"] == 0
+    assert after_ready["paid_order_amount"] == 0
+
+    updated_product = {
+        "source": {"db": "enshora_user", "table": "products"},
+        "op": "u",
+        "before": product["after"],
+        "after": product["after"] | {"updated_at": 2_000_000},
+    }
+    process_message(
+        database, FakeKafkaMessage("enshora.catalog.product.v2", 0, 2, updated_product)
+    )
+    assert (
+        client.get("/api/admin/dashboard", headers=headers).json()["product_count"] == 1
+    )
+
+    paid = {
+        "source": {"db": "enshora_user", "table": "orders"},
+        "op": "u",
+        "before": pending["after"],
+        "after": pending["after"]
+        | {"status": "paid", "total_amount": 1300, "updated_at": 2_000_000},
+    }
+    process_message(database, FakeKafkaMessage("enshora.commerce.order.v2", 0, 2, paid))
+    assert not apply_realtime(client, "enshora.commerce.order.v2", 2, paid)
+    after_paid = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_paid["order_count"] == 1
+    assert after_paid["paid_order_count"] == 1
+    assert after_paid["paid_order_amount"] == 1300
+
+    deleted_product = {
+        "source": {"db": "enshora_user", "table": "products"},
+        "op": "d",
+        "before": updated_product["after"] | {"updated_at": 3_000_000},
+        "after": None,
+    }
+    deleted_order = {
+        "source": {"db": "enshora_user", "table": "orders"},
+        "op": "d",
+        "before": paid["after"] | {"updated_at": 3_000_000},
+        "after": None,
+    }
+    process_message(
+        database, FakeKafkaMessage("enshora.catalog.product.v2", 0, 3, deleted_product)
+    )
+    process_message(
+        database, FakeKafkaMessage("enshora.commerce.order.v2", 0, 3, deleted_order)
+    )
+    after_delete = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_delete["product_count"] == 0
+    assert after_delete["order_count"] == 0
+    assert after_delete["paid_order_count"] == 0
+    assert after_delete["paid_order_amount"] == 0
+
+
+def test_aggregate_worker_uses_user_v2_and_keeps_live_v1_topics() -> None:
+    assert set(AGGREGATE_TOPICS) == {
+        "enshora.catalog.product.v2",
+        "enshora.live.broadcast.v1",
+        "enshora.live.chat.v1",
+        "enshora.live.like.v1",
+        "enshora.commerce.order.v2",
+        "enshora.commerce.order-item.v2",
+    }
+    settings = Settings(_env_file=None)
+    assert consumer_group_id(settings, lists=False) == (
+        "enshora-admin-realtime-v1-metrics-v2"
+    )
+    assert consumer_group_id(settings, lists=True) == (
+        "enshora-admin-realtime-v1-lists-v2"
+    )
+
+
+def test_v2_order_items_use_a_separate_projection_table(client: TestClient) -> None:
+    item = {
+        "op": "c",
+        "before": None,
+        "after": {
+            "id": 5,
+            "order_id": 1,
+            "source_broadcast_id": None,
+            "list_price_snapshot": 1200,
+            "discount_rate_snapshot": 0,
+            "quantity": 1,
+            "updated_at": 1_000_000,
+        },
+    }
+    apply_realtime(client, "enshora.commerce.order-item.v1", 1, item)
+    v2_item = {
+        "source": {"db": "enshora_user", "table": "order_items"},
+        **item,
+    }
+    process_message(
+        client.app.state.database,
+        FakeKafkaMessage("enshora.commerce.order-item.v2", 0, 1, v2_item),
+    )
+    with client.app.state.database.connect() as conn:
+        legacy = conn.execute(
+            text("SELECT quantity FROM admin_realtime_order_items WHERE item_id = 5")
+        ).scalar_one()
+        user_v2 = conn.execute(
+            text("SELECT quantity FROM admin_realtime_order_items_v2 WHERE item_id = 5")
+        ).scalar_one()
+    assert legacy == user_v2 == 1
+
+
+def test_v2_worker_rejects_events_from_another_database(client: TestClient) -> None:
+    wrong_source = {
+        "source": {"db": "enshora", "table": "products"},
+        "op": "c",
+        "before": None,
+        "after": {"id": 7, "updated_at": 1_000_000},
+    }
+    with pytest.raises(ValueError, match="expected enshora_user.products"):
+        process_message(
+            client.app.state.database,
+            FakeKafkaMessage("enshora.catalog.product.v2", 0, 77, wrong_source),
+        )
+    with client.app.state.database.connect() as conn:
+        assert (
+            conn.execute(
+                text(
+                    "SELECT 1 FROM admin_realtime_offsets "
+                    "WHERE topic = 'enshora.catalog.product.v2' AND partition_id = 0"
+                )
+            ).first()
+            is None
+        )
+        assert (
+            conn.execute(
+                text("SELECT 1 FROM admin_realtime_products_v2 WHERE product_id = 7")
+            ).first()
+            is None
+        )
+
+
 def test_realtime_order_item_duplicate_updates_one_projection_row(
     client: TestClient,
 ) -> None:
@@ -538,6 +746,56 @@ def test_worker_commits_projection_before_replayed_kafka_offset(
     assert offset == 99
 
 
+def test_worker_converts_numeric_updated_at_for_like_cud(client: TestClient) -> None:
+    initial = realtime_metrics(client)
+    topic = "enshora.live.like.v1"
+    first = {
+        "op": "c",
+        "before": None,
+        "after": {
+            "id": 900003,
+            "broadcast_id": 1,
+            "user_id": 900003,
+            "tap_count": 1,
+            "updated_at": 1_000_000,
+        },
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 20, first))
+
+    with client.app.state.database.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT tap_count, updated_at, is_deleted FROM admin_realtime_likes "
+                "WHERE broadcast_id = 1 AND user_id = 900003"
+            )
+        ).one()
+    assert tuple(row) == (1, "1970-01-01T00:00:01", 0)
+
+    updated = {
+        "op": "u",
+        "before": first["after"],
+        "after": first["after"] | {"tap_count": 3, "updated_at": 2_000_000},
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 21, updated))
+
+    deleted = {
+        "op": "d",
+        "before": updated["after"] | {"updated_at": 3_000_000},
+        "after": None,
+    }
+    process_message(client.app.state.database, FakeKafkaMessage(topic, 0, 22, deleted))
+
+    with client.app.state.database.connect() as conn:
+        row = conn.execute(
+            text(
+                "SELECT tap_count, updated_at, is_deleted FROM admin_realtime_likes "
+                "WHERE broadcast_id = 1 AND user_id = 900003"
+            )
+        ).one()
+    assert tuple(row) == (3, "1970-01-01T00:00:02", 1)
+    assert realtime_metrics(client)["like_count"] == initial["like_count"]
+
+
 def test_health_and_missing_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ADMIN_DATABASE_URL", raising=False)
     with TestClient(
@@ -576,9 +834,9 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     signup(client)
     headers = login(client)
     database = client.app.state.database
-    product_topic = "enshora.catalog.product.v1"
+    product_topic = "enshora.catalog.product.v2"
     broadcast_topic = "enshora.live.broadcast.v1"
-    order_topic = "enshora.commerce.order.v1"
+    order_topic = "enshora.commerce.order.v2"
     with database.connect() as conn:
         conn.execute(text("DELETE FROM admin_list_ready"))
         conn.commit()
@@ -672,3 +930,83 @@ def test_list_snapshot_and_changes_without_source_database(client: TestClient) -
     assert items("broadcasts")[0]["started_at"] == "1970-01-01T00:00:01"
     assert len(items("broadcasts")) == 1
     assert items("orders")[0]["order_number"] == "TEST"
+
+
+def test_realtime_v2_readiness_waits_for_topics_and_requires_initial_order_history() -> (
+    None
+):
+    limits = {
+        ("enshora.catalog.product.v2", 0): (0, 4),
+        ("enshora.commerce.order.v2", 1): (0, 3),
+        ("enshora.commerce.order-item.v2", 0): (0, 2),
+        ("enshora.live.broadcast.v1", 0): (0, 0),
+    }
+    assert aggregate_lagging_partitions(limits, {}) == [
+        ("enshora.catalog.product.v2", 0),
+        ("enshora.commerce.order.v2", 1),
+        ("enshora.commerce.order-item.v2", 0),
+    ]
+    assert (
+        aggregate_lagging_partitions(
+            limits,
+            {
+                ("enshora.catalog.product.v2", 0): 3,
+                ("enshora.commerce.order.v2", 1): 2,
+                ("enshora.commerce.order-item.v2", 0): 1,
+            },
+        )
+        == []
+    )
+    ensure_v2_order_history_available(limits, already_ready=False)
+    with pytest.raises(RuntimeError, match="주문 v2 토픽의 최초 이력이 만료"):
+        ensure_v2_order_history_available(
+            {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=False
+        )
+    with pytest.raises(RuntimeError, match="주문 v2 토픽의 최초 이력이 만료"):
+        ensure_v2_order_history_available(
+            {("enshora.commerce.order-item.v2", 0): (2, 9)},
+            already_ready=False,
+        )
+    ensure_v2_order_history_available(
+        {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=True
+    )
+
+
+def test_list_projection_uses_user_v2_and_live_v1_topics() -> None:
+    assert LIST_TOPICS == {
+        "enshora.catalog.product.v2": ("product", "enshora_user", "products"),
+        "enshora.live.broadcast.v1": ("broadcast", "enshora_live", "broadcasts"),
+        "enshora.commerce.order.v2": ("order", "enshora_user", "orders"),
+    }
+
+
+def test_list_readiness_waits_for_latest_offset_and_rejects_expired_order_history() -> (
+    None
+):
+    limits = {
+        ("enshora.catalog.product.v2", 0): (0, 4),
+        ("enshora.commerce.order.v2", 1): (0, 3),
+        ("enshora.live.broadcast.v1", 0): (0, 0),
+    }
+    assert lagging_partitions(limits, {}) == [
+        ("enshora.catalog.product.v2", 0),
+        ("enshora.commerce.order.v2", 1),
+    ]
+    assert (
+        lagging_partitions(
+            limits,
+            {
+                ("enshora.catalog.product.v2", 0): 3,
+                ("enshora.commerce.order.v2", 1): 2,
+            },
+        )
+        == []
+    )
+    ensure_order_history_available(limits, already_ready=False)
+    with pytest.raises(RuntimeError, match="초기 이력이 만료"):
+        ensure_order_history_available(
+            {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=False
+        )
+    ensure_order_history_available(
+        {("enshora.commerce.order.v2", 0): (5, 9)}, already_ready=True
+    )

@@ -4,14 +4,14 @@ export function fetchCart(token) {
   return requestJson('/cart', { headers: { Authorization: `Bearer ${token}` } })
 }
 
-export function addCartItem(token, productId, quantity) {
+export function addCartItem(token, productId, quantity, broadcastId) {
   return requestJson('/cart/items', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({ product_id: productId, quantity }),
+    body: JSON.stringify({ product_id: productId, quantity, source_broadcast_id: broadcastId }),
   })
 }
 

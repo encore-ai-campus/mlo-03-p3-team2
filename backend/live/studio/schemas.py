@@ -1,6 +1,6 @@
-from datetime import datetime
-
 from pydantic import BaseModel, Field
+
+from live.schemas import UtcDatetime
 
 
 class SessionUpdate(BaseModel):
@@ -14,5 +14,5 @@ class Session(BaseModel):
     stream_status: str
     is_muted: bool
     peak_viewer_connections: int
-    started_at: datetime
-    ended_at: datetime | None
+    started_at: UtcDatetime | None
+    ended_at: UtcDatetime | None

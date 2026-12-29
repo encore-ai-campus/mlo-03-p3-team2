@@ -2,7 +2,7 @@
 
 - 위험도: R3 (Kafka 실시간 소비자와 Admin worker 재기동)
 - 담당: 관리자 백엔드·프론트엔드 (이자연)
-- 상태: 작업자 승인 대기
+- 상태: 로컬 검증 완료 · 운영 반영 확인 중
 
 ## 1. 문제와 목표
 - Admin worker가 Debezium `DATETIME(6)` 숫자형 `updated_at`을 `DATETIME(6)` 컬럼에 직접 바인딩하면 MariaDB 오류 1292로 종료될 수 있다.

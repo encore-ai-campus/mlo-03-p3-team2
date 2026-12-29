@@ -198,6 +198,19 @@ def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:
     return page(items, limit)
 
 
+def options(conn: Connection) -> dict:
+    channels = conn.execute(
+        text("SELECT id, name FROM channel_catalog ORDER BY name, id")
+    )
+    categories = conn.execute(
+        text("SELECT id, code AS name FROM category_catalog ORDER BY code, id")
+    )
+    return {
+        "channels": [dict(row) for row in channels.mappings()],
+        "categories": [dict(row) for row in categories.mappings()],
+    }
+
+
 def create(conn: Connection, payload: BroadcastCreate) -> dict:
     exists = conn.execute(
         text("""

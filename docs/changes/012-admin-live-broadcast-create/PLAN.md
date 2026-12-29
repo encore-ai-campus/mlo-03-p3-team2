@@ -18,3 +18,7 @@
 - 수정 파일: 관리자 console API·화면·API 테스트, 이 PLAN·REVIEW, `PLAN.md`, `SPEC.md`.
 - 검증 명령: `frontend/`에서 `npm run test`, `npm run build`.
 - 복구: 화면·API 유틸 변경만 되돌리면 기존 목록 화면으로 복귀한다. DB 변경은 없다.
+
+## 후속 수정
+- 배포된 User 채널 API가 404를 반환한다. Live 생성과 같은 카탈로그를 읽는 GET /api/live/broadcasts/options를 추가한다.
+- Live를 먼저 배포한 뒤 프론트를 배포한다. DB 스키마와 기존 API는 유지한다.

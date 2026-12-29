@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 
 from video.db import Conn, Cursor, Keyword, Limit
 
@@ -16,8 +16,20 @@ def clips(
     category_id: int | None = None,
     channel_id: int | None = None,
     q: Keyword | None = None,
+    shuffle: bool = Query(default=False),
+    live_first_limit: int = Query(default=3, ge=0, le=10),
 ) -> dict:
-    return repository.assets(conn, "clip", after_id, limit, category_id, channel_id, q)
+    return repository.assets(
+        conn,
+        "clip",
+        after_id,
+        limit,
+        category_id,
+        channel_id,
+        q,
+        shuffle,
+        live_first_limit,
+    )
 
 
 @router.get("/clips/{route_key}", response_model=Asset)

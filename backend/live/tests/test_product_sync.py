@@ -21,6 +21,7 @@ def test_live_connector_routes() -> None:
         "broadcast_products": "broadcast-product",
         "broadcast_likes": "like",
         "chat_messages": "chat",
+        "studio_sessions": "studio-session",
     }
     assert config["database.include.list"] == "enshora_live"
     assert set(config["table.include.list"].split(",")) == {

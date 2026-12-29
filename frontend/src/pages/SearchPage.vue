@@ -50,13 +50,19 @@ watch(() => route.query, (query) => {
       </div>
       <div class="db-product-grid" aria-live="polite">
         <p v-if="results.message" class="db-product-state">{{ results.message }}</p>
-        <article v-for="video in results.items" :key="video.id" class="db-product-card">
+        <component
+          v-for="video in results.items"
+          :is="video.route_key || video.broadcast_key ? 'RouterLink' : 'article'"
+          :key="video.id"
+          :to="`/live/${encodeURIComponent(video.route_key || video.broadcast_key)}`"
+          class="db-product-card"
+        >
           <span class="db-product-card__label">
             {{ video.playback_type === 'live' ? '라이브' : '다시보기' }}
           </span>
           <h3>{{ video.video_title }}</h3>
           <p v-if="video.broadcast_title !== video.video_title">{{ video.broadcast_title }}</p>
-        </article>
+        </component>
       </div>
       <button
         v-show="results.hasMore"

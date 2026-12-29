@@ -4,7 +4,9 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { queryText } from '../../../shared/query'
-import { KEYWORDS } from '../data/broadcastCatalog'
+import { catalogState, keywords, loadKeywords } from '../data/broadcastCatalog'
+
+loadKeywords()
 
 const route = useRoute()
 const router = useRouter()
@@ -68,8 +70,11 @@ useEventListener(() => document, 'keydown', ({ key }) => {
       </template>
       <template v-else>
         <p class="sp__label">인기 검색어</p>
-        <div class="sp__kw">
-          <button v-for="item in KEYWORDS" :key="item" type="button" @click="search(item)">
+        <p v-if="catalogState.keywords.isLoading" class="sp__empty">불러오는 중이에요.</p>
+        <p v-else-if="catalogState.keywords.error" class="sp__empty">{{ catalogState.keywords.error }}</p>
+        <p v-else-if="!keywords.length" class="sp__empty">인기 검색어가 없어요.</p>
+        <div v-else class="sp__kw">
+          <button v-for="item in keywords" :key="item" type="button" @click="search(item)">
             {{ item }}
           </button>
         </div>

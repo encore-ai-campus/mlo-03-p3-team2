@@ -1,7 +1,8 @@
 # 관리자 Kafka 실시간 대시보드
 
 - 서비스: `admin:8100` / 관리자 집계 DB: `enshora_admin`
-- 컨슈머 그룹: `enshora-admin-realtime-v1`
+- 대시보드 집계 그룹: enshora-admin-realtime-v1-metrics-v2
+- Admin 목록 그룹: enshora-admin-realtime-v1-lists-v2
 - 관리자 집계 테이블은 Debezium CDC 대상에서 제외합니다.
 - 코드와 배포 설정은 이 변경 브랜치에 구현했습니다. 운영 반영은 Jenkins 배포와 실제 메시지 검증이 끝난 뒤 완료로 기록합니다.
 
@@ -9,17 +10,28 @@
 
 | 토픽 | 관리자 DB 투영 | 대시보드 지표 |
 | --- | --- | --- |
-| `enshora.catalog.product.v1` | 상품 ID별 최신 활성 상태 | 상품 수 |
+| `enshora.catalog.product.v2` | `enshora_user.products`의 최신 활성 상태 | 상품 수 |
 | `enshora.live.broadcast.v1` | 방송 ID별 최신 유형·삭제 상태 | 라이브 방송 수 |
 | `enshora.live.chat.v1` | 메시지 ID별 활성 상태 | 채팅 수 |
 | `enshora.live.like.v1` | `(broadcast_id, user_id)`별 최신 `tap_count` | 좋아요 수 |
-| `enshora.commerce.order.v1` | 주문 ID별 최신 상태·주문 금액 | 전체 주문, 결제 완료 주문·금액 |
-| `enshora.commerce.order-item.v1` | 품목 ID별 최신 주문·방송 연결 | 후속 방송별 집계용 상태 |
+| `enshora.commerce.order.v2` | `enshora_user.orders`의 최신 상태·주문 금액 | 전체 주문, 결제 완료 주문·금액 |
+| `enshora.commerce.order-item.v2` | `enshora_user.order_items`의 최신 주문·방송 연결 | 후속 방송별 집계용 상태 |
 
 시청자 수 토픽은 현재 관리자 API 지표 계약에 포함하지 않아 이 worker가 구독하지 않습니다.
 현재 `paid_order_amount`는 `orders.status = 'paid'`인 주문의 `total_amount` 합계입니다. 주문 품목 금액을 별도로 더하지 않아 주문 총액이 중복 합산되지 않습니다.
+상품·주문·주문품목은 User v2 전용 projection에 저장해 기존 v1 집계와 ID가 충돌하지 않게 합니다. `admin_realtime_v2_ready` 행을 기록하기 전까지 대시보드는 보존된 기존 수치를 표시합니다.
 
-User MSA source는 주문·주문품목 v2를 발행하고 있지만, 이 실시간 Admin worker는 현재 v1 토픽을 계속 구독합니다. 기존 User source도 v1을 발행 중이라 이 경로는 유지되고 있습니다. Spark Gold는 v2를 읽습니다. Admin worker를 v2로 옮기거나 v1을 종료하려면 별도의 Admin CDC 전환·offset bootstrap 검증이 필요합니다.
+## Admin 목록 조회 토픽
+
+| 토픽 | 원본 | Admin 목록 |
+| --- | --- | --- |
+| enshora.catalog.product.v2 | enshora_user.products | 상품 |
+| enshora.commerce.order.v2 | enshora_user.orders | 주문 |
+| enshora.live.broadcast.v1 | enshora_live.broadcasts | 방송 |
+
+상품·주문 v2는 User 전용 CDC이며 목록과 상단 집계가 모두 이 토픽을 읽습니다. 방송·채팅·좋아요 지표는 Live v1 토픽을 유지합니다.
+
+Spark Gold도 주문·주문품목 v2를 별도 컨슈머 그룹으로 읽습니다.
 
 ## 중복 방지와 처리 순서
 
@@ -35,26 +47,15 @@ User MSA source는 주문·주문품목 v2를 발행하고 있지만, 이 실시
 
 ## 초기 적재와 DB 분리 전환
 
-1. 관리자 DB만 접근하는 계정으로 `001_admin_accounts.sql`, `002_admin_realtime.sql`, `003_admin_lists.sql` 구조를 준비합니다. 기존 집계·체크포인트·계정은 그대로 보존합니다. Admin 앱과 두 소비자는 `enshora_admin`에만 연결합니다.
-2. User·Live 커넥터의 원본이 `enshora_user`·`enshora_live`인지 확인합니다. 초기 스냅샷이 완료됐고 스냅샷부터 현재까지 읽을 수 있어야 합니다. 기존 공유 DB CDC가 같은 토픽으로 쓰이는 이중 발행을 해소합니다. 목록 소비자는 JSON CDC의 `source.db`와 `source.table`을 검사하며, 공유 DB의 과거 이벤트는 목록에 반영하지 않습니다.
-3. 목록 최초 적재는 새 릴리스 경로에서 아래 명령으로 실행합니다. 기존 목록 그룹의 커밋 이력이나 보존 기간 때문에 전체 스냅샷을 재생할 수 없으면 전환을 중단합니다. 원본 행의 Kafka 키와 파티션 규칙을 유지합니다. 이 작업은 기존 집계 그룹의 위치를 변경하지 않습니다.
-
-```bash
-cd /srv/fastapi-admin/releases/deploy.XXXXXXXX
-sudo -u enshora-admin .venv/bin/python -m admin.realtime.worker --lists
-```
-
-4. Kafbat에서 `enshora-admin-realtime-v1-lists-v1` 그룹의 토픽·파티션별 위치가 따라잡았는지, 원본 담당자가 확인한 행 수와 표본이 목록 조회본에 일치하는지 확인합니다. 빈 목록도 원본이 실제로 비었는지 대조합니다. 검증이 끝난 뒤 `enshora_admin`에서 아래 SQL을 적용합니다. 새 목록 소비자는 Jenkins 배포가 시작되기 전까지 계속 실행합니다.
-
-```sql
-INSERT INTO admin_list_ready (id) VALUES (1);
-```
-
-5. 집계 자체도 처음 만드는 환경은 전체 유효 스냅샷이 있고 집계 그룹이 처음부터 소비할 수 있는 것을 확인한 뒤에만 `python -m admin.realtime.bootstrap --verified-kafka-snapshot`을 실행합니다. 기존 집계 환경에서는 이 단계가 필요 없습니다. 신규 집계 그룹도 따라잡았는지 확인한 뒤 슬롯을 전환합니다. 같은 논리 토픽에 이전 공유 DB 이력이 섞인 환경에서 빈 집계를 새로 만들 때는 먼저 유효한 집계 재생 범위를 마련합니다.
+1. 기존 Admin 집계 기준선과 계정이 준비돼 있는지 확인합니다. enshora_user의 상품·주문·주문상품 v2 토픽을 원본이 비어 있을 때 no_data로 시작했는지 확인합니다.
+2. 초기 목록 그룹은 enshora-admin-realtime-v1-lists-v2입니다. 상품 v2는 compact 토픽이라 현재 키별 상태를 재현합니다. 주문 v2는 7일 보존이므로 최초 적재 시 각 파티션의 low watermark가 0이어야 합니다. 이 조건이 아니면 전체 주문을 재현했다고 표시하지 않습니다.
+3. Jenkins Admin 배포는 목록 DDL과 `005_admin_realtime_v2.sql`을 멱등 적용하고 집계·목록 worker를 시작합니다. 집계 worker는 User v2 상품·주문·주문품목과 Live v1 방송·채팅·좋아요를 읽습니다.
+4. 모든 집계 토픽의 Kafka high watermark까지 `admin_realtime_offsets`가 따라온 뒤 `admin_realtime_v2_ready`를 기록합니다. 최초 재생에서 주문·주문품목 low watermark가 0이 아니거나 시간이 초과되면 기존 HAProxy 슬롯을 유지합니다.
+5. 목록 토픽도 high watermark까지 재생된 뒤 ready 처리합니다. 전환 뒤 상품·주문 목록과 상단 집계를 실제 User 원본 및 v2 Kafka 이벤트와 대조합니다.
 
 ## 일반 배포
 
-현재 main 커밋에 admin 배포 태그가 있어야 합니다. Jenkins는 초기화 상태만 조회합니다. 검사 실패 시 기존 슬롯을 유지하고, 대상 API의 헬스 응답과 색상, 인증 검사 및 worker 상태가 정상일 때 전환합니다.
+현재 main 커밋에 admin 배포 태그가 있어야 합니다. Jenkins는 기존 집계 기준선을 확인하고 목록 DDL, Kafka 재생, ready 상태를 준비합니다. 검사 실패 시 기존 슬롯을 유지하고, 대상 API의 헬스 응답과 색상 및 인증 검사가 정상일 때 전환합니다.
 
 배포 후 각 FastAPI 서버에서 확인합니다.
 
@@ -63,7 +64,7 @@ systemctl status enshora-admin-realtime.service enshora-admin-lists.service --no
 systemctl show -p ActiveState -p ExecStart enshora-admin-realtime.service
 ```
 
-Kafbat에서 `enshora-admin-realtime-v1` 그룹과 각 토픽의 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
+Kafbat에서 `enshora-admin-realtime-v1-metrics-v2`와 `enshora-admin-realtime-v1-lists-v2` 그룹의 각 토픽 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
 
 ## 5초 및 중복 집계 검증
 
@@ -82,6 +83,6 @@ Kafbat에서 `enshora-admin-realtime-v1` 그룹과 각 토픽의 lag가 줄어�
 
 ## 호환성과 롤백
 
-- 목록 스키마 변경은 관리자 DB에 신규 `admin_list_*` 테이블만 추가합니다. 기존 관리자 계정과 원본 서비스 테이블은 수정하지 않습니다.
-- 문제가 있으면 HAProxy를 기존 관리자 API 슬롯으로 되돌리고, 해당 슬롯의 worker를 중지합니다. 대시보드 API와 frontend는 같은 버전으로 함께 롤백합니다.
-- 집계 테이블과 partition checkpoint는 롤백 중에도 삭제하지 않습니다. 원본 DB에 계속 남아 있어 다시 배포할 때 기준선을 재생성할 수 있습니다.
+- 목록·User v2 집계 스키마는 관리자 DB에 신규 projection 테이블만 추가합니다. 기존 관리자 계정, 집계 projection, 원본 서비스 테이블은 수정·삭제하지 않습니다.
+- 문제가 있으면 HAProxy를 이전 관리자 API 슬롯으로 되돌립니다. 이전 worker는 보존된 v1 projection과 metrics를 사용하고, 새 v2 테이블은 삭제하지 않습니다.
+- 집계 테이블과 partition checkpoint는 롤백 중에도 유지합니다. 재배포 시 v2 ready 상태와 consumer lag를 다시 확인합니다.

@@ -56,17 +56,14 @@
 
 [인증 라우터](../backend/user/auth/router.py) · [인증 요청](../frontend/src/features/auth/api/auth.js) · [세션 처리](../frontend/src/features/auth/hooks/useSession.js)
 
-### 카탈로그와 채널
+### 카탈로그
 
 | 번호 | 메서드 | 경로 | 기능 | 인증 | 상태 | 화면 동작 |
 | ---: | --- | --- | --- | --- | --- | --- |
 | 4 | GET | `/categories` | 카테고리 | 없음 | 미연동 | 홈 필터에 데모 목록 사용 |
 | 5 | GET | `/popular-keywords` | 인기 검색어 | 없음 | 미연동 | 검색창에 데모 키워드 사용 |
-| 6 | GET | `/channels/{channel_id}` | 채널 상세 | 없음 | 미연동 | 채널 데이터는 화면 내부에서 조회 |
-| 7 | POST | `/channels/{channel_id}/follow` | 팔로우 | JWT | 미연동 | 팔로우 요청 없음 |
-| 8 | DELETE | `/channels/{channel_id}/follow` | 팔로우 취소 | JWT | 미연동 | 취소 요청 없음 |
 
-[카탈로그 라우터](../backend/user/catalog/router.py) · [채널 응답](../backend/user/catalog/schemas.py) · [화면 데이터](../frontend/src/features/live/data/broadcastCatalog.js)
+[카탈로그 라우터](../backend/user/catalog/router.py)
 
 ### 방송
 
@@ -142,8 +139,8 @@
    `source_broadcast_id`에는 방송의 숫자 `id`, 상품 링크에는 상세 응답의 `products[].id`를 쓴다.
    현재 방송 패널이 만드는 `demo-{routeId}-{순번}` 링크는 상품 상세 API를 건너뛴다.
 4. **상품 표시**를 확인한다. 실제 상품의 품절은 `stock_qty`로 판단해야 한다.
-   현재 상세 화면은 데모의 `stock`만 검사하고, 채널명 위치에 `broadcast_title`을 사용한다.
-   채널명은 `channel_id`로 조회할지 응답에 포함할지 정한다.
+   상품 상세는 관련 방송 제목을 `broadcast_title`로 표시한다. User 상품 응답의 채널 ID와
+   장바구니 항목의 채널명은 2단계 응답 계약에서 제거한다.
 
 완료 기준은 홈에서 연 방송과 직접 주소로 연 방송의 상품이 일치하고, 상품 클릭 시
 `GET /api/products/{product_id}`가 200을 반환하는 것이다. 목록 로딩·빈 결과·오류를 구분하고
@@ -169,7 +166,7 @@
 
 | 관련 번호 | 협업 범위 | 결정하거나 확인할 내용 |
 | --- | --- | --- |
-| 4~8, 11 | 사용자 API·프론트 | 카테고리·검색어를 서버 순서대로 표시한다. 채널 응답의 `follower_count` 외에 본인의 팔로우 상태를 제공할 방법과 좋아요 응답 `like_count` 반영 방식을 정한다. |
+| 4~5, 11 | 사용자 API·프론트 | 카테고리·검색어를 서버 순서대로 표시하고, 좋아요 응답 `like_count` 반영 방식을 정한다. |
 | 13, 16~17 | 사용자 API·관리자 | 전체 목록을 사용할 화면과 등록·수정 권한을 정한다. 권한 적용 후 비로그인·권한 부족·허용 계정을 각각 검증한다. |
 | 18~19 | 사용자 API·라이브·프론트 | 화면은 `/api/live/broadcasts/{key}/chat` 소켓을 연다. REST 이력과 실시간 수신을 함께 쓸지, 인증·저장·중복 제거를 어디서 처리할지 정한다. |
 | 26~29 | 라이브·사용자 API·프론트 | 현재 화면은 `POST /api/live/broadcasts`로 제목을 보내고 `id`와 `publisher_key`를 기대한다. v2 세션 시작에는 기존 방송 키가 필요하고 응답에 송출 키가 없다. 방송 생성, 송출 인증, 시그널링, 종료 절차를 각각 정의한다. |

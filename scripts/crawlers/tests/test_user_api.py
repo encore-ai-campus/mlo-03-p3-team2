@@ -1,5 +1,6 @@
 import json
 import sys
+from contextlib import closing
 from pathlib import Path
 from types import ModuleType
 from unittest.mock import Mock
@@ -37,7 +38,6 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list:
                 200,
                 json={
                     "broadcast_id": 17,
-                    "channel_id": 1,
                     "thumbnail_url": None,
                     "product_ids": [],
                 },
@@ -111,7 +111,6 @@ def test_normal_cli_uses_user_and_live(
             "/api/internal/crawler-product-batches",
             {
                 "broadcast_id": 17,
-                "channel_id": 1,
                 "thumbnail_url": None,
                 "source": source,
                 "items": [
@@ -178,6 +177,35 @@ def test_lost_product_response_retries_identical_batch(
     attempts = [call for call in calls if call[1].endswith("crawler-product-batches")]
     assert len(attempts) == 2
     assert attempts[0] == attempts[1]
+
+
+def test_pending_batch_from_before_channel_removal(
+    settings: Settings, requests: tuple
+) -> None:
+    calls, _ = requests
+    payload = {
+        "source": "kurly",
+        "broadcast_id": 17,
+        "channel_id": 1,
+        "items": [{"source_id": "123", "name": "상품", "list_price": 3000}],
+    }
+    with closing(user_api.open_journal(settings)) as journal, journal:
+        journal.execute(
+            "INSERT INTO batches (source, payload) VALUES (?, ?)",
+            ("kurly", json.dumps(payload)),
+        )
+
+    assert user_api.resume_product_batches(settings, "kurly") == 1
+    payload.pop("channel_id")
+    assert calls == [
+        ("user.test", "/api/internal/crawler-product-batches", payload),
+        (
+            "live.test",
+            "/api/internal/crawler-broadcast-products",
+            {"broadcast_id": 17, "product_ids": [101]},
+        ),
+    ]
+    assert user_api.resume_product_batches(settings, "kurly") == 0
 
 
 def test_copies_require_separate_test_database() -> None:

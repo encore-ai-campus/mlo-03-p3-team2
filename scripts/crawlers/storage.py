@@ -45,7 +45,6 @@ def save_products(
         column = "id" if isinstance(key, int) else "route_key"
         sql = f"""
             SELECT   id
-                   , channel_id
                    , thumbnail_url
             FROM     broadcasts
             WHERE    {column} = :key
@@ -67,7 +66,6 @@ def save_products(
         rows = [
             {
                 "product_key": f"{source}:{broadcast_id}:{item.source_id}",
-                "channel_id": broadcast["channel_id"],
                 "name": item.name,
                 "list_price": item.price,
                 "image_url": item.image_url,
@@ -129,13 +127,11 @@ def write_rows(
         connection.execute(
             text("""
             INSERT INTO products (product_key
-                                , channel_id
                                 , name
                                 , list_price
                                 , image_url
                                  )
             VALUES      (:product_key
-                       , :channel_id
                        , :name
                        , :list_price
                        , COALESCE(:image_url, :thumbnail)
@@ -147,8 +143,7 @@ def write_rows(
         connection.execute(
             text("""
             UPDATE   products
-            SET      channel_id  = :channel_id
-                   , name        = :name
+            SET      name        = :name
                    , list_price  = :list_price
                    , image_url   = COALESCE(:image_url, image_url, :thumbnail)
             WHERE    product_key = :product_key

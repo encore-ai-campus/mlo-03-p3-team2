@@ -19,11 +19,11 @@ def client(schema: str) -> Iterator[TestClient]:
             conn.execute(
                 text("""
                 INSERT INTO broadcast_catalog
-                       (broadcast_id, route_key, title, channel_id, category_id, is_deleted)
-                VALUES (11, 'live-a', '과일 방송', 1, 1, 0)
-                     , (12, 'live-b', '딸기 방송', 2, 1, 0)
-                     , (13, 'live-c', '생활 방송', 1, 2, 0)
-                     , (14, 'live-d', '삭제 방송', 1, 2, 1)
+                       (broadcast_id, route_key, title, category_id, is_deleted)
+                VALUES (11, 'live-a', '과일 방송', 1, 0)
+                     , (12, 'live-b', '딸기 방송', 1, 0)
+                     , (13, 'live-c', '생활 방송', 2, 0)
+                     , (14, 'live-d', '삭제 방송', 2, 1)
             """)
             )
             conn.execute(
@@ -105,8 +105,8 @@ def test_shuffled_clips(client: TestClient) -> None:
 
     full = client.get("/api/video/clips?shuffle=true&after_id=1&limit=2").json()
     assert full["next_after_id"] == 2
-    past = client.get(f"{path}&live_first_limit=0&channel_id=1&q=수건").json()
-    assert [item["id"] for item in past["items"]] == [6]
+    past = client.get(f"{path}&live_first_limit=0&q=수건").json()
+    assert sorted(item["id"] for item in past["items"]) == [6, 9]
 
 
 @pytest.mark.parametrize("kind", ["clip", "replay"])
@@ -114,10 +114,10 @@ def test_shuffled_clips(client: TestClient) -> None:
     ("query", "keys"),
     [
         ("category_id=1", "ba"),
-        ("channel_id=1", "ca"),
+        ("channel_id=1", "cba"),
         ("q=사과", "a"),
         ("q=아침", "a"),
-        ("category_id=1&channel_id=2&q=딸기", "b"),
+        ("category_id=1&q=딸기", "b"),
         ("category_id=2&q=딸기", ""),
     ],
 )
@@ -158,7 +158,8 @@ def test_detail(client: TestClient, kind: str) -> None:
     item = response.json()
     assert item == client.get(path).json()["items"][-1]
     assert item["route_key"] == f"{kind}-a"
-    assert item["channel_name"] is None
+    assert "channel_id" not in item
+    assert "channel_name" not in item
     assert item["category_name"] is None
     assert item["like_count"] == 0
     assert item["status"] == "published"

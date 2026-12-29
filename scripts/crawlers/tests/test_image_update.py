@@ -36,7 +36,6 @@ def api_calls(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
                 200,
                 json={
                     "broadcast_id": broadcast_id,
-                    "channel_id": 1,
                     "thumbnail_url": None,
                     "product_ids": [1, 2],
                 },

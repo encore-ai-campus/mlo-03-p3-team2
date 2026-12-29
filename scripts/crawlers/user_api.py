@@ -119,6 +119,8 @@ def finish_batches(
         try:
             if links_json is None:
                 step = "상품 저장"
+                # 전환 전에 저장된 미완료 배치도 새 API로 재시도한다.
+                payload.pop("channel_id", None)
                 saved = request(
                     user, "POST", "/api/internal/crawler-product-batches", json=payload
                 )
@@ -196,7 +198,6 @@ def save_product_batches(
                     payload = {
                         "source": source,
                         "broadcast_id": info["broadcast_id"],
-                        "channel_id": info["channel_id"],
                         "thumbnail_url": info["thumbnail_url"],
                         "items": [
                             {

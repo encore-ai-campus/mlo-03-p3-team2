@@ -11,7 +11,6 @@ SELECT_ASSET = """
            , va.asset_type AS broadcast_type
            , bc.title      AS broadcast_title
            , bc.route_key AS broadcast_route_key
-           , bc.channel_id
            , bc.category_id
            , bc.started_at
            , bc.ended_at
@@ -33,7 +32,6 @@ def assets(
     after_id: int,
     limit: int,
     category_id: int | None,
-    channel_id: int | None,
     q: str | None,
     shuffle: bool = False,
     live_first_limit: int = 3,
@@ -43,14 +41,12 @@ def assets(
         + PUBLISHED
         + """
     AND      (:category_id IS NULL OR bc.category_id = :category_id)
-    AND      (:channel_id  IS NULL OR bc.channel_id  = :channel_id)
     AND      (:pattern IS NULL OR va.title LIKE :pattern OR va.video_title LIKE :pattern)
     """
     )
     params = {
         "kind": kind,
         "category_id": category_id,
-        "channel_id": channel_id,
         "pattern": f"%{q.strip()}%" if q else None,
     }
     if not shuffle:

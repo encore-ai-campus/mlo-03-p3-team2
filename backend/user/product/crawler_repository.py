@@ -57,44 +57,28 @@ def save_products(conn: Connection, batch: ProductBatch) -> SavedBatch:
     keys = product_keys(
         batch.source, batch.broadcast_id, [item.source_id for item in batch.items]
     )
-    sql = "SELECT id FROM channels WHERE id = :id"
-    if conn.dialect.name != "sqlite":
-        sql += " FOR UPDATE"
-    if conn.execute(text(sql), {"id": batch.channel_id}).scalar_one_or_none() is None:
-        raise AppError(409, "DATA_CONFLICT", "상품 채널을 찾을 수 없습니다.")
-    existing = product_ids(conn, keys)
-    inserts, updates = [], []
-    for key, item in zip(keys, batch.items, strict=True):
-        row = {
+    rows = [
+        {
             "product_key": key,
-            "channel_id": batch.channel_id,
             "name": item.name,
             "list_price": item.list_price,
             "image_url": item.image_url,
             "thumbnail": batch.thumbnail_url,
         }
-        (updates if key in existing else inserts).append(row)
-    if inserts:
-        conn.execute(
-            text("""
-                INSERT INTO products (product_key, channel_id, name, list_price, image_url)
-                VALUES      (:product_key, :channel_id, :name, :list_price, COALESCE(:image_url, :thumbnail))
-            """),
-            inserts,
-        )
-    if updates:
-        conn.execute(
-            text("""
-                UPDATE   products
-                SET      channel_id  = :channel_id
-                       , name        = :name
-                       , list_price  = :list_price
-                       , image_url   = COALESCE(:image_url, image_url, :thumbnail)
-                WHERE    product_key = :product_key
-            """),
-            updates,
-        )
-    saved = product_ids(conn, keys) if inserts else existing
+        for key, item in zip(keys, batch.items, strict=True)
+    ]
+    conn.execute(
+        text("""
+            INSERT INTO products (product_key, name, list_price, image_url)
+            VALUES      (:product_key, :name, :list_price, COALESCE(:image_url, :thumbnail))
+            ON DUPLICATE KEY UPDATE
+                     name       = :name
+                   , list_price = :list_price
+                   , image_url  = COALESCE(:image_url, image_url, :thumbnail)
+        """),
+        rows,
+    )
+    saved = product_ids(conn, keys)
     return SavedBatch(
         broadcast_id=batch.broadcast_id,
         items=[

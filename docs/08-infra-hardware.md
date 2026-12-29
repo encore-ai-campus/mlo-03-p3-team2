@@ -124,7 +124,7 @@
 | `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |
 | `〃` | `〃` | Kafbat UI | `8080` | `〃` | `〃` |
 | `〃` | `〃` | Debezium Connect (Mongo / ES Sink) | `8083` | `〃` | `〃` |
-| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`, Jupyter 미설치) | — | `.8` | 2 vCPU / 2 GB |
+| `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`) | — | `.8` | 2 vCPU / 2 GB |
 | `〃` | `〃` | Hive Standalone Metastore 4.1.0 (`db-01` `.169:3306` 연동) | `9083` | `〃` | `〃` |
 | `.182` | `master-01` | Hadoop HDFS NameNode (RPC / Web UI) | `9000`, `9870` | `.8` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN ResourceManager (Web UI) | `8088` | `〃` | `〃` |

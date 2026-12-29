@@ -19,7 +19,7 @@
 - **2단계 · 채널 계약 전환과 DB 정리** — 1단계 검증 후 별도 배포로 진행한다. 관련 `channel_id` 컬럼을 NULL 허용으로 바꾸되 기존 값·FK와 송신 동작을 유지한 뒤, Live 상품 동기화·Admin 목록·Video 방송 동기화 워커가 채널 값이 NULL이거나 누락된 이벤트를 처리하도록 배포한다.
   1. User 상품 등록·수정과 Live 방송 생성 API가 기존 요청과 `channel_id` 생략 요청을 모두 받도록 완화한다. User는 신규 상품을 채널 없이 저장하고 기존 상품 수정 시 채널을 생략하면 기존 값을 보존한다. 장바구니·방송 조회는 채널 값 없이도 동작하게 한다. 크롤러 관련 API·전송 작업은 이번 승인 범위에서 보류한다.
   2. 관리자 방송 생성·상품 등록 화면과 크롤러의 채널 전송을 중단하고, Video 조회 경로와 쇼츠 병합 스크립트를 전환한다. 생략 요청과 기존 방송·상품 연결을 검증한다.
-  3. 호출자 전환 후 User 상품 API의 `channel_id`, 장바구니의 `channels` JOIN과 `channel_name`, Live·Admin·Video의 채널 API 필드를 제거하고 `SPEC.md`와 계약 예시를 갱신한다.
+  3. 호출자 전환 후 User 상품 응답의 `channel_id`, 장바구니의 `channels` JOIN과 `channel_name`, Live·Admin·Video의 채널 API 필드를 제거하고 `SPEC.md`와 계약 예시를 갱신한다. User 등록·수정의 채널 요청 필드는 기존 호출자 전환까지 유지한다.
   4. AC-02~04를 확인하고 작업자의 운영 삭제 실행 승인을 받은 뒤, 관련 FK·인덱스·컬럼과 `channels`, `channel_follows`, Live의 `channel_catalog`를 삭제한다.
 
 ## 2단계 User·크롤러 테스트 순서

@@ -347,7 +347,9 @@ def test_broadcast_projection_uses_row_id_and_ignores_replayed_updates(
 
 
 def test_search(client: TestClient) -> None:
-    assert client.get("/api/products?limit=1").json()["next_after_id"] == 1
+    listing = client.get("/api/products?limit=1").json()
+    assert listing["next_after_id"] == 1
+    assert "channel_id" not in listing["items"][0]
     first = client.get("/api/products/search", params={"q": "한우", "limit": 1}).json()
     second = client.get(
         "/api/products/search",
@@ -360,6 +362,7 @@ def test_search(client: TestClient) -> None:
     assert first["items"][0]["id"] < second["items"][0]["id"]
     assert first["total_count"] == second["total_count"] == 2
     assert first["items"][0]["broadcast_key"] == "115"
+    assert all("channel_id" not in item for item in first["items"] + second["items"])
 
 
 def test_product_detail(client: TestClient) -> None:
@@ -371,6 +374,8 @@ def test_product_detail(client: TestClient) -> None:
     assert product["broadcast_key"] == "116"
     assert product["broadcast_title"] == "셰프의 식재료 3화 🥚 계란 with 장희은 셰프님"
     assert [item["id"] for item in product["related_products"]] == [3]
+    assert "channel_id" not in product
+    assert "channel_id" not in product["related_products"][0]
 
 
 def test_product_not_found(client: TestClient) -> None:
@@ -392,7 +397,7 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
     data = {"product_key": "demo-2", "name": "수정한 계란", "list_price": 9000}
     changed = client.put(path, json=data | {"channel_id": 2})
     assert changed.status_code == 200
-    assert changed.json()["channel_id"] == 2
+    assert "channel_id" not in changed.json()
 
     invalid = client.put(path, json=data | {"channel_id": 0})
     assert invalid.status_code == 422
@@ -401,14 +406,17 @@ def test_product_update_preserves_broadcast_links(client: TestClient) -> None:
         updated = client.put(path, json=payload)
         assert updated.status_code == 200
         assert updated.json()["id"] == 2
-        assert updated.json()["channel_id"] == 2
+        assert "channel_id" not in updated.json()
+        with client.app.state.database.connect() as conn:
+            stored = conn.exec_driver_sql(
+                "SELECT channel_id FROM products WHERE id = 2"
+            )
+            assert stored.scalar_one() == 2
 
     detail = client.get(path).json()
     assert detail["broadcast_key"] == "116"
-    assert [(p["id"], p["channel_id"]) for p in detail["related_products"]] == [
-        (3, None),
-        (1, 1),
-    ]
+    assert [item["id"] for item in detail["related_products"]] == [3, 1]
+    assert all("channel_id" not in item for item in detail["related_products"])
 
 
 @pytest.mark.parametrize("source_broadcast_id", [None, 101])
@@ -428,12 +436,17 @@ def test_cart_and_orders(
     created = member.post("/api/products", json=data)
     assert created.status_code == 201
     product = created.json()
-    assert product["channel_id"] == (1 if with_channel else None)
+    assert "channel_id" not in product
+    with member.app.state.database.connect() as conn:
+        stored = conn.exec_driver_sql(
+            "SELECT channel_id FROM products WHERE id = ?", (product["id"],)
+        )
+        assert stored.scalar_one() == (1 if with_channel else None)
     assert product["sale_price"] == 1010
     product_path = f"/api/products/{product['id']}"
     detail = member.get(product_path)
     assert detail.status_code == 200
-    assert detail.json()["channel_id"] == product["channel_id"]
+    assert "channel_id" not in detail.json()
     item = {"product_id": product["id"], "quantity": 50}
     if source_broadcast_id is not None:
         item["source_broadcast_id"] = source_broadcast_id
@@ -441,11 +454,13 @@ def test_cart_and_orders(
     for _ in range(2):
         cart = member.post("/api/cart/items", json=item).json()
     assert cart["items"][0]["quantity"] == 99
-    assert cart["items"][0]["channel_name"] == ("테스트 채널" if with_channel else None)
+    assert "channel_name" not in cart["items"][0]
+    assert "channel_name" not in member.get("/api/cart").json()["items"][0]
     assert member.patch(path, json={"quantity": 100}).status_code == 422
     assert member.delete(path).json()["items"] == []
     member.post("/api/cart/items", json=item)
     cart = member.patch(path, json={"quantity": 2}).json()
+    assert "channel_name" not in cart["items"][0]
     assert (
         cart["items"][0]["line_total"]
         == cart["subtotal"]

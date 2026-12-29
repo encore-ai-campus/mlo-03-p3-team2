@@ -3,6 +3,7 @@ import { onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration } from '../../../shared/format'
+import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
@@ -10,7 +11,7 @@ import ViewersBadge from './ViewersBadge.vue'
 
 const props = defineProps({ item: { type: Object, required: true } }) // live, replay, clip
 const router = useRouter()
-const open = () => router.push(`/live/${props.item.routeId}`)
+const open = () => router.push(broadcastPath(props.item.type, props.item.routeId))
 
 // 마우스가 스쳐 지나갈 때마다 영상을 연결하지 않도록 잠시 머물렀을 때만 재생한다.
 const PREVIEW_DELAY_MS = 200

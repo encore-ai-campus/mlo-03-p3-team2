@@ -21,10 +21,8 @@ const isCreateOpen = ref(false)
 const isLoadingOptions = ref(false)
 const isCreating = ref(false)
 const createError = ref('')
-const channels = ref([])
 const categories = ref([])
 const newTitle = ref('')
-const newChannelId = ref('')
 const newCategoryId = ref('')
 let requestController
 let optionsController
@@ -40,7 +38,7 @@ const counts = computed(() => ({
 const visibleBroadcasts = computed(() => broadcasts.value.filter((item) => {
   const matchesState = isReplayPage.value || statusFilter.value === 'all'
     || stateOf(item) === statusFilter.value
-  const text = `${item.title} ${item.channel?.name ?? ''} ${item.category ?? ''}`.toLocaleLowerCase()
+  const text = `${item.title} ${item.category ?? ''}`.toLocaleLowerCase()
   return matchesState && text.includes(query.value.trim().toLocaleLowerCase())
 }))
 
@@ -81,10 +79,8 @@ function unavailable(action) {
 async function openCreateForm() {
   isCreateOpen.value = true
   createError.value = ''
-  channels.value = []
   categories.value = []
   newTitle.value = ''
-  newChannelId.value = ''
   newCategoryId.value = ''
   optionsController?.abort()
   optionsController = new AbortController()
@@ -92,7 +88,6 @@ async function openCreateForm() {
   try {
     const options = await fetchBroadcastOptions(optionsController.signal)
     if (optionsController.signal.aborted) return
-    channels.value = options.channels
     categories.value = options.categories
   } catch (cause) {
     if (!optionsController.signal.aborted) createError.value = cause.message
@@ -111,16 +106,14 @@ async function submitBroadcast() {
   const session = readSession()
   const payload = {
     title: newTitle.value.trim(),
-    channel_id: Number(newChannelId.value),
     category_id: Number(newCategoryId.value),
   }
   if (!session?.access_token) {
     createError.value = '관리자 계정으로 다시 로그인해 주세요.'
     return
   }
-  if (!payload.title || !Number.isInteger(payload.channel_id) || payload.channel_id < 1
-    || !Number.isInteger(payload.category_id) || payload.category_id < 1) {
-    createError.value = '방송 제목, 채널, 카테고리를 모두 선택해 주세요.'
+  if (!payload.title || !Number.isInteger(payload.category_id) || payload.category_id < 1) {
+    createError.value = '방송 제목과 카테고리를 모두 입력해 주세요.'
     return
   }
 
@@ -218,7 +211,7 @@ async function submitBroadcast() {
                 </td>
                 <td class="admin-broadcast-cell">
                   <RouterLink :to="`/broadcasts/${encodeURIComponent(item.route_key)}`">{{ item.title }}</RouterLink>
-                  <span>{{ item.channel?.name }}<template v-if="item.category"> · {{ item.category }}</template></span>
+                  <span>{{ item.category }}</span>
                 </td>
                 <td>{{ item.representative_product?.name || '없음' }}</td>
                 <td>{{ dateLabel(isReplayPage ? item.ended_at || item.started_at : item.started_at) }}</td>
@@ -249,24 +242,17 @@ async function submitBroadcast() {
             <input v-model="newTitle" maxlength="200" required placeholder="방송 제목을 입력해 주세요" :disabled="isLoadingOptions || isCreating" />
           </label>
           <label>
-            <span>채널</span>
-            <select v-model.number="newChannelId" required :disabled="isLoadingOptions || isCreating">
-              <option value="">채널 선택</option>
-              <option v-for="channel in channels" :key="channel.id" :value="channel.id">{{ channel.name }}</option>
-            </select>
-          </label>
-          <label>
             <span>카테고리</span>
             <select v-model.number="newCategoryId" required :disabled="isLoadingOptions || isCreating">
               <option value="">카테고리 선택</option>
               <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
             </select>
           </label>
-          <p v-if="isLoadingOptions" class="admin-dialog-status" role="status">채널과 카테고리를 불러오는 중…</p>
+          <p v-if="isLoadingOptions" class="admin-dialog-status" role="status">카테고리를 불러오는 중…</p>
           <p v-else-if="createError" class="admin-dialog-error" role="alert">{{ createError }}</p>
           <div class="admin-dialog-actions">
             <button class="admin-btn" type="button" :disabled="isCreating" @click="closeCreateForm">취소</button>
-            <button class="admin-btn admin-btn--dark" type="submit" :disabled="isLoadingOptions || isCreating || !channels.length || !categories.length">
+            <button class="admin-btn admin-btn--dark" type="submit" :disabled="isLoadingOptions || isCreating || !categories.length">
               {{ isCreating ? '만드는 중…' : '방송 만들기' }}
             </button>
           </div>

@@ -23,7 +23,7 @@ test('관리자 방송 조회는 Live를 사용한다', async (t) => {
 
 
 test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내고 route_key를 반환한다', async (t) => {
-  const payload = { title: '새 테스트 방송', channel_id: 2, category_id: 1 }
+  const payload = { title: '새 테스트 방송', category_id: 1 }
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     assert.equal(url, '/api/live/broadcasts')
     assert.equal(options.method, 'POST')
@@ -34,9 +34,8 @@ test('방송 생성은 Live API에 관리자 토큰과 필수 항목을 보내�
   assert.deepEqual(await createBroadcast(payload, 'test-admin'), { route_key: 'broadcast-test' })
 })
 
-test('방송 생성 폼 선택지는 Live 채널·카테고리 API에서 읽는다', async (t) => {
+test('방송 생성 폼 선택지는 Live 카테고리 API에서 읽는다', async (t) => {
   const options = {
-    channels: [{ id: 2, name: 'CJ' }],
     categories: [{ id: 1, name: 'Food' }],
   }
   t.mock.method(globalThis, 'fetch', async (url) => {

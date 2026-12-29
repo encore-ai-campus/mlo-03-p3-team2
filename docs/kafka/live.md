@@ -1,7 +1,7 @@
 # Kafka 가이드 — 실시간 라이브 서비스 (`backend/live/`)
 
 - **대상 담당자**: 라이브 백엔드 (이세훈)
-- **서비스 포트 / 향후 DB**: `live:8000` (단독 서버 `.164`) / `enshora_live`
+- **서비스 포트 / 전용 DB**: `live:8000` (단독 서버 `mediamtx-01`, `.173`) / `enshora_live`
 - **전체 요약**: [docs/kafka/README.md](README.md)
 
 ---
@@ -23,17 +23,17 @@
 | --- | --- | --- | :---: | --- | --- |
 | `enshora.live.broadcast.v1` | `broadcasts` (CDC) | `broadcast_id` (`id`) | 2 | `compact` | ES, Spark, Admin, `user`, `video` |
 | `enshora.live.studio-session.v1` | `studio_sessions` (CDC) | `session_id` (`id`) | 1 | `compact` | Spark |
-| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | Spark, `user` |
+| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user` |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
-| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Spark, Admin 실시간 |
-| `enshora.live.viewer.v1` | **라이브 서버 직접 발행** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | Spark, Admin 실시간 |
+| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간 |
+| `enshora.live.viewer.v1` | **라이브 서버 직접 발행 *(계획)*** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | *(미구현 — 추후 Spark/Admin 확장)* |
 
 > **Debezium `message.key.columns` 설정 포인트**
 > - `broadcasts`, `chat_messages`는 기본 PK `id`를 그대로 씁니다.
 > - `studio_sessions`는 기본 PK `id`를 그대로 씁니다. Spark는 `stream_status`가 `publishing`에서 `ended`로 바뀐 이벤트만 방송 종료 신호로 사용합니다.
 > - `broadcast_products`는 `broadcast_id`, `broadcast_likes`는 `broadcast_id,user_id`를 키로 지정합니다.
 
-> `enshora.live.studio-session.v1`은 종료 배치용 목표 계약입니다. 현재 Live connector의 topic 목록에는 아직 포함되지 않았으며, connector 예시와 토픽 생성 스크립트만 갱신된 상태입니다.
+> `enshora.live.studio-session.v1`은 종료 배치용 계약으로, 테스트 환경에서 Live 커넥터 발행과 Spark YARN 적재까지 검증했습니다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)). 운영 환경 적용 여부는 별도 확인이 필요합니다.
 
 ---
 
@@ -44,10 +44,9 @@
 - **채팅 (`enshora.live.chat.v1`)**: 키를 **`message_id`**로 두어 3개 파티션에 고르게 분산합니다.
   - 시청자 화면의 실시간 채팅 순서는 `live` WebSocket 서버가 보장합니다. Kafka는 분석·대시보드 집계용입니다.
 - **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 연속 탭 순서는 지킵니다.
-- **시청자 수 (`enshora.live.viewer.v1`)**:
-  - 접속/하트비트마다 메시지를 보내지 말고, **1초 주기로 현재 접속자 수 스냅샷**을 발행합니다.
+- **시청자 수 (`enshora.live.viewer.v1`, 계획)**:
+  - 현재 Live 발행기와 구독자는 미구현 상태이며, 추후 도입 시 접속/하트비트마다 메시지를 보내지 않고 **1초 주기로 현재 접속자 수 스냅샷**을 발행하는 계약을 따릅니다.
   - 예시: `{"broadcast_id": 42, "shard_id": 0, "active_connections": 315, "measured_at": "2026-12-28T10:00:01Z"}`
-  - 지금은 라이브 서버가 1대라 `shard_id: 0`만 쓰면 되고, 나중에 서버가 늘어나면 각 워커가 자기 `shard_id`로 발행합니다.
 
 ---
 

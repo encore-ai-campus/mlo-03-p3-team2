@@ -28,9 +28,10 @@ infra/vm-bootstrap/
 │   ├── 13-spark.sh             # [선택] Apache Spark 4.1.4 바이너리
 │   ├── 14-hive-metastore.sh    # [선택] Apache Hive Standalone Metastore 4.1.0 + MariaDB JDBC
 │   ├── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 바이너리
-│   └── 16-node-exporter.sh     # [선택] Prometheus Node Exporter 패키지
+│   ├── 16-node-exporter.sh     # [선택] Prometheus Node Exporter 패키지
+│   └── 17-prometheus.sh        # [선택] Prometheus 서버 패키지
 ├── configure/                  # [설정 적용] 설정 파일·DB/HDFS 초기화·systemd 기동·헬스체크 (멱등 재실행 가능)
-│   └── 01-haproxy.sh ~ 16-node-exporter.sh
+│   └── 01-haproxy.sh ~ 17-prometheus.sh
 ├── roles/
 │   └── 08-minio-win.ps1        # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러
 └── README.md
@@ -125,7 +126,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -AllowRootSsh `
     -SwitchToBridged
 ```
-> 기본값은 `APP_ROOT=/srv/fastapi`, `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/*` 전체를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
+> 기본값은 `APP_ROOT=/srv/fastapi`, `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/admin`을 `:8100`, `/api/video`를 `:8200`, `/api/live`(및 기존 방송 조회)를 `.173:8000`, 나머지 공개 `/api/*`를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
 > 같은 서버에 `admin`(`:8100`)·`video`(`:8200`)를 추가하거나 별도 라이브 서버에 `live`(`:8000`)를 띄울 때는 `APP_ROOT`, `APP_PORT`, `APP_MODULE`, `SERVICE_NAME`을 지정해 서비스별 디렉터리와 `.venv`를 분리할 수 있습니다(예: `APP_ROOT=/srv/fastapi/admin APP_PORT=8100 APP_MODULE=admin.main:app SERVICE_NAME=enshora-admin.service bash configure/03-fastapi.sh`).
 
 **MariaDB (`db-01`)**

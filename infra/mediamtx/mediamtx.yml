@@ -16,4 +16,9 @@ srt: false
 moq: false
 
 paths:
-  all_others:
+  # HAProxy의 /media/{route_key}/whip·whep 주소를 그대로 쓴다. 다른 경로는 거절한다.
+  "~^media/([0-9A-Za-z-]{1,50})$":
+    # 같은 방송은 먼저 송출한 연결을 유지한다.
+    overridePublisher: false
+    # 영상이 들어오면 Live에 알린다. Live가 재시작 중이면 다시 시도한다.
+    runOnOnline: curl -fsS -X POST --retry 15 --retry-delay 2 --retry-connrefused "http://127.0.0.1:8000/api/internal/media/online?route_key=$G1"

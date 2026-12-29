@@ -1,20 +1,10 @@
+import { exchangeSdp } from './sdp.js'
+
 const RETRY_MS = 2500
 const CONNECT_LIMIT_MS = 10_000
 const VERIFY_MS = 1500
 // 갑자기 끊긴 이전 송출을 서버가 정리하는 데 30초 넘게 걸린다.
 const REFUSED_LIMIT_MS = 45_000
-
-const wait = (ms) => new Promise((resolve) => { setTimeout(resolve, ms) })
-
-function gatherCandidates(peer) {
-  if (peer.iceGatheringState === 'complete') return undefined
-  const gathered = new Promise((resolve) => {
-    peer.onicegatheringstatechange = () => {
-      if (peer.iceGatheringState === 'complete') resolve()
-    }
-  })
-  return Promise.race([gathered, wait(1000)])
-}
 
 // 상태: connecting(연결 중), live(송출 중), reconnecting(재연결 중),
 //       waiting(이전 송출 정리 대기), occupied(다른 곳에서 송출 중, 재시도 안 함)
@@ -93,21 +83,8 @@ export function publishStream(routeKey, stream, onState) {
       for (const track of stream.getTracks()) {
         connection.addTransceiver(track, { direction: 'sendonly', streams: [stream] })
       }
-      await connection.setLocalDescription(await connection.createOffer())
-      await gatherCandidates(connection)
-      if (!isCurrent()) return
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/sdp' },
-        body: connection.localDescription.sdp,
-      })
-      const location = response.headers.get('Location')
-      if (response.status !== 201 || !location) throw new Error('송출 연결을 거절했습니다.')
+      const location = await exchangeSdp(connection, endpoint)
       sessionUrls.add(location)
-      if (!isCurrent()) {
-        removeSession(location)
-        return
-      }
       connection.onconnectionstatechange = () => {
         if (!isCurrent()) return
         if (connection.connectionState === 'connected') {
@@ -117,7 +94,6 @@ export function publishStream(routeKey, stream, onState) {
           retry()
         }
       }
-      await connection.setRemoteDescription({ type: 'answer', sdp: await response.text() })
     } catch {
       if (isCurrent()) retry()
     }

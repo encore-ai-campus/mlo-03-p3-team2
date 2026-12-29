@@ -8,5 +8,5 @@ defineProps({ item: { type: Object, required: true } })
 
 <template>
   <LoopStream v-if="item.loopVideo" :src="item.loopVideo" is-preview />
-  <LiveStream v-else-if="item.isStudio" :broadcast-key="item.routeId" is-preview />
+  <LiveStream v-else-if="item.isStudio" :route-key="item.routeId" is-preview />
 </template>

@@ -31,10 +31,9 @@ Vite의 `/api/*` 요청은 `http://127.0.0.1:8000`으로 전달됩니다. 기본
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/products/{상품 번호}` | 상품 정보·재고 안내·연결 방송·장바구니 | `GET /api/products/{상품 번호}` |
 | `/products/demo-{방송 번호}-{순번}` | 목업 방송 상품 상세 | 브라우저 목업 데이터 |
-| `/live/{방송 번호}` | 방송 시청. 스튜디오에서 켠 방송은 1번부터 번호를 받음 | WebSocket `/api/live/broadcasts/{id}/signaling`, `/chat` |
+| `/live/{방송 키}` | 라이브 시청. 끊기면 다시 연결하고 종료되면 멈춤. 같은 네트워크에서만 재생 | WHEP `/media/{방송 키}/whep`, WebSocket `/api/live/broadcasts/{방송 키}/chat` |
 | `/live/115`~`/live/117` | 상시 라이브. 서버 시각에 맞춰 같은 장면을 반복 재생 | `GET /media/live-loops/{파일명}.mp4` |
 | `/live/402`, `/live/413`~`/live/415` | 다시보기 영상 재생과 탐색 | `GET /media/replays/{파일명}.mp4` |
-| `/studio` | 제목을 입력하고 새 라이브 송출. 로그인 불필요 | `POST /api/live/broadcasts` |
 | `/login` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup` | 회원가입 | `POST /api/signup` |
 
@@ -107,4 +106,4 @@ location / {
 }
 ```
 
-`public/`의 `login.html`, `signup.html`, `studio.html`은 예전 주소를 새 주소로 보내는 파일입니다. 배포할 때 서버의 기존 파일을 지우지 않으므로, 예전 화면이 계속 열리지 않도록 덮어씁니다.
+`public/`의 `login.html`, `signup.html`은 예전 주소를 새 주소로 보내는 파일입니다. 배포할 때 서버의 기존 파일을 지우지 않으므로, 예전 화면이 계속 열리지 않도록 덮어씁니다.

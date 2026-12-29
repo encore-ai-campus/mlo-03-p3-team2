@@ -160,7 +160,7 @@ function unavailable(action) {
         </div>
         <footer class="admin-panel-foot">
           <span>표시 {{ visibleBroadcasts.length }}개</span>
-          <span>방송 데이터: 사용자 API v2</span>
+          <span>방송 데이터: Live API</span>
         </footer>
       </section>
     </main>

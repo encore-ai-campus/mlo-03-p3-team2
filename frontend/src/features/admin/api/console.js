@@ -17,21 +17,21 @@ export async function createProduct(product, signal) {
 
 export async function fetchBroadcastList(type, signal) {
   const params = new URLSearchParams({ type, limit: '100', offset: '0' })
-  const { ok, data } = await requestJson(`/broadcasts?${params}`, { signal })
+  const { ok, data } = await requestJson(`/live/broadcasts?${params}`, { signal })
     .catch(() => ({ ok: false }))
-  if (!ok || !Array.isArray(data)) throw new Error('방송 목록을 불러오지 못했어요.')
-  return data
+  if (!ok || !Array.isArray(data?.items)) throw new Error('방송 목록을 불러오지 못했어요.')
+  return data.items
 }
 
 export async function fetchBroadcastDetail(routeKey, signal) {
-  const { ok, data } = await requestJson(`/broadcasts/${encodeURIComponent(routeKey)}`, { signal })
+  const { ok, data } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}`, { signal })
     .catch(() => ({ ok: false }))
   if (!ok || !data?.route_key) throw new Error('방송 정보를 불러오지 못했어요.')
   return data
 }
 
 export async function fetchRecentChat(routeKey, signal) {
-  const { ok, data } = await requestJson(`/broadcasts/${encodeURIComponent(routeKey)}/chat`, { signal })
+  const { ok, data } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/chat`, { signal })
     .catch(() => ({ ok: false }))
   if (!ok || !Array.isArray(data)) throw new Error('최근 채팅을 불러오지 못했어요.')
   return data

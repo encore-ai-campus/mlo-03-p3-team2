@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # 역할: db 모드는 MariaDB CDC를 준비하고, connect 모드는 Kafka 4.4.0에 Debezium 3.8.0.Final을 설치한다.
-# 선택 환경변수: DEBEZIUM_KAFKA_IP (db 계정 접속 주소), KAFKA_BOOTSTRAP_SERVERS (Connect 브로커 주소), VM_IP (Connect 광고 호스트)
+# 모드: 첫 번째 인자 또는 DEBEZIUM_MODE (기본: connect)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
-MODE="${1:-connect}"
+MODE="${1:-${DEBEZIUM_MODE:-connect}}"
 if [[ "$#" -gt 1 || ( "$MODE" != db && "$MODE" != connect ) ]]; then
     echo "사용법: bash $0 [db|connect]"
     exit 1
@@ -93,23 +93,23 @@ if ! systemctl is-active --quiet kafka-connect && pgrep -f '[o]rg.apache.kafka.c
     exit 1
 fi
 
-if ! command -v mariadb >/dev/null || ! command -v curl >/dev/null; then
-    apt-get update
-    apt-get install -y mariadb-client curl
+if [[ ! -f "${PLUGIN_DIR}/${DEBEZIUM_ARTIFACT}.jar" ]]; then
+    echo "[오류] Debezium 플러그인을 먼저 설치해 주세요."
+    exit 1
 fi
 
-mkdir -p "${PLUGIN_ROOT}"
+# Sink 설정이 이미 적용된 경우 플러그인 경로와 힙 설정 유지
+HEAP_OPTS="-Xms256m -Xmx768m"
+if [[ -f "${CONNECT_CONFIG}" ]] && grep -Fq "/etc/kafka/plugins/sink-plugins" "${CONNECT_CONFIG}"; then
+    PLUGIN_ROOT+=",/etc/kafka/plugins/sink-plugins"
+    if [[ -f "${CONNECT_UNIT}" ]]; then
+        OLD_HEAP="$(sed -n 's/^Environment="KAFKA_HEAP_OPTS=\(.*\)"$/\1/p' "${CONNECT_UNIT}")"
+        HEAP_OPTS="${OLD_HEAP:-${HEAP_OPTS}}"
+    fi
+fi
+
 TMP_DIR="$(mktemp -d "${KAFKA_HOME}/plugins/.debezium.XXXXXX")"
 trap 'rm -rf -- "${TMP_DIR}"' EXIT
-CHANGED=false
-if [[ ! -f "${PLUGIN_DIR}/${DEBEZIUM_ARTIFACT}.jar" ]]; then
-    curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 -o "${TMP_DIR}/plugin.tar.gz" \
-        "https://repo.maven.apache.org/maven2/io/debezium/debezium-connector-mariadb/${DEBEZIUM_VERSION}/${DEBEZIUM_ARTIFACT}-plugin.tar.gz"
-    tar -xzf "${TMP_DIR}/plugin.tar.gz" -C "${TMP_DIR}" --no-same-owner
-    [[ -f "${TMP_DIR}/debezium-connector-mariadb/${DEBEZIUM_ARTIFACT}.jar" ]]
-    mv -T "${TMP_DIR}/debezium-connector-mariadb" "${PLUGIN_DIR}"
-    CHANGED=true
-fi
 
 cat <<EOF > "${TMP_DIR}/connect.properties"
 bootstrap.servers=${BOOTSTRAP_SERVERS}
@@ -129,7 +129,7 @@ listeners=http://0.0.0.0:8083
 rest.advertised.host.name=${CONNECT_ADVERTISED_HOST}
 EOF
 
-cat <<'EOF' > "${TMP_DIR}/kafka-connect.service"
+cat <<EOF > "${TMP_DIR}/kafka-connect.service"
 [Unit]
 Description=Kafka Connect distributed worker for Debezium
 After=kafka.service
@@ -139,7 +139,7 @@ Requires=kafka.service
 Type=simple
 WorkingDirectory=/etc/kafka
 Environment=JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
-Environment="KAFKA_HEAP_OPTS=-Xms256m -Xmx768m"
+Environment="KAFKA_HEAP_OPTS=${HEAP_OPTS}"
 ExecStart=/etc/kafka/bin/connect-distributed.sh /etc/kafka/config/connect-debezium.properties
 Restart=on-failure
 RestartSec=5
@@ -151,19 +151,13 @@ EOF
 
 if ! cmp -s "${TMP_DIR}/connect.properties" "${CONNECT_CONFIG}"; then
     install -m 0644 "${TMP_DIR}/connect.properties" "${CONNECT_CONFIG}"
-    CHANGED=true
 fi
 if ! cmp -s "${TMP_DIR}/kafka-connect.service" "${CONNECT_UNIT}"; then
     install -m 0644 "${TMP_DIR}/kafka-connect.service" "${CONNECT_UNIT}"
-    systemctl daemon-reload
-    CHANGED=true
 fi
+systemctl daemon-reload
 systemctl enable kafka-connect
-if [[ "$CHANGED" == true ]]; then
-    systemctl restart kafka-connect
-else
-    systemctl start kafka-connect
-fi
+systemctl restart kafka-connect
 
 for (( ATTEMPT=0; ATTEMPT<30; ATTEMPT++ )); do
     if curl -fsS --max-time 2 http://127.0.0.1:8083/connector-plugins 2>/dev/null | grep -Fq 'io.debezium.connector.mariadb.MariaDbConnector'; then

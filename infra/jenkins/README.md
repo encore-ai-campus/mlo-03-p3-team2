@@ -17,6 +17,18 @@ infra/jenkins/
 
 ## 1. 공통 흐름 (`backend/Jenkinsfile`, `frontend/Jenkinsfile`)
 
+같은 저장소에서 `main`을 대상으로 열린 PR은 변경 경로에 따라 GitHub 배포 라벨을 받습니다. 머지 때 경로를 다시 계산해 기존 서비스 라벨과 합쳐 태그를 만듭니다.
+
+| 변경 경로 | 라벨 | Jenkins 배포 대상 |
+| --- | --- | --- |
+| `frontend/` | `frontend` | 사용자·관리자 웹 |
+| `backend/user/` | `backend` | User API |
+| `backend/admin/` | `admin` | Admin API |
+| `backend/video/` | `video` | Video API |
+| `backend/live/` | `live` | Live API |
+
+여러 서비스가 바뀌면 복합 태그를 사용합니다. 경로 밖 설정 변경으로 배포해야 하면 서비스 라벨을 직접 추가할 수 있습니다. 배포 완료는 머지 태그 생성과 해당 Jenkins Job의 성공으로 확인합니다.
+
 두 파이프라인 모두 `built-in` 에이전트에서 `githubPush()` 트리거로 실행되며, Jenkins Shared Library 없이 단독으로 동작합니다.
 
 1. **Checkout**: 작업 공간을 비운 뒤 `checkout scm`으로 최신 커밋을 받습니다.
@@ -42,7 +54,7 @@ infra/jenkins/
 
 ## 3. 영상 백엔드 (`video/Jenkinsfile`)
 
-- **트리거 라벨**: PR에 `video` 라벨이 붙어 `jenkins/merge/<PR>/video`(또는 `video` 포함 복합 태그)가 생성된 경우 실행합니다. (기존 `backend` 파이프라인과 동시 배포가 필요하면 PR을 분리해 각각 `backend`·`video` 라벨을 붙입니다.)
+- **트리거 라벨**: `jenkins/merge/<PR>/video` 또는 `video`를 포함하는 복합 태그에서 실행합니다.
 - **패키징**: `HEAD:backend/video`만 아카이브해 `/srv/fastapi-video/releases/`에 배포합니다.
 - **환경변수 주입**: Jenkins `Secret file`(`enshora-video-env`)에서 필수 키 5개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)를 검사합니다.
 - **검증 및 전환**: `enshora-video.service`(포트 `8200`) 재시작 후 `http://127.0.0.1:8200/health`(`service == "video"`, `deployment_color == ${TARGET}`)와 `GET /api/video/clips?limit=1` 통과 시 `bash switch.sh video ${TARGET}`으로 `/etc/haproxy/deploy-maps/video.map`을 전환합니다.

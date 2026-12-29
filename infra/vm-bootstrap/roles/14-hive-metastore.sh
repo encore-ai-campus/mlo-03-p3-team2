@@ -146,17 +146,23 @@ settings = {
     "spark.sql.hive.metastore.version": version,
     "spark.sql.hive.metastore.jars": "path",
     "spark.sql.hive.metastore.jars.path": f"{hdfs}/apps/hive-metastore-lib/*.jar",
+    "spark.sql.sources.default": "parquet",
+    "spark.sql.parquet.compression.codec": "snappy",
+    "spark.sql.hive.convertMetastoreParquet": "true",
+    "spark.sql.sources.partitionOverwriteMode": "dynamic",
+    "spark.sql.session.timeZone": "Asia/Seoul",
+    "spark.sql.parquet.outputTimestampType": "TIMESTAMP_MICROS",
 }
 lines = path.read_text().splitlines() if path.exists() else []
 seen = set()
 for i, line in enumerate(lines):
     key = re.split(r"[\s=:]", line.lstrip(), maxsplit=1)[0]
     if key in settings:
-        lines[i] = f"{key:<38}{settings[key]}"
+        lines[i] = f"{key:<44} {settings[key]}"
         seen.add(key)
 for key, value in settings.items():
     if key not in seen:
-        lines.append(f"{key:<38}{value}")
+        lines.append(f"{key:<44} {value}")
 path.write_text("\n".join(lines) + "\n")
 PY
     chown hadoop:hadoop "${SPARK_HOME}/conf/"{hive-site.xml,spark-defaults.conf}

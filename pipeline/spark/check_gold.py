@@ -56,12 +56,15 @@ def check_upsert_sql() -> None:
         )
         assert match is not None, sql
         insert, values, update = match.groups()
-        updated = (*SALES_COLUMNS, *extra)
+        updated = (*SALES_COLUMNS, "like_count", *extra)
         columns = ("metric_date", "broadcast_key", *updated)
         assert tuple(map(str.strip, insert.split(","))) == columns, sql
         assert tuple(map(str.strip, values.split(","))) == ("?",) * len(columns), sql
-        assert tuple(map(str.strip, update.split(","))) == tuple(
-            f"{name} = VALUES({name})" for name in updated
+        assert tuple(map(str.strip, update.split(",\n"))) == tuple(
+            "like_count = COALESCE(VALUES(like_count), like_count)"
+            if name == "like_count"
+            else f"{name} = VALUES({name})"
+            for name in updated
         ), sql
 
 

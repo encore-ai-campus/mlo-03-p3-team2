@@ -20,6 +20,7 @@ case "${1:-}" in
             export HDFS_SILVER_ROOT=/silver/enshora
         else
             export HDFS_CHAT_GOLD_ROOT=/test/enshora-gold-jenkins-preview/gold/chat-daily
+            export HDFS_ANALYTICS_GOLD_ROOT=/test/enshora-gold-jenkins-preview/gold/analytics-daily
         fi
         export END_GRACE_MINUTES="${END_GRACE_MINUTES:-15}"
         export REPROCESS_DAYS="${REPROCESS_DAYS:-2}"

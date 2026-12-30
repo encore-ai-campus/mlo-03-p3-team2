@@ -58,7 +58,7 @@ function normalizeLive(item) {
     video: isLoop ? null : item.video_url,
     category: item.category || '',
     notice: item.notice_text || '',
-    viewers: item.view_count || 0,
+    viewers: item.viewer_count || 0,
     startedAt: Date.parse(item.started_at) || 0,
     startedMin: item.started_at
       ? Math.max(0, Math.floor((Date.now() - Date.parse(item.started_at)) / 60000)) : 0,

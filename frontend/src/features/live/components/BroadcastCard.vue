@@ -5,6 +5,7 @@ import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration } from '../../../shared/format'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
+import LiveBadge from './LiveBadge.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
 
@@ -47,7 +48,7 @@ onUnmounted(stopPreview)
       <LivePreview v-if="isPreviewing" :item="item" />
       <template v-if="item.type === 'live'">
         <div class="card__badges">
-          <span class="badge-live">LIVE</span>
+          <LiveBadge :viewers="item.viewers" />
         </div>
       </template>
       <template v-else>

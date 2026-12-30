@@ -54,7 +54,7 @@ test('준비된 뒤에만 메시지를 보내고 받은 메시지를 전달한�
   socket.onopen()
   socket.receive({ type: 'ready', can_send: true })
   assert.equal(chat.send('안녕'), true)
-  assert.deepEqual(socket.sent, [{ access_token: null }, { body: '안녕' }])
+  assert.deepEqual(socket.sent, [{ access_token: null, is_viewer: true }, { body: '안녕' }])
   socket.receive({ type: 'message', body: '반가워요' })
   assert.deepEqual(messages, ['반가워요'])
 })
@@ -69,12 +69,22 @@ test('읽기 전용은 세션이 있어도 토큰 없이 접속하고 공지를 
   }, { isReadOnly: true })
   const socket = sockets.at(-1)
   socket.onopen()
-  assert.deepEqual(socket.sent, [{ access_token: null }])
+  assert.deepEqual(socket.sent, [{ access_token: null, is_viewer: false }])
   socket.receive({ type: 'ready', can_send: false, notice: '현재 공지' })
   socket.receive({ type: 'notice', body: '새 공지' })
   socket.receive({ type: 'notice', body: null })
   assert.deepEqual(notices, ['현재 공지', '새 공지', null])
   admin.close()
+})
+
+test('시청자 수가 바뀌면 전달한다', () => {
+  const counts = []
+  const viewer = connectChat('101', {
+    onStatus() {}, onMessage() {}, onViewers: (count) => counts.push(count),
+  })
+  sockets.at(-1).receive({ type: 'viewers', count: 2 })
+  assert.deepEqual(counts, [2])
+  viewer.close()
 })
 
 test('연결이 끊기면 간격을 늘려 다시 연결한다', () => {

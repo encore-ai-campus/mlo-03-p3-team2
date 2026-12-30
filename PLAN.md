@@ -76,6 +76,7 @@
 | [037-kafka-connect-alert](docs/changes/037-kafka-connect-alert/PLAN.md) | Kafka 커넥터 멈춤·복구 디스코드 알림 | R3 | [운영 설치·시험 알림 확인 완료](docs/changes/037-kafka-connect-alert/REVIEW.md) | 이자연 |
 | [039-chat-hdfs-medallion](docs/changes/039-chat-hdfs-medallion/PLAN.md) · [검증](docs/changes/039-chat-hdfs-medallion/REVIEW.md) | 채팅 HDFS Silver·Gold 저장과 기존 관리자 화면 호환 | R3 | 1차 구현·격리 YARN 검증 완료 · 운영 배포 대기 | 파이프라인·Live·관리자 백엔드 |
 | [040-bronze-like-topics](docs/changes/040-bronze-like-topics/PLAN.md) | Bronze 저장 간격 조정과 좋아요·방송 상품 수집 | R3 | 운영 적용 완료 · 통계 배치 확인 대기 · [REVIEW](docs/changes/040-bronze-like-topics/REVIEW.md) | 파이프라인 |
+| [043-live-viewer-count](docs/changes/043-live-viewer-count/PLAN.md) | 라이브 현재 시청자 수 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/043-live-viewer-count/REVIEW.md) | 이세훈 |
 | [043-unified-hdfs-gold](docs/changes/043-unified-hdfs-gold/PLAN.md) · [검증](docs/changes/043-unified-hdfs-gold/REVIEW.md) | 일별 채팅·감성·주문 Gold를 HDFS에 공개한 뒤 Admin DB에 적재 | R3 | 구현·격리 검증 완료 · 운영 배포 대기 | 파이프라인·관리자 백엔드 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
 | [033-shorts-thumbnails](docs/changes/033-shorts-thumbnails/PLAN.md) | 쇼츠 썸네일 540×960 재생성·MinIO 반영 및 수집기 최적화 | R3 | [운영 MinIO 반영·검증 완료](docs/changes/033-shorts-thumbnails/REVIEW.md) | 조경호 |

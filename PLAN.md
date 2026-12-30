@@ -80,3 +80,4 @@
 | [admin-console-dashboard](docs/changes/admin-console-dashboard/PLAN.md) | 관리자 콘솔 로그인·대시보드와 독립 Admin API 연동 | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/admin-console-dashboard/REVIEW.md) | 관리자 프론트·백엔드 |
 | [issue-119-admin-live-product-api](docs/changes/issue-119-admin-live-product-api/PLAN.md) | #119 관리자 상품 관리 화면·백엔드 계약 제안 초안 | R3 | 제안 초안 | 기획·프론트·백엔드 |
 | [issue-119-admin-product-integration](docs/changes/issue-119-admin-product-integration/PLAN.md) | 관리자 상품 등록 API 연동 및 Admin 권한 검사 적용 | R3 | [구현·로컬 검증 완료 · 운영 쓰기 확인 필요](docs/changes/issue-119-admin-product-integration/REVIEW.md) | 관리자·상품·라이브 백엔드 및 프론트 |
+| [036-product-es-sink-boolean](docs/changes/036-product-es-sink-boolean/PLAN.md) | 상품 Elasticsearch 색인 불리언 매핑과 Sink Cast 적용 | R3 | [운영 반영 완료 · Lag 0](docs/changes/036-product-es-sink-boolean/REVIEW.md) | 이자연 |

@@ -1,0 +1,10 @@
+[Unit]
+Description=Enshora Kafka Connect 상태를 5분마다 확인
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=5min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

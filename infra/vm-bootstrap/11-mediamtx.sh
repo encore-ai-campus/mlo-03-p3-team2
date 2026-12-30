@@ -25,6 +25,7 @@ tar -xzf /tmp/mediamtx.tar.gz -C /opt/mediamtx mediamtx
 rm -f /tmp/mediamtx.tar.gz
 
 id mediamtx >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin mediamtx
+install -d -m 755 -o mediamtx -g mediamtx /var/lib/mediamtx /var/lib/mediamtx/recordings
 
 SRC_DIR=/tmp/vm-bootstrap
 

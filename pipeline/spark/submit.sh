@@ -133,6 +133,7 @@ case "${JOB}" in
             "${SPARK_SUBMIT}" "${common[@]}" \
                 --name "Enshora Silver compaction" \
                 --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
+                --conf "spark.yarn.appMasterEnv.WATCH_EXCLUDED_IDS=${WATCH_EXCLUDED_IDS-1}" \
                 --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
                 "${SCRIPT_DIR}/silver_compact.py"
         fi

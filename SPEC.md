@@ -102,6 +102,7 @@
 - `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다. 결제일 기준 총결제액(`gross_sales_amount`)과 결제 주문 수(`paid_order_count`), 환불일 기준 환불액(`refund_amount`)과 환불 주문 수(`refunded_order_count`), 결제 전 취소일 기준 취소 주문 수(`cancelled_order_count`)를 반환한다.
 - 종료 방송의 좋아요는 Bronze CDC에서 종료 시각까지 계정별 최신 상태를 계산해 종료일(KST) 행의 `like_count`로 저장한다. `GET /api/admin/analytics/results`는 미집계 값을 `null`로 응답한다. 운영 적용은 별도다.
+- 종료 방송의 누적 시청은 시청 시작일(KST)의 `watch_count`로 반환한다. 수집 범위를 확인할 수 없는 날짜는 `null`이며, 현재 접속 중인 시청자 수와 분리한다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재 및 API 조회가 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 수치 대조가 남아 있다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)
 - `pipeline/spark/`에 Bronze 스트리밍, keyed Silver snapshot, 종료 방송 Gold·KNU 기준선 배치가 구현되어 있다. Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 Gold 적재는 실제 클러스터에서 확인했다. KNU 파일 운영 배치·사람 검수 라벨 학습·최종 모델 평가는 별도 논의([#242](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/242)) 대상이며, 온라인 감성 모델 서빙은 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
 

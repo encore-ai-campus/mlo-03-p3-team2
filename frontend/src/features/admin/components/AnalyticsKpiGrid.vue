@@ -13,7 +13,7 @@ const cards = [
   { title: '채팅 수', key: 'chats', unit: '건', type: 'chat' },
   { title: '방송 건수', key: 'count', unit: '건', type: 'all' },
   { title: '상품 조회 수', type: 'sales' },
-  { title: '누적 시청 수', type: 'all' },
+  { title: '누적 시청 수', key: 'watches', unit: '회', type: 'all' },
   { title: '전환율', type: 'sales' },
 ]
 const visible = computed(() => cards.filter(card => props.metric === 'all' || props.metric === card.type))
@@ -38,6 +38,7 @@ function delta(key) {
       <template v-else>
         <strong class="skeleton-text">{{ format(now[card.key], card.unit) }}</strong>
         <p class="ops-muted skeleton-text">직전 기간 대비 <b>{{ delta(card.key) }}</b></p>
+        <small v-if="card.key === 'watches'">시청을 시작한 횟수</small>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>

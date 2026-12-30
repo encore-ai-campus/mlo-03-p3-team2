@@ -33,6 +33,7 @@ from topics import (
     LIVE_BROADCAST_TOPIC,
     LIVE_LIKE_TOPIC,
     LIVE_STUDIO_SESSION_TOPIC,
+    LIVE_WATCH_TOPIC,
     USER_ORDER_ITEM_TOPIC,
     USER_ORDER_TOPIC,
     VIDEO_ASSET_TOPIC,
@@ -120,6 +121,36 @@ def like_counts(events: DataFrame, ended: DataFrame) -> DataFrame:
     )
 
 
+def watch_events(events: DataFrame) -> DataFrame:
+    # 운영 CDC 등록 시험에서 사용했던 ID입니다(037 ROLLOUT).
+    excluded_ids = [
+        int(item)
+        for item in os.getenv("WATCH_EXCLUDED_IDS", "1").split(",")
+        if item.strip()
+    ]
+    watches = (
+        events.where(
+            (col("topic") == LIVE_WATCH_TOPIC)
+            & (get_json_object(col("value"), "$.op") == "c")
+        )
+        .select(
+            value("id").cast("long").alias("watch_id"),
+            value("broadcast_id").cast("long").alias("broadcast_id"),
+            timestamp_micros(value("watched_at").cast("long")).alias("watched_at"),
+            "kafka_partition",
+            "kafka_offset",
+        )
+        .dropna()
+        .where(~col("watch_id").isin(excluded_ids))
+    )
+    ordering = Window.partitionBy("watch_id").orderBy("kafka_partition", "kafka_offset")
+    return (
+        watches.withColumn("_rank", row_number().over(ordering))
+        .where(col("_rank") == 1)
+        .select("watch_id", "broadcast_id", "watched_at")
+    )
+
+
 def compact(
     events: DataFrame,
     topic: str,
@@ -142,6 +173,9 @@ def main() -> None:
     )
     try:
         events = spark.read.schema(CDC_SCHEMA).parquet(CDC_ROOT)
+        watch_events(events).write.mode("overwrite").parquet(
+            f"{SILVER_ROOT.rstrip('/')}/broadcast_watches"
+        )
         ended = (
             latest(events, LIVE_STUDIO_SESSION_TOPIC)
             .where(value("stream_status") == "ended")

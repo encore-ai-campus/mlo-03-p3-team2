@@ -110,3 +110,9 @@ test('방송 좋아요는 미집계와 취소 후 0을 구분한다', () => {
   assert.equal(summarize([{ like_count: null }, { like_count: 0 }]).likes, 0)
   assert.equal(summarize([{ like_count: 2 }, { like_count: null }]).likes, 2)
 })
+
+test('누적 시청은 미수집과 0을 구분해 합산한다', () => {
+  assert.equal(summarize([{ watch_count: null }]).watches, null)
+  assert.equal(summarize([{ watch_count: null }, { watch_count: 0 }]).watches, 0)
+  assert.equal(summarize([{ watch_count: 2 }, { watch_count: 3 }]).watches, 5)
+})

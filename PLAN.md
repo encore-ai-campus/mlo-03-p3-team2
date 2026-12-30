@@ -73,6 +73,7 @@
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
 | [031-replay-bronze-seed](docs/changes/031-replay-bronze-seed/PLAN.md) | 가상 회원 채팅 505건 bronze 적재 시험 | R3 | [완료 · 505건 일치](docs/changes/031-replay-bronze-seed/REVIEW.md) | 이세훈 |
+| [037-kafka-connect-alert](docs/changes/037-kafka-connect-alert/PLAN.md) | Kafka 커넥터 멈춤·복구 디스코드 알림 | R3 | [운영 설치·시험 알림 확인 완료](docs/changes/037-kafka-connect-alert/REVIEW.md) | 이자연 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
 | [033-shorts-thumbnails](docs/changes/033-shorts-thumbnails/PLAN.md) | 쇼츠 썸네일 540×960 재생성·MinIO 반영 및 수집기 최적화 | R3 | [운영 MinIO 반영·검증 완료](docs/changes/033-shorts-thumbnails/REVIEW.md) | 조경호 |
 | [034-replay-chat](docs/changes/034-replay-chat/PLAN.md) | 다시보기 채팅을 영상 위치에 맞춰 표시 | R2 | [운영 배포·확인 완료](docs/changes/034-replay-chat/REVIEW.md) | 이세훈 |

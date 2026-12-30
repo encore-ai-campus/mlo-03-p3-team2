@@ -1,0 +1,16 @@
+[Unit]
+Description=Enshora Kafka Connect 상태 확인
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+DynamicUser=yes
+StateDirectory=enshora-connect-alert
+EnvironmentFile=/etc/enshora-connect-alert.env
+ExecStart=/usr/bin/python3 /opt/enshora-connect-alert/connect_alert.py
+TimeoutStartSec=60
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes

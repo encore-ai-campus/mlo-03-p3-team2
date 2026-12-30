@@ -10,8 +10,8 @@
 
 ```text
 infra/vm-bootstrap/
-├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun)
-├── 00-common.sh                # 공통 세팅 (netplan 고정 IP, /etc/hostname, ssh)
+├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun, -CloudInit 지원)
+├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)
 ├── 01-haproxy.sh               # HAProxy 설치·설정 + deploy 계정
 ├── 02-nginx.sh                 # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
 ├── 03-fastapi.sh               # Python 3.14 (deadsnakes) + 서비스별 .venv·systemd
@@ -38,9 +38,17 @@ infra/vm-bootstrap/
 
 ## 1. 사전 준비 (기본 이미지 임포트)
 
-1. 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `basevm.ovf`, `basevm.mf`, `basevm-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드합니다.
-2. VMware Workstation에서 `basevm.ovf`를 열어 새 VM으로 임포트합니다.
-3. 필요 시 VM 사양(CPU/RAM)을 조정합니다. (네트워크 어댑터는 `-SwitchToBridged` 옵션이 자동으로 `Bridged`로 바꿉니다.)
+두 가지 베이스 이미지를 지원합니다.
+
+1. **Ubuntu 24.04 Standard Cloud Image (권장, `-CloudInit` 사용)**
+   - 공식 이미지(`ubuntu-24.04-server-cloudimg-amd64.ova`, ~551 MB)를 VMware Workstation에 임포트합니다.
+   - `open-vm-tools`가 기본 내장되어 있어 별도 시드 ISO 없이 `bootstrap-vm.ps1 -CloudInit`만으로 계정·고정 IP·호스트명이 자동 초기화됩니다.
+   - `00-common.sh`가 불필요한 백그라운드 데몬(`multipathd`, `ModemManager`, `udisks2`, `unattended-upgrades`, `fwupd-refresh.timer`)을 끄고 자주 쓰는 공통 CLI 유틸리티를 자동 설치합니다(건너뛰려면 `SKIP_COMMON_PACKAGES=true`).
+2. **기존 `basevm.ovf` (레거시 호환)**
+   - 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `basevm.ovf`, `basevm.mf`, `basevm-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드해 임포트합니다.
+   - 기존 방식대로 `-CloudInit` 없이 `bootstrap-vm.ps1`을 실행하면 됩니다.
+
+> 필요 시 `-Cpu`, `-RamMB`, `-SwitchToBridged` 옵션으로 VM 사양과 네트워크 어댑터(`Bridged`)를 자동 반영합니다.
 
 ---
 
@@ -55,10 +63,18 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 
 ### 2-1. 공통 세팅만 실행
 
-`00-common.sh`로 고정 IP·호스트명·SSH만 먼저 세팅할 수 있습니다. `-Role`을 지정하면 `00-common.sh` 실행 후 해당 번호의 역할 스크립트를 이어서 실행합니다.
+`00-common.sh`로 고정 IP·호스트명·SSH·불필요 데몬 정리·공통 CLI 유틸 설치를 먼저 수행할 수 있습니다. `-Role`을 지정하면 `00-common.sh` 실행 후 해당 번호의 역할 스크립트를 이어서 실행합니다.
 
 ```powershell
-# 공통 세팅만 실행 (IP + 호스트명 + SSH)
+# 1) Ubuntu 24.04 Standard Cloud OVA 최초 부팅 + 공통 세팅 (-CloudInit)
+.\infra\vm-bootstrap\bootstrap-vm.ps1 `
+    -VmxPath "D:\VMware\test-01\test-01.vmx" `
+    -Ip "192.168.0.175" `
+    -VmHostname "test-01" `
+    -CloudInit `
+    -SwitchToBridged
+
+# 2) 기존 basevm.ovf 공통 세팅만 실행 (IP + 호스트명 + SSH)
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\test\test.vmx" `
     -Ip "192.168.0.175" `

@@ -57,4 +57,24 @@ defineProps({ mode: { type: String, required: true } })
 .ops-table caption { margin-bottom: 8px; text-align: left; font-weight: 700; font-size: 15px; }
 .ops-table th, .ops-table td { padding: 9px 12px; border-bottom: 1px solid #e9eaed; }
 .ops-table th { background: #f6f6f8; }
+.analytics { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.analytics .ops-form label { max-width: 100%; min-width: 0; }
+.analytics-select { flex: 1 1 180px; grid-template-columns: minmax(0, 1fr); }
+.analytics-grid, .analytics-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0 24px; }
+.analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.analytics-grid strong { font-size: clamp(17px, 2vw, 23px); letter-spacing: -.04em; }
+.analytics-grid small { color: #636875; }
+.analytics-grid .pending { background: #fafafc; color: #636875; }
+.analytics-charts text { font-size: 12px; fill: #555b68; }
+.analytics-charts article { margin-top: 16px; font-size: 14px; }
+.analytics th button { background: transparent; padding: 0; border: none; font: inherit; color: inherit; cursor: pointer; }
+@media (max-width: 1024px) {
+  .analytics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .analytics-grid { gap: 8px; }
+  .analytics-grid .ops-source { padding: 10px; }
+  .analytics-grid h3 { font-size: 14px; }
+  .analytics .ops-form label { width: 100%; }
+}
 </style>

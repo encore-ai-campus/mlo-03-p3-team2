@@ -27,15 +27,28 @@ export function fetchPipelineStatus(signal) {
   return requestAdmin('/admin/pipeline/status', { signal })
 }
 
-export function fetchAnalyticsResults(filters, afterId, signal) {
-  const params = new URLSearchParams({
-    start_date: filters.start_date,
-    end_date: filters.end_date,
-    after_id: afterId,
-    limit: 30,
-  })
-  if (filters.broadcast_key) params.set('broadcast_key', filters.broadcast_key)
-  return requestAdmin(`/admin/analytics/results?${params}`, { signal })
+async function fetchPages(path, query, signal) {
+  const rows = []
+  let cursor = 0
+  while (true) {
+    signal?.throwIfAborted()
+    const params = new URLSearchParams({ ...query, limit: 100, after_id: cursor })
+    const { items, next_after_id: next } = await requestAdmin(`${path}?${params}`, { signal })
+    rows.push(...items)
+    if (next === null) return rows
+    if (!Number.isSafeInteger(next) || next <= cursor) throw new Error('페이지 커서가 증가하지 않았습니다.')
+    cursor = next
+  }
+}
+
+export function fetchAllAnalyticsResults({ start_date, end_date, broadcast_key }, signal) {
+  const query = { start_date, end_date }
+  if (broadcast_key) query.broadcast_key = broadcast_key
+  return fetchPages('/admin/analytics/results', query, signal)
+}
+
+export function fetchAllBroadcasts(signal) {
+  return fetchPages('/admin/broadcasts', {}, signal)
 }
 
 export function fetchSavedItems(kind, afterId, signal) {

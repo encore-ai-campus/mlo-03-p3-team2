@@ -4,6 +4,15 @@ const PEXELS = 'https://images.pexels.com/photos/'
 
 export const formatNumber = (value) => Number(value).toLocaleString('ko-KR')
 
+const dateFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+
+export function formatOrderDate(value) {
+  // User DB 연결은 UTC를 사용한다. 오프셋이 없는 주문 시각도 UTC로 읽는다.
+  const timestamp = /(?:Z|[+-]\d{2}:\d{2})$/.test(value) ? value : `${value}Z`
+  const date = new Date(timestamp)
+  return Number.isNaN(date.getTime()) ? null : dateFormat.format(date)
+}
+
 export function formatCompact(value) {
   const shorten = (unit, digits) => (value / unit).toFixed(digits).replace(/\.0$/, '')
   if (value >= 1e8) return `${shorten(1e8, 1)}억`

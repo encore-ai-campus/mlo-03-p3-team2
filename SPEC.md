@@ -63,7 +63,7 @@
 - 회원 테스트 결제는 `TEST_PAYMENT_ENABLED=true`일 때 `{request_id, total_amount}`를 받습니다. 서버가 장바구니 금액을 확인하고 주문·품목 저장, `paid`·`paid_at` 기록, 장바구니 비우기를 한 트랜잭션으로 처리합니다. 같은 회원의 동일 요청 ID와 금액으로 재시도하면 기존 주문을 반환합니다.
 - 회원은 본인의 `pending` 주문 전체를 취소하거나 `paid` 테스트 주문 전체를 환불할 수 있습니다. 주문 응답은 `payment_kind`, `paid_at`, `cancelled_at`, `refunded_at`을 제공하고 시각은 UTC입니다. 환불 후에도 `paid_at`을 보존합니다.
 - 비회원도 `POST /api/product-views`에 `{view_id, product_id, broadcast_id}`를 보내 방송별 조회를 기록할 수 있습니다. 방송 화면의 상품 링크로 상세를 열면 프론트가 이 API를 호출하며, 네트워크 재시도는 같은 조회 UUID를 사용합니다. 기존 상품 상세 GET에는 기록을 추가하지 않았습니다.
-- 장바구니의 기존 테스트 결제·취소/환불 버튼은 각각 테스트 결제·테스트 주문 환불 API를 호출합니다. 결제에 성공하면 장바구니를 다시 조회하고 완료 화면에는 주문 스냅샷을 표시합니다. 주문 내역은 조회 API 응답의 상태와 처리 시각을 표시합니다.
+- 장바구니의 결제 버튼은 테스트 결제 API를 호출합니다. 성공하면 장바구니를 다시 조회하고 완료 화면에 주문 스냅샷과 `배송 준비 중`을 표시합니다. 취소는 주문 내역에서 합니다. `pending`은 취소 API, `paid` 테스트 주문은 환불 API를 호출하고 응답의 상태와 처리 시각을 표시합니다. 배송 상태는 저장하지 않으며 `paid`를 `배송 준비 중`으로 표시합니다.
 - 기존 DB는 [007_user_dashboard_metrics.sql](backend/user/sql/007_user_dashboard_metrics.sql)을 API 배포 전에 적용합니다. [CDC 예시](backend/user/sync/connector.example.json)는 상품 조회를 `enshora.catalog.product-view.v2`로 전달하며, 운영 커넥터 반영과 집계 소비는 별도 작업입니다.
 
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
@@ -103,7 +103,7 @@
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
-- `015-user-demo-data-cutover`에서 사용자 화면의 과거 브라우저 목업(`demoBroadcasts.js` 등)을 제거하고 `user`·`live`·`video` 실 API로 전환했습니다. 단, 장바구니 결제 UI(`CartDrawer.vue`)는 `025-cart-checkout-flow` 기준 로컬 테스트 결제 흐름을 유지합니다.
+- `015-user-demo-data-cutover`에서 사용자 화면의 과거 브라우저 목업(`demoBroadcasts.js` 등)을 제거하고 `user`·`live`·`video` 실 API로 전환했습니다. 장바구니 결제 UI(`CartDrawer.vue`)는 테스트 결제 API를 사용합니다.
 - 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, category_id}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 운영 환경에서의 최종 회귀 확인이 필요합니다.
 - 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4개 서비스(`user`·`live`·`video`·`admin`)의 실제 엔드포인트**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고([06-user-api-integration.md](docs/06-user-api-integration.md)), `docs/changes/`에 계약을 정리한 뒤 수정합니다.
 - 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.

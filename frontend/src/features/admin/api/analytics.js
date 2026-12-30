@@ -1,19 +1,11 @@
 import { requestJson } from '../../../shared/api.js'
 import { readSession } from '../../auth/data/session.js'
 
-const savedPaths = {
-  monitors: '/admin/pipeline/monitors',
-  reports: '/admin/analytics/reports',
-}
-
-async function requestAdmin(path, { method = 'GET', body, signal } = {}) {
+async function requestAdmin(path, { signal } = {}) {
   const token = readSession()?.access_token
   if (!token) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
   const headers = { Authorization: `Bearer ${token}` }
-  if (body !== undefined) headers['Content-Type'] = 'application/json'
-  const { ok, status, data } = await requestJson(path, {
-    method, headers, body: JSON.stringify(body), signal,
-  })
+  const { ok, status, data } = await requestJson(path, { headers, signal })
   if (status === 401 || status === 403) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
   if (!ok) throw new Error(data?.error?.message || '관리자 API 요청을 처리하지 못했습니다.')
   return data
@@ -49,22 +41,4 @@ export function fetchAllAnalyticsResults({ start_date, end_date, broadcast_key }
 
 export function fetchAllBroadcasts(signal) {
   return fetchPages('/admin/broadcasts', {}, signal)
-}
-
-export function fetchSavedItems(kind, afterId, signal) {
-  const params = new URLSearchParams({ after_id: afterId, limit: 20 })
-  return requestAdmin(`${savedPaths[kind]}?${params}`, { signal })
-}
-
-export function fetchSavedItem(kind, id, signal) {
-  return requestAdmin(`${savedPaths[kind]}/${id}`, { signal })
-}
-
-export function saveItem(kind, id, body) {
-  if (id === null) return requestAdmin(savedPaths[kind], { method: 'POST', body })
-  return requestAdmin(`${savedPaths[kind]}/${id}`, { method: 'PATCH', body })
-}
-
-export function deleteItem(kind, id) {
-  return requestAdmin(`${savedPaths[kind]}/${id}`, { method: 'DELETE' })
 }

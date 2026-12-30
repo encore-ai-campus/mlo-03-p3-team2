@@ -3,7 +3,7 @@
 .ops-button:hover:not(:disabled):not(.ops-primary) { background: var(--bg-soft); }
 .ops-button:disabled { color: var(--text-muted); background: var(--bg-soft); border-color: var(--line-strong); cursor: default; }
 .ops-button:focus-visible { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 24%, transparent); }
-.ops-danger, .ops-error { color: var(--danger); }
+.ops-error { color: var(--danger); }
 .ops-error[role="alert"] { padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 8px; background: var(--danger-bg); }
 .ops-error, .ops-muted { margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
 .ops-muted { color: var(--text-muted); }
@@ -19,6 +19,8 @@
 .analytics-grid { display: grid; gap: 12px; margin: 16px 0 24px; }
 .analytics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .analytics-grid strong { font-size: clamp(17px, 2vw, 23px); letter-spacing: -.04em; }
+.metric-value { color: var(--text); }
+.metric-value:where(.is-empty) { color: var(--text-empty); }
 .analytics-grid small { color: var(--text-muted); }
 .analytics-grid .pending { background: var(--bg-soft); color: var(--text-muted); }
 @media (max-width: 1024px) {

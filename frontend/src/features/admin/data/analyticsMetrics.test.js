@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broadcastCell, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows } from './analyticsMetrics.js'
+import { broadcastCell, broadcastStatsCards, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
 
 const period = { start_date: '2026-01-01', end_date: '2026-01-03' }
 
@@ -78,7 +78,7 @@ test('마지막 집계 시각은 시간대가 없으면 UTC로 읽고 가장 늦
   assert.equal(summarize([{ gold_updated_at: null }]).updated, null)
 })
 
-test('KST 시작 경계, 역전 시간, 미종료, 목록 밖 결과와 상태', () => {
+test('한국 날짜 시작 경계, 역전 시간, 미종료, 목록 밖 결과와 상태', () => {
   const start = '2025-12-31T15:00:00'
   const end = '2026-01-01T00:01:00+09:00'
   const shows = [
@@ -95,6 +95,28 @@ test('KST 시작 경계, 역전 시간, 미종료, 목록 밖 결과와 상태',
     f: '집계완료', g: '방송 중', h: '집계 전',
   })
   assert.equal(dashboard(rows, shows, { ...period, broadcast_key: 'x' }).table.length, 1)
+})
+
+test('집계 카드는 기본 순서를 유지하고 선택 시 양수 지표만 앞으로 보낸다', () => {
+  const row = { chats: 0, likes: 1, duration: 2000, status: '집계완료', amount: -10, orders: 2, start: 1, updated: 2 }
+  const keys = cards => cards.map(card => card.key)
+  assert.deepEqual(keys(broadcastStatsCards(row, 7)), [
+    'chats', 'likes', 'duration', 'status', 'amount', 'orders', 'quantity', 'views', 'gross', 'refund', 'start', 'updated',
+    'watches', 'productViews',
+  ])
+  assert.deepEqual(keys(broadcastStatsCards(row, 7, true)), [
+    'likes', 'duration', 'orders', 'views', 'chats', 'status', 'amount', 'quantity', 'gross', 'refund', 'start', 'updated',
+    'watches', 'productViews',
+  ])
+  const cards = broadcastStatsCards(row, 0)
+  assert.equal(cards.find(card => card.key === 'views').empty, true)
+  assert.equal(cards.find(card => card.key === 'amount').empty, false)
+})
+
+test('집계 결과가 없어도 누적 조회 수를 표시한다', () => {
+  const [card] = broadcastStatsCards(null, 12)
+  assert.equal(card.value, '12회')
+  assert.equal(card.empty, false)
 })
 
 test('양방향 정렬에서 빈 값은 마지막이고 원본은 유지된다', () => {
@@ -121,4 +143,21 @@ test('상품 조회 수는 미수집과 0을 구분해 합산한다', () => {
   assert.equal(summarize([{ product_view_count: null }]).productViews, null)
   assert.equal(summarize([{ product_view_count: null }, { product_view_count: 0 }]).productViews, 0)
   assert.equal(summarize([{ product_view_count: 2 }, { product_view_count: 3 }]).productViews, 5)
+})
+
+test('진행 시간은 초를 버리고 시간·분으로 표시한다', () => {
+  assert.equal(format(0, '시간'), '0분')
+  assert.equal(format(59999, '시간'), '1분 미만')
+  assert.equal(format(60000, '시간'), '1분')
+  assert.equal(format(45 * 60000 + 59000, '시간'), '45분')
+  assert.equal(format(61 * 60000 + 59000, '시간'), '1시간 1분')
+  assert.equal(format(120 * 60000 + 59000, '시간'), '2시간')
+})
+
+test('양수 카드가 먼저 오고 각 묶음의 순서가 유지된다', () => {
+  const values = [0, 3, null, 1, -1, 2]
+  assert.deepEqual(positiveCardsFirst(values, value => value > 0), [3, 1, 2, 0, null, -1])
+  assert.deepEqual(values, [0, 3, null, 1, -1, 2])
+  const row = { likes: 1, orders: 3 }
+  assert.deepEqual(broadcastStatsCards(row, 7, true, true), broadcastStatsCards(row, 7))
 })

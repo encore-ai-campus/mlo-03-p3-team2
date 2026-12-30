@@ -1,4 +1,4 @@
-import { formatKst } from './pipelineOverview.js'
+import { formatDateTime } from './adminTime.js'
 
 const day = 86400000
 const iso = time => new Date(time).toISOString().slice(0, 10)
@@ -127,16 +127,23 @@ export function sortedRows(rows, key, descending) {
 export function format(value, unit = '') {
   if (value == null) return '수집 전'
   if (unit === '시간') {
-    const seconds = Math.floor(value / 1000)
-    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
-      .map(n => String(n).padStart(2, '0')).join(':')
+    const minutes = Math.floor(value / 60000)
+    if (value > 0 && minutes === 0) return '1분 미만'
+    if (minutes < 60) return `${minutes}분`
+    const hours = Math.floor(minutes / 60)
+    const remainder = minutes % 60
+    return remainder ? `${hours}시간 ${remainder}분` : `${hours}시간`
   }
   return value.toLocaleString('ko-KR') + unit
 }
 
+export function isEmptyMetric(value) {
+  return value == null || value === 0
+}
+
 export const broadcastColumns = [
   { key: 'title', label: '라이브쇼핑명' },
-  { key: 'start', label: '시작 시각(KST)' },
+  { key: 'start', label: '시작 시각' },
   { key: 'duration', label: '진행 시간', unit: '시간' },
   { key: 'gross', label: '총결제액', unit: '원', type: 'sales' },
   { key: 'refund', label: '환불액', unit: '원', type: 'sales' },
@@ -151,14 +158,38 @@ export const broadcastColumns = [
   { key: 'status', label: '상태' },
 ]
 
-const dateTime = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium',
-})
+const statsKeys = [
+  'chats', 'likes', 'duration', 'status',
+  'amount', 'orders', 'quantity', 'views',
+  'gross', 'refund', 'start', 'updated',
+  'watches', 'productViews',
+]
+const statsColumns = statsKeys.map(key => key === 'views'
+  ? { key, label: '누적 조회 수', unit: '회' }
+  : broadcastColumns.find(column => column.key === key))
+
+export function positiveCardsFirst(cards, isPositive) {
+  return [...cards.filter(isPositive), ...cards.filter(card => !isPositive(card))]
+}
+
+export function broadcastStatsCards(row, views, valuesFirst = false, loading = false) {
+  const values = { ...row, views }
+  const cards = statsColumns
+    .filter(({ key }) => row || loading || key === 'views')
+    .map(column => ({
+      ...column,
+      value: broadcastCell(values, column),
+      empty: column.unit ? isEmptyMetric(values[column.key]) : values[column.key] == null,
+      positive: Boolean(column.unit && values[column.key] > 0),
+    }))
+  return valuesFirst && !loading ? positiveCardsFirst(cards, card => card.positive) : cards
+}
+
 export function broadcastCell(row, { key, unit }, failedShows = false) {
   if (failedShows && ['start', 'duration', 'status'].includes(key)) return '조회 실패'
   if (key === 'likes' && row.likes == null) return '미집계'
   if (key === 'duration' && row.duration == null) return '—'
-  if (key === 'start') return row.start == null ? '—' : dateTime.format(row.start)
-  if (key === 'updated') return row.updated == null ? '수집 전' : formatKst(new Date(row.updated))
+  if (key === 'start') return formatDateTime(row.start)
+  if (key === 'updated') return row.updated == null ? '수집 전' : formatDateTime(row.updated)
   return format(row[key], unit)
 }

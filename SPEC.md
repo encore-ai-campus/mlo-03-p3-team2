@@ -98,7 +98,7 @@
 
 - 관리자 사이트는 `/pipeline`과 `/analytics`를 제공한다. 아래 API는 모두 기존 관리자 Bearer 인증을 사용한다.
 - `GET /api/admin/pipeline/status`는 HDFS·YARN·Spark History별 응답 상태와 확인 시각을 반환한다. 서버 환경변수로 읽기 주소를 설정하며 Spark는 최근 최대 20개 애플리케이션의 실행 이력을 제공한다.
-- `GET /api/admin/pipeline/overview`(관리자 인증)는 변경 수집 → 원본 저장 → 정리 → 계산 → 화면 반영 5단계 상태, 최근 집계 5회, 녹화 서버·MinIO 노드별 디스크 사용률(70% 이상 주의, 80% 이상 위험)을 반환한다. 조회에 실패한 항목만 `unavailable`로 표시한다. [작업 계획](docs/changes/037-admin-pipeline-overview/PLAN.md) Kafka 컨슈머 그룹별 밀림(`lags`)과 HDFS 블록 상태(`hdfs`)도 반환한다. [작업 계획](docs/changes/040-admin-pipeline-health/PLAN.md)
+- `GET /api/admin/pipeline/overview`(관리자 인증)는 변경 수집 → 원본 저장 → 정리 → 계산 → 화면 반영 5단계 상태, 최근 집계 12회, 녹화 서버·MinIO 노드별 디스크 사용률(70% 이상 주의, 80% 이상 위험)을 반환한다. 조회에 실패한 항목만 `unavailable`로 표시한다. [작업 계획](docs/changes/037-admin-pipeline-overview/PLAN.md) Kafka 컨슈머 그룹별 밀림(`lags`)과 HDFS 블록 상태(`hdfs`)도 반환한다. [작업 계획](docs/changes/040-admin-pipeline-health/PLAN.md)
 - `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다. 결제일 기준 총결제액(`gross_sales_amount`)과 결제 주문 수(`paid_order_count`), 환불일 기준 환불액(`refund_amount`)과 환불 주문 수(`refunded_order_count`), 결제 전 취소일 기준 취소 주문 수(`cancelled_order_count`)를 반환한다.
 - 종료 방송의 좋아요는 Bronze CDC에서 종료 시각까지 계정별 최신 상태를 계산해 종료일(KST) 행의 `like_count`로 저장한다. `GET /api/admin/analytics/results`는 미집계 값을 `null`로 응답한다. 운영 적용은 별도다.

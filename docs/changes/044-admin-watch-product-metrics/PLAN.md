@@ -2,7 +2,7 @@
 
 - 관련: [#245](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/245) · [결제 집계 계획](../041-admin-analytics-metrics/PLAN.md)
 - 위험도 R3 · 담당 이자연(Admin·프론트·집계) · 협업 Live, User, 파이프라인 담당
-- 상태: 1·2단계 구현 완료 · 실행 검증과 운영 적용 대기.
+- 상태: 1·2단계 구현·로컬 검증 완료 · 격리 YARN 검증과 운영 적용 대기.
 
 ## 1단계 — 누적 시청 연결
 

@@ -35,6 +35,7 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
+| [048-admin-dashboard-polish](docs/changes/048-admin-dashboard-polish/PLAN.md) | 관리자 핵심 지표, 방송 통계, 데이터 처리 화면 개선 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/048-admin-dashboard-polish/REVIEW.md) | 이자연 |
 | [046-user-broadcast-sync-worker](docs/changes/046-user-broadcast-sync-worker/PLAN.md) | User 방송 조회본 워커 배포와 동기화 복구 | R3/R4 | 로컬 구현·운영 DB 보정 완료 · 워커 기동 대기 | 전희정·조경호 |
 | [001-user-product-cart](docs/changes/001-user-product-cart/PLAN.md) | 상품 상세에서 회원 장바구니 담기·조회 연결 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |
 | [002-member-cart-edit](docs/changes/002-member-cart-edit/PLAN.md) | 회원 장바구니 수량 변경·상품 삭제 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |
@@ -83,9 +84,9 @@
 | [043-live-viewer-count](docs/changes/043-live-viewer-count/PLAN.md) | 라이브 현재 시청자 수 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/043-live-viewer-count/REVIEW.md) | 이세훈 |
 | [043-unified-hdfs-gold](docs/changes/043-unified-hdfs-gold/PLAN.md) · [검증](docs/changes/043-unified-hdfs-gold/REVIEW.md) | 일별 채팅·감성·주문 Gold를 HDFS에 공개한 뒤 Admin DB에 적재 | R3 | 구현·격리 검증 완료 · 운영 배포 대기 | 파이프라인·관리자 백엔드 |
 | [042-ui-spacing-color-cleanup](docs/changes/042-ui-spacing-color-cleanup/PLAN.md) | 사용자·관리자 화면 여백과 색 정리 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/042-ui-spacing-color-cleanup/REVIEW.md) | 이자연 |
-| [045-shop-info-display](docs/changes/045-shop-info-display/PLAN.md) | 할인·배송 표시와 화면 사용성 개선 | R2 | 구현·검증 완료 · 배포 전 · [REVIEW](docs/changes/045-shop-info-display/REVIEW.md) | 이자연 |
-| [046-loading-skeleton](docs/changes/046-loading-skeleton/PLAN.md) | 로딩 화면 스켈레톤과 회전 아이콘 통일 | R2 | 구현·검증 완료 · 배포 전 · [REVIEW](docs/changes/046-loading-skeleton/REVIEW.md) | 이자연 |
-| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청 연결 · 검증 범위 및 운영 보류](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
+| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청·상품 조회 연결 · 격리 YARN 검증과 운영 적용 대기](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
+| [045-shop-info-display](docs/changes/045-shop-info-display/PLAN.md) | 할인·배송 표시와 화면 사용성 개선 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/045-shop-info-display/REVIEW.md) | 이자연 |
+| [046-loading-skeleton](docs/changes/046-loading-skeleton/PLAN.md) | 로딩 화면 스켈레톤과 회전 아이콘 통일 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/046-loading-skeleton/REVIEW.md) | 이자연 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
 | [033-shorts-thumbnails](docs/changes/033-shorts-thumbnails/PLAN.md) | 쇼츠 썸네일 540×960 재생성·MinIO 반영 및 수집기 최적화 | R3 | [운영 MinIO 반영·검증 완료](docs/changes/033-shorts-thumbnails/REVIEW.md) | 조경호 |
 | [034-replay-chat](docs/changes/034-replay-chat/PLAN.md) | 다시보기 채팅을 영상 위치에 맞춰 표시 | R2 | [운영 배포·확인 완료](docs/changes/034-replay-chat/REVIEW.md) | 이세훈 |

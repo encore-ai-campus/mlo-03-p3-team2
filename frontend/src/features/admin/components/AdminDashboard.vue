@@ -63,7 +63,7 @@ onScopeDispose(() => {
     <dl v-else-if="metrics || loading" :class="{ 'is-skeleton': !metrics }" :aria-hidden="!metrics">
       <div v-for="(label, key) in fields" :key="key">
         <dt>{{ label }}</dt>
-        <dd class="skeleton-text">{{ number.format(metrics?.[key] ?? 0) }}{{ key === 'paid_order_amount' ? '원' : '건' }}</dd>
+        <dd class="skeleton-text" :class="{ 'is-empty': metrics?.[key] === 0 }">{{ number.format(metrics?.[key] ?? 0) }}{{ key === 'paid_order_amount' ? '원' : '건' }}</dd>
       </div>
     </dl>
     <p v-else>표시할 지표가 없습니다.</p>
@@ -83,7 +83,8 @@ h2 { margin: 0 0 12px; font-size: 18px; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0; }
 dl div { padding: 12px; background: var(--bg-soft); border-radius: 8px; }
 dt { color: var(--text-2); font-size: 13px; }
-dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; }
+dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; color: var(--text); }
+dd.is-empty { color: var(--text-empty); }
 .event-lag { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; }
 .event-lag .skeleton-line { width: 140px; }
 .refresh-error { margin: 8px 0 0; color: var(--danger); font-size: 12px; }

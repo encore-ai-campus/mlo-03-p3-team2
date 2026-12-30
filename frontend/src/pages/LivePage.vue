@@ -1,11 +1,13 @@
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import AppIcon from '../shared/components/AppIcon.vue'
+import BroadcastMedia from '../features/live/components/BroadcastMedia.vue'
 import BroadcastPlayer from '../features/live/components/BroadcastPlayer.vue'
 import {
-  categories, loadCategories, resolveBroadcastByRoute,
+  broadcasts, categories, loadCategories, resolveBroadcastByRoute,
 } from '../features/live/data/broadcastCatalog'
-import { broadcastPath } from '../features/live/data/broadcastPath'
+import { BROADCAST_PATHS, broadcastPath } from '../features/live/data/broadcastPath'
 import AppFooter from '../shared/components/AppFooter.vue'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
 
@@ -13,13 +15,32 @@ const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
 const item = ref(null)
 const message = ref('')
+const isOpen = computed(() => !message.value)
+const preview = computed(() => {
+  for (const list of Object.values(broadcasts)) {
+    const match = list.find((entry) => entry.routeId === props.id)
+    if (match) return match
+  }
+})
+const theme = computed(() => (item.value || preview.value)?.theme)
+let isFirstBroadcast = true
+
+const close = () => {
+  const type = item.value?.type || preview.value?.type || 'live'
+  const back = window.history.state?.back
+  const isFromPlayer = Object.values(BROADCAST_PATHS).some((path) => back?.startsWith(`${path}/`))
+  if (back && !isFromPlayer) router.back()
+  else router.push(`/#${type}`)
+}
+
 if (!categories.length) loadCategories()
 
 watch(() => props.id, async (id, _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
+  if (item.value) isFirstBroadcast = false
   item.value = null
-  message.value = '방송을 불러오는 중이에요'
+  message.value = ''
   try {
     const result = await resolveBroadcastByRoute(id, controller.signal)
     if (controller.signal.aborted) return
@@ -34,13 +55,39 @@ watch(() => props.id, async (id, _, onCleanup) => {
   }
 }, { immediate: true })
 
-useBodyClass('no-scroll', item)
-useBodyClass('player-open', item)
+useBodyClass('no-scroll', isOpen)
+useBodyClass('player-open', isOpen)
 </script>
 
 <template>
-  <!-- key가 바뀌면 이전 방송의 채팅, 영상, 타이머를 모두 정리하고 새로 연결한다. -->
-  <BroadcastPlayer v-if="item" :key="item.routeId" :item="item" />
+  <div v-if="isOpen" class="player is-open" role="dialog" aria-modal="true" aria-label="라이브 플레이어">
+    <div class="player__bg" :style="{ '--c1': theme?.[0], '--c2': theme?.[1] }" />
+    <button class="player__close" type="button" aria-label="플레이어 닫기" @click="close">
+      <AppIcon name="close" boxed />
+    </button>
+
+    <BroadcastPlayer
+      v-if="item"
+      :key="item.routeId"
+      :item="item"
+      :class="{ 'player-enter': isFirstBroadcast }"
+      @close="close"
+    />
+    <div v-else class="player__layout player-loading">
+      <div class="player__nav" aria-hidden="true" />
+      <section class="stage">
+        <div v-if="preview" class="stage__media">
+          <BroadcastMedia :key="preview.routeId" :item="preview" cover-only priority />
+          <div class="stage__shade" />
+        </div>
+        <div class="stage__top">
+          <h2 v-if="preview" class="stage__title">{{ preview.title }}</h2>
+          <p role="status">방송을 불러오는 중이에요</p>
+        </div>
+      </section>
+      <div class="panel" aria-hidden="true" />
+    </div>
+  </div>
   <template v-else>
     <main class="app">
       <div class="container page">

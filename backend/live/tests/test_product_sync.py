@@ -42,12 +42,15 @@ def test_separate_database(client: TestClient) -> None:
                 text("SELECT name FROM sqlite_master WHERE type='table'")
             ).scalars()
         )
-        assert len(tables) == 10
-        assert not tables.intersection({"users", "products", "channels", "categories"})
-        assert all(
-            column[1] != "channel_id"
-            for column in conn.exec_driver_sql("PRAGMA table_info(product_catalog)")
+        assert len(tables) == 9
+        assert not tables.intersection(
+            {"users", "products", "channels", "categories", "channel_catalog"}
         )
+        for table in ("broadcasts", "product_catalog"):
+            assert all(
+                column[1] != "channel_id"
+                for column in conn.exec_driver_sql(f"PRAGMA table_info({table})")
+            )
         assert not conn.exec_driver_sql("PRAGMA foreign_key_check").all()
         assert (
             conn.execute(text("SELECT COUNT(*) FROM broadcast_products")).scalar() == 82

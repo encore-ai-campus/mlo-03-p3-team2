@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref, useTemplateRef, watch } from 'vue'
+import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
@@ -20,6 +20,7 @@ const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 const route = useRoute()
 const { user, logout } = useSession()
 const { openMemberCart } = useShop()
+const main = useTemplateRef('main')
 const header = useTemplateRef('header')
 const activeId = ref(null)
 const isScrolled = ref(false)
@@ -32,14 +33,44 @@ function syncScroll() {
     activeId.value = null
     return
   }
+  if (!isScrolled.value && !route.hash) {
+    activeId.value = ''
+    return
+  }
   const line = header.value.offsetHeight + 8
   activeId.value = HOME_SECTIONS.findLast((id) => (
     document.getElementById(id)?.getBoundingClientRect().top <= line
   )) ?? ''
 }
 
-onMounted(syncScroll)
-watch(() => route.fullPath, syncScroll, { flush: 'post' })
+// 해시로 처음 진입한 경우에만 위쪽 목록의 높이 변화를 보정한다.
+let initialSection = route.name === 'home' ? route.hash.slice(1) : ''
+let observer
+
+function releaseSection() {
+  initialSection = ''
+}
+
+onMounted(() => {
+  syncScroll()
+  observer = new ResizeObserver(() => {
+    const section = initialSection && document.getElementById(initialSection)
+    if (section) {
+      const offset = section.getBoundingClientRect().top - header.value.offsetHeight
+      if (Math.abs(offset) > 1) window.scrollBy(0, offset)
+    }
+    syncScroll()
+  })
+  observer.observe(main.value)
+})
+onUnmounted(() => observer.disconnect())
+watch(() => route.fullPath, () => {
+  releaseSection()
+  syncScroll()
+}, { flush: 'post' })
+for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) {
+  useEventListener(() => window, event, releaseSection, { passive: true })
+}
 useEventListener(() => window, 'scroll', syncScroll, { passive: true })
 </script>
 
@@ -86,6 +117,14 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
       </div>
     </div>
   </header>
-  <main class="app"><RouterView /></main>
+  <main ref="main" class="app">
+    <RouterView v-slot="{ Component }">
+      <Transition name="shop" @leave="(_, done) => done()">
+        <div :key="route.path" :class="{ 'shop-fade': route.hash || route.name === 'product-detail' }">
+          <component :is="Component" />
+        </div>
+      </Transition>
+    </RouterView>
+  </main>
   <AppFooter />
 </template>

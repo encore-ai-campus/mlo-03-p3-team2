@@ -4,9 +4,9 @@ set -euo pipefail
 
 JOB="${1:-}"
 case "${JOB}" in
-    bronze-raw|bronze-chat|gold-batch|purge-chat) ;;
+    bronze-raw|bronze-chat|gold-batch) ;;
     *)
-        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch|purge-chat}" >&2
+        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch}" >&2
         exit 2
         ;;
 esac
@@ -124,17 +124,5 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
             "${SCRIPT_DIR}/gold_batch.py"
-        ;;
-    purge-chat)
-        if [[ -z "${CHAT_RAW_TTL_DAYS:-}" ]]; then
-            echo "[오류] CHAT_RAW_TTL_DAYS 설정이 필요합니다." >&2
-            exit 1
-        fi
-        "${SPARK_SUBMIT}" "${common[@]}" \
-            --name "Enshora chat retention cleanup" \
-            --conf "spark.yarn.appMasterEnv.CHAT_RAW_TTL_DAYS=${CHAT_RAW_TTL_DAYS}" \
-            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
-            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
-            "${SCRIPT_DIR}/purge_chat.py"
         ;;
 esac

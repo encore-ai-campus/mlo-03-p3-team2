@@ -4,18 +4,19 @@
 
 ## 읽는 순서
 
-1. **[01-service-rdb-boundaries.md](01-service-rdb-boundaries.md)** — 동일 MariaDB 서버 안에서 서비스별 논리 DB를 나누는 RDB 설계 기준 (SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md), 현재 `v2` 기준 스키마: [backend/user/sql/001_schema.sql](../backend/user/sql/001_schema.sql))
+1. **[01-service-rdb-boundaries.md](01-service-rdb-boundaries.md)** — 동일 MariaDB 서버 안에서 4개 서비스별 논리 DB(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`)를 나누는 RDB 설계 기준 (초기화 안내: [scripts/db/README.md](../scripts/db/README.md))
 2. **[02-live-zero-downtime-deploy.md](02-live-zero-downtime-deploy.md)** — 블루-그린 무중단 배포 및 라이브(WebSocket/WebRTC) 운영 원칙 (상세 파이프라인: [infra/jenkins/README.md](../infra/jenkins/README.md))
-3. **[03-shorts-media-collection.md](03-shorts-media-collection.md)** — 쇼츠 미디어 수집·메타데이터·Nginx SMB 서빙 구성 (수집 스크립트: `scripts/shorts/`)
+3. **[03-shorts-media-collection.md](03-shorts-media-collection.md)** — 쇼츠 미디어 수집·메타데이터·Nginx SMB 서빙 및 Video API 연동 구성 (수집 스크립트: `scripts/shorts/`)
 4. **[04-design-system.md](04-design-system.md)** — Enshora 디자인 시스템 및 UI 아키텍처 명세서 (한글판, OpenDesign 영문 기준서: [frontend/DESIGN.md](../frontend/DESIGN.md))
 5. **[05-load-tests.md](05-load-tests.md)** — 라이브 송출·검색 API·v1 상품 상세 부하테스트 요약 및 증거물 안내
-6. **[06-user-api-integration.md](06-user-api-integration.md)** — 사용자 API 29개의 화면 연동 현황, 불일치와 로컬 확인 방법
-7. **[07-user-api-frontend-handoff.md](07-user-api-frontend-handoff.md)** — 주문·카탈로그·채널 API의 요청·응답 예시와 오류 처리
+6. **[06-user-api-integration.md](06-user-api-integration.md)** — 4개 서비스(`user`·`live`·`video`·`admin`) API와 프론트엔드 화면 연동 현황
+7. **[07-user-api-frontend-handoff.md](07-user-api-frontend-handoff.md)** — 주문·카탈로그·상품·장바구니 등 User API 프론트 연동 가이드 (요청·응답 예시와 오류 처리)
 8. **[08-infra-hardware.md](08-infra-hardware.md)** — 온프레미스 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 운용 제약 및 호스트별 VM 배치 현황
 
 ## 하위 폴더
 
 - **[changes/](changes/README.md)**: 기능·구조 변경별 SDLC 문서(`PLAN.md` · `REVIEW.md`)
+- **[kafka/](kafka/README.md)**: 서비스별 Kafka 토픽·키·파티션·컨슈머 그룹 계약 가이드
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
 
@@ -27,5 +28,5 @@
 - 프론트엔드 실행·화면 안내: [frontend/README.md](../frontend/README.md) · OpenDesign 명세서: [frontend/DESIGN.md](../frontend/DESIGN.md)
 - DB 생성·이관 SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md)
 - 인프라 구축·운영 순서 안내: [infra/README.md](../infra/README.md)
-- VM 자동 초기 세팅(`00-common.sh` ~ `08-minio.sh`, `08-minio-win.ps1`, ES+Logstash 포함): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
+- VM 자동 초기 세팅(`00-common.sh`, `install/`·`configure/01-haproxy.sh` ~ `17-prometheus.sh`, `roles/08-minio-win.ps1`): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
 - Jenkins 블루-그린 배포 스크립트: [infra/jenkins/README.md](../infra/jenkins/README.md)

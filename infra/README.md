@@ -9,15 +9,16 @@
 ## 구축·운영 순서
 
 1. **[1단계: VM 초기 세팅 (`vm-bootstrap/`)](vm-bootstrap/README.md)**
-   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `roles/01-haproxy.sh` ~ `13-spark.sh`로 역할별 서비스를 자동 설치합니다.
+   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `install/`·`configure/` 아래 `01-haproxy.sh` ~ `17-prometheus.sh`(및 Windows용 `roles/08-minio-win.ps1`)로 역할별 서비스를 자동 설치·설정합니다.
    - Windows 호스트에서 [bootstrap-vm.ps1](vm-bootstrap/bootstrap-vm.ps1)로 실행하거나, 리눅스 VM 내부에서 셸 스크립트를 직접 실행할 수 있습니다.
-2. **2단계: 네트워크 · 웹 · 미디어 설정**
-   - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/*` ↔ 프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
-   - **[nginx/](nginx/nginx.conf)**: 프론트엔드 정적 파일 및 쇼츠 SMB 마운트 서빙 설정 스냅샷 ([sites-available/default](nginx/sites-available/default), `02-nginx.sh`가 자동 반영)
-   - **[mediamtx/](mediamtx/mediamtx.yml)**: 라이브 WebRTC 송출(WHIP)·시청(WHEP) 전용 서버 설정 및 systemd 유닛 ([mediamtx.service](mediamtx/mediamtx.service))
+2. **2단계: 네트워크 · 웹 · 미디어 · 모니터링 설정**
+   - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/{admin,video,live}/*` ↔ `user`·프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
+   - **[nginx/](nginx/nginx.conf)**: 프론트엔드 정적 파일, MinIO 다시보기·상시 라이브 프록시 및 쇼츠 SMB 마운트 서빙 설정 스냅샷 ([sites-available/default](nginx/sites-available/default), `02-nginx.sh`가 자동 반영)
+   - **[mediamtx/](mediamtx/mediamtx.yml)**: 라이브 WebRTC 송출(WHIP)·시청(WHEP)·자동 녹화 설정 및 systemd 유닛 ([mediamtx.service](mediamtx/mediamtx.service))
+   - **[monitoring/prometheus/](monitoring/prometheus/README.md)**: Prometheus 수집 타깃 설정
 3. **[3단계: CI/CD 블루-그린 배포 (`jenkins/`)](jenkins/README.md)**
-   - GitHub `main` 머지 시 배포 라벨(`backend`·`frontend`)을 감지해 비활성 슬롯에 배포하고 [switch.sh](jenkins/switch.sh)로 HAProxy 트래픽을 무중단 전환합니다.
-   - 백엔드: [jenkins/backend/Jenkinsfile](jenkins/backend/Jenkinsfile) / 프론트엔드: [jenkins/frontend/Jenkinsfile](jenkins/frontend/Jenkinsfile)
+   - GitHub `main` 머지 시 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)을 감지해 비활성 슬롯에 배포하고 [switch.sh](jenkins/switch.sh)로 HAProxy 트래픽을 무중단 전환합니다(`live`는 단독 서버 배포).
+   - 파이프라인: [backend](jenkins/backend/Jenkinsfile) · [admin](jenkins/admin/Jenkinsfile) · [video](jenkins/video/Jenkinsfile) · [live](jenkins/live/Jenkinsfile) · [frontend](jenkins/frontend/Jenkinsfile)
 
 ---
 
@@ -26,11 +27,13 @@
 ```text
 infra/
 ├── README.md                 # 이 안내 문서
-├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, roles/01~13)
+├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh, install/, configure/, roles/08-minio-win.ps1)
 ├── haproxy/                  # 2단계: HAProxy 블루-그린 라우팅 설정 스냅샷
-├── nginx/                    # 2단계: Nginx 정적·쇼츠 미디어 설정 스냅샷
-├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청 설정 및 systemd 유닛
-└── jenkins/                  # 3단계: Jenkins 블루-그린 배포 파이프라인 및 switch.sh
+├── nginx/                    # 2단계: Nginx 정적·MinIO·쇼츠 미디어 설정 스냅샷
+├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청·녹화 설정 및 systemd 유닛
+├── kafka/                    # Kafka 토픽 생성 스크립트 (create-topics.sh)
+├── monitoring/               # Prometheus 모니터링 설정
+└── jenkins/                  # 3단계: 5개 서비스별 Jenkins 배포 파이프라인 및 switch.sh
 ```
 
 ---
@@ -42,8 +45,8 @@ infra/
 | 엣지 | `haproxy-01` | `192.168.0.164` | HAProxy (`:80`/`:443`) | `01-haproxy.sh` |
 | 라이브 | `mediamtx-01` | `192.168.0.173` | MediaMTX (`:8889`/TCP, `:8189`/UDP), `live` (`:8000`) | `11-mediamtx.sh`, `03-fastapi.sh` (옵션 지정) |
 | 웹 (Blue/Green) | `nginx-01` / `nginx-02` | `192.168.0.165` / `.166` | Nginx (`:80`), 프론트엔드 정적 파일 · 쇼츠 SMB 서빙 | `02-nginx.sh` |
-| API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000` 기본), `admin` (`:8100`)·`video` (`:8200`)는 스타터·서비스별 `.venv` 분리 확장 | `03-fastapi.sh` |
-| 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, 운영 `enshora` DB) | `04-db.sh` |
+| API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000`), `admin` (`:8100`), `video` (`:8200`) — 서비스별 독립 `.venv` 운영 | `03-fastapi.sh` |
+| 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, `enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live` 논리 DB) | `04-db.sh` |
 | 테스트 DB | `testdb-01` | `192.168.0.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
 | 검색 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`, `analysis-nori` 단독) | `05-es.sh` |
 | 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |

@@ -92,7 +92,7 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합�
 
 | 수정 영역 | 작업 디렉터리 | 필수 검증 명령 |
 | --- | --- | --- |
-| **백엔드** (`backend/`) | `backend/` | `python -m ruff format --check user admin video live`<br>`python -m ruff check user admin video live`<br>`python -m pytest user/tests -q` |
+| **백엔드** (`backend/`) | `backend/` | `python -m ruff format --check user admin video live`<br>`python -m ruff check user admin video live`<br>`python -m pytest user/tests -q`<br>`python -m pytest admin/tests -q`<br>`python -m pytest video/tests -q`<br>`python -m pytest live/tests -q` |
 | **프론트엔드** (`frontend/`) | `frontend/` | `npm run test`<br>`npm run build` |
 | **크롤러** (`scripts/crawlers/`) | 저장소 루트 | `python -m ruff format --check scripts/crawlers`<br>`python -m ruff check scripts/crawlers`<br>`python -m pytest scripts/crawlers/tests -q` |
 | **인프라 셸** (`infra/`) | 저장소 루트 | `bash -n <수정한_스크립트.sh>` (실행 금지, 문법 검증만) |
@@ -116,7 +116,7 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합�
 - **커밋**: `타입(범위): 한국어 설명` 형식을 따릅니다.
   - 타입: `feat|fix|refactor|style|docs|test|chore`
   - 범위: `user|admin|video|live|auth|broadcast|catalog|chat|commerce|product|studio|frontend|pipeline|crawler|infra|docs`
-- **PR**: `.github/PULL_REQUEST_TEMPLATE.md`를 작성하고, 변경이 `docs/changes/` 작업이면 해당 `PLAN.md`·`REVIEW.md` 링크를 함께 적습니다. 배포 라벨(`backend`·`frontend`)은 운영(`main`) 배포가 필요할 때만 붙입니다.
+- **PR**: `.github/PULL_REQUEST_TEMPLATE.md`를 작성하고, 변경이 `docs/changes/` 작업이면 해당 `PLAN.md`·`REVIEW.md` 링크를 함께 적습니다. 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)은 운영(`main`) 배포가 필요할 때만 붙입니다(경로 기반 자동 라벨링 적용).
 
 ---
 

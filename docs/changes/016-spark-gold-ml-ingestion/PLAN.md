@@ -24,8 +24,7 @@
 - KNU 사전으로 긍정·중립·부정 점수와 사전 버전을 붙이는 기준선을 만든다. 이 결과는 `knu_lexicon` 출처의 약한 라벨로 구분하고 사람이 확인한 정답과 섞지 않는다. 모호한 점수는 미분류로 둔다.
 - KNU만으로 과대평가를 막을 수 없다. KNU 라벨로 학습하고 같은 사전 라벨로 시험하면 사전 규칙을 따라 하는 정도만 측정한다. 최종 성능은 별도 사람이 검수한 test 라벨로 평가한다.
 - 사전 파일은 저장소에 복사하기 전에 라이선스를 확인한다. 현재 GitHub 파일 목록·README에서 명시적 라이선스를 확인하지 못했으므로 반입은 보류한다.
-- 채팅 원문은 HDFS Bronze에 두되 접근 권한을 제한하고 분석에 불필요한 사용자 식별자는 제거한다. Video CDC에서 방송에 연결된 다시보기 자산이 모두 `deleted`가 되면 해당 방송 원문과 텍스트가 든 파생 파일을 삭제한다.
-- 다시보기 자산이 없거나 삭제 CDC가 누락될 때를 막기 위해 `CHAT_RAW_TTL_DAYS` 최대 보존기간도 둔다. 일수는 회의 후 설정한다. 집계 숫자만 유지할지, 검수 라벨도 언제 삭제할지는 데이터 보존 계약에서 함께 정한다.
+- 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정까지 보류한다.
 
 ## 4. 데이터 분리와 후보 모델
 
@@ -44,8 +43,8 @@
 
 ## 6. 검증·미정 설정·승인
 
-- 2026-12-29 단일 방송 검증에서 실제 CDC 종료 이벤트, Bronze·Silver·Gold YARN 실행, JDBC 멱등 upsert와 브랜치 API DB 조회를 확인했다. production Admin API route는 `404`라 운영 API·UI E2E는 검증하지 못했다. 삭제 CDC, TTL, 재시작 checkpoint, 사람 라벨·모델 검증은 남아 있다.
-- 미정값은 유예시간, 스케줄 간격, `CHAT_RAW_TTL_DAYS`, 약한 라벨 기준, 사람 검수 기준량·표본 방식, 승인 지표 하한, refund 정책이다. 환경 설정·정책 테이블로 바꿀 수 있도록 구현하고 기본값은 회의 합의 전 운영에 적용하지 않는다.
+- 2026-12-29 단일 방송 검증에서 실제 CDC 종료 이벤트, Bronze·Silver·Gold YARN 실행, JDBC 멱등 upsert와 브랜치 API DB 조회를 확인했다. production Admin API route는 `404`라 운영 API·UI E2E는 검증하지 못했다. 재시작 checkpoint, 사람 라벨·모델 검증은 남아 있다.
+- 미정값은 유예시간, 스케줄 간격, 약한 라벨 기준, 사람 검수 기준량·표본 방식, 승인 지표 하한, refund 정책이다. 환경 설정·정책 테이블로 바꿀 수 있도록 구현하고 기본값은 회의 합의 전 운영에 적용하지 않는다.
 - 실제 connector 변경은 `studio_sessions` include 및 route 추가다. 원복할 때 두 항목을 빼고 connector 상태를 확인한다. 운영 HDFS ACL·DB 최소 권한, 원문 보존·삭제와 Jenkins 작업은 별도 확정한다.
 - 롤백: Bronze 앱을 중지하고 Jenkins 재제출 작업을 비활성화한다. connector 변경은 `studio_sessions` include 및 route를 제거한다. 분석 결과와 테스트 HDFS 경로는 별도 정리 전까지 유지하며 자동 삭제하지 않는다.
 - 호환성: 기존 `admin_analytics_results` unique key `(metric_date, broadcast_key)`와 Admin 조회 컬럼을 유지한다. Spark는 그 테이블에 필요한 결과만 upsert하고 API 응답 계약·Admin DB 스키마 변경은 추가하지 않는다.

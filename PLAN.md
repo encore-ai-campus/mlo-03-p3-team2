@@ -71,6 +71,7 @@
 | [025-cart-checkout-flow](docs/changes/025-cart-checkout-flow/PLAN.md) | 라이브 장바구니 결제 금액 확인·테스트 결제·취소/환불 화면 흐름 | R2 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/025-cart-checkout-flow/REVIEW.md) | 프론트엔드 |
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
+| [031-replay-bronze-seed](docs/changes/031-replay-bronze-seed/PLAN.md) | 가상 회원 채팅 505건 bronze 적재 시험 | R3 | [완료 · 505건 일치](docs/changes/031-replay-bronze-seed/REVIEW.md) | 이세훈 |
 | [admin-console-dashboard](docs/changes/admin-console-dashboard/PLAN.md) | 관리자 콘솔 로그인·대시보드와 독립 Admin API 연동 | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/admin-console-dashboard/REVIEW.md) | 관리자 프론트·백엔드 |
 | [issue-119-admin-live-product-api](docs/changes/issue-119-admin-live-product-api/PLAN.md) | #119 관리자 상품 관리 화면·백엔드 계약 제안 초안 | R3 | 제안 초안 | 기획·프론트·백엔드 |
 | [issue-119-admin-product-integration](docs/changes/issue-119-admin-product-integration/PLAN.md) | 관리자 상품 등록 API 연동 및 Admin 권한 검사 적용 | R3 | [구현·로컬 검증 완료 · 운영 쓰기 확인 필요](docs/changes/issue-119-admin-product-integration/REVIEW.md) | 관리자·상품·라이브 백엔드 및 프론트 |

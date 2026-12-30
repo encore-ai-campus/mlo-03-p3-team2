@@ -243,7 +243,7 @@ bash configure/03-fastapi.sh
         HADOOP_MASTER_IP     = "192.168.0.182"
         HADOOP_MASTER_PUBKEY = "<마스터에서_출력된_ssh-ed25519_공개키>"
     } `
-    -Cpu 2 -RamMB 4096 `
+    -Cpu 2 -RamMB 3072 `
     -SwitchToBridged
 ```
 
@@ -252,6 +252,7 @@ bash configure/03-fastapi.sh
 # master-01에서 실행 (/etc/hosts·workers 등록 → 설정 scp 동기화 → 워커 DataNode/NodeManager 기동)
 sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.183
 sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
+sudo hadoop-cluster-ctl add-worker worker-03 192.168.0.185
 
 # 전체 클러스터 재기동/확인 시
 su - hadoop -c "stop-all.sh && start-all.sh"
@@ -268,7 +269,7 @@ su - hadoop -c "hdfs dfsadmin -report"
     -RoleEnv @{
         HADOOP_MASTER_HOST = "master-01"
         HADOOP_MASTER_IP   = "192.168.0.182"
-        HADOOP_HOSTS       = "worker-01:192.168.0.183,worker-02:192.168.0.184"
+        HADOOP_HOSTS       = "worker-01:192.168.0.183,worker-02:192.168.0.184,worker-03:192.168.0.185"
     } `
     -Cpu 2 -RamMB 2048 `
     -SwitchToBridged

@@ -145,7 +145,7 @@
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
 
-- **Live 배치** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)에 따라 `mediamtx-01`(`.173`)에서 Live API와 MediaMTX를 분리 실행합니다. 녹화 업로더는 아직 배치하지 않았습니다.
+- **Live 배치** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)에 따라 `mediamtx-01`(`.173`)에서 Live API와 MediaMTX를 분리 실행합니다.
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
   - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))

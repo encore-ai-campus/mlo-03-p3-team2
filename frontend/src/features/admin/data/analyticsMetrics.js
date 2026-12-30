@@ -66,6 +66,7 @@ export function summarize(rows) {
     average: gross != null && orders > 0 ? Math.round(gross / orders) : null,
     quantity: sum(rows, 'sold_quantity'),
     chats: sum(rows, 'chat_count'),
+    likes: sum(rows, 'like_count'),
     updated,
   }
 }

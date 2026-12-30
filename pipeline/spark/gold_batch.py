@@ -86,9 +86,13 @@ SALES_COLUMNS = (
 
 
 def upsert_sql(*extra_columns: str) -> str:
-    updated = (*SALES_COLUMNS, *extra_columns)
+    updated = (*SALES_COLUMNS, "like_count", *extra_columns)
     columns = ("metric_date", "broadcast_key", *updated)
     updates = ",\n     ".join(f"{name} = VALUES({name})" for name in updated)
+    updates = updates.replace(
+        "like_count = VALUES(like_count)",
+        "like_count = COALESCE(VALUES(like_count), like_count)",
+    )
     return f"""
 INSERT INTO admin_analytics_results ({", ".join(columns)})
 VALUES ({", ".join("?" for _ in columns)})
@@ -551,6 +555,7 @@ def jdbc_upsert(
             statement.setDate(1, jvm.java.sql.Date.valueOf(str(row.metric_date)))
             statement.setString(2, row.broadcast_key)
             values = [getattr(row, name) for name in SALES_COLUMNS]
+            values.append(row.like_count)
             if mode != "sales_only":
                 values.append(row.chat_count)
             for index, value in enumerate(values, start=3):
@@ -623,7 +628,7 @@ def main() -> None:
     )
     try:
         ended = read_ended_broadcasts(spark, target_id).cache()
-        broadcast_ids = ended.select("broadcast_id", "recent").collect()
+        broadcast_ids = ended.select("broadcast_id", "recent", "metric_date").collect()
         if not broadcast_ids:
             if target_id is not None:
                 raise SystemExit(
@@ -642,6 +647,10 @@ def main() -> None:
         all_sales = sales_metrics(
             orders, items, read_silver(spark, "payment_dates"), ended
         ).cache()
+        likes = {
+            row.broadcast_id: row.like_count
+            for row in read_silver(spark, "broadcast_likes").collect()
+        }
         for session in broadcast_ids:
             broadcast_id = session.broadcast_id
             broadcast_key = keys.get(broadcast_id)
@@ -657,6 +666,11 @@ def main() -> None:
                 .drop("broadcast_id")
                 .withColumn("broadcast_key", lit(broadcast_key))
             )
+            count_on_end_date = when(
+                col("metric_date") == lit(session.metric_date),
+                lit(likes.get(broadcast_id)),
+            )
+            sales = sales.withColumn("like_count", count_on_end_date.cast("long"))
             if chat is None:
                 sales_only_rows.extend(sales.collect())
                 continue
@@ -668,6 +682,7 @@ def main() -> None:
             merged = merge_metrics(
                 chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
             )
+            merged = merged.withColumn("like_count", count_on_end_date.cast("long"))
             if trie is None:
                 no_sentiment_rows.extend(merged.collect())
             else:

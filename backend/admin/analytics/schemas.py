@@ -85,6 +85,7 @@ class AnalyticsResult(BaseModel):
     refunded_order_count: int | None
     cancelled_order_count: int | None
     chat_count: int | None
+    like_count: int | None
     gold_updated_at: datetime | None
     positive_count: int | None
     neutral_count: int | None

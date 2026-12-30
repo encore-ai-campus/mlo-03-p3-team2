@@ -13,8 +13,7 @@ const sources = ref(null)
 const overview = ref(null)
 const overviewError = ref('')
 const storages = computed(() => overview.value?.storages ?? [])
-const displayStorages = computed(() => storageDisplayNames(storages.value)
-  .filter(item => item.key !== 'recording'))
+const displayStorages = computed(() => storageDisplayNames(storages.value))
 const warning = computed(() => dangerMessage(storages.value))
 let timer
 let pendingRefresh
@@ -185,14 +184,16 @@ onUnmounted(() => {
 }
 /* 정상 응답일 때의 높이에 맞춰 아래 내용이 밀리지 않게 한다. */
 .pipeline-loading { position: relative; min-height: 246px; border-radius: 10px; }
-.pipeline-loading--flow { min-height: 512px; }
+.pipeline-loading--flow { min-height: 410px; }
 .pipeline-loading--health { min-height: 404px; }
 .pipeline-loading--storage { min-height: 292px; }
+@media (max-width: 980px) {
+  .pipeline-loading--flow { min-height: 1340px; }
+}
 @media (max-width: 767px) {
   .pipeline .cluster-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
-  .pipeline-loading--flow { min-height: 1348px; }
   .pipeline-loading--health { min-height: 640px; }
-  .pipeline-loading--storage { min-height: 510px; }
+  .pipeline-loading--storage { min-height: 660px; }
 }
 .capacity-alert { margin: 0 0 16px; padding: 16px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-weight: 700; }
 </style>

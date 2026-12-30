@@ -16,8 +16,8 @@ export const labels = {
   unknown: '기록 없음', unavailable: '조회 실패', succeeded: '성공', not_run: '미실행',
 }
 
-export function recentRuns(runs) {
-  return runs.slice(0, 12)
+export function recentRunsOldestFirst(runs) {
+  return runs.slice(0, 12).reverse()
 }
 
 export function percent(value) {
@@ -25,7 +25,7 @@ export function percent(value) {
 }
 
 export function storageDisplayNames(storages) {
-  const names = storages.map(({ label }) => (label ?? '')
+  const names = storages.map(({ key, label }) => key === 'recording' ? '녹화 임시 저장' : (label ?? '')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\s+\.\d+\b/g, '')
     .replace(/\s+/g, ' ').trim() || '저장소')
   const totals = new Map()

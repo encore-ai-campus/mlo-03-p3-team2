@@ -28,7 +28,13 @@ test('같은 한국 날짜의 실행은 첫 열만 날짜를 표시한다', () =
 })
 
 test('한국 자정을 지나면 날짜를 다시 표시한다', () => {
-  assert.deepEqual(runTimeTitles(midnightRuns), ['12/31 00:00', '12/30 23:00', '22:30', '22:00'])
+  const runs = ['11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00']
+    .map(time => ({ started_at: `2026-12-30T${time}:00Z` }))
+  assert.deepEqual(runTimeTitles(runs), [
+    '12/30 20:30', '21:00', '21:30', '22:00', '22:30', '23:00', '23:30', '12/31 00:00',
+  ])
+  assert.deepEqual(runTimeTitles(runs, 4, 6).slice(4, 7), ['12/30 22:30', '23:00', '23:30'])
+  assert.deepEqual(runTimeTitles(runs, 6, 7).slice(6, 8), ['23:30', '12/31 00:00'])
 })
 
 test('한국 연말을 지나거나 연도만 달라도 날짜를 표시한다', () => {

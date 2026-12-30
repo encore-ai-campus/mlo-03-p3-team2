@@ -38,7 +38,7 @@ function gib(bytes) {
 
 <style scoped>
 .storage-note { margin: 0 0 0 auto; text-align: right; }
-.ops-source-grid { margin: 16px 0; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ops-source-grid { margin: 16px 0; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 @media (max-width: 767px) {
   .ops-source-grid { grid-template-columns: minmax(0, 1fr); }
 }

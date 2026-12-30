@@ -2,12 +2,11 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { fetchAllAnalyticsResults, fetchAllBroadcasts } from '../api/analytics.js'
 import { dashboard, dailySales, previousPeriod } from '../data/analyticsMetrics.js'
-import { formatKst } from '../data/pipelineOverview.js'
+import { formatDate, formatDateTime } from '../data/adminTime.js'
 import AnalyticsKpiGrid from './AnalyticsKpiGrid.vue'
 import AnalyticsDailyChart from './AnalyticsDailyChart.vue'
 import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
-import AdminSavedItems from './AdminSavedItems.vue'
 
 const day = 24 * 60 * 60 * 1000
 const todayKst = Date.now() + (9 * day) / 24
@@ -26,12 +25,16 @@ const previous = ref(null)
 const failedShows = ref(false)
 const error = ref('')
 const isLoading = ref(true)
-const resultHeading = ref(null)
 let request
 
 const missingKey = computed(() => filters.value.broadcast_key &&
   !broadcasts.value.some(show => show.route_key === filters.value.broadcast_key))
 const days = computed(() => dailySales(current.value.rows, applied.value))
+const broadcastName = computed(() => {
+  const key = applied.value.broadcast_key
+  return broadcasts.value.find(show => show.route_key === key)?.title || key || '전체 방송'
+})
+const periodLabel = computed(() => `${formatDate(applied.value.start_date)} ~ ${formatDate(applied.value.end_date)}`)
 
 async function load(query = filters.value) {
   request?.abort()
@@ -55,7 +58,7 @@ async function load(query = filters.value) {
     previous.value = oldRows && dashboard(oldRows, broadcasts.value, prior)
   } catch (err) {
     if (!signal.aborted) {
-      error.value = err.message
+      error.value = err.message || '통계를 불러오지 못했습니다.'
       isLoading.value = false
       request.abort()
     }
@@ -64,28 +67,23 @@ async function load(query = filters.value) {
   }
 }
 
-function openReport(report) {
-  filters.value = {
-    start_date: report.start_date, end_date: report.end_date,
-    broadcast_key: report.broadcast_key || '',
-    metric: report.metric === 'sentiment' ? 'all' : report.metric,
-  }
-  resultHeading.value?.focus()
-  load()
-}
-
 onMounted(load)
 onUnmounted(() => request?.abort())
 </script>
 
 <template>
+  <section class="core-metrics" aria-label="핵심 지표">
+    <p class="ops-muted">{{ periodLabel }} · {{ broadcastName }}</p>
+    <AnalyticsKpiGrid core :now="current" :before="previous" :failed-shows="!isLoading && (failedShows || Boolean(error))"
+                      :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" />
+  </section>
   <section class="ops-panel analytics" aria-labelledby="analytics-heading">
     <div class="ops-panel-heading">
-      <h2 id="analytics-heading" ref="resultHeading" tabindex="-1">통계 조회</h2>
+      <h2 id="analytics-heading">통계 조회</h2>
     </div>
     <form class="ops-form" @submit.prevent="load()">
-      <label>시작일 (KST) <input v-model="filters.start_date" type="date" required :max="filters.end_date"></label>
-      <label>종료일 (KST) <input v-model="filters.end_date" type="date" required :min="filters.start_date"></label>
+      <label>시작일 <input v-model="filters.start_date" type="date" required :max="filters.end_date"></label>
+      <label>종료일 <input v-model="filters.end_date" type="date" required :min="filters.start_date"></label>
       <label class="analytics-select">방송
         <select v-model="filters.broadcast_key">
           <option value="">전체 방송</option>
@@ -109,12 +107,11 @@ onUnmounted(() => request?.abort())
       <button class="ops-button" @click="load(applied)">다시 시도</button>
     </div>
     <div v-else :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" :inert="isLoading">
-      <p class="ops-muted">{{ applied.start_date }} ~ {{ applied.end_date }} (KST) · {{ broadcasts.find(b => b.route_key === applied.broadcast_key)?.title || applied.broadcast_key || '전체 방송' }}</p>
-      <p class="ops-muted skeleton-text">마지막 집계 {{ current.updated == null ? '수집 전' : formatKst(new Date(current.updated)) }}</p>
+      <p class="ops-muted skeleton-text">마지막 집계 {{ current.updated == null ? '수집 전' : formatDateTime(current.updated) }}</p>
       <p v-if="!isLoading && !previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
       <p v-if="!isLoading && failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
       <p v-if="!isLoading && !current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
-      <AnalyticsKpiGrid :now="current" :before="previous" :metric="applied.metric" :failed-shows="failedShows" />
+      <AnalyticsKpiGrid :now="current" :before="previous" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
       <div v-if="applied.metric !== 'chat'" class="analytics-charts">
         <AnalyticsDailyChart :days="days" />
         <LoadingSpinner v-if="isLoading" />
@@ -122,5 +119,13 @@ onUnmounted(() => request?.abort())
       <AnalyticsBroadcastTable :period="applied" :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
     </div>
   </section>
-  <AdminSavedItems kind="reports" :defaults="filters" @open-report="openReport" />
 </template>
+
+<style scoped>
+.core-metrics { overflow-wrap: anywhere; }
+.core-metrics :deep(.ops-source) { background: #fff; }
+.core-metrics :deep(.pending) { background: var(--bg-soft); }
+@media (min-width: 768px) {
+  .core-metrics :deep(.analytics-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+</style>

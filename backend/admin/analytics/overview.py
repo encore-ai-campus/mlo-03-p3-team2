@@ -175,7 +175,7 @@ def history(base: HttpUrl, now: datetime) -> tuple[Step, Step, list[Run], dict |
     silver = [j for j in jobs if j["name"] == SILVER]
     gold = [j for j in jobs if j["name"] == GOLD]
     runs = []
-    for i, job in enumerate(silver[:5]):
+    for i, job in enumerate(silver[:12]):
         start = job["startedTime"]
         match = next(
             (

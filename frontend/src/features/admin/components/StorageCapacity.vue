@@ -11,7 +11,10 @@ function gib(bytes) {
 
 <template>
   <section class="ops-panel" aria-labelledby="storage-heading">
-    <div class="ops-panel-heading"><h2 id="storage-heading">영상 저장 공간</h2></div>
+    <div class="ops-panel-heading">
+      <h2 id="storage-heading">영상 저장 공간</h2>
+      <p class="ops-muted storage-note">70% 이상 주의 · 80% 이상 위험(기준선) · MinIO는 노트북 C 드라이브 전체 기준</p>
+    </div>
     <p class="ops-muted">송출 → 녹화 임시 저장 → 합치기 → MinIO 다시보기 → 하이라이트(예정)</p>
     <div class="ops-source-grid">
       <article v-for="item in storages" :key="item.key" class="ops-source" :data-status="item.status">
@@ -28,11 +31,11 @@ function gib(bytes) {
         </template>
       </article>
     </div>
-    <p class="ops-muted">70% 이상 주의 · 80% 이상 위험(기준선) · MinIO는 노트북 C 드라이브 전체 기준</p>
   </section>
 </template>
 
 <style scoped>
+.storage-note { margin: 0 0 0 auto; text-align: right; }
 .ops-source-grid { margin: 16px 0; }
 .ops-source { --tone: var(--success); }
 [data-status="warning"] { --tone: var(--warning); }

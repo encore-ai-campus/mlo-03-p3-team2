@@ -16,12 +16,6 @@ export const labels = {
   unknown: '기록 없음', unavailable: '조회 실패', succeeded: '성공', not_run: '미실행',
 }
 
-const clock = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' })
-
-export function formatKst(value) {
-  return value ? clock.format(new Date(value)) + ' KST' : '—'
-}
-
 export function oldestFirst(runs) {
   return [...runs].reverse()
 }
@@ -30,8 +24,23 @@ export function percent(value) {
   return (Math.floor(value * 10) / 10).toFixed(1) + '%'
 }
 
+export function storageDisplayNames(storages) {
+  const names = storages.map(({ label }) => (label ?? '')
+    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\s+\.\d+\b/g, '')
+    .replace(/\s+/g, ' ').trim() || '저장소')
+  const totals = new Map()
+  const seen = new Map()
+  for (const name of names) totals.set(name, (totals.get(name) ?? 0) + 1)
+  return storages.map((item, index) => {
+    const name = names[index]
+    const number = (seen.get(name) ?? 0) + 1
+    seen.set(name, number)
+    return { ...item, label: totals.get(name) > 1 ? `${name} ${number}` : name }
+  })
+}
+
 export function dangerMessage(storages) {
-  const names = storages.filter(item => item.status === 'danger')
+  const names = storageDisplayNames(storages).filter(item => item.status === 'danger')
     .map(item => item.label + ' ' + percent(item.used_percent))
   return names.length ? '저장 공간 위험: ' + names.join(', ') : ''
 }

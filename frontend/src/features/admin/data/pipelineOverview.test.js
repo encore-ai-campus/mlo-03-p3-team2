@@ -1,12 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dangerMessage, formatKst, labels, oldestFirst, percent } from './pipelineOverview.js'
-
-test('UTC와 오프셋 시각을 한국 날짜로 표시하고 누락된 시각은 비운다', () => {
-  assert.equal(formatKst('2026-12-30T15:01:02Z'), '2026-12-31 00:01:02 KST')
-  assert.equal(formatKst('2026-12-30T16:01:02+01:00'), '2026-12-31 00:01:02 KST')
-  assert.equal(formatKst(null), '—')
-})
+import { dangerMessage, labels, oldestFirst, percent, storageDisplayNames } from './pipelineOverview.js'
 
 test('원본 최신순을 유지하고 표는 오래된 순으로 미실행과 실패를 구분한다', () => {
   const runs = [{ gold: 'failed' }, { gold: 'not_run' }]
@@ -31,7 +25,15 @@ test('서버 판정을 따르고 조회 실패한 노드는 경고에서 제외�
   ]
   assert.equal(percent(79.99), '79.9%')
   assert.equal(dangerMessage(items), '')
-  items.push({ label: 'MinIO 노트북 .161', status: 'danger', used_percent: 86.2 },
-    { label: 'MinIO 노트북 .162', status: 'danger', used_percent: 80 })
-  assert.equal(dangerMessage(items), '저장 공간 위험: MinIO 노트북 .161 86.2%, MinIO 노트북 .162 80.0%')
+})
+
+test('IP를 숨기고 위험 경고에도 전체 목록 기준 번호를 쓴다', () => {
+  const items = [
+    { label: 'MinIO 노트북 .161', status: 'unavailable' },
+    { label: 'MinIO 노트북 192.168.0.162', status: 'danger', used_percent: 80 },
+    { label: '녹화 서버 192.168.0.10', status: 'ok' },
+  ]
+  assert.deepEqual(storageDisplayNames(items).map(item => item.label), ['MinIO 노트북 1', 'MinIO 노트북 2', '녹화 서버'])
+  assert.equal(dangerMessage(items), '저장 공간 위험: MinIO 노트북 2 80.0%')
+  assert.equal(items[0].label, 'MinIO 노트북 .161')
 })

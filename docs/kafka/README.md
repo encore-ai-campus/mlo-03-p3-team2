@@ -39,7 +39,7 @@
 
 ## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (13개 토픽 / 24파티션)
 
-표는 저장소가 관리하는 계약이다. User v1·v2와 Live·Video CDC가 구성되어 있으며, `enshora.live.studio-session.v1`은 테스트 환경에서 Live 커넥터 발행과 Spark YARN 적재까지 검증했다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)). 운영 클러스터 반영 여부는 별도 확인이 필요하다.
+표는 저장소가 관리하는 계약이다. User v1·v2와 Live·Video CDC가 구성되어 있으며, 운영 Live 커넥터가 `RUNNING` 상태에서 `studio_sessions`를 `enshora.live.studio-session.v1`으로 발행하고 종료 세션으로 운영 Gold를 집계하는 것을 확인했다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)).
 
 | 토픽명 | 소유 서비스 | 메시지 키 | 파티션 | 정리 정책 / 보관 | 구독 컨슈머 그룹 |
 | --- | :---: | --- | :---: | --- | --- |

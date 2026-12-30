@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Path, Response
 from starlette.concurrency import run_in_threadpool
 
-from admin.analytics import pipeline, repository
+from admin.analytics import overview, pipeline, repository
 from admin.analytics.schemas import (
     AnalyticsResult,
     BroadcastKey,
@@ -26,6 +26,13 @@ analytics_router = APIRouter(prefix="/api/admin/analytics", tags=["머신러닝 
 MONITORS = "admin_pipeline_monitors"
 REPORTS = "admin_analytics_reports"
 ItemId = Annotated[int, Path(ge=1, le=2**63 - 1)]
+
+
+@pipeline_router.get("/overview", response_model=overview.Overview)
+def pipeline_overview(
+    account: CurrentAdmin, settings: AdminSettings, conn: Conn
+) -> overview.Overview:
+    return overview.load(settings, conn)
 
 
 @pipeline_router.get("/status", response_model=list[pipeline.PipelineSource])

@@ -1,0 +1,61 @@
+{
+  "settings": {
+    "number_of_shards": 1,
+    "number_of_replicas": 0
+  },
+  "mappings": {
+    "properties": {
+      "id": {
+        "type": "long"
+      },
+      "category_id": {
+        "type": "long"
+      },
+      "product_key": {
+        "type": "text",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          }
+        }
+      },
+      "name": {
+        "type": "text",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          }
+        }
+      },
+      "image_url": {
+        "type": "text",
+        "fields": {
+          "keyword": {
+            "type": "keyword",
+            "ignore_above": 256
+          }
+        }
+      },
+      "list_price": {
+        "type": "long"
+      },
+      "discount_rate": {
+        "type": "long"
+      },
+      "stock_qty": {
+        "type": "long"
+      },
+      "is_free_shipping": {
+        "type": "boolean"
+      },
+      "created_at": {
+        "type": "long"
+      },
+      "updated_at": {
+        "type": "long"
+      }
+    }
+  }
+}

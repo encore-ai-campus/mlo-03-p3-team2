@@ -23,8 +23,8 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         (fake.folder / name).touch()
         os.utime(fake.folder / name, (0, 0))
 
-    def merge(files: list[Path], video: Path, thumbnail: Path) -> float:
-        fake.merged = [file.name for file in files]
+    def merge(clips: list[tuple[Path, float]], video: Path, thumbnail: Path) -> float:
+        fake.merged = [file.name for file, _ in clips]
         return fake.duration
 
     fake.chat = []
@@ -45,7 +45,11 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         fake.asset = json
         return httpx.Response(fake.status, request=httpx.Request("POST", url))
 
+    fake.keyframes = dict.fromkeys(fake.names, 0.0)
     monkeypatch.setattr(uploader, "merge", merge)
+    monkeypatch.setattr(
+        uploader, "first_keyframe", lambda file: fake.keyframes[file.name]
+    )
     monkeypatch.setattr(uploader, "probe_duration", lambda video: 60.0)
     monkeypatch.setattr(uploader.time, "sleep", fake.sleep)
     monkeypatch.setattr(uploader.httpx, "get", get)
@@ -147,4 +151,34 @@ def test_retries_chat_then_registers(
     assert recording.sleep.call_count == waits
     assert recording.storage.put_object.called == (failures < 5)
     assert recording.asset["route_key"] == "abc"
+    assert not recording.folder.exists()
+
+
+def test_moves_chat_by_trimmed_seconds(recording: MagicMock) -> None:
+    # 두 조각 모두 첫 키프레임까지 2초를 잘라 58초씩 이어 붙인다.
+    recording.keyframes = dict.fromkeys(recording.names, 2.0)
+    times = ["08:00:01", "08:00:30", "08:02:01", "08:02:15"]
+    recording.chat = [
+        {
+            "id": number,
+            "login_id": "reader",
+            "body": "안녕",
+            "sent_at": f"2026-12-29T{sent_at}Z",
+        }
+        for number, sent_at in enumerate(times, 1)
+    ]
+    recording.process()
+    assert saved_chat(recording) == [(1, 0.0), (2, 28.0), (3, 58.0), (4, 71.0)]
+
+
+def test_skips_clip_without_keyframe(recording: MagicMock) -> None:
+    recording.keyframes[recording.names[0]] = None
+    recording.process()
+    assert recording.merged == recording.names[1:]
+
+
+def test_discards_recording_without_keyframe(recording: MagicMock) -> None:
+    recording.keyframes = dict.fromkeys(recording.names)
+    recording.process()
+    recording.uploaded.assert_not_called()
     assert not recording.folder.exists()

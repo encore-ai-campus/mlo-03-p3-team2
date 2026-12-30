@@ -37,11 +37,29 @@ def probe_duration(video: Path) -> float:
     )
 
 
-def merge(files: list[Path], video: Path, thumbnail: Path) -> float:
-    """끊겨서 나뉜 녹화를 이어 붙이고 썸네일을 만든 뒤 영상 길이를 반환한다."""
+def first_keyframe(file: Path) -> float | None:
+    """첫 키프레임의 위치. 브라우저 송출은 약 2초 뒤에야 나온다."""
+    probe = ["ffprobe", "-v", "error", "-select_streams", "v:0"]
+    entries = ["-show_entries", "packet=pts_time,flags", "-of", "csv=p=0"]
+    packets = subprocess.check_output(
+        [*probe, "-read_intervals", "%+20", *entries, str(file)], text=True
+    )
+    for packet in packets.splitlines():
+        position, flags = packet.split(",")[:2]
+        if "K" in flags:
+            return float(position)
+    return None
+
+
+def merge(clips: list[tuple[Path, float]], video: Path, thumbnail: Path) -> float:
+    """끊겨서 나뉜 녹화를 첫 키프레임부터 이어 붙이고 썸네일을 만든 뒤 영상 길이를 반환한다."""
     ffmpeg = ["ffmpeg", "-v", "error", "-y"]
     playlist = video.with_suffix(".txt")
-    playlist.write_text("".join(f"file '{file.as_posix()}'\n" for file in files))
+    playlist.write_text(
+        "".join(
+            f"file '{file.as_posix()}'\ninpoint {skip:.6f}\n" for file, skip in clips
+        )
+    )
     source = ["-f", "concat", "-safe", "0", "-i", str(playlist)]
     encoding = ["-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart"]
     subprocess.run([*ffmpeg, *source, *encoding, str(video)], check=True)
@@ -61,14 +79,16 @@ def chat_offset(sent_at: float, parts: list[tuple[float, float]]) -> float | Non
     return None
 
 
-def save_chat(files: list[Path], key: str, settings: Settings, storage: Minio) -> None:
+def save_chat(
+    clips: list[tuple[Path, float]], key: str, settings: Settings, storage: Minio
+) -> None:
     # 파일 이름은 mediamtx.yml의 recordPath 형식이다.
     parts = [
         (
-            datetime.strptime(file.stem, "%Y-%m-%d_%H-%M-%S-%f_%z").timestamp(),
-            probe_duration(file),
+            datetime.strptime(file.stem, "%Y-%m-%d_%H-%M-%S-%f_%z").timestamp() + skip,
+            probe_duration(file) - skip,
         )
-        for file in files
+        for file, skip in clips
     ]
     url = f"{settings.live_api_url}/broadcasts/{key}/chat"
     chat, after_id = [], 0
@@ -101,11 +121,11 @@ def save_chat(files: list[Path], key: str, settings: Settings, storage: Minio) -
 
 
 def try_save_chat(
-    files: list[Path], key: str, settings: Settings, storage: Minio
+    clips: list[tuple[Path, float]], key: str, settings: Settings, storage: Minio
 ) -> None:
     for attempt in range(1, CHAT_ATTEMPTS + 1):
         try:
-            return save_chat(files, key, settings, storage)
+            return save_chat(clips, key, settings, storage)
         except Exception:
             logger.exception("채팅 저장 실패 (%d/%d): %s", attempt, CHAT_ATTEMPTS, key)
         if attempt < CHAT_ATTEMPTS:
@@ -128,9 +148,13 @@ def process(folder: Path, settings: Settings, storage: Minio) -> None:
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir()
     video, thumbnail = work / f"{key}.mp4", work / f"{key}.jpg"
-    duration = merge(files, video, thumbnail)
+    # 키프레임이 없는 짧은 조각은 재생할 수 없어 뺀다.
+    clips = [
+        (file, skip) for file in files if (skip := first_keyframe(file)) is not None
+    ]
+    duration = merge(clips, video, thumbnail) if clips else 0
     if duration >= MIN_REPLAY_SECONDS:
-        try_save_chat(files, key, settings, storage)
+        try_save_chat(clips, key, settings, storage)
         for file, content_type in ((video, "video/mp4"), (thumbnail, "image/jpeg")):
             storage.fput_object(
                 BUCKET, f"replays/{file.name}", str(file), content_type=content_type

@@ -49,7 +49,7 @@
 | [011-admin-db-boundary](docs/changes/011-admin-db-boundary/PLAN.md) | Admin 목록 조회를 `enshora_admin` Kafka 조회본으로 전환 | R3 | 코드·격리 DB 검증 완료 · 운영 스냅샷·배포 대기 | 관리자 백엔드·파이프라인 |
 | [012-admin-live-broadcast-create](docs/changes/012-admin-live-broadcast-create/PLAN.md) | 관리자 방송 생성 화면을 Live API에 연결 | R2 | 코드·로컬 검증 완료 · 실제 API 확인 대기 | 이자연 |
 | [015-admin-pipeline-analytics](docs/changes/015-admin-pipeline-analytics/PLAN.md) | Hadoop·Spark 상태와 머신러닝 통계 화면·API, 모니터링 항목과 리포트 CRUD | R3 | [로컬 검증 · 운영 연결 대기](docs/changes/015-admin-pipeline-analytics/REVIEW.md) | 관리자 백엔드·프론트엔드 |
-| [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 적재, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·API 1차 검증 완료 · 운영 API 배포와 복구 코드(#250) 병합 완료 · 운영 Gold DB 저장과 관리자 화면 수치 확인 대기 | 파이프라인·Live·관리자 백엔드 |
+| [016-spark-gold-ml-ingestion](docs/changes/016-spark-gold-ml-ingestion/PLAN.md) · [회의 검토안](docs/changes/016-spark-gold-ml-ingestion/MEETING.md) · [설명 요약](docs/changes/016-spark-gold-ml-ingestion/MEETING-SUMMARY.md) | Live 종료 CDC, HDFS 적재, KNU 약한 라벨, YARN 배치, Gold 매출 정의 | R3 | 테스트 방송 YARN·Admin DB·API 1차 검증 완료 · 운영 API 배포와 복구 코드(#250) 병합 완료 · 운영 Gold DB 저장 확인 · 관리자 화면 수치 확인 대기 | 파이프라인·Live·관리자 백엔드 |
 | [017-admin-channel-management](docs/changes/017-admin-channel-management/PLAN.md) · [검토](docs/changes/017-admin-channel-management/REVIEW.md) | 관리자 채널 관리 화면·API와 채널·팔로우 기능 제거 | R3 | 취소 · 코드 제거 완료 | 이자연 |
 | [011-live-webrtc-lan](docs/changes/011-live-webrtc-lan/PLAN.md) | 내부망 라이브 송출(WHIP)·시청(WHEP) 연동 | R3 | [구현·운영 반영 완료 · 송출 제한 제외](docs/changes/011-live-webrtc-lan/REVIEW.md) | 이세훈 |
 | [013-admin-cdc-updated-at](docs/changes/013-admin-cdc-updated-at/PLAN.md) | Admin CDC의 숫자형 `updated_at`을 DATETIME으로 변환해 worker 재개 | R3 | 로컬 검증 완료 · 운영 확인 필요 | 이자연 |
@@ -73,9 +73,12 @@
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
 | [031-replay-bronze-seed](docs/changes/031-replay-bronze-seed/PLAN.md) | 가상 회원 채팅 505건 bronze 적재 시험 | R3 | [완료 · 505건 일치](docs/changes/031-replay-bronze-seed/REVIEW.md) | 이세훈 |
+| [037-kafka-connect-alert](docs/changes/037-kafka-connect-alert/PLAN.md) | Kafka 커넥터 멈춤·복구 디스코드 알림 | R3 | [운영 설치·시험 알림 확인 완료](docs/changes/037-kafka-connect-alert/REVIEW.md) | 이자연 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
 | [033-shorts-thumbnails](docs/changes/033-shorts-thumbnails/PLAN.md) | 쇼츠 썸네일 540×960 재생성·MinIO 반영 및 수집기 최적화 | R3 | [운영 MinIO 반영·검증 완료](docs/changes/033-shorts-thumbnails/REVIEW.md) | 조경호 |
-| [034-replay-chat](docs/changes/034-replay-chat/PLAN.md) | 다시보기 채팅을 영상 위치에 맞춰 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/034-replay-chat/REVIEW.md) | 이세훈 |
+| [034-replay-chat](docs/changes/034-replay-chat/PLAN.md) | 다시보기 채팅을 영상 위치에 맞춰 표시 | R2 | [운영 배포·확인 완료](docs/changes/034-replay-chat/REVIEW.md) | 이세훈 |
+| [035-replay-join-glitch](docs/changes/035-replay-join-glitch/PLAN.md) | 다시보기 재개 직후 화면 깨짐 수정 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/035-replay-join-glitch/REVIEW.md) | 이세훈 |
 | [admin-console-dashboard](docs/changes/admin-console-dashboard/PLAN.md) | 관리자 콘솔 로그인·대시보드와 독립 Admin API 연동 | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/admin-console-dashboard/REVIEW.md) | 관리자 프론트·백엔드 |
 | [issue-119-admin-live-product-api](docs/changes/issue-119-admin-live-product-api/PLAN.md) | #119 관리자 상품 관리 화면·백엔드 계약 제안 초안 | R3 | 제안 초안 | 기획·프론트·백엔드 |
 | [issue-119-admin-product-integration](docs/changes/issue-119-admin-product-integration/PLAN.md) | 관리자 상품 등록 API 연동 및 Admin 권한 검사 적용 | R3 | [구현·로컬 검증 완료 · 운영 쓰기 확인 필요](docs/changes/issue-119-admin-product-integration/REVIEW.md) | 관리자·상품·라이브 백엔드 및 프론트 |
+| [036-product-es-sink-boolean](docs/changes/036-product-es-sink-boolean/PLAN.md) | 상품 Elasticsearch 색인 불리언 매핑과 Sink Cast 적용 | R3 | [운영 반영 완료 · Lag 0](docs/changes/036-product-es-sink-boolean/REVIEW.md) | 이자연 |

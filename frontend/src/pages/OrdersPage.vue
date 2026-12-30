@@ -105,16 +105,16 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
 
 <template>
   <section class="section container orders" aria-labelledby="orders-title">
-    <h1 id="orders-title">주문 내역</h1>
-    <p v-if="status === 'loading'" role="status">주문 내역을 불러오는 중이에요.</p>
+    <h1 id="orders-title">결제내역</h1>
+    <p v-if="status === 'loading'" role="status">결제내역을 불러오는 중이에요.</p>
     <div v-else-if="status === 'error'" role="alert">
-      <p>주문 내역을 불러오지 못했어요.</p>
+      <p>결제내역을 불러오지 못했어요.</p>
       <button class="btn-login" type="button" @click="attempt++">다시 조회</button>
     </div>
     <EmptyState
       v-else-if="!orders.length"
       icon="🛍️"
-      title="아직 주문 내역이 없어요"
+      title="아직 결제내역이 없어요"
       description="장바구니에서 주문하면 여기에 표시돼요."
     />
     <article v-for="order in orders" :key="order.id" class="orders__item">

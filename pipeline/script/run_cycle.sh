@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jenkins에서 gw-01의 Hadoop 실행 계정으로 호출한다.
+# gw-01의 systemd 타이머가 hadoop 계정으로 호출한다.
 set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
@@ -10,16 +10,20 @@ case "${1:-}" in
         done
         exit 0
         ;;
-    gold-preview)
+    gold-preview|gold-production)
         exec 8>"${HOME}/.enshora-gold-cycle.lock"
         flock -n 8 || exit 1
         export GOLD_PREVIEW=1
         export HDFS_SILVER_ROOT=/test/enshora-gold-jenkins-preview/silver
+        if [[ "$1" == gold-production ]]; then
+            export GOLD_PREVIEW=0
+            export HDFS_SILVER_ROOT=/silver/enshora
+        fi
         export END_GRACE_MINUTES="${END_GRACE_MINUTES:-15}"
         export REPROCESS_DAYS="${REPROCESS_DAYS:-2}"
         ;;
     *)
-        echo "사용법: bash run_cycle.sh {bronze|gold-preview}" >&2
+        echo "사용법: bash run_cycle.sh {bronze|gold-preview|gold-production}" >&2
         exit 2
         ;;
 esac

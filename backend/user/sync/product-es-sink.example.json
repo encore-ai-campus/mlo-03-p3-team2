@@ -13,10 +13,12 @@
     "key.ignore": "false",
     "schema.ignore": "true",
     "behavior.on.null.values": "delete",
-    "transforms": "extractAfter,extractKey",
+    "transforms": "extractAfter,extractKey,castShipping",
     "transforms.extractAfter.type": "org.apache.kafka.connect.transforms.ExtractField$Value",
     "transforms.extractAfter.field": "after",
     "transforms.extractKey.type": "org.apache.kafka.connect.transforms.ExtractField$Key",
-    "transforms.extractKey.field": "id"
+    "transforms.extractKey.field": "id",
+    "transforms.castShipping.type": "org.apache.kafka.connect.transforms.Cast$Value",
+    "transforms.castShipping.spec": "is_free_shipping:boolean"
   }
 }

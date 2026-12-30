@@ -22,6 +22,21 @@ export async function getProduct(productId, signal) {
   return data
 }
 
+export function recordProductView(productId, broadcastId, signal) {
+  const body = JSON.stringify({
+    view_id: crypto.randomUUID(),
+    product_id: productId,
+    broadcast_id: broadcastId,
+  })
+  const send = () => requestJson('/product-views', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body,
+    signal,
+  })
+  return send().catch(() => signal.aborted ? undefined : send())
+}
+
 export function searchBroadcasts(keyword, afterId, signal) {
   const params = { q: keyword }
   if (afterId !== null) params.after_id = afterId

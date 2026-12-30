@@ -142,7 +142,7 @@ function removeMemberItem(productId) {
 export function useShop() {
   return {
     isCartOpen,
-    addProductToCart, openMemberCart,
+    addProductToCart, openMemberCart, refreshMemberCart,
     memberCart, memberRows, isCartLoading, isCartMutating, cartError,
     changeMemberQuantity, removeMemberItem,
   }

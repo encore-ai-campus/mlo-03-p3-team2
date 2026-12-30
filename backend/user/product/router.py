@@ -6,9 +6,22 @@ from user.auth.dependencies import require_admin
 from user.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
-from .schemas import Product, ProductDetail, ProductInput, ProductPage, SearchPage
+from .schemas import (
+    Product,
+    ProductDetail,
+    ProductInput,
+    ProductPage,
+    ProductViewInput,
+    SearchPage,
+)
 
 router = APIRouter(prefix="/products", tags=["상품"])
+view_router = APIRouter(tags=["상품"])
+
+
+@view_router.post("/product-views", status_code=204, response_model=None)
+def record_view(view: ProductViewInput, conn: Conn) -> None:
+    repository.record_view(conn, view)
 
 
 @router.get("", response_model=ProductPage)

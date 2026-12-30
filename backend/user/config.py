@@ -36,6 +36,7 @@ class Settings(BaseSettings):
     auth_token_audience: str = "enshora-web"
     admin_api_base_url: str = "https://enshora.kro.kr/api/admin"
     crawler_api_enabled: bool = False
+    test_payment_enabled: bool = False
     kafka_bootstrap_servers: str = "192.168.0.180:9092"
     kafka_broadcast_group_id: str = "enshora-user-broadcast-catalog-v1"
 

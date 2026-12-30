@@ -10,7 +10,7 @@
     "database.server.id": "<UNIQUE_SERVER_ID>",
     "topic.prefix": "enshora-user-v2",
     "database.include.list": "enshora_user",
-    "table.include.list": "enshora_user[.]products,enshora_user[.]orders,enshora_user[.]order_items",
+    "table.include.list": "enshora_user[.]products,enshora_user[.]orders,enshora_user[.]order_items,enshora_user[.]product_views",
     "message.key.columns": "enshora_user[.]order_items:order_id",
     "snapshot.mode": "no_data",
     "include.schema.changes": "false",
@@ -21,7 +21,7 @@
     "key.converter.schemas.enable": "false",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter.schemas.enable": "false",
-    "transforms": "products,orders,order_items",
+    "transforms": "products,orders,order_items,product_views",
     "transforms.products.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.products.topic.regex": "^enshora-user-v2[.]enshora_user[.]products$",
     "transforms.products.topic.replacement": "enshora.catalog.product.v2",
@@ -33,6 +33,10 @@
     "transforms.order_items.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.order_items.topic.regex": "^enshora-user-v2[.]enshora_user[.]order_items$",
     "transforms.order_items.topic.replacement": "enshora.commerce.order-item.v2",
-    "transforms.order_items.key.enforce.uniqueness": "false"
+    "transforms.order_items.key.enforce.uniqueness": "false",
+    "transforms.product_views.type": "io.debezium.transforms.ByLogicalTableRouter",
+    "transforms.product_views.topic.regex": "^enshora-user-v2[.]enshora_user[.]product_views$",
+    "transforms.product_views.topic.replacement": "enshora.catalog.product-view.v2",
+    "transforms.product_views.key.enforce.uniqueness": "false"
   }
 }

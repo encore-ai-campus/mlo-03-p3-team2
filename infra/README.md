@@ -53,7 +53,7 @@ infra/
 | 메시징 · CDC | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`), Kafbat UI (`:8080`), Debezium Connect (`:8083`, Mongo/ES Sink) | `06-kafka.sh`, `09-debezium.sh`, `10-kafka-sink-plugins.sh` |
 | 데이터 레이크 (GW) | `gw-01` | `192.168.0.181` | Hadoop 3.4.3 · Spark 4.1.4 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `12-hadoop.sh`, `13-spark.sh` |
 | 데이터 레이크 (Master) | `master-01` | `192.168.0.182` | HDFS NameNode (`:9000`/`:9870`), YARN RM (`:8032`/`:8088`), Spark History (`:18080`) | `12-hadoop.sh`, `13-spark.sh` |
-| 데이터 레이크 (Worker) | `worker-01` / `worker-02` | `192.168.0.183` / `.184` | HDFS DataNode (`:9866`), YARN NM (`:8042`), Spark 외부 셔플 (`:7337`) | `12-hadoop.sh`, `13-spark.sh` |
+| 데이터 레이크 (Worker) | `worker-01` / `worker-02` / `worker-03` | `192.168.0.183` / `.184` / `.185` | HDFS DataNode (`:9866`), YARN NM (`:8042`), Spark 외부 셔플 (`:7337`) | `12-hadoop.sh`, `13-spark.sh` |
 | 오브젝트 스토리지 | 호스트 `.161` / `.162` | `192.168.0.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |
 | CI/CD | `jenkins` | `192.168.0.251` | Jenkins 블루-그린 배포 서버 | — |
 

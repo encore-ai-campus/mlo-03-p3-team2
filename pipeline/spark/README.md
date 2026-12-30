@@ -70,7 +70,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.
-- 테스트 환경의 Live connector 종료 CDC, YARN Silver·Gold, Admin DB upsert는 테스트 방송 한 건으로 확인했습니다. 운영 Admin API의 통계 경로는 `404`여서 화면 확인은 남아 있습니다. Jenkins job, 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
+- Live connector 종료 CDC, YARN Silver·Gold, Admin DB(`admin_analytics_results`) 적재 및 Admin 통계 API는 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 대조가 남아 있습니다. 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
 - Gold는 종료 시각 기준 최근 `REPROCESS_DAYS`일 방송을 반복 계산합니다. 그 범위를 넘긴 방송에 뒤늦게 결제 상태가 바뀌면 다음 집계에 반영되지 않을 수 있으므로, 결제 지연 범위를 측정해 재처리 일수를 정하거나 별도 변경 이벤트 재처리 설계를 추가해야 합니다.
 
 Kafka source dependency는 Spark `spark-sql-kafka-0-10_2.13` package를 받습니다. JDBC는 기본적으로 MariaDB Java client를 `spark-submit --packages`로 받고 YARN driver·executor classpath에 추가합니다. 로컬 jar를 미리 배치했다면 `.env`의 `MARIADB_JDBC_JAR`에 경로를 지정합니다. 이 값은 `spark-submit --jars`로 전달됩니다. 현재 격리 검증 환경에서 사용할 수 있는 캐시 경로는 `/home/hadoop/.ivy2.5.2/jars/org.mariadb.jdbc_mariadb-java-client-3.5.4.jar`입니다.

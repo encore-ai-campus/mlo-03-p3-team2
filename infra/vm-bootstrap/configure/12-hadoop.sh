@@ -12,8 +12,8 @@
 #   HADOOP_MASTER_HOST   : 마스터 호스트명 (master 모드 기본: 현재 호스트명, worker 모드 필수 또는 기본 master-01)
 #   HADOOP_MASTER_IP     : 마스터 IP (master 모드 기본: 자동 감지 VM_IP, worker 모드 필수)
 #   HADOOP_MASTER_PUBKEY : 마스터 hadoop 계정의 SSH 공개키 (worker 모드에서 비밀번호 없는 SSH 자동 등록)
-#   HADOOP_HOSTS         : 추가 /etc/hosts 매핑 (예: "worker-01:192.168.0.182,worker-02:192.168.0.183")
-#   HADOOP_WORKERS       : 마스터 workers 파일에 등록할 워커 호스트명 목록 (예: "worker-01,worker-02")
+#   HADOOP_HOSTS         : 추가 /etc/hosts 매핑 (예: "worker-01:192.168.0.183,worker-02:192.168.0.184,worker-03:192.168.0.185")
+#   HADOOP_WORKERS       : 마스터 workers 파일에 등록할 워커 호스트명 목록 (예: "worker-01,worker-02,worker-03")
 #   HADOOP_USER_PASSWORD : (선택) hadoop 계정 비밀번호 설정 시 지정
 #   HADOOP_AUTO_START    : master 모드 설치 후 데몬 자동 기동 여부 (기본: true)
 #   HDFS_RPC_PORT        : 기본 9000 (.pptx 기준 8020 변경 가능)

@@ -14,6 +14,16 @@ client = test_admin_api.client
 
 PATH = "/api/admin/pipeline/overview"
 TOKEN = "private-test-token"
+METRICS_GROUP = "enshora-admin-realtime-v1-metrics-v2"
+LISTS_GROUP = "enshora-admin-realtime-v1-lists-v2"
+CURRENT_QUERY = (
+    'sum by (consumergroup) (clamp_min(kafka_consumergroup_lag{team="team02"}, 0))'
+)
+MINIMUM_QUERY = f"min_over_time(({CURRENT_QUERY})[5m:1m])"
+HDFS_QUERY = (
+    '{team="team02",__name__=~"enshora_hdfs_up|enshora_hdfs_missing_blocks|'
+    'enshora_hdfs_corrupt_blocks|enshora_hdfs_under_replicated_blocks|enshora_hdfs_dead_datanodes"}'
+)
 
 
 @pytest.fixture
@@ -69,6 +79,15 @@ def sources(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> dict:
             }
         },
         "avail": 301,
+        "lag_now": {METRICS_GROUP: 0, LISTS_GROUP: 0},
+        "lag_min": {METRICS_GROUP: 0, LISTS_GROUP: 0},
+        "hdfs": {
+            "enshora_hdfs_up": 1,
+            "enshora_hdfs_missing_blocks": 0,
+            "enshora_hdfs_corrupt_blocks": 0,
+            "enshora_hdfs_under_replicated_blocks": 0,
+            "enshora_hdfs_dead_datanodes": 0,
+        },
         "start": start,
     }
 
@@ -77,7 +96,25 @@ def sources(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> dict:
             return {"connector": {"state": "RUNNING"}, "tasks": data["tasks"]}
         params = parse_qs(urlsplit(path).query)
         if "query" in params:
-            value = data["avail"] if "avail_bytes" in params["query"][0] else 1000
+            query = params["query"][0]
+            if query in (CURRENT_QUERY, MINIMUM_QUERY, HDFS_QUERY):
+                field, label = {
+                    CURRENT_QUERY: ("lag_now", "consumergroup"),
+                    MINIMUM_QUERY: ("lag_min", "consumergroup"),
+                    HDFS_QUERY: ("hdfs", "__name__"),
+                }[query]
+                if data[field] is None:
+                    raise OSError("http://internal")
+                return {
+                    "data": {
+                        "result": [
+                            {"metric": {label: key}, "value": [0, str(value)]}
+                            for key, value in data[field].items()
+                        ]
+                    }
+                }
+            assert "node_filesystem_" in query
+            value = data["avail"] if "avail_bytes" in query else 1000
             return {
                 "data": {
                     "result": [{"value": [0, str(value)]}] if value is not None else []
@@ -185,6 +222,15 @@ def test_empty_and_failed_sources(client: TestClient, sources: dict) -> None:
     assert [s["status"] for s in data["steps"][2:]] == ["unknown"] * 3
 
 
+def test_empty_yarn_apps(client: TestClient, sources: dict) -> None:
+    sources.update(bronze={"apps": {}}, jobs={"apps": {}})
+    data = client.get(PATH, headers=sources["headers"]).json()
+    bronze = next(step for step in data["steps"] if step["key"] == "bronze")
+    assert bronze["status"] == "failed"
+    assert data["runs_status"] == "ok"
+    assert data["runs"] == []
+
+
 def test_recent_runs(client: TestClient, sources: dict) -> None:
     jobs = sources["jobs"]["apps"]["app"]
     for i in range(6):
@@ -225,6 +271,94 @@ def test_unconfigured(client: TestClient) -> None:
     assert data["runs_status"] == "unavailable"
     assert len(data["storages"]) == 3
     assert all(s["status"] == "unavailable" for s in data["steps"] + data["storages"])
+    assert len(data["lags"]) == 6
+    assert all(
+        lag["status"] == "unavailable" and lag["messages"] is None
+        for lag in data["lags"]
+    )
+    assert data["hdfs"] == overview.Hdfs().model_dump()
+
+
+@pytest.mark.parametrize(
+    ("current", "minimum", "status"),
+    [(0, 0, "ok"), (8, 0, "ok"), (8, 2, "delayed"), (8, None, "unavailable")],
+)
+def test_lag_health(
+    client: TestClient,
+    sources: dict,
+    current: int,
+    minimum: int | None,
+    status: str,
+) -> None:
+    sources["lag_now"][METRICS_GROUP] = current
+    if minimum is None:
+        del sources["lag_min"][METRICS_GROUP]
+    else:
+        sources["lag_min"][METRICS_GROUP] = minimum
+    response = client.get(PATH, headers=sources["headers"])
+    assert METRICS_GROUP not in response.text and LISTS_GROUP not in response.text
+    lags = response.json()["lags"]
+    assert [lag["key"] for lag in lags] == [
+        "admin-metrics",
+        "admin-lists",
+        "search",
+        "product-detail",
+        "live-products",
+        "video-broadcasts",
+    ]
+    assert lags[0] == {
+        "key": "admin-metrics",
+        "label": "관리자 실시간 통계",
+        "status": status,
+        "messages": current if minimum is not None else None,
+    }
+    assert lags[1]["status"] == "ok"
+    assert all(lag["status"] == "unavailable" for lag in lags[2:])
+
+
+@pytest.mark.parametrize(
+    ("up", "missing", "corrupt", "status"),
+    [
+        (1, 0, 0, "ok"),
+        (1, 2, 1, "danger"),
+        (1, 0, 1, "warning"),
+        (0, 0, 0, "unavailable"),
+        (1, None, 0, "unavailable"),
+        (None, None, None, "unavailable"),
+    ],
+)
+def test_hdfs_health(
+    client: TestClient,
+    sources: dict,
+    up: int | None,
+    missing: int | None,
+    corrupt: int | None,
+    status: str,
+) -> None:
+    sources["hdfs"].update(
+        enshora_hdfs_up=up,
+        enshora_hdfs_missing_blocks=missing,
+        enshora_hdfs_corrupt_blocks=corrupt,
+    )
+    sources["hdfs"] = (
+        {key: value for key, value in sources["hdfs"].items() if value is not None}
+        if up is not None
+        else None
+    )
+    response = client.get(PATH, headers=sources["headers"])
+    assert "internal" not in response.text
+    hdfs = response.json()["hdfs"]
+    assert hdfs["status"] == status
+    if status == "unavailable":
+        assert hdfs == overview.Hdfs().model_dump()
+    else:
+        assert hdfs == {
+            "status": status,
+            "missing_blocks": missing,
+            "corrupt_blocks": corrupt,
+            "under_replicated_blocks": 0,
+            "dead_nodes": 0,
+        }
 
 
 def test_publish_failure(

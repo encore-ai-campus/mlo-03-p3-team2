@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { toggleBroadcastLike } from '../api/liveBroadcasts.js'
 import { fetchVideoClips } from '../api/videoAssets.js'
 import {
-  broadcasts, catalogState, categories, keywords, loadCategories, loadKeywords,
+  bannerLives, broadcasts, catalogState, categories, keywords, loadCategories, loadKeywords,
   loadLiveBroadcasts, loadClips, loadMoreClips, loadReplays, loadMoreReplays,
   resolveBroadcastByRoute,
 } from './broadcastCatalog.js'
@@ -42,6 +42,23 @@ test('진행 중인 스튜디오와 상시 방송만 남기고 대표 상품을 
   assert.equal(item.video, null)
   assert.equal(item.loopVideo, loop.video_url)
   assert.equal(item.products[0].price, 0)
+})
+
+test('배너는 송출 중인 방송을 추천, 최근 시작 순으로 앞에 두고 5개까지만 보여준다', async (t) => {
+  const studio = (id, hour, featured = false) => ({
+    id, route_key: String(id), started_at: `2026-01-01T0${hour}:00:00Z`, is_featured: featured,
+  })
+  const loop = (id, featured) => ({
+    ...studio(id, 9, featured), video_url: '/media/live-loops/a.mp4',
+  })
+  let items = [loop(1, true), loop(2, false), studio(3, 1), studio(4, 3), studio(5, 2, true)]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+  await loadLiveBroadcasts()
+  assert.deepEqual(bannerLives().map(({ dbId }) => dbId), [5, 4, 3, 1])
+
+  items = [...items, studio(6, 4), studio(7, 5), studio(8, 6)]
+  await loadLiveBroadcasts()
+  assert.deepEqual(bannerLives().map(({ dbId }) => dbId), [5, 8, 7, 6, 4])
 })
 
 test('클립 기본 조회는 무작위 정렬 없이 12개를 요청한다', async (t) => {

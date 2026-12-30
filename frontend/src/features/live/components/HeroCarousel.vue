@@ -2,7 +2,7 @@
 import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { broadcasts, catalogState } from '../data/broadcastCatalog'
+import { bannerLives, broadcasts, catalogState } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LivePreview from './LivePreview.vue'
@@ -13,7 +13,7 @@ const OFFSETS = [0, 0.86, 1.58, 2.2, 2.75]
 const SCALES = [1, 0.86, 0.74, 0.64, 0.56]
 
 const router = useRouter()
-const items = computed(() => broadcasts.live.filter(({ featured }) => featured))
+const items = computed(bannerLives)
 const isLoading = computed(() => (
   !broadcasts.live.length && catalogState.live.isLoading && !catalogState.live.error
 ))

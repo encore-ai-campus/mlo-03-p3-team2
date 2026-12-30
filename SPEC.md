@@ -57,8 +57,14 @@
 | --- | --- | --- |
 | 인증 | `backend/user/auth/router.py` | `POST /api/signup`, `POST /api/login`, `GET /api/me` |
 | 카탈로그 | `backend/user/catalog/router.py` | `GET /api/categories`, `GET /api/popular-keywords` |
-| 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}` |
-| 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders` |
+| 상품 | `backend/user/product/router.py` | `GET /api/products`, `GET /api/products/search`, `GET /api/products/{product_id}`, `POST /api/products`, `PUT /api/products/{product_id}`, `POST /api/product-views` |
+| 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders`, `POST /api/orders/test-payments`, `POST /api/orders/{order_id}/cancellations`, `POST /api/orders/{order_id}/refunds` |
+
+- 회원 테스트 결제는 `TEST_PAYMENT_ENABLED=true`일 때 `{request_id, total_amount}`를 받습니다. 서버가 장바구니 금액을 확인하고 주문·품목 저장, `paid`·`paid_at` 기록, 장바구니 비우기를 한 트랜잭션으로 처리합니다. 같은 회원의 동일 요청 ID와 금액으로 재시도하면 기존 주문을 반환합니다.
+- 회원은 본인의 `pending` 주문 전체를 취소하거나 `paid` 테스트 주문 전체를 환불할 수 있습니다. 주문 응답은 `payment_kind`, `paid_at`, `cancelled_at`, `refunded_at`을 제공하고 시각은 UTC입니다. 환불 후에도 `paid_at`을 보존합니다.
+- 비회원도 `POST /api/product-views`에 `{view_id, product_id, broadcast_id}`를 보내 방송별 조회를 기록할 수 있습니다. 방송 화면의 상품 링크로 상세를 열면 프론트가 이 API를 호출하며, 네트워크 재시도는 같은 조회 UUID를 사용합니다. 기존 상품 상세 GET에는 기록을 추가하지 않았습니다.
+- 장바구니의 결제 버튼은 테스트 결제 API를 호출합니다. 성공하면 장바구니를 다시 조회하고 완료 화면에 주문 스냅샷과 `배송 준비 중`을 표시합니다. 취소는 주문 내역에서 합니다. `pending`은 취소 API, `paid` 테스트 주문은 환불 API를 호출하고 응답의 상태와 처리 시각을 표시합니다. 배송 상태는 저장하지 않으며 `paid`를 `배송 준비 중`으로 표시합니다.
+- 기존 DB는 [007_user_dashboard_metrics.sql](backend/user/sql/007_user_dashboard_metrics.sql)을 API 배포 전에 적용합니다. [CDC 예시](backend/user/sync/connector.example.json)는 상품 조회를 `enshora.catalog.product-view.v2`로 전달하며, 운영 커넥터 반영과 집계 소비는 별도 작업입니다.
 
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
 - User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.
@@ -74,7 +80,7 @@
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
-- `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
+- `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 채팅 GET은 최근 60개를 주고, `after_id`를 넣으면 그 뒤 채팅을 1,000개까지 줍니다. 녹화 업로더는 이것으로 채팅을 모아 재생 위치와 함께 `/media/replays/{route_key}.json`에 저장하고, 다시보기 화면이 이 파일을 읽습니다([034](docs/changes/034-replay-chat/REVIEW.md)). 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를, `notice`로 현재 공지를 알립니다. `{body}` 저장 후 같은 방송에 `message` 이벤트를, 공지 변경 후 `notice` 이벤트(`body`, 내리면 null)를 전송합니다. 단일 워커 기준입니다.
 - Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 송출 시작 API는 방송의 송출 세션을 만듭니다. 이미 송출을 시작한 방송이면 새로 만들지 않고 기존 세션을 이어서 사용합니다. 영상이 들어오면 세션 상태가 `publishing`으로 바뀌고, 송출을 종료한 방송은 다시 시작할 수 없어 409를 반환합니다. 영상은 `/media/{route_key}/whip`으로 보내고 `/whep`으로 봅니다. 같은 내부망에서만 되고, 시청에는 로그인이 필요 없습니다. 영상 서버는 송출자의 관리자 토큰을 확인하지 않습니다.
 
@@ -97,7 +103,7 @@
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
-- `015-user-demo-data-cutover`에서 사용자 화면의 과거 브라우저 목업(`demoBroadcasts.js` 등)을 제거하고 `user`·`live`·`video` 실 API로 전환했습니다. 단, 장바구니 결제 UI(`CartDrawer.vue`)는 `025-cart-checkout-flow` 기준 로컬 테스트 결제 흐름을 유지합니다.
+- `015-user-demo-data-cutover`에서 사용자 화면의 과거 브라우저 목업(`demoBroadcasts.js` 등)을 제거하고 `user`·`live`·`video` 실 API로 전환했습니다. 장바구니 결제 UI(`CartDrawer.vue`)는 테스트 결제 API를 사용합니다.
 - 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, category_id}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 운영 환경에서의 최종 회귀 확인이 필요합니다.
 - 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4개 서비스(`user`·`live`·`video`·`admin`)의 실제 엔드포인트**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고([06-user-api-integration.md](docs/06-user-api-integration.md)), `docs/changes/`에 계약을 정리한 뒤 수정합니다.
 - 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.
@@ -113,7 +119,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 회원 · 계정 | `users` | `enshora_user` |
 | 관리자 · 대시보드 · 통계 | `admin_accounts`, `admin_realtime_*`, `admin_list_*`, `admin_pipeline_monitors`, `admin_analytics_*` | `enshora_admin` |
 | 카탈로그 · 검색어 | `categories`, `popular_keywords` | `enshora_user` |
-| 상품 | `products` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
+| 상품 | `products`, `product_views` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
 | 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` |
 | 영상 자산 (쇼츠 · 다시보기) | `video_assets` | `enshora_video` |
 | 채팅 | `chat_messages` | `enshora_live` |

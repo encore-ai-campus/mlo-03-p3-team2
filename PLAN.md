@@ -69,11 +69,13 @@
 | [024-split-video-routes](docs/changes/024-split-video-routes/PLAN.md) | 라이브·숏클립·다시보기 화면 주소 분리(`/live`·`/shorts`·`/replays`) | R2 | [구현 완료 · 운영 확인 필요](docs/changes/024-split-video-routes/REVIEW.md) | 이세훈 |
 | [024-video-broadcast-sync-worker](docs/changes/024-video-broadcast-sync-worker/PLAN.md) | Video 방송 조회본 Kafka 동기화 워커 systemd 등록 및 배포 반영 | R3 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/024-video-broadcast-sync-worker/REVIEW.md) | 조경호 |
 | [025-cart-checkout-flow](docs/changes/025-cart-checkout-flow/PLAN.md) | 라이브 장바구니 결제 금액 확인·테스트 결제·취소/환불 화면 흐름 | R2 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/025-cart-checkout-flow/REVIEW.md) | 프론트엔드 |
+| [025-user-dashboard-metrics](docs/changes/025-user-dashboard-metrics/PLAN.md) | 테스트 결제·장바구니 비우기·주문 취소/환불·방송별 상품 조회 기록 | R3 | [User API·기존 버튼 연동](docs/changes/025-user-dashboard-metrics/REVIEW.md) | 전희정 |
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
 | [031-replay-bronze-seed](docs/changes/031-replay-bronze-seed/PLAN.md) | 가상 회원 채팅 505건 bronze 적재 시험 | R3 | [완료 · 505건 일치](docs/changes/031-replay-bronze-seed/REVIEW.md) | 이세훈 |
-| [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
+| [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |
 | [033-shorts-thumbnails](docs/changes/033-shorts-thumbnails/PLAN.md) | 쇼츠 썸네일 540×960 재생성·MinIO 반영 및 수집기 최적화 | R3 | [운영 MinIO 반영·검증 완료](docs/changes/033-shorts-thumbnails/REVIEW.md) | 조경호 |
+| [034-replay-chat](docs/changes/034-replay-chat/PLAN.md) | 다시보기 채팅을 영상 위치에 맞춰 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/034-replay-chat/REVIEW.md) | 이세훈 |
 | [admin-console-dashboard](docs/changes/admin-console-dashboard/PLAN.md) | 관리자 콘솔 로그인·대시보드와 독립 Admin API 연동 | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/admin-console-dashboard/REVIEW.md) | 관리자 프론트·백엔드 |
 | [issue-119-admin-live-product-api](docs/changes/issue-119-admin-live-product-api/PLAN.md) | #119 관리자 상품 관리 화면·백엔드 계약 제안 초안 | R3 | 제안 초안 | 기획·프론트·백엔드 |
 | [issue-119-admin-product-integration](docs/changes/issue-119-admin-product-integration/PLAN.md) | 관리자 상품 등록 API 연동 및 Admin 권한 검사 적용 | R3 | [구현·로컬 검증 완료 · 운영 쓰기 확인 필요](docs/changes/issue-119-admin-product-integration/REVIEW.md) | 관리자·상품·라이브 백엔드 및 프론트 |

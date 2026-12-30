@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -14,7 +15,11 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     fake = MagicMock(ended_at="2026-12-29T09:00:00Z", duration=120.4, status=201)
     fake.folder = tmp_path / "media" / "abc"
     fake.folder.mkdir(parents=True)
-    for name in ("2.mp4", "1.mp4"):
+    fake.names = [
+        "2026-12-29_17-00-00-000000_+0900.mp4",
+        "2026-12-29_17-02-00-000000_+0900.mp4",
+    ]
+    for name in reversed(fake.names):
         (fake.folder / name).touch()
         os.utime(fake.folder / name, (0, 0))
 
@@ -22,15 +27,27 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         fake.merged = [file.name for file in files]
         return fake.duration
 
-    def get(url: str) -> httpx.Response:
-        body = {"id": 7, "title": "방송", "ended_at": fake.ended_at}
-        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+    fake.chat = []
+    fake.chat_failures = 0
+
+    def get(url: str, params: dict | None = None) -> httpx.Response:
+        body, status = {"id": 7, "title": "방송", "ended_at": fake.ended_at}, 200
+        if params is not None:
+            assert url.endswith("/broadcasts/abc/chat")
+            # 두 개씩 나눠 받아 이어서 조회하는지 확인한다.
+            body = [row for row in fake.chat if row["id"] > params["after_id"]][:2]
+            if fake.chat_failures:
+                fake.chat_failures -= 1
+                status = 503
+        return httpx.Response(status, json=body, request=httpx.Request("GET", url))
 
     def post(url: str, json: dict) -> httpx.Response:
         fake.asset = json
         return httpx.Response(fake.status, request=httpx.Request("POST", url))
 
     monkeypatch.setattr(uploader, "merge", merge)
+    monkeypatch.setattr(uploader, "probe_duration", lambda video: 60.0)
+    monkeypatch.setattr(uploader.time, "sleep", fake.sleep)
     monkeypatch.setattr(uploader.httpx, "get", get)
     monkeypatch.setattr(uploader.httpx, "post", post)
     settings = uploader.Settings(
@@ -45,7 +62,7 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 def test_registers_ended_broadcast(recording: MagicMock, status: int) -> None:
     recording.status = status
     recording.process()
-    assert recording.merged == ["1.mp4", "2.mp4"]
+    assert recording.merged == recording.names
     assert [call.args[1] for call in recording.uploaded.call_args_list] == [
         "replays/abc.mp4",
         "replays/abc.jpg",
@@ -94,4 +111,40 @@ def test_keeps_recording_when_upload_or_register_fails(recording: MagicMock) -> 
     assert recording.folder.exists()
     recording.status = 201
     recording.process()
+    assert not recording.folder.exists()
+
+
+def saved_chat(recording: MagicMock) -> list[tuple[int, float]]:
+    call = recording.storage.put_object.call_args
+    assert call.args[1] == "replays/abc.json"
+    return [(row["id"], row["offset_sec"]) for row in json.load(call.args[2])]
+
+
+def test_saves_chat_at_replay_position(recording: MagicMock) -> None:
+    # 08:00:00Z부터 60초, 60초 끊긴 뒤 08:02:00Z부터 60초를 녹화했다.
+    times = ["07:59:50", "08:00:30", "08:01:30", "08:02:15", "08:03:00"]
+    recording.chat = [
+        {
+            "id": number,
+            "broadcast_id": 7,
+            "login_id": "reader",
+            "body": "안녕",
+            "sent_at": f"2026-12-29T{sent_at}Z",
+        }
+        for number, sent_at in enumerate(times, 1)
+    ]
+    recording.process()
+    assert saved_chat(recording) == [(1, 0.0), (2, 30.0), (3, 60.0), (4, 75.0)]
+    recording.sleep.assert_not_called()
+
+
+@pytest.mark.parametrize(("failures", "waits"), [(4, 4), (5, 4)])
+def test_retries_chat_then_registers(
+    recording: MagicMock, failures: int, waits: int
+) -> None:
+    recording.chat_failures = failures
+    recording.process()
+    assert recording.sleep.call_count == waits
+    assert recording.storage.put_object.called == (failures < 5)
+    assert recording.asset["route_key"] == "abc"
     assert not recording.folder.exists()

@@ -1,4 +1,5 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -34,6 +35,11 @@ class OrderItem(AddItem):
     discount_rate_snapshot: int
 
 
+class TestPaymentInput(BaseModel):
+    request_id: UUID
+    total_amount: int = Field(ge=0, le=2**32 - 1)
+
+
 class Order(BaseModel):
     id: int
     order_number: str
@@ -41,4 +47,8 @@ class Order(BaseModel):
     shipping_fee: int
     total_amount: int
     created_at: datetime
+    paid_at: datetime | None = None
+    cancelled_at: datetime | None = None
+    refunded_at: datetime | None = None
+    payment_kind: str | None = None
     items: list[OrderItem]

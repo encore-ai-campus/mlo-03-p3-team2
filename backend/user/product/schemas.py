@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from user.db import calc_sale_price
@@ -47,3 +49,9 @@ class ProductPage(BaseModel):
 
 class SearchPage(ProductPage):
     total_count: int
+
+
+class ProductViewInput(BaseModel):
+    view_id: UUID
+    product_id: int = Field(ge=1, le=2**63 - 1)
+    broadcast_id: int = Field(ge=1, le=2**63 - 1)

@@ -58,6 +58,7 @@
 | [017-admin-dashboard-v2-aggregate](docs/changes/017-admin-dashboard-v2-aggregate/PLAN.md) | Admin 상단 상품·주문 집계를 User v2 CDC로 전환하고 기존 v1 데이터 보존 | R3 | 구현·테스트 검증 완료 · 배포 대기 | 이자연 |
 | [018-jenkins-admin-duplicate-trigger](docs/changes/018-jenkins-admin-duplicate-trigger/PLAN.md) | 같은 main 커밋의 중복 Admin 배포 이벤트를 건너뛰어 HAProxy 슬롯이 불필요하게 왕복하지 않도록 함 | R3 | 구현·배포 검증 완료 | 이자연 |
 | [018-remove-channel-and-follows](docs/changes/018-remove-channel-and-follows/PLAN.md) | 채널 표시·팔로우 제거와 후속 DB 정리 | R3 | [로컬 통합·격리 DB 복구 검증 완료](docs/changes/018-remove-channel-and-follows/REVIEW.md) | 전희정·이세훈·이자연·조경호 |
+| [024-live-channel-free-init](docs/changes/024-live-channel-free-init/PLAN.md) | Live 신규 스키마 채널 제거와 네 서비스 DB 초기화 검증 | R3/R4 | [격리 검증 및 운영 재초기화 완료](docs/changes/024-live-channel-free-init/REVIEW.md) | 서비스·Live·Admin·Video·인프라 |
 | [015-user-demo-data-cutover](docs/changes/015-user-demo-data-cutover/PLAN.md) | 사용자 화면 목업 전면 제거, MinIO/SMB 실미디어 및 MSA 기준 데모 데이터 전환 | R3 | [미디어·DB·CDC 반영 및 로컬 검증 완료 · 최종 배포/워커 확인 필요](docs/changes/015-user-demo-data-cutover/REVIEW.md) | 조경호 |
 | [015-admin-live-publisher](docs/changes/015-admin-live-publisher/PLAN.md) | 관리자 라이브 송출·다시보기 목록/상세·채팅 공지 UI·상품 영역 배치 | R3 | 프론트 구현 완료 · 채팅 공지 전송은 [021](docs/changes/021-admin-chat-notice/PLAN.md)에서 연동 | 이자연 |
 | [018-admin-shorts-replays](docs/changes/018-admin-shorts-replays/PLAN.md) | 관리자 사이트 숏클립·다시보기 목록 조회 및 영상 미리보기 연동 | R2 | [구현 · 로컬 검증 완료 · 배포 대기](docs/changes/018-admin-shorts-replays/REVIEW.md) | 조경호 |
@@ -69,6 +70,7 @@
 | [024-video-broadcast-sync-worker](docs/changes/024-video-broadcast-sync-worker/PLAN.md) | Video 방송 조회본 Kafka 동기화 워커 systemd 등록 및 배포 반영 | R3 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/024-video-broadcast-sync-worker/REVIEW.md) | 조경호 |
 | [025-cart-checkout-flow](docs/changes/025-cart-checkout-flow/PLAN.md) | 라이브 장바구니 결제 금액 확인·테스트 결제·취소/환불 화면 흐름 | R2 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/025-cart-checkout-flow/REVIEW.md) | 프론트엔드 |
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
+| [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
 | [admin-console-dashboard](docs/changes/admin-console-dashboard/PLAN.md) | 관리자 콘솔 로그인·대시보드와 독립 Admin API 연동 | R3 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/admin-console-dashboard/REVIEW.md) | 관리자 프론트·백엔드 |
 | [issue-119-admin-live-product-api](docs/changes/issue-119-admin-live-product-api/PLAN.md) | #119 관리자 상품 관리 화면·백엔드 계약 제안 초안 | R3 | 제안 초안 | 기획·프론트·백엔드 |
 | [issue-119-admin-product-integration](docs/changes/issue-119-admin-product-integration/PLAN.md) | 관리자 상품 등록 API 연동 및 Admin 권한 검사 적용 | R3 | [구현·로컬 검증 완료 · 운영 쓰기 확인 필요](docs/changes/issue-119-admin-product-integration/REVIEW.md) | 관리자·상품·라이브 백엔드 및 프론트 |

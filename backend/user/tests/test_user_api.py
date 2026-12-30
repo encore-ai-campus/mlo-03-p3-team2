@@ -80,7 +80,7 @@ def client() -> Iterator[TestClient]:
 
 def test_schema_and_seed(client: TestClient) -> None:
     assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 10
-    assert DDL.count("FOREIGN KEY") == 6
+    assert DDL.count("FOREIGN KEY") == 7
     assert (
         DDL.count("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
         == 10
@@ -137,7 +137,18 @@ def test_auth_and_catalog(member: TestClient) -> None:
         ).status_code
         == 401
     )
-    assert member.get("/api/categories").json()[1]["code"] == "beauty"
+    assert [category["code"] for category in member.get("/api/categories").json()] == [
+        "produce",
+        "meat",
+        "seafood",
+        "ready-meal",
+        "side-dish",
+        "noodle-sauce",
+        "snack-bakery",
+        "dairy",
+        "drink",
+        "health",
+    ]
     assert member.get("/api/popular-keywords").json()[0]["keyword"] == "수분크림"
 
 
@@ -400,9 +411,27 @@ def test_product_detail(client: TestClient) -> None:
     assert product["price"] == product["sale_price"]
     assert product["broadcast_key"] == "116"
     assert product["broadcast_title"] == "셰프의 식재료 3화 🥚 계란 with 장희은 셰프님"
-    assert [item["id"] for item in product["related_products"]] == [3]
+    assert (product["category_code"], product["category_name"]) == ("meat", "축산물")
+    assert [item["id"] for item in product["related_products"]] == [1, 4]
+    assert {item["broadcast_key"] for item in product["related_products"]} == {"115"}
     assert "channel_id" not in product
     assert "channel_id" not in product["related_products"][0]
+
+
+def test_product_category_filter_keeps_cursor(client: TestClient) -> None:
+    first = client.get("/api/products", params={"category": "meat", "limit": 2})
+    assert first.status_code == 200
+    assert [item["id"] for item in first.json()["items"]] == [1, 2]
+    assert first.json()["next_after_id"] == 2
+    second = client.get(
+        "/api/products", params={"category": "meat", "after_id": 2, "limit": 2}
+    ).json()
+    assert [item["id"] for item in second["items"]] == [4]
+    assert second["next_after_id"] is None
+    assert client.get("/api/products?category=missing").json() == {
+        "items": [],
+        "next_after_id": None,
+    }
 
 
 def test_product_not_found(client: TestClient) -> None:
@@ -469,12 +498,53 @@ def test_product_write_requires_admin(
         "/api/products", json=product_payload(), headers=admin_headers
     )
     assert created.status_code == 201
+    assert created.json()["category_id"] is None
     updated = client.put(
         f"/api/products/{created.json()['id']}",
         json=product_payload(),
         headers=admin_headers,
     )
     assert updated.status_code == 200
+
+
+def test_product_category_write_and_clear(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    data = product_payload()
+    created = client.post(
+        "/api/products", json=data | {"category_id": 18}, headers=admin_headers
+    )
+    assert created.status_code == 201
+    path = f"/api/products/{created.json()['id']}"
+    detail = client.get(path).json()
+    assert detail["broadcast_key"] is None
+    assert detail["category_code"] == "dairy"
+    assert [item["id"] for item in detail["related_products"]] == [3]
+
+    unchanged = client.put(path, json=data, headers=admin_headers)
+    assert unchanged.status_code == 200
+    assert unchanged.json()["category_id"] == 18
+    invalid = data | {"category_id": 9999}
+    assert (
+        client.post("/api/products", json=invalid, headers=admin_headers).status_code
+        == 422
+    )
+    rejected = client.put(path, json=invalid, headers=admin_headers)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["code"] == "INVALID_CATEGORY"
+    assert client.get(path).json()["category_id"] == 18
+
+    reassigned = client.put(
+        path, json=data | {"category_id": 12}, headers=admin_headers
+    )
+    assert reassigned.status_code == 200
+    assert reassigned.json()["category_id"] == 12
+    cleared = client.put(path, json=data | {"category_id": None}, headers=admin_headers)
+    assert cleared.status_code == 200
+    assert cleared.json()["category_id"] is None
+    detail = client.get(path).json()
+    assert detail["category_code"] is detail["category_name"] is None
+    assert detail["related_products"] == []
 
 
 @pytest.mark.usefixtures("legacy_product_channel")
@@ -504,7 +574,7 @@ def test_product_update_preserves_broadcast_links(
 
     detail = client.get(path).json()
     assert detail["broadcast_key"] == "116"
-    assert [item["id"] for item in detail["related_products"]] == [3, 1]
+    assert [item["id"] for item in detail["related_products"]] == [1, 4]
     assert all("channel_id" not in item for item in detail["related_products"])
 
 

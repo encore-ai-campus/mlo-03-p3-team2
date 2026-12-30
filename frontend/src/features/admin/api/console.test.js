@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from './console.js'
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, removeBroadcast, saveNotice } from './console.js'
 
 test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
   const items = [{ route_key: 'clip-1' }]
@@ -35,7 +35,7 @@ test('영상 조회 실패와 잘못된 목록 응답은 오류로 처리한다'
 test('관리자 방송 조회는 Live를 사용한다', async (t) => {
   const broadcast = { route_key: 'live/1' }
   const replies = [
-    ['/api/live/broadcasts?type=live&limit=100&offset=0', { items: [broadcast] }],
+    ['/api/live/broadcasts?type=live&limit=100&offset=0&sort=latest', { items: [broadcast] }],
     ['/api/live/broadcasts/live%2F1', broadcast],
     ['/api/live/broadcasts/live%2F1/chat', []],
   ]
@@ -67,6 +67,17 @@ test('공지는 관리자 토큰으로 저장하거나 내리고 실패를 알�
   assert.equal(remove[1].body, undefined)
   await assert.rejects(saveNotice('live/1', null, 'test-admin'), /다시 로그인/)
   await assert.rejects(saveNotice('live/1', null, 'test-admin'), /반영하지 못했어요/)
+})
+
+test('방송 제거는 관리자 토큰으로 요청하고 이미 시작한 방송을 알린다', async (t) => {
+  const responses = [new Response(null, { status: 204 }), Response.json({}, { status: 409 })]
+  const { mock } = t.mock.method(globalThis, 'fetch', async () => responses.shift())
+  await removeBroadcast('live/1', 'test-admin')
+  const [url, options] = mock.calls[0].arguments
+  assert.equal(url, '/api/live/broadcasts/live%2F1')
+  assert.equal(options.method, 'DELETE')
+  assert.equal(options.headers.Authorization, 'Bearer test-admin')
+  await assert.rejects(removeBroadcast('live/1', 'test-admin'), /이미 시작한 방송/)
 })
 
 test('상품 등록 요청에 관리자 토큰을 보내고 인증 실패를 표시한다', async (t) => {

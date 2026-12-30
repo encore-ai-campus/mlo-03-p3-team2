@@ -5,6 +5,7 @@ from sqlalchemy import Connection, bindparam, text
 
 from live.db import page
 from live.errors import AppError
+from live.studio.repository import lock_broadcast
 
 from .schemas import BroadcastCreate
 
@@ -29,15 +30,16 @@ def broadcasts(
     featured: bool | None = None,
     limit: int | None = None,
     offset: int = 0,
+    sort: str = "views",
 ) -> list[dict]:
+    order = "b.id DESC" if sort == "latest" else "b.view_count DESC, b.id"
     sql = (
         SELECT_BROADCAST
-        + """
+        + f"""
             WHERE    (:kind IS NULL OR b.broadcast_type = :kind)
             AND      (:category IS NULL OR c.code = :category)
             AND      (:featured IS NULL OR b.is_featured = :featured)
-            ORDER BY b.view_count DESC
-                   , b.id
+            ORDER BY {order}
         """
     )
     if limit is not None:
@@ -347,3 +349,20 @@ def create(conn: Connection, payload: BroadcastCreate) -> dict:
         payload.model_dump() | {"route_key": route_key},
     )
     return detail(conn, route_key)
+
+
+def remove(conn: Connection, route_key: str) -> None:
+    room = lock_broadcast(conn, route_key)
+    if room["started_at"] is not None:
+        raise AppError(
+            409, "BROADCAST_STARTED", "이미 시작한 방송은 제거할 수 없습니다."
+        )
+    for table in (
+        "broadcast_tags",
+        "broadcast_products",
+        "broadcast_likes",
+        "chat_messages",
+        "studio_sessions",
+    ):
+        conn.execute(text(f"DELETE FROM {table} WHERE broadcast_id = :id"), room)
+    conn.execute(text("DELETE FROM broadcasts WHERE id = :id"), room)

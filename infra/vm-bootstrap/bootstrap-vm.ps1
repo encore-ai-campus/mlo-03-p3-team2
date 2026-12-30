@@ -47,6 +47,10 @@ param(
 
     [switch]$AllowRootSsh,
 
+    [string]$RootPassword = $env:ROOT_PASSWORD,
+
+    [switch]$SkipNodeExporter,
+
     [int]$Cpu = 0,
 
     [int]$RamMB = 0,
@@ -258,10 +262,15 @@ Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..."
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
 $allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
+$rootPasswordEnv = if ($AllowRootSsh -and $RootPassword) {
+    $escapedRootPw = $RootPassword.Replace("'", "'""'""'")
+    "export ROOT_PASSWORD='$escapedRootPw'"
+} else { "" }
 $commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
 export ALLOW_ROOT_SSH='$allowRootFlag'
+$rootPasswordEnv
 export NEEDRESTART_MODE=l
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/00-common.sh '$Ip' '$VmHostname' '$Gateway' > /tmp/vm-bootstrap/common.log 2>&1
 "@ -replace "`r", "")
@@ -304,7 +313,6 @@ if ($Role -ne "none") {
         "prometheus"     = "17-prometheus.sh"
         "grafana"        = "18-grafana.sh"
     }
-    $roleFile = $roleMap[$Role]
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입, needrestart의 vgauth 재시작 방지)
     $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'", "export NEEDRESTART_MODE=l")
     if ($Role -eq "hadoop-master") {
@@ -329,12 +337,11 @@ if ($Role -ne "none") {
         $escaped = $val.Replace("'", "'""'""'")
         $envLines += "export $k='$escaped'"
     }
-    $envBlock = $envLines -join "`n"
 
     $snapshots = switch ($Role) {
         "db"       { "backend\user\sql\001_schema.sql" }
         "haproxy"  { "infra\haproxy\haproxy.cfg" }
-        "nginx"    { "infra\nginx\nginx.conf", "infra\nginx\sites-available\default" }
+        "nginx"    { "infra\nginx\nginx.conf" }
         "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
         "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
         "grafana" {
@@ -352,24 +359,35 @@ if ($Role -ne "none") {
         Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "sed -i 's/\r$//' /tmp/vm-bootstrap/$name") | Out-Null
     }
 
-    $rolePath = Join-Path $scriptDir $roleFile
-    Write-Host "[3/4] 역할 스크립트($roleFile) 전송 및 실행..." -ForegroundColor Cyan
-    Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$roleFile") | Out-Null
-    $roleCmd = (@"
+    $roleFiles = @($roleMap[$Role])
+    if (-not $SkipNodeExporter -and $Role -notin @("node-exporter", "prometheus", "grafana")) {
+        $roleFiles += $roleMap["node-exporter"]
+    }
+    foreach ($roleFile in $roleFiles) {
+        $rolePath = Join-Path $scriptDir $roleFile
+        Write-Host "[3/4] 역할 스크립트($roleFile) 전송 및 실행..." -ForegroundColor Cyan
+        Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$roleFile") | Out-Null
+        $envBlock = if ($roleFile -eq $roleMap["node-exporter"] -and $Role -ne "node-exporter") {
+            "export NEEDRESTART_MODE=l"
+        } else {
+            $envLines -join "`n"
+        }
+        $roleCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
 chmod +x /tmp/vm-bootstrap/$roleFile
 $envBlock
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > /tmp/vm-bootstrap/role.log 2>&1
 "@ -replace "`r", "")
-    & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $roleCmd | Out-Null
-    $roleRc = $LASTEXITCODE
+        & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $roleCmd | Out-Null
+        $roleRc = $LASTEXITCODE
 
-    $localRoleLog = Join-Path $env:TEMP "vm-bootstrap-role-${VmHostname}-${PID}.log"
-    & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/role.log" $localRoleLog | Out-Null
-    Get-Content -LiteralPath $localRoleLog -Encoding UTF8
-    Remove-Item -LiteralPath $localRoleLog -Force -ErrorAction SilentlyContinue
-    if ($roleRc -ne 0) {
-        throw "역할 스크립트($roleFile) 실행 실패 (exit code: $roleRc)"
+        $localRoleLog = Join-Path $env:TEMP "vm-bootstrap-role-${VmHostname}-${PID}.log"
+        & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/role.log" $localRoleLog | Out-Null
+        Get-Content -LiteralPath $localRoleLog -Encoding UTF8
+        Remove-Item -LiteralPath $localRoleLog -Force -ErrorAction SilentlyContinue
+        if ($roleRc -ne 0) {
+            throw "역할 스크립트($roleFile) 실행 실패 (exit code: $roleRc)"
+        }
     }
 } else {
     Write-Host "[3/4] 역할 설치 생략 (-Role none)" -ForegroundColor Gray

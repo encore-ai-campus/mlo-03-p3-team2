@@ -17,10 +17,21 @@ echo "============================================================"
 echo "  [역할: nginx] Nginx 및 미디어 서빙 환경 설치"
 echo "============================================================"
 
-# 1. Nginx, rsync(Jenkins 배포용), cifs-utils(쇼츠 SMB 마운트용) 설치
-echo "[1/2] nginx, rsync, cifs-utils 설치..."
+NGINX_MEDIA_MODE="${NGINX_MEDIA_MODE:-minio}"
+MINIO_UPSTREAM_HOSTS="${MINIO_UPSTREAM_HOSTS:-192.168.0.161:9000,192.168.0.162:9000}"
+MINIO_MEDIA_BUCKET="${MINIO_MEDIA_BUCKET:-enshora-media}"
+if [[ "${NGINX_MEDIA_MODE}" != minio && "${NGINX_MEDIA_MODE}" != smb ]]; then
+    echo "[오류] NGINX_MEDIA_MODE는 minio 또는 smb여야 합니다."
+    exit 1
+fi
+
+echo "[1/2] nginx, rsync 설치..."
 apt-get update
-apt-get install -y nginx rsync cifs-utils
+apt-get install -y nginx rsync
+install -d -o www-data -g www-data /var/cache/nginx/minio
+if [[ "${NGINX_MEDIA_MODE}" == smb || -n "${SHORTS_SMB_HOST:-}" ]]; then
+    apt-get install -y cifs-utils
+fi
 
 # 2. 웹 루트 및 미디어 디렉터리 생성
 echo "[2/2] /var/www/html, /srv/media 디렉터리 생성..."
@@ -48,9 +59,17 @@ if [ -f /tmp/vm-bootstrap/default ]; then
         cp /etc/nginx/sites-available/default /etc/nginx/sites-available/default.bak.$(date +%Y%m%d%H%M%S) 2>/dev/null || true
         cp /tmp/vm-bootstrap/default /etc/nginx/sites-available/default
     fi
-    ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
 else
-    cat <<'EOF' > /etc/nginx/sites-available/default
+    generate_site() {
+        if [ "${NGINX_MEDIA_MODE}" = minio ]; then
+            IFS=',' read -ra hosts <<< "${MINIO_UPSTREAM_HOSTS}"
+            echo 'upstream minio_media {'
+            for host in "${hosts[@]}"; do
+                printf '    server %s max_fails=2 fail_timeout=10s;\n' "${host}"
+            done
+            echo '}'
+        fi
+        cat <<'EOF'
 server {
     listen 80 default_server;
     listen [::]:80 default_server;
@@ -63,6 +82,24 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
+EOF
+        if [ "${NGINX_MEDIA_MODE}" = minio ]; then
+            for dir in replays live-loops products clips; do
+                cat <<EOF
+    location ^~ /media/${dir}/ {
+        proxy_pass http://minio_media/${MINIO_MEDIA_BUCKET}/${dir}/;
+        proxy_http_version 1.1;
+        proxy_set_header Host ${hosts[0]};
+        proxy_set_header Connection "";
+        proxy_buffering off;
+        proxy_hide_header x-amz-request-id;
+        proxy_hide_header x-amz-id-2;
+    }
+
+EOF
+            done
+        else
+            cat <<'EOF'
     location ^~ /media/replays/ {
         root /srv;
         try_files $uri =404;
@@ -73,12 +110,19 @@ server {
         try_files $uri =404;
     }
 
+EOF
+        fi
+        if [[ "${NGINX_MEDIA_MODE}" == smb || -n "${SHORTS_SMB_HOST:-}" ]]; then
+            cat <<'EOF'
     location ^~ /media/shorts/ {
         sendfile off;
         root /srv;
         try_files $uri =404;
     }
 
+EOF
+        fi
+        cat <<'EOF'
     location ^~ /assets/ {
         try_files $uri =404;
     }
@@ -92,8 +136,10 @@ server {
     }
 }
 EOF
-    ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
+    }
+    generate_site > /etc/nginx/sites-available/default
 fi
+ln -sfn /etc/nginx/sites-available/default /etc/nginx/sites-enabled/default
 
 nginx -t
 systemctl enable --now nginx

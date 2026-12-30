@@ -53,7 +53,7 @@ export async function fetchAdminVideos(kind, { afterId = 0, limit = 50, q = '' }
 }
 
 export async function fetchBroadcastList(type, signal) {
-  const params = new URLSearchParams({ type, limit: '100', offset: '0' })
+  const params = new URLSearchParams({ type, limit: '100', offset: '0', sort: 'latest' })
   const { ok, data } = await requestJson(`/live/broadcasts?${params}`, { signal })
     .catch(() => ({ ok: false }))
   if (!ok || !Array.isArray(data?.items)) throw new Error('방송 목록을 불러오지 못했어요.')
@@ -65,6 +65,16 @@ export async function fetchBroadcastDetail(routeKey, signal) {
     .catch(() => ({ ok: false }))
   if (!ok || !data?.route_key) throw new Error('방송 정보를 불러오지 못했어요.')
   return data
+}
+
+export async function removeBroadcast(routeKey, accessToken) {
+  const { ok, status } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  }).catch(() => ({ ok: false }))
+  if (status === 401) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+  if (status === 409) throw new Error('이미 시작한 방송은 제거할 수 없습니다.')
+  if (!ok) throw new Error('방송을 제거하지 못했어요. 잠시 후 다시 시도해 주세요.')
 }
 
 export async function fetchRecentChat(routeKey, signal) {

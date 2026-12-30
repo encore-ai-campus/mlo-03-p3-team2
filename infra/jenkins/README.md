@@ -45,7 +45,8 @@ infra/jenkins/
 
 - **패키징**: `git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar` (기본 `SERVICE_DIR=user`; 해당 서비스 폴더만 패키징)
 - **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
-- **환경변수 주입**: Jenkins `mlo-02` 폴더의 `Secret file`(`enshora-backend-env`)을 읽어 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`) 존재 여부를 검사한 뒤, CRLF를 제거하고 `umask 077`로 `.env`를 준비합니다. (`USER_DB_NAME`은 비워 두고 `DB_NAME=enshora` 단일 DB를 사용합니다.)
+- **환경변수 주입**: Jenkins의 `enshora-backend-env`에서 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `KAFKA_BOOTSTRAP_SERVERS`를 확인합니다. User 워커의 유효 DB 이름은 `enshora_user`여야 합니다.
+- **방송 조회본 워커**: 슬롯별 배포에서 User API 확인 후 유닛을 설치합니다. 운영 DB 보정과 재생 조건 확인을 완료한 뒤 각 서버에 `/srv/fastapi/broadcast-sync-ready`를 만들면 이후 배포부터 워커를 활성화·재시작합니다. 양쪽 슬롯에 차례로 배포한 뒤 서비스 상태와 Kafka 그룹 지연을 확인합니다. 중단할 때는 두 서버에서 준비 파일을 제거하고 `systemctl disable --now enshora-user-broadcast-sync.service`를 실행합니다.
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
   - `${APP_ROOT}/releases/deploy.XXXXXXXX`(기본 `/srv/fastapi`)에 압축을 풀고 `${SERVICE_DIR}/.env`의 `DEPLOYMENT_COLOR`만 대상 색상으로 덮어씁니다.
   - `enshora-backend.service`(`user.main:app`, 포트 `8000`)의 `User=` 설정 계정(미지정·`root`이면 `nobody`로 폴백)으로 서비스별 `.venv` 생성 및 `${SERVICE_DIR}/requirements.txt` 설치 후 소유권을 `root:root`로 맞추고 `${APP_ROOT}/current` 심볼릭 링크 교체 및 서비스를 재시작합니다.

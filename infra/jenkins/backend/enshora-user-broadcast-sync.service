@@ -1,0 +1,15 @@
+[Unit]
+Description=Enshora User broadcast catalog sync
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/srv/fastapi/broadcast-sync-ready
+
+[Service]
+WorkingDirectory=/srv/fastapi/current
+ExecStart=/srv/fastapi/current/.venv/bin/python -m user.sync.broadcast_catalog
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target

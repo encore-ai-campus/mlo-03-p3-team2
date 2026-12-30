@@ -16,10 +16,11 @@ pipeline {
         HAPROXY_SSH = 'mlo-02-haproxy'
         BACKEND_SSH_PREFIX = 'mlo-02-fastapi'
         BACKEND_ENV_CRED = 'enshora-backend-env'
-        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY'
+        REQUIRED_ENV_KEYS = 'DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD AUTH_SECRET_KEY KAFKA_BOOTSTRAP_SERVERS'
         SERVICE_DIR = 'user'
         APP_ROOT = '/srv/fastapi'
         SERVICE_NAME = 'enshora-backend.service'
+        SYNC_SERVICE_NAME = 'enshora-user-broadcast-sync.service'
         PYTHON_BIN = '/usr/bin/python3.14'
         LOCAL_HEALTH_URL = 'http://127.0.0.1:8000/health'
     }
@@ -138,14 +139,14 @@ tr -d '\\r' < "$BACKEND_ENV_FILE" > .env
                             configName: "${env.BACKEND_SSH_PREFIX}-${env.TARGET}",
                             verbose: true,
                             transfers: [sshTransfer(
-                                sourceFiles: 'release.tar,.env',
+                                sourceFiles: 'release.tar,.env,infra/jenkins/backend/enshora-user-broadcast-sync.service',
                                 remoteDirectory: "backend-${env.BUILD_NUMBER}",
                                 flatten: true,
                                 execTimeout: 1200000,
                                 execCommand: """set -eu
 cd
 cd "backend-${env.BUILD_NUMBER}"
-trap 'rm -f -- release.tar .env; cd; rmdir -- "backend-${env.BUILD_NUMBER}"' EXIT
+trap 'rm -f -- release.tar .env ${env.SYNC_SERVICE_NAME}; cd; rmdir -- "backend-${env.BUILD_NUMBER}"' EXIT
 release=\$(mktemp -d ${env.APP_ROOT}/releases/deploy.XXXXXXXX)
 chmod 755 "\$release"
 tar -xf release.tar -C "\$release" --no-same-owner
@@ -198,6 +199,14 @@ if response.status != 200:
 if not isinstance(json.load(response), list):
     sys.exit("/api/categories 응답이 JSON 배열이 아닙니다.")
 '
+install -m 0644 ${env.SYNC_SERVICE_NAME} /etc/systemd/system/${env.SYNC_SERVICE_NAME}
+systemctl daemon-reload
+if [ -f ${env.APP_ROOT}/broadcast-sync-ready ]; then
+    systemctl enable ${env.SYNC_SERVICE_NAME}
+    systemctl restart ${env.SYNC_SERVICE_NAME}
+    sleep 5
+    systemctl is-active --quiet ${env.SYNC_SERVICE_NAME}
+fi
 """
                             )]
                         )])

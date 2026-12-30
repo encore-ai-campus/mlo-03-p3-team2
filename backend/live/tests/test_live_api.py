@@ -195,6 +195,9 @@ def test_chat(client: TestClient, token: str) -> None:
             {k: v for k, v in first.items() if k != "type"},
             second,
         ]
+        for after_id, expected in ((0, 2), (first["id"], 1), (second["id"], 0)):
+            page = client.get(CHAT, params={"after_id": after_id}).json()
+            assert page == client.get(CHAT).json()[2 - expected :]
     assert client.app.state.rooms == {}
 
 

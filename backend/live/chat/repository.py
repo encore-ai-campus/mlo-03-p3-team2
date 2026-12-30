@@ -30,6 +30,21 @@ def recent(conn: Connection, route_key: str) -> list[dict]:
     return [dict(row) for row in conn.execute(text(sql), {"id": room}).mappings()][::-1]
 
 
+def after(conn: Connection, route_key: str, after_id: int) -> list[dict]:
+    room = broadcast_id(conn, route_key, live_only=True)
+    sql = (
+        MESSAGES
+        + """
+            WHERE    m.broadcast_id = :id
+            AND      m.id           > :after_id
+            ORDER BY m.id
+            LIMIT    1000
+        """
+    )
+    params = {"id": room, "after_id": after_id}
+    return [dict(row) for row in conn.execute(text(sql), params).mappings()]
+
+
 def send(conn: Connection, room: int, user: Member, body: str) -> dict:
     conn.execute(
         text("""

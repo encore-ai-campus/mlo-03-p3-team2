@@ -5,7 +5,7 @@
 
 .EXAMPLE
     # 2노드 분산 클러스터 (161, 162 노트북 각각 관리자 PowerShell에서 실행)
-    powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\roles\08-minio-win.ps1 `
+    powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\08-minio-win.ps1 `
         -RootUser "admin" `
         -RootPassword "<MinIO_관리자_비밀번호>" `
         -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `

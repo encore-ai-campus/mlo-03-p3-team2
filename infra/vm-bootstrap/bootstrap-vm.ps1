@@ -1,8 +1,7 @@
 ﻿<#
 .SYNOPSIS
-    -Phase all|install|configure로 전체(기본), 설치만, 설정만 실행합니다. configure는 공통 세팅을 건너뜁니다.
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus)을 자동 설치합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus, grafana)을 자동으로 설치하고 설정합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -14,13 +13,13 @@
         -SwitchToBridged
 
 .EXAMPLE
-    # 2) -Phase all|install|configure 중 all로 공통 세팅과 FastAPI 설치 및 설정 실행
+    # 2) 공통 세팅과 FastAPI 설치 및 설정 실행
     $env:VM_PASSWORD = "<비밀번호>"
     .\infra\vm-bootstrap\bootstrap-vm.ps1 `
         -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\fastapi-01\fastapi-01.vmx" `
         -Ip "192.168.0.167" `
         -VmHostname "fastapi-01" `
-        -Role "fastapi" -Phase all `
+        -Role "fastapi" `
         -SwitchToBridged
 #>
 
@@ -37,7 +36,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus", "grafana")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -52,10 +51,7 @@ param(
 
     [int]$RamMB = 0,
 
-    [hashtable]$RoleEnv = @{},
-
-    [ValidateSet("all", "install", "configure")]
-    [string]$Phase = "all"
+    [hashtable]$RoleEnv = @{}
 )
 
 $ErrorActionPreference = "Stop"
@@ -192,28 +188,27 @@ $escapedGuestPw = $GuestPassword.Replace("'", "'""'""'")
 
 # 2. 게스트에 공통 스크립트 복사 및 실행
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "mkdir -p /tmp/vm-bootstrap") | Out-Null
-if ($Phase -ne "configure") {
-    Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..." -ForegroundColor Cyan
-    Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
+Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..." -ForegroundColor Cyan
+Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
-    $allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
-    $commonCmd = (@"
+$allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
+$commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
 export ALLOW_ROOT_SSH='$allowRootFlag'
+export NEEDRESTART_MODE=l
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/00-common.sh '$Ip' '$VmHostname' '$Gateway' > /tmp/vm-bootstrap/common.log 2>&1
 "@ -replace "`r", "")
-    $commonRc = 0
-    & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $commonCmd | Out-Null
-    $commonRc = $LASTEXITCODE
+$commonRc = 0
+& $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $commonCmd | Out-Null
+$commonRc = $LASTEXITCODE
 
-    $localCommonLog = Join-Path $env:TEMP "vm-bootstrap-common-${VmHostname}-${PID}.log"
-    & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/common.log" $localCommonLog | Out-Null
-    Get-Content -LiteralPath $localCommonLog -Encoding UTF8
-    Remove-Item -LiteralPath $localCommonLog -Force -ErrorAction SilentlyContinue
-    if ($commonRc -ne 0) {
-        throw "공통 세팅(00-common.sh) 실행 실패 (exit code: $commonRc)"
-    }
+$localCommonLog = Join-Path $env:TEMP "vm-bootstrap-common-${VmHostname}-${PID}.log"
+& $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/common.log" $localCommonLog | Out-Null
+Get-Content -LiteralPath $localCommonLog -Encoding UTF8
+Remove-Item -LiteralPath $localCommonLog -Force -ErrorAction SilentlyContinue
+if ($commonRc -ne 0) {
+    throw "공통 세팅(00-common.sh) 실행 실패 (exit code: $commonRc)"
 }
 
 # 3. 역할별 스크립트 실행 (선택)
@@ -241,10 +236,11 @@ if ($Role -ne "none") {
         "zookeeper"      = "15-zookeeper.sh"
         "node-exporter"  = "16-node-exporter.sh"
         "prometheus"     = "17-prometheus.sh"
+        "grafana"        = "18-grafana.sh"
     }
     $roleFile = $roleMap[$Role]
-    # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)
-    $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'")
+    # 역할별 추가 환경변수 구성 (VM_IP 기본 주입, needrestart의 vgauth 재시작 방지)
+    $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'", "export NEEDRESTART_MODE=l")
     if ($Role -eq "hadoop-master") {
         $envLines += "export HADOOP_ROLE='master'"
     } elseif ($Role -eq "hadoop-worker") {
@@ -269,47 +265,45 @@ if ($Role -ne "none") {
     }
     $envBlock = $envLines -join "`n"
 
-    foreach ($step in @("install", "configure")) {
-        if ($Phase -notin @("all", $step)) { continue }
-
-        $rolePath = Join-Path (Join-Path $scriptDir $step) $roleFile
-        $guestFile = "$step-$roleFile"
-        Write-Host "[3/4] 역할 스크립트($guestFile) 전송 및 실행..." -ForegroundColor Cyan
-
-        if ($step -eq "configure") {
-            $snapshots = switch ($Role) {
-                "db"       { "backend\user\sql\001_schema.sql" }
-                "haproxy"  { "infra\haproxy\haproxy.cfg" }
-                "nginx"    { "infra\nginx\nginx.conf", "infra\nginx\sites-available\default" }
-                "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
-                "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
-            }
-            foreach ($snapshot in $snapshots) {
-                $file = Join-Path $repoRoot $snapshot
-                if ($Role -ne "mediamtx" -and -not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
-                $name = Split-Path $file -Leaf
-                Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $file, "/tmp/vm-bootstrap/$name") | Out-Null
-                Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "sed -i 's/\r$//' /tmp/vm-bootstrap/$name") | Out-Null
-            }
+    $snapshots = switch ($Role) {
+        "db"       { "backend\user\sql\001_schema.sql" }
+        "haproxy"  { "infra\haproxy\haproxy.cfg" }
+        "nginx"    { "infra\nginx\nginx.conf", "infra\nginx\sites-available\default" }
+        "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
+        "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
+        "grafana" {
+            "infra\monitoring\grafana\dashboards\01-service-slo-red.json",
+            "infra\monitoring\grafana\dashboards\02-data-mlops-pipeline.json",
+            "infra\monitoring\grafana\dashboards\03-datastore.json",
+            "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json"
         }
+    }
+    foreach ($snapshot in $snapshots) {
+        $file = Join-Path $repoRoot $snapshot
+        if ($Role -ne "mediamtx" -and -not (Test-Path -LiteralPath $file -PathType Leaf)) { continue }
+        $name = Split-Path $file -Leaf
+        Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $file, "/tmp/vm-bootstrap/$name") | Out-Null
+        Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "sed -i 's/\r$//' /tmp/vm-bootstrap/$name") | Out-Null
+    }
 
-        Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$guestFile") | Out-Null
-        $roleCmd = (@"
-sed -i 's/\r$//' /tmp/vm-bootstrap/$guestFile
-chmod +x /tmp/vm-bootstrap/$guestFile
+    $rolePath = Join-Path $scriptDir $roleFile
+    Write-Host "[3/4] 역할 스크립트($roleFile) 전송 및 실행..." -ForegroundColor Cyan
+    Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$roleFile") | Out-Null
+    $roleCmd = (@"
+sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
+chmod +x /tmp/vm-bootstrap/$roleFile
 $envBlock
-printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$guestFile > /tmp/vm-bootstrap/role.log 2>&1
+printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > /tmp/vm-bootstrap/role.log 2>&1
 "@ -replace "`r", "")
-        & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $roleCmd | Out-Null
-        $roleRc = $LASTEXITCODE
+    & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $roleCmd | Out-Null
+    $roleRc = $LASTEXITCODE
 
-        $localRoleLog = Join-Path $env:TEMP "vm-bootstrap-role-${VmHostname}-${PID}.log"
-        & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/role.log" $localRoleLog | Out-Null
-        Get-Content -LiteralPath $localRoleLog -Encoding UTF8
-        Remove-Item -LiteralPath $localRoleLog -Force -ErrorAction SilentlyContinue
-        if ($roleRc -ne 0) {
-            throw "역할 스크립트($guestFile) 실행 실패 (exit code: $roleRc)"
-        }
+    $localRoleLog = Join-Path $env:TEMP "vm-bootstrap-role-${VmHostname}-${PID}.log"
+    & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/role.log" $localRoleLog | Out-Null
+    Get-Content -LiteralPath $localRoleLog -Encoding UTF8
+    Remove-Item -LiteralPath $localRoleLog -Force -ErrorAction SilentlyContinue
+    if ($roleRc -ne 0) {
+        throw "역할 스크립트($roleFile) 실행 실패 (exit code: $roleRc)"
     }
 } else {
     Write-Host "[3/4] 역할 설치 생략 (-Role none)" -ForegroundColor Gray

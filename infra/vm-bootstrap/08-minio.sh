@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# 역할: MinIO 오브젝트 스토리지 설정
+# 역할: MinIO 오브젝트 스토리지 설치 및 설정
 # 필수 환경변수 (기존 /etc/default/minio 가 없을 때):
 #   MINIO_ROOT_USER     (예: admin)
 #   MINIO_ROOT_PASSWORD (관리자 비밀번호, 8자 이상 권장)
 # 선택 환경변수:
+#   MINIO_VERSION       (기본: latest)
+#   MINIO_REINSTALL     (기본: false, true 지정 시 /usr/local/bin/minio 재빌드)
 #   MINIO_VOLUMES       (기본: ${MINIO_MOUNT_DIR} 단일 노드, 2노드 분산 예시: http://192.168.0.18{1...2}:9000/mnt/data-01)
 #   MINIO_OPTS          (기본: --address :9000 --console-address :9001)
 #   MINIO_DISK          (기본: /dev/sdb)
@@ -16,6 +18,22 @@ export DEBIAN_FRONTEND=noninteractive
 if [ "$(id -u)" -ne 0 ]; then
     echo "[오류] root 권한으로 실행해 주세요."
     exit 1
+fi
+
+MINIO_VERSION="${MINIO_VERSION:-latest}"
+MINIO_REINSTALL="${MINIO_REINSTALL:-false}"
+
+echo "============================================================"
+echo "  [역할: minio] MinIO 오브젝트 스토리지 설치 및 설정"
+echo "============================================================"
+
+# 1. MinIO 시스템 계정 준비
+echo "[1/5] minio-user 그룹 및 계정 준비..."
+if ! getent group minio-user >/dev/null; then
+    groupadd --system minio-user
+fi
+if ! id -u minio-user >/dev/null 2>&1; then
+    useradd --system --gid minio-user --no-create-home --shell /usr/sbin/nologin minio-user
 fi
 
 MINIO_ROOT_USER="${MINIO_ROOT_USER:-}"
@@ -36,14 +54,10 @@ case "${MINIO_DISK}" in
     *)                      MINIO_PART="${MINIO_DISK}1" ;;
 esac
 
-echo "============================================================"
-echo "  [역할: minio] MinIO 오브젝트 스토리지 설정"
-echo "============================================================"
-
 echo "  DISK=${MINIO_DISK} -> ${MINIO_MOUNT_DIR} | VOLUMES=${MINIO_VOLUMES}"
 
-# 1. 저장소용 추가 디스크 인식 (필요 시 SCSI 버스 재스캔)
-echo "[1/4] 저장소 디스크(${MINIO_DISK}) 인식 확인..."
+# 2. 저장소용 추가 디스크 인식 (필요 시 SCSI 버스 재스캔)
+echo "[2/5] 저장소 디스크(${MINIO_DISK}) 인식 확인..."
 if [ ! -b "${MINIO_DISK}" ]; then
     echo "  - ${MINIO_DISK} 미인식 — SCSI 버스 재스캔을 시도합니다..."
     if command -v rescan-scsi-bus.sh >/dev/null 2>&1; then
@@ -62,8 +76,8 @@ if [ ! -b "${MINIO_DISK}" ]; then
     exit 1
 fi
 
-# 2. 파티션 · 파일시스템 생성 및 마운트 (/etc/fstab 영구 등록)
-echo "[2/4] 파티션(${MINIO_PART}) · 파일시스템 · 마운트(${MINIO_MOUNT_DIR}) 설정..."
+# 3. 파티션 · 파일시스템 생성 및 마운트 (/etc/fstab 영구 등록)
+echo "[3/5] 파티션(${MINIO_PART}) · 파일시스템 · 마운트(${MINIO_MOUNT_DIR}) 설정..."
 if [ ! -b "${MINIO_PART}" ]; then
     RAW_FS="$(blkid -o value -s TYPE "${MINIO_DISK}" 2>/dev/null || true)"
     if [ -n "${RAW_FS}" ]; then
@@ -124,8 +138,36 @@ if ! mountpoint -q "${MINIO_MOUNT_DIR}"; then
 fi
 df -h "${MINIO_MOUNT_DIR}"
 
-# 3. 클러스터 환경 설정 (/etc/default/minio)
-echo "[3/4] /etc/default/minio 설정 반영..."
+# 4. 최신 Go 다운로드 및 MinIO 바이너리 빌드/설치 (여유 공간이 큰 경로에서 임시 빌드 후 전량 정리)
+echo "[4/5] MinIO(${MINIO_VERSION}) 바이너리 빌드 및 설치 확인..."
+if [ ! -x /usr/local/bin/minio ] || [ "${MINIO_REINSTALL}" = "true" ]; then
+    TMP_AVAIL="$(df -Pk /tmp | awk 'NR==2 {print $4}')"
+    DATA_AVAIL="$(df -Pk "${MINIO_MOUNT_DIR}" | awk 'NR==2 {print $4}')"
+    if [ "${DATA_AVAIL:-0}" -gt "${TMP_AVAIL:-0}" ]; then
+        GO_BUILD_DIR="$(mktemp -d "${MINIO_MOUNT_DIR}/.minio-go-build.XXXXXX")"
+    else
+        GO_BUILD_DIR="$(mktemp -d /tmp/.minio-go-build.XXXXXX)"
+    fi
+    trap 'rm -rf "${GO_BUILD_DIR}"' EXIT
+    GO_ARCH="$(dpkg --print-architecture)"
+    GO_VER="$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1 | tr -d '\r\n')"
+    echo "  - 공식 Go(${GO_VER}, ${GO_ARCH}) 다운로드 및 빌드 중 (경로: ${GO_BUILD_DIR})..."
+    curl -fsSL "https://go.dev/dl/${GO_VER}.linux-${GO_ARCH}.tar.gz" | tar -C "${GO_BUILD_DIR}" -xz
+    mkdir -p "${GO_BUILD_DIR}/gopath" "${GO_BUILD_DIR}/gocache" "${GO_BUILD_DIR}/tmp"
+    CGO_ENABLED=0 \
+        GOPATH="${GO_BUILD_DIR}/gopath" \
+        GOCACHE="${GO_BUILD_DIR}/gocache" \
+        GOTMPDIR="${GO_BUILD_DIR}/tmp" \
+        "${GO_BUILD_DIR}/go/bin/go" install -ldflags="-s -w" "github.com/minio/minio@${MINIO_VERSION}"
+    install -m 755 "${GO_BUILD_DIR}/gopath/bin/minio" /usr/local/bin/minio
+    rm -rf "${GO_BUILD_DIR}"
+    trap - EXIT
+else
+    echo "  - 기존 /usr/local/bin/minio 바이너리 확인 완료 (재설치 생략)"
+fi
+
+# 5. 클러스터 환경 설정 (/etc/default/minio) 및 systemd 서비스 등록
+echo "[5/5] /etc/default/minio 설정 및 minio.service 시작..."
 if [ -n "${MINIO_ROOT_USER}" ] && [ -n "${MINIO_ROOT_PASSWORD}" ]; then
     ESC_USER="${MINIO_ROOT_USER//\\/\\\\}"
     ESC_USER="${ESC_USER//\"/\\\"}"

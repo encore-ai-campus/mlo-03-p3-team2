@@ -36,6 +36,7 @@ from topics import (
     LIVE_WATCH_TOPIC,
     USER_ORDER_ITEM_TOPIC,
     USER_ORDER_TOPIC,
+    USER_PRODUCT_VIEW_TOPIC,
     VIDEO_ASSET_TOPIC,
 )
 
@@ -151,6 +152,22 @@ def watch_events(events: DataFrame) -> DataFrame:
     )
 
 
+def product_view_events(events: DataFrame) -> DataFrame:
+    return (
+        events.where(
+            (col("topic") == USER_PRODUCT_VIEW_TOPIC)
+            & (get_json_object(col("value"), "$.op") == "c")
+        )
+        .select(
+            value("view_id").alias("view_id"),
+            value("broadcast_id").cast("long").alias("broadcast_id"),
+            timestamp_micros(value("created_at").cast("long")).alias("viewed_at"),
+        )
+        .dropna()
+        .dropDuplicates(["view_id"])
+    )
+
+
 def compact(
     events: DataFrame,
     topic: str,
@@ -175,6 +192,9 @@ def main() -> None:
         events = spark.read.schema(CDC_SCHEMA).parquet(CDC_ROOT)
         watch_events(events).write.mode("overwrite").parquet(
             f"{SILVER_ROOT.rstrip('/')}/broadcast_watches"
+        )
+        product_view_events(events).write.mode("overwrite").parquet(
+            f"{SILVER_ROOT.rstrip('/')}/product_views"
         )
         ended = (
             latest(events, LIVE_STUDIO_SESSION_TOPIC)

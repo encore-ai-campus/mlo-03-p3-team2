@@ -87,6 +87,7 @@ class AnalyticsResult(BaseModel):
     chat_count: int | None
     like_count: int | None
     watch_count: int | None
+    product_view_count: int | None
     gold_updated_at: datetime | None
     positive_count: int | None
     neutral_count: int | None

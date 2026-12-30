@@ -12,7 +12,7 @@ const cards = [
   { title: '결제 전 취소', key: 'cancelled', unit: '건', type: 'sales' },
   { title: '채팅 수', key: 'chats', unit: '건', type: 'chat' },
   { title: '방송 건수', key: 'count', unit: '건', type: 'all' },
-  { title: '상품 조회 수', type: 'sales' },
+  { title: '상품 조회 수', key: 'productViews', unit: '회', type: 'sales' },
   { title: '누적 시청 수', key: 'watches', unit: '회', type: 'all' },
   { title: '전환율', type: 'sales' },
 ]

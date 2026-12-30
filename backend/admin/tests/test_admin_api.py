@@ -221,7 +221,8 @@ def test_analytics_results_preserve_zero_and_missing(client: TestClient) -> None
             text(
                 "UPDATE admin_analytics_results"
                 " SET gross_sales_amount = 12000, paid_order_count = 3, refund_amount = 4000,"
-                " refunded_order_count = 1, cancelled_order_count = 0, like_count = 0, watch_count = 0"
+                " refunded_order_count = 1, cancelled_order_count = 0, like_count = 0,"
+                " watch_count = 0, product_view_count = 0"
                 " WHERE broadcast_key = 'show1'"
             )
         )
@@ -241,6 +242,8 @@ def test_analytics_results_preserve_zero_and_missing(client: TestClient) -> None
     assert missing["like_count"] is None
     assert row["watch_count"] == 0
     assert missing["watch_count"] is None
+    assert row["product_view_count"] == 0
+    assert missing["product_view_count"] is None
     assert row["sales_amount"] is None
     assert row["analyzed_chat_count"] == 2
     sales = {

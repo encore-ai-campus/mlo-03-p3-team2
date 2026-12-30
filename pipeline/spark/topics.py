@@ -8,6 +8,7 @@ LIVE_LIKE_TOPIC = "enshora.live.like.v1"
 LIVE_BROADCAST_PRODUCT_TOPIC = "enshora.live.broadcast-product.v1"
 USER_ORDER_TOPIC = "enshora.commerce.order.v2"
 USER_ORDER_ITEM_TOPIC = "enshora.commerce.order-item.v2"
+USER_PRODUCT_VIEW_TOPIC = "enshora.catalog.product-view.v2"
 VIDEO_ASSET_TOPIC = "enshora.video.asset.v1"
 
 RAW_TOPICS = (
@@ -19,4 +20,5 @@ RAW_TOPICS = (
     LIVE_LIKE_TOPIC,
     LIVE_BROADCAST_PRODUCT_TOPIC,
     LIVE_WATCH_TOPIC,
+    USER_PRODUCT_VIEW_TOPIC,
 )

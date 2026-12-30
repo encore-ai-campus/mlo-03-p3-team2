@@ -5,11 +5,12 @@ from sys import argv
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 from unittest.mock import patch
+from uuid import UUID
 
 import gold_batch
 from pyspark.sql import Row, SparkSession
-from silver_compact import watch_events
-from topics import LIVE_WATCH_TOPIC
+from silver_compact import product_view_events, watch_events
+from topics import LIVE_WATCH_TOPIC, USER_PRODUCT_VIEW_TOPIC
 
 
 class UnifiedGoldTest(TestCase):
@@ -76,11 +77,55 @@ class UnifiedGoldTest(TestCase):
             "topic string, kafka_partition int, kafka_offset long, value string",
         )
         watches = watch_events(bronze)
+        view_only = date(2027, 1, 1)
+        first_view = ("c", 1, 10, "2026-12-27T14:59:59")
+        view_events = [
+            first_view,
+            first_view,
+            ("d", 2, 10, "2026-12-27T14:59:59"),
+            ("c", 3, 10, "2026-12-27T15:00:00"),
+            ("c", 4, 10, "2026-12-30T01:00:00"),
+            ("c", 5, 10, "2026-12-31T15:00:00"),
+            ("c", 6, 11, "2027-01-01T15:00:00"),
+        ]
+        views = product_view_events(
+            spark.createDataFrame(
+                [
+                    (
+                        USER_PRODUCT_VIEW_TOPIC,
+                        json.dumps(
+                            {
+                                "op": op,
+                                "after": {
+                                    "view_id": str(UUID(int=id_)),
+                                    "broadcast_id": broadcast_id,
+                                    "created_at": int(
+                                        datetime.fromisoformat(at)
+                                        .replace(tzinfo=UTC)
+                                        .timestamp()
+                                    )
+                                    * 1_000_000,
+                                },
+                            }
+                        ),
+                    )
+                    for op, id_, broadcast_id, at in view_events
+                ],
+                "topic string, value string",
+            )
+        )
         ended = spark.createDataFrame(
             [(10, True, sales_only, datetime(2026, 12, 30, tzinfo=UTC))],
             "broadcast_id long, recent boolean, metric_date date, ended_at timestamp",
         )
+        self.assertEqual(
+            gold_batch.daily_product_views(views, ended)
+            .where("broadcast_id = 11")
+            .count(),
+            0,
+        )
         likes = spark.createDataFrame([(10, 0)], "broadcast_id long, like_count long")
+        silver = {"broadcast_watches": watches, "product_views": views}
         with (
             patch.dict("os.environ", {"END_GRACE_MINUTES": "0", "REPROCESS_DAYS": "2"}),
             patch.object(gold_batch, "read_ended_broadcasts", return_value=ended),
@@ -88,9 +133,7 @@ class UnifiedGoldTest(TestCase):
             patch.object(
                 gold_batch,
                 "read_silver",
-                side_effect=lambda _, name: (
-                    watches if name == "broadcast_watches" else likes
-                ),
+                side_effect=lambda _, name: silver.get(name, likes),
             ),
             patch.object(gold_batch, "sales_metrics", return_value=sales),
             patch.object(gold_batch, "materialize_chat", return_value=chat),
@@ -110,11 +153,12 @@ class UnifiedGoldTest(TestCase):
             failed_calls = jdbc.call_args_list
             pending = gold_batch.pending_gold(spark, "")
             self.assertIsNotNone(pending)
-            rows = {
-                row.metric_date: row
-                for row in gold_batch.read_gold(spark, pending).collect()
-            }
-            self.assertEqual(set(rows), {both, chat_only, sales_only, watch_only})
+            published_rows = gold_batch.read_gold(spark, pending).collect()
+            rows = {row.metric_date: row for row in published_rows}
+            self.assertEqual(len(published_rows), 5)
+            self.assertEqual(
+                set(rows), {both, chat_only, sales_only, watch_only, view_only}
+            )
             self.assertEqual(
                 (rows[both].chat_count, rows[both].gross_sales_amount), (2, 1)
             )
@@ -122,19 +166,26 @@ class UnifiedGoldTest(TestCase):
                 (rows[chat_only].chat_count, rows[chat_only].sales_amount), (0, 0)
             )
             self.assertEqual(rows[both].watch_count, 1)
+            self.assertEqual(rows[both].product_view_count, 1)
             self.assertEqual(rows[watch_only].watch_count, 1)
+            self.assertEqual(rows[watch_only].product_view_count, 1)
             self.assertEqual(rows[watch_only].load_mode, "watch_only")
             self.assertIsNone(rows[watch_only].gross_sales_amount)
+            self.assertEqual(rows[view_only].product_view_count, 1)
+            self.assertEqual(rows[view_only].load_mode, "watch_only")
+            self.assertIsNone(rows[view_only].watch_count)
             self.assertIsNone(rows[chat_only].watch_count)
+            self.assertIsNone(rows[chat_only].product_view_count)
             self.assertIsNone(rows[chat_only].positive_count)
             self.assertIsNone(rows[sales_only].chat_count)
             self.assertEqual(rows[sales_only].refunded_order_count, 3)
+            self.assertEqual(rows[sales_only].product_view_count, 1)
             self.assertEqual(rows[sales_only].like_count, 0)
             self.assertIsNone(rows[both].like_count)
             self.assertEqual(rows[sales_only].load_mode, "sales_only")
 
             jdbc.reset_mock()
-            jdbc.side_effect = [0, 2, 1, 1]
+            jdbc.side_effect = [0, 2, 1, 2]
             gold_batch.load_gold(
                 spark, gold_batch.pending_gold(spark, pending.getName()), preview=False
             )

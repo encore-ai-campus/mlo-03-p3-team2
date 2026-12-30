@@ -116,3 +116,9 @@ test('누적 시청은 미수집과 0을 구분해 합산한다', () => {
   assert.equal(summarize([{ watch_count: null }, { watch_count: 0 }]).watches, 0)
   assert.equal(summarize([{ watch_count: 2 }, { watch_count: 3 }]).watches, 5)
 })
+
+test('상품 조회 수는 미수집과 0을 구분해 합산한다', () => {
+  assert.equal(summarize([{ product_view_count: null }]).productViews, null)
+  assert.equal(summarize([{ product_view_count: null }, { product_view_count: 0 }]).productViews, 0)
+  assert.equal(summarize([{ product_view_count: 2 }, { product_view_count: 3 }]).productViews, 5)
+})

@@ -2,7 +2,7 @@
 
 - 관련: [#245](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/245) · [결제 집계 계획](../041-admin-analytics-metrics/PLAN.md)
 - 위험도 R3 · 담당 이자연(Admin·프론트·집계) · 협업 Live, User, 파이프라인 담당
-- 상태: 1단계 구현 완료 · 격리 YARN 검증과 운영 적용 대기. 2단계 시작 전.
+- 상태: 1·2단계 구현 완료 · 실행 검증과 운영 적용 대기.
 
 ## 1단계 — 누적 시청 연결
 
@@ -15,8 +15,10 @@
 
 ## 2단계 — 상품 조회 CDC 반영 후 연결
 
-- User/CDC 담당이 운영 커넥터에 `product_views`를 등록하고 `enshora.catalog.product-view.v2`의 신규 발행 1건을 확인한 뒤 시작한다. 과거 기록을 포함할지는 백필 범위와 함께 결정한다.
-- 1단계 수집 절차를 적용하고 Silver에서 `view_id` 중복을 제거한다. 조회 시각을 KST로 변환해 종료 방송별·일별 `product_view_count`를 Gold, Admin DB/API, 화면에 순서대로 연결한다.
+- User/CDC 담당이 운영 커넥터에 `product_views`를 등록하고 [신규 발행을 확인했다](../044-user-product-view-cdc/REVIEW.md). 과거 기록은 백필하지 않는다.
+- 1단계 수집 절차를 적용한다. Silver는 `enshora.catalog.product-view.v2`의 생성 이벤트를 읽고 `view_id` 중복을 제거한다.
+- 조회일(KST)과 종료 방송별로 `product_view_count`를 집계해 Gold, Admin DB/API, 화면에 연결한다. 종료 이후 다시보기의 조회도 포함한다. 클립과 상시 반복 라이브는 종료 방송 집계 대상에서 제외한다.
+- 시청·상품 조회만 있는 날짜는 기존 Gold의 `watch_only`로 적재한다. 새 수치가 NULL이면 해당 열의 기존 값을 유지하고, 이전 Gold 공개본의 누락 열은 NULL로 읽는다.
 
 ## 검증과 적용
 

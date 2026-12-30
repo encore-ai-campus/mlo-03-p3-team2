@@ -35,12 +35,12 @@ const height = amount => amount / step.value * 40
            role="img" aria-label="일별 결제금액 막대그래프. 날짜별 금액은 아래 표에서 확인할 수 있습니다.">
         <g v-for="n in [0,1,2,3,4]" :key="n" :transform="'translate(0,' + (176 - n * 40) + ')'">
           <text x="88" y="4" text-anchor="end">{{ format(step * n) }}</text>
-          <line x1="96" :x2="width - 24" stroke="#e7e8ed" />
+          <line x1="96" :x2="width - 24" style="stroke: var(--line)" />
         </g>
         <g v-for="({ date, amount }, i) in days" :key="date" :transform="'translate(' + (96 + (i + .5) * slot) + ',176)'">
           <title>{{ date }} · {{ format(amount, '원') }}</title>
           <rect v-if="amount > 0" :x="-barWidth / 2" :y="-height(amount)" :width="barWidth"
-                :height="height(amount)" rx="2" fill="#ab2140" />
+                :height="height(amount)" rx="2" style="fill: var(--brand-strong)" />
           <text v-else y="3" text-anchor="middle">{{ amount === null ? '×' : '○' }}</text>
           <text v-if="i % interval === 0" y="23" text-anchor="middle">{{ date.slice(5) }}</text>
         </g>

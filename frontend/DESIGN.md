@@ -395,7 +395,7 @@ Reserve shadows for floating or interactive elevated layers; separate static car
 |---|---|---|---|
 | `0` | None | Default cards (`T`), admin panels (`N`) | `T` / `N` |
 | `1` | `0 4px 16px rgba(0, 0, 0, .16)` | Horizontal row scroll arrows | `T` |
-| `2` | `0 14px 30px rgba(0, 0, 0, .14)` | Card hover lift | `T` |
+| `2` | `0 4px 12px rgba(0, 0, 0, .08)` | Card hover lift | `T` |
 | `3` | `0 12px 40px rgba(0, 0, 0, .14)` | Search dropdown, menus | `T` |
 | `4` | `0 30px 80px rgba(0, 0, 0, .50)` | Player stage over dark backdrop | `T` |
 
@@ -703,6 +703,7 @@ Preserve `liveon/css/style.css` variable names so migration requires swapping `:
   --text-2: #4e5159;
   --text-3: #8b8f97;            /* No text: borders & non-text UI graphics only */
   --line: #ebecef;
+  --line-strong: #d5d8de; /* Input and button borders */
   --bg-soft: #f5f6f8;
   --radius: 14px;
   --max: 1280px;
@@ -723,7 +724,7 @@ Preserve `liveon/css/style.css` variable names so migration requires swapping `:
   --radius-lg: 16px;
   --radius-stage: 22px;
   --shadow-float: 0 4px 16px rgba(0, 0, 0, .16);
-  --shadow-hover: 0 14px 30px rgba(0, 0, 0, .14);
+  --shadow-hover: 0 4px 12px rgba(0, 0, 0, .08);
   --shadow-menu: 0 12px 40px rgba(0, 0, 0, .14);
   --shadow-stage: 0 30px 80px rgba(0, 0, 0, .50);
   --dur-fast: 150ms;

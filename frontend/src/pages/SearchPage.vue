@@ -79,7 +79,7 @@ watch(() => route.query, (query) => {
 
 <style scoped>
 .search-count {
-  color: var(--text-3);
+  color: var(--text-muted);
   font-weight: 600;
 }
 </style>

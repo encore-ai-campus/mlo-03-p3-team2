@@ -34,14 +34,14 @@ function gib(bytes) {
 
 <style scoped>
 .ops-source-grid { margin: 16px 0; }
-.ops-source { --tone: #23624d; }
-[data-status="warning"] { --tone: #916000; }
-[data-status="danger"] { --tone: #c01624; }
-[data-status="unavailable"] { --tone: #636875; }
+.ops-source { --tone: var(--success); }
+[data-status="warning"] { --tone: var(--warning); }
+[data-status="danger"] { --tone: var(--danger); }
+[data-status="unavailable"] { --tone: var(--text-muted); }
 .ops-source-status { color: var(--tone); }
-.ops-source-status::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 6px; }
+.ops-source-status::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 8px; }
 b { float: right; }
-.meter { position: relative; background: #eceef2; border-radius: 5px; height: 10px; margin: 12px 0; }
+.meter { position: relative; background: var(--bg-soft); border-radius: 5px; height: 10px; margin: 12px 0; }
 .meter div { height: 100%; border-radius: inherit; background: var(--tone); }
-.meter::after { content: ''; position: absolute; left: 80%; inset-block: -3px; border-left: 2px solid #32343b; box-shadow: 1px 0 white; }
+.meter::after { content: ''; position: absolute; left: 80%; inset-block: -3px; border-left: 2px solid var(--text); box-shadow: 1px 0 #fff; }
 </style>

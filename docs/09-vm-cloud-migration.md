@@ -1,6 +1,6 @@
 # 운영 VM 16대 Cloud-Init 경량 이미지 전면 교체 보고서
 
-> 기준일: `2026-12-30` · 대상: 온프레미스 노트북 7대(`.8`, `.14`, `.20`, `.31`, `.161`, `.162`, `.163`) 위 운영 VM 16대 전체
+> 기준일: `2026-12-30` (사후 전수 점검·보정 반영: `2026-12-31`) · 대상: 온프레미스 노트북 7대(`.8`, `.14`, `.20`, `.31`, `.161`, `.162`, `.163`) 위 운영 VM 16대 전체
 
 기존 수동 설치 기반(`basevm.ovf`) 운영 VM 16대를 **Ubuntu 24.04 Standard Cloud Image (`-CloudInit`)** 기반의 경량·표준화된 VM으로 전면 교체한 배경, 이미지 선정 벤치마크, 무손실 이관 절차, 그리고 교체 전·후 실측 이점을 정리한 문서입니다.
 
@@ -50,7 +50,7 @@
      - **`db-01` (`.169`)**: 전체 `mariadb-dump` (`2.29 MB`) 복원 + `mysqld-exporter` (`:9104`) 검증
      - **`testdb-01` (`.171`)**: 19개 DB 전체 덤프 (`21.92 MB`) 복원
      - **`es-01` (`.170`)**: 단일 노드 정지 상태에서 `/var/lib/elasticsearch` + `elasticsearch.keystore`를 이관해 5개 인덱스 문서 수 100% 일치 확인 (`enshora_products` 29,796건, `search_bench_enshora` 200,000건, `enshora.catalog.product.v2` 4,379건 등; 운영 정기 백업·복구에는 공식 [Elasticsearch Snapshot and Restore](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore) 사용 권장)
-     - **`mongo-01` (`.172`)**: `mongodump`/`mongorestore` 복원 + `mongodb-exporter` (`:9216`) 검증
+     - **`mongo-01` (`.172`)**: 초기 교체 시 `mongo-01-full.archive.gz`가 빈 파일(20B)로 추출돼 사후 전수 점검(`2026-12-31`)에서 `admin.team` 계정·`mongodb-exporter` 인증 URI 및 `mongo-01-legacy.ova` 원본 데이터(`enshora` 4,379건 + 교체 후 CDC 7건 = **4,386건**, `test` 21개 컬렉션 790,354건)를 무손실 복원(상세는 8장 참고)
      - **`kafka-01` (`.180`)**: `/var/lib/kafka` (`13.28 MB`) + `/etc/kafka/config/*` 이관, `/etc/kafka/config/connect-debezium.properties`의 `bootstrap.servers`/`rest.advertised.host.name`을 운영 IP(`192.168.0.180`)로 반영하고, 새 `db-01` 덤프 복원으로 초기화된 MariaDB binlog 포지션에 맞춰 Debezium MariaDB Source 4개(`enshora-mariadb-source`, `enshora-user-mariadb-source`, `enshora-live-mariadb-source`, `enshora-video-mariadb-source`)를 `snapshot.mode=no_data`로 오프셋 리셋(`STOP → DELETE /offsets → RESUME`) 후 재개. 또한 `es-01`의 `/etc/elasticsearch/certs/http_ca.crt`로 `/etc/kafka/config/es-truststore.jks`를 재생성해 ES Sink 2개(`enshora-products-es-sink`, `enshora-user-products-es-sink-v2`)와 MongoDB Sink 1개 포함 활성 커넥터 **7/7 `RUNNING`** 확인
      - **Hadoop 클러스터 (`.181`~`.185`)**: `master-01` NameNode `fsimage`/edits + ZooKeeper 데이터 복원, `worker-02`/`worker-03` DataNode 블록(`2.32 GB` / `2.29 GB`) 직접 이관 → `Live datanodes (3)`, `Missing blocks: 0`, `YARN 3/3 RUNNING` 확인
    - **Jenkins 배포 호환**: Cloud-Init 기본 잠금 상태인 `root` 비밀번호를 설정하고 `/root/.ssh/authorized_keys`의 forced-command를 제거해 16대 전체 `root` SSH(키·비밀번호) 접속을 검증했습니다. 교체 직후 Jenkins `live` 잡(`.173`)의 `known_hosts` 구 호스트 키를 정리하고 녹화 업로더 환경(`ffmpeg`, `/var/lib/mediamtx/recordings`, `/etc/enshora-live-recorder.env`)을 복구해 `#242` 배포 `SUCCESS`까지 확인했습니다([#299](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/299)).
@@ -88,7 +88,7 @@
 1. **운영 메모리 7.94 GB (-37.5%) 절감**
    - 16대 전체 실사용 RAM이 `21.19 GB → 13.25 GB`로 감소해, 특히 16 GB 저스펙 호스트(`.161`·`.162`·`.163`)의 스왑·메모리 압박이 크게 완화되었습니다.
 2. **게스트 디스크 사용량 92.7 GB (-59.8%) 절감 및 HDFS 용량 5.4배 확대**
-   - 16대 게스트 OS 합산 디스크 사용량이 `155.0 GB → 62.3 GB`로 크게 줄었습니다(보존 중인 기존 레거시 VM 16대를 최종 정리하면 물리 호스트 SSD 여유 공간으로 회수됨).
+   - 16대 게스트 OS 합산 디스크 사용량이 `155.0 GB → 62.3 GB`로 크게 줄었고, 레거시 VM 16대를 `.ova`로 아카이브한 뒤 물리 호스트에서 정리해 7대 호스트 SSD 여유 공간 약 **170+ GB**를 회수했습니다.
    - Hadoop HDFS Present Capacity가 **`15.50 GB → 84.19 GB` (+68.7 GB)**로 확대되어 Bronze/Gold 파이프라인 적재 여유가 크게 늘었습니다.
 3. **공통 운영 환경 및 CLI 패키지 34종 표준화**
    - 모든 VM이 동일한 `00-common.sh` 기반(NIC 자동 감지 `ens192`, 불필요 데몬 비활성화, `net-tools`·`dnsutils`·`jq`·`htop`·`lsof`·`sysstat`·`rsync`·`tmux` 등 34개 공통 패키지)으로 통일되어 장애 진단 속도가 향상되었습니다.
@@ -132,10 +132,27 @@
 
 ---
 
-## 8. 롤백 및 백업 보관 현황
+## 8. 사후 전수 점검(레거시 OVA 1:1 대조) 및 보정 내역 (`2026-12-31`)
 
-- **기존 레거시 VM 16대**: 각 물리 호스트의 `C:\Users\Playdata\Documents\Virtual Machines\`에 **전원 OFF 상태로 원본 그대로 보존**되어 있습니다.
-  - **무상태 서비스 (`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `mediamtx-01`)**: 신규 `<이름>-cloud` VM을 끄고 기존 VM을 기동해 즉시 롤백할 수 있습니다(동일 IP 충돌 방지를 위해 동시 기동 금지).
-  - **상태 저장 서비스 (`db-01`, `testdb-01`, `es-01`, `mongo-01`, `kafka-01`, `master-01`, `worker-01~03`)**: 교체 이후 신규 쓰기가 발생한 상태에서는 구 VM을 그대로 기동하면 **신규 데이터 유실 또는 정합성 불일치**가 발생합니다. 롤백이 필요하면 반드시 쓰기 중단(트래픽 차단) → 신규 VM에서 최종 덤프/스냅샷 추출 → 구 VM 기동 후 데이터 복원·정합성 검증 절차를 거쳐야 합니다.
+교체 완료 후 `mongo-01`·`nginx-01`은 레거시 OVA에서 누락 데이터·SSH 키를 직접 복원하고, 나머지 14대 레거시 OVA도 네트워크가 차단된 임시 VM(`hostonly`, NIC 비연결)으로 1대씩 격리 부팅해 운영 Cloud-Init VM과 계정·SSH 키·DB·설정·시스템드 유닛·크론잡을 1:1 대조했습니다. 발견된 이관 누락·권한 드리프트 3건을 모두 복구했으며, 나머지 10대(`db-01`, `testdb-01`, `haproxy-01`, `nginx-02`, `fastapi-01/02`, `mediamtx-01`, `es-01`, `kafka-01`, `gw-01`)에서는 추가 누락이 없음을 확인했습니다.
+
+| 대상 VM | 발견 내용 | 조치 및 검증 결과 |
+|---|---|---|
+| **`mongo-01` (`.172`)** | `/etc/mongod.conf`에 `authorization: enabled`가 켜져 있으나 `admin` DB `team` 계정 누락(`enshora-user-products-mongodb-sink-v2` Task 0 `AuthenticationFailed`), `mongodb-exporter` 무인증 접속, 초기 덤프(20B) 누락 | `admin.team` 계정(`root` 권한) 생성, `/etc/default/mongodb-exporter` 인증 URI 반영(`mongodb_up 1`), `mongo-01-legacy.ova`에서 `enshora.products` 4,379건(`--drop` 미사용으로 교체 후 CDC 7건 보존 → **4,386건**, MariaDB `enshora_user.products`·ES `enshora.catalog.product.v2`와 3곳 100% 일치) 및 `test` DB 21개 컬렉션(790,354건) 복원, 커넥터 Task 0 재시작(`RUNNING`) 및 Discord 복구 알림 확인 |
+| **`nginx-01` (`.165`)** | `/root/.ssh/authorized_keys` 및 `/home/test/.ssh/authorized_keys` 비어 있음(0B) | `nginx-01-legacy.ova`에서 원본 `/root/.ssh/authorized_keys`(`enshora-lab-key`, 97B)와 `/home/test/.ssh/authorized_keys`(`playdata@DESKTOP-QRQIUJN`, `enshora-lab-key`, 203B) 및 권한(`700`/`600`) 복구 |
+| **`master-01`, `worker-01~03` (`.182`~`.185`)** | 이관 과정에서 `/home/hadoop` 디렉터리 소유권·권한이 `root:root (755)`로 변경되어 `hadoop` 계정의 홈 디렉터리 쓰기 불가 | 4대 모두 `chown hadoop:hadoop /home/hadoop && chmod 750 /home/hadoop`으로 원본 권한 복구(`/home/hadoop/.ssh` `700` 유지, `core-site.xml`의 `hadoop.http.staticuser.user = hadoop` 5대 전체 반영 확인) |
+
+- **배포 · 실서비스 · 모니터링 최종 검증**:
+  - **Jenkins 무중단 배포**: `frontend` `#501`(`blue → green`, `16s`)·`#502`(`green → blue`, `16s`) 왕복 배포 `SUCCESS`, `https://enshora.kro.kr/` 실화면 및 `/api/health`·`/api/products`·`/api/live/health`·`/api/video/health` `HTTP 200` 확인 (`admin #270`, `live #257`, `backend #481`도 교체 이후 `SUCCESS` 완료)
+  - **데이터 파이프라인 · 모니터링**: Kafka Connect 활성 커넥터 **7/7 `RUNNING`**, `enshora-connect-alert.timer` 정상, Prometheus(`192.168.0.251:9090`) 우리 팀(`team02`) 타겟 **100% UP**
+
+---
+
+## 9. 롤백 및 백업 보관 현황
+
+- **기존 레거시 VM 16대 아카이브 및 호스트 정리 완료 (`2026-12-31`)**:
+  - 7대 물리 호스트에 전원 OFF 상태로 보존하던 기존 레거시 VM 16대(`181.8 GB`)를 `ovftool --compress=9`로 압축해 Google Drive `mlo-03-p3-team2/vm-legacy-backup/` (`94.66 GB`)에 백업한 뒤, 물리 호스트 SSD에서 안전 삭제해 약 **170+ GB**의 여유 공간을 회수했습니다.
+  - **무상태 서비스 (`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `mediamtx-01`, `gw-01`)**: 필요 시 Google Drive `vm-legacy-backup/`의 `.ova`를 임포트하고 신규 `<이름>-cloud` VM을 종료한 뒤 기동해 롤백할 수 있습니다(동일 IP 충돌 방지를 위해 동시 기동 금지).
+  - **상태 저장 서비스 (`db-01`, `testdb-01`, `es-01`, `mongo-01`, `kafka-01`, `master-01`, `worker-01~03`)**: 교체 이후 신규 쓰기가 발생한 상태에서는 구 VM을 그대로 기동하면 **신규 데이터 유실 또는 정합성 불일치**가 발생합니다. 롤백이 필요하면 반드시 쓰기 중단(트래픽 차단) → 신규 VM에서 최종 덤프/스냅샷 추출 → 구 VM 임포트·기동 후 데이터 복원·정합성 검증 절차를 거쳐야 합니다.
 - **사전 빌드 OVA 16개 (`31.03 GB`)**: Google Drive `mlo-03-p3-team2/vm-cloud-migration/` 보관.
-- **이관 시점 데이터 백업**: `db-01`, `testdb-01`, `es-01`(데이터+keystore), `kafka-01`, `master-01`(NameNode+ZK), `mongo-01` 백업본 로컬 보관.
+- **이관 시점 데이터 백업**: `db-01`, `testdb-01`, `es-01`(데이터+keystore), `kafka-01`, `master-01`(NameNode+ZK) 백업본 로컬 보관 (`mongo-01`은 `vm-legacy-backup/mongo-01-legacy.ova`에서 전체 복원 완료).

@@ -316,6 +316,7 @@ async function refreshDetail() {
             :detail="detail"
             :start-date="typeof route.query.start_date === 'string' ? route.query.start_date : undefined"
             :end-date="typeof route.query.end_date === 'string' ? route.query.end_date : undefined"
+            @ended="refreshDetail"
           />
           <RouterLink class="admin-detail-button admin-stats-link" to="/analytics">대시보드로 이동</RouterLink>
         </section>

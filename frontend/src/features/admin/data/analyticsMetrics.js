@@ -16,6 +16,25 @@ export function timestamp(value) {
   return Number.isFinite(time) ? time : null
 }
 
+export function broadcastStatsState(startedAt, endedAt, rows, period, now) {
+  const start = timestamp(startedAt)
+  if (start == null || start > now) return 'none'
+  const end = timestamp(endedAt)
+  if (end == null || end > now) return 'live'
+  const date = kstDate(end)
+  if (!period || date < period.start_date || date > period.end_date) return 'none'
+  // DATETIME(6)은 밀리초 아래도 비교해야 같은 시각으로 잘리지 않는다.
+  const fraction = value => (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0')
+  if (rows.some(row => {
+    if (period.broadcast_key && row.broadcast_key !== period.broadcast_key) return false
+    const updated = timestamp(row.gold_updated_at)
+    return updated != null && (updated > end || (updated === end && fraction(row.gold_updated_at) >= fraction(endedAt)))
+  })) return 'done'
+  const elapsed = now - end
+  if (elapsed >= day) return 'none'
+  return elapsed >= 2 * 3600000 ? 'late' : 'interim'
+}
+
 export function sum(rows, key) {
   let total = null
   for (const row of rows) {

@@ -53,16 +53,33 @@ if [ "${INSTALL_LIVE_API}" = true ]; then
     id -u enshora-live >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin enshora-live
     install -d -m 755 -o enshora-live -g enshora-live /srv/fastapi-live /srv/fastapi-live/releases
 
+    if [ -n "${MINIO_ACCESS_KEY:-}" ] && [ -n "${MINIO_SECRET_KEY:-}" ]; then
+        install -o root -g root -m 600 /dev/null /etc/enshora-live-recorder.env
+        python3 - <<'PY' > /etc/enshora-live-recorder.env
+import os
+
+for key in ("MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"):
+    value = os.environ[key].replace("\\", "\\\\").replace('"', '\\"')
+    print(f'{key}="{value}"')
+PY
+    else
+        echo "[안내] enshora-live-recorder.service 시작 전에 /etc/enshora-live-recorder.env에 MINIO_ACCESS_KEY와 MINIO_SECRET_KEY를 설정하세요 (root:root, 600)."
+    fi
+
     write_live_unit() {
-        local name="$1" user="$2" args="$3" options=""
+        local name="$1" user="$2" args="$3" options="" restart=always
+        if [ "$name" = enshora-live ]; then
+            restart=on-failure
+        fi
         if [ "$name" = enshora-live-recorder ]; then
-            options="EnvironmentFile=-/etc/enshora-live-recorder.env
+            options="EnvironmentFile=/etc/enshora-live-recorder.env
 Nice=19"
         fi
         cat > "/etc/systemd/system/${name}.service" <<EOF
 [Unit]
 Description=Enshora ${name}
-After=network.target mediamtx.service
+After=network-online.target
+Wants=network-online.target
 ConditionFileIsExecutable=/srv/fastapi-live/current/.venv/bin/python
 
 [Service]
@@ -70,7 +87,7 @@ User=${user}
 ${options}
 WorkingDirectory=/srv/fastapi-live/current
 ExecStart=/srv/fastapi-live/current/.venv/bin/python -m ${args}
-Restart=on-failure
+Restart=${restart}
 RestartSec=5
 
 [Install]

@@ -78,14 +78,18 @@ if [ "$INSTALL_EXPORTER" = true ]; then
         install -m 755 "$tmp/${archive}/elasticsearch_exporter" /usr/local/bin/elasticsearch_exporter
     )
 
-    cat > /etc/systemd/system/elasticsearch-exporter.service <<'EOF'
+    tls_flag="--es.ssl-skip-verify"
+    if [ -f /etc/elasticsearch/certs/http_ca.crt ]; then
+        tls_flag="--es.ca=/etc/elasticsearch/certs/http_ca.crt"
+    fi
+    cat > /etc/systemd/system/elasticsearch-exporter.service <<EOF
 [Unit]
 Description=Prometheus elasticsearch exporter
 After=network.target elasticsearch.service
 
 [Service]
 EnvironmentFile=/etc/default/elasticsearch-exporter
-ExecStart=/usr/local/bin/elasticsearch_exporter --es.uri=${ES_URI} --es.ssl-skip-verify --es.all --web.listen-address=:9114
+ExecStart=/usr/local/bin/elasticsearch_exporter --es.uri=https://127.0.0.1:9200 ${tls_flag} --es.all --web.listen-address=:9114
 Restart=on-failure
 RestartSec=5
 
@@ -95,18 +99,17 @@ EOF
     systemctl daemon-reload
     if [ -n "${ES_PASSWORD}" ]; then
         install -m 600 /dev/null /etc/default/elasticsearch-exporter
-        ES_USER="${ES_USER:-elastic}" ES_PASSWORD="${ES_PASSWORD}" python3 - <<'PY' > /etc/default/elasticsearch-exporter
+        ES_USERNAME="${ES_USER:-elastic}" ES_PASSWORD="${ES_PASSWORD}" python3 - <<'PY' > /etc/default/elasticsearch-exporter
 import os
-from urllib.parse import quote
 
-user = quote(os.environ["ES_USER"], safe="")
-password = quote(os.environ["ES_PASSWORD"], safe="")
-print(f"ES_URI=https://{user}:{password}@127.0.0.1:9200")
+for key in ("ES_USERNAME", "ES_PASSWORD"):
+    value = os.environ[key].replace("\\", "\\\\").replace('"', '\\"')
+    print(f'{key}="{value}"')
 PY
         systemctl enable elasticsearch-exporter.service
         systemctl restart elasticsearch-exporter.service
     else
-        echo "[안내] elastic 비밀번호 설정 후 /etc/default/elasticsearch-exporter (권한 600)에 ES_URI를 지정하고 systemctl enable --now elasticsearch-exporter.service를 실행하세요."
+        echo "[안내] elastic 비밀번호 설정 후 /etc/default/elasticsearch-exporter (권한 600)에 ES_USERNAME과 ES_PASSWORD를 지정하고 systemctl enable --now elasticsearch-exporter.service를 실행하세요."
     fi
 fi
 

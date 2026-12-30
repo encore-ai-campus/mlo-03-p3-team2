@@ -13,8 +13,8 @@ infra/vm-bootstrap/
 ├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun, -CloudInit 지원)
 ├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)
 ├── 01-haproxy.sh               # HAProxy 설치·설정 + deploy 계정
-├── 02-nginx.sh                 # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
-├── 03-fastapi.sh               # Python 3.14 (deadsnakes) + 서비스별 .venv·systemd
+├── 02-nginx.sh                 # Nginx + MinIO 미디어 프록시 기본 (선택: 레거시 SMB 마운트)
+├── 03-fastapi.sh               # Python 3.14 (deadsnakes) + 멀티 서비스(user/admin/video) 유닛·디렉터리
 ├── 04-db.sh                    # MariaDB 서버 + DB/계정·초기 스키마
 ├── 05-es.sh                    # [선택] Elasticsearch 9.6.0 + analysis-nori 플러그인
 ├── 06-kafka.sh                 # [선택] Java 17/25 + Kafka 4.4.0 KRaft + Kafbat UI 1.5.1
@@ -28,7 +28,7 @@ infra/vm-bootstrap/
 ├── 13-spark.sh                 # [선택] Apache Spark 4.1.4 + Kafka 커넥터 JAR (`gateway` / `history` / `worker`)
 ├── 14-hive-metastore.sh        # [선택] Apache Hive Standalone Metastore 4.1.0 (`server` / `client`)
 ├── 15-zookeeper.sh             # [선택] Apache ZooKeeper 3.9.7
-├── 16-node-exporter.sh         # [선택] Prometheus Node Exporter (`:9100`)
+├── 16-node-exporter.sh         # Prometheus Node Exporter (`:9100`, 일반 역할 자동 포함 · 단독 실행 지원)
 ├── 17-prometheus.sh            # [선택] Prometheus 서버 + Grafana 대시보드
 ├── 18-grafana.sh               # [선택] Grafana OSS + Prometheus 데이터소스·4계층 대시보드 프로비저닝
 ├── reference/                  # [보관] Cloud-Init 실운영 전면 교체 이전 원본 부트스트랩 스크립트
@@ -158,9 +158,9 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -Cpu 1 -RamMB 4096 `
     -SwitchToBridged
 ```
-> `infra/mediamtx/`의 설정·systemd 유닛과 함께, 기본값(`INSTALL_LIVE_API=true`)으로 `enshora-live` 시스템 계정·Python 3.14·`/srv/fastapi-live/releases`·Live systemd 유닛 3종(`enshora-live.service`, `enshora-live-product-sync.service`, `enshora-live-recorder.service`)을 함께 구성합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`, Live API는 `8000/TCP`를 사용합니다.
+> `infra/mediamtx/`의 설정·systemd 유닛과 함께, 기본값(`INSTALL_LIVE_API=true`)으로 `ffmpeg`, `mediamtx:mediamtx` 소유 `/var/lib/mediamtx/recordings`, `enshora-live` 시스템 계정·Python 3.14·`/srv/fastapi-live/releases`·Live systemd 유닛 3종(`enshora-live.service`, `enshora-live-product-sync.service`, `enshora-live-recorder.service`)을 함께 구성합니다. `MINIO_ACCESS_KEY`·`MINIO_SECRET_KEY`를 `-RoleEnv`로 전달하면 `/etc/enshora-live-recorder.env`(`chmod 600`)가 자동 생성되며, 생략 시 녹화 업로더 기동 전 별도로 작성해야 합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`, Live API는 `8000/TCP`를 사용합니다.
 
-> **공통 모니터링 Exporter 자동 포함**: `bootstrap-vm.ps1`에서 `-Role`을 지정하면 역할 스크립트 실행 뒤 `16-node-exporter.sh`(`:9100`)가 자동 실행됩니다(`-SkipNodeExporter`로 생략 가능). 또한 `04-db.sh`(`mysqld_exporter` `:9104`), `05-es.sh`(`elasticsearch_exporter` `:9114`), `06-kafka.sh`(`kafka_exporter` `:9308`, 기본 `KAFKA_DATA_DIR=/var/lib/kafka`), `07-mongo.sh`(`mongodb_exporter` `:9216`)는 기본값(`INSTALL_EXPORTER=true`)으로 각 서비스 Exporter를 함께 설치합니다. 전체 교체 이력과 실측 결과는 [docs/09-vm-cloud-migration.md](../../docs/09-vm-cloud-migration.md)를 참고하세요.
+> **공통 모니터링 Exporter 및 `root` SSH 안내**: `bootstrap-vm.ps1`에서 `node-exporter`·`prometheus`·`grafana`를 제외한 `-Role`을 지정하면 역할 스크립트 실행 뒤 `16-node-exporter.sh`(`:9100`)가 최소 환경변수로 자동 실행됩니다(`-SkipNodeExporter`로 생략 가능). 또한 `04-db.sh`(`mysqld_exporter` `:9104`), `05-es.sh`(`elasticsearch_exporter` `:9114`, 기동 시 `ES_PASSWORD` 필수), `06-kafka.sh`(`kafka_exporter` `:9308`, 기본 `KAFKA_DATA_DIR=/var/lib/kafka`), `07-mongo.sh`(`mongodb_exporter` `:9216`, 인증 모드 시 `MONGO_USER`/`MONGO_PASSWORD` 자동 반영)는 기본값(`INSTALL_EXPORTER=true`)으로 각 서비스 Exporter를 설치합니다. Cloud-Init VM에서 `root` 비밀번호가 필요한 경우 `-AllowRootSsh`와 함께 `-RootPassword`(또는 `$env:ROOT_PASSWORD`)를 명시적으로 전달하세요. 전체 교체 이력과 실측 결과는 [docs/09-vm-cloud-migration.md](../../docs/09-vm-cloud-migration.md)를 참고하세요.
 
 **MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
 ```powershell

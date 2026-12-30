@@ -94,13 +94,27 @@ if [ "$INSTALL_EXPORTER" = true ]; then
         install -m 755 "$tmp/${archive}/mongodb_exporter" /usr/local/bin/mongodb_exporter
     )
 
+    install -m 600 /dev/null /etc/default/mongodb-exporter
+    if [ -n "${MONGO_USER}" ] && [ -n "${MONGO_PASSWORD}" ]; then
+        python3 - <<'PY' > /etc/default/mongodb-exporter
+import os
+from urllib.parse import quote
+
+user = quote(os.environ["MONGO_USER"], safe="")
+password = quote(os.environ["MONGO_PASSWORD"], safe="")
+print(f"MONGODB_URI=mongodb://{user}:{password}@127.0.0.1:27017/admin")
+PY
+    else
+        echo "MONGODB_URI=mongodb://127.0.0.1:27017" > /etc/default/mongodb-exporter
+    fi
     cat > /etc/systemd/system/mongodb-exporter.service <<'EOF'
 [Unit]
 Description=Prometheus mongodb exporter
 After=network.target mongod.service
 
 [Service]
-ExecStart=/usr/local/bin/mongodb_exporter --mongodb.uri=mongodb://127.0.0.1:27017 --compatible-mode --web.listen-address=:9216
+EnvironmentFile=/etc/default/mongodb-exporter
+ExecStart=/usr/local/bin/mongodb_exporter --compatible-mode --web.listen-address=:9216
 Restart=on-failure
 RestartSec=5
 

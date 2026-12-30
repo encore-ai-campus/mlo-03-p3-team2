@@ -36,7 +36,12 @@ if [ "${FASTAPI_MODE}" = multi ]; then
     # current 링크는 Jenkins가 배포 시 생성합니다.
     write_unit() {
         local name="$1" root="$2" args="$3" options=""
-        if [ "$root" = /srv/fastapi-admin ]; then
+        local network="After=network.target" restart=on-failure
+        if [ "$name" = enshora-video-broadcast-sync ]; then
+            network="After=network-online.target
+Wants=network-online.target"
+            restart=always
+        elif [ "$root" = /srv/fastapi-admin ]; then
             options="User=enshora-admin
 Group=enshora-admin
 NoNewPrivileges=true
@@ -45,14 +50,14 @@ UMask=0077"
         cat > "/etc/systemd/system/${name}.service" <<EOF
 [Unit]
 Description=Enshora ${name}
-After=network.target
+${network}
 ConditionFileIsExecutable=${root}/current/.venv/bin/python
 
 [Service]
 ${options}
 WorkingDirectory=${root}/current
 ExecStart=${root}/current/.venv/bin/python ${args}
-Restart=on-failure
+Restart=${restart}
 RestartSec=5
 TimeoutStopSec=20
 

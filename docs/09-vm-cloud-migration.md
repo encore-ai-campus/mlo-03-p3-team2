@@ -31,7 +31,7 @@
 | 베이스 이미지 크기 | `551 MB` | `233 MB` |
 | VMware 디스크 컨트롤러 호환 | `lsilogic`·`sata0`·`nvme0` 정상 부팅 | `lsilogic`·`sata0`·`nvme0` 커널 패닉 (`ide0:0`만 부팅) |
 | `open-vm-tools` / `guestinfo` | 기본 내장 (시드 ISO 없이 **13초** 무인 부팅) | 미내장 (별도 시드 ISO·수동 설치 필요) |
-| 데몬 정리 후 실사용 RAM | **285 MB** (`AnonPages` 24.3 MB, `node-exporter`·CLI 29종 포함) | 307 MB (`AnonPages` 30~44 MB, 기본 상태) |
+| 데몬 정리 후 실사용 RAM | **285 MB** (`AnonPages` 24.3 MB, `node-exporter`·공통 패키지 34종 포함) | 307 MB (`AnonPages` 30~44 MB, 기본 상태) |
 | **결론** | **채택** (RAM 더 적고 VMware 네이티브 호환·무인 부팅 지원) | 탈락 (스토리지 드라이버 부재·운용 복잡도 높음) |
 
 ---
@@ -49,7 +49,7 @@
    - 상태 저장 서비스는 교체 직전 덤프/아카이브를 추출해 즉시 복원·검증했습니다:
      - **`db-01` (`.169`)**: 전체 `mariadb-dump` (`2.29 MB`) 복원 + `mysqld-exporter` (`:9104`) 검증
      - **`testdb-01` (`.171`)**: 19개 DB 전체 덤프 (`21.92 MB`) 복원
-     - **`es-01` (`.170`)**: `/var/lib/elasticsearch` + `elasticsearch.keystore` 이관, 5개 인덱스 문서 수 100% 일치 확인 (`enshora_products` 29,796건, `search_bench_enshora` 200,000건, `enshora.catalog.product.v2` 4,379건 등)
+     - **`es-01` (`.170`)**: 단일 노드 정지 상태에서 `/var/lib/elasticsearch` + `elasticsearch.keystore`를 이관해 5개 인덱스 문서 수 100% 일치 확인 (`enshora_products` 29,796건, `search_bench_enshora` 200,000건, `enshora.catalog.product.v2` 4,379건 등; 운영 정기 백업·복구에는 공식 [Elasticsearch Snapshot and Restore](https://www.elastic.co/docs/deploy-manage/tools/snapshot-and-restore) 사용 권장)
      - **`mongo-01` (`.172`)**: `mongodump`/`mongorestore` 복원 + `mongodb-exporter` (`:9216`) 검증
      - **`kafka-01` (`.180`)**: `/var/lib/kafka` (`13.28 MB`) + `/etc/kafka/config/*` 이관, `kafka`·`kafka-connect`·`kafbat-ui`·`kafka-exporter` 전체 기동 확인
      - **Hadoop 클러스터 (`.181`~`.185`)**: `master-01` NameNode `fsimage`/edits + ZooKeeper 데이터 복원, `worker-02`/`worker-03` DataNode 블록(`2.32 GB` / `2.29 GB`) 직접 이관 → `Live datanodes (3)`, `Missing blocks: 0`, `YARN 3/3 RUNNING` 확인
@@ -87,13 +87,13 @@
 
 1. **운영 메모리 7.94 GB (-37.5%) 절감**
    - 16대 전체 실사용 RAM이 `21.19 GB → 13.25 GB`로 감소해, 특히 16 GB 저스펙 호스트(`.161`·`.162`·`.163`)의 스왑·메모리 압박이 크게 완화되었습니다.
-2. **디스크 사용량 92.7 GB (-59.8%) 절감 및 HDFS 용량 5.4배 확대**
-   - 16대 합산 디스크 사용량이 `155.0 GB → 62.3 GB`로 줄어 물리 호스트 SSD 여유 공간을 대폭 확보했습니다.
+2. **게스트 디스크 사용량 92.7 GB (-59.8%) 절감 및 HDFS 용량 5.4배 확대**
+   - 16대 게스트 OS 합산 디스크 사용량이 `155.0 GB → 62.3 GB`로 크게 줄었습니다(보존 중인 기존 레거시 VM 16대를 최종 정리하면 물리 호스트 SSD 여유 공간으로 회수됨).
    - Hadoop HDFS Present Capacity가 **`15.50 GB → 84.19 GB` (+68.7 GB)**로 확대되어 Bronze/Gold 파이프라인 적재 여유가 크게 늘었습니다.
-3. **공통 운영 환경 및 CLI 29종 표준화**
-   - 모든 VM이 동일한 `00-common.sh` 기반(NIC 자동 감지 `ens192`, 불필요 데몬 비활성화, `jq`·`htop`·`iotop`·`ncdu`·`tcpdump`·`rsync`·`ripgrep`·`fd` 등 공통 CLI 29종)으로 통일되어 장애 진단 속도가 향상되었습니다.
+3. **공통 운영 환경 및 CLI 패키지 34종 표준화**
+   - 모든 VM이 동일한 `00-common.sh` 기반(NIC 자동 감지 `ens192`, 불필요 데몬 비활성화, `net-tools`·`dnsutils`·`jq`·`htop`·`lsof`·`sysstat`·`rsync`·`tmux` 등 34개 공통 패키지)으로 통일되어 장애 진단 속도가 향상되었습니다.
 4. **Cloud-Init `guestinfo` 무인 프로비저닝 체계 확립**
-   - 시드 ISO 없이 `bootstrap-vm.ps1 -CloudInit`만으로 계정·IP·호스트명·SSH(`-AllowRootSsh` 시 Jenkins `root` 비밀번호·키 자동 해제)까지 완전 자동화할 수 있습니다.
+   - 시드 ISO 없이 `bootstrap-vm.ps1 -CloudInit`만으로 계정·IP·호스트명·SSH 기본 설정까지 자동화할 수 있습니다(`-AllowRootSsh` 지정 시 `00-root-login.conf` 생성 및 기존 `/root/.ssh/authorized_keys` forced-command 정리; `root` 비밀번호는 `-RootPassword`/`$env:ROOT_PASSWORD` 명시 시에만 설정, Jenkins 공개키는 별도 등록 필요).
 5. **실배포 기준 부트스트랩 스크립트 동기화**
    - 교체 과정에서 확인된 운영 드리프트를 모두 `infra/vm-bootstrap/` 현행 스크립트에 반영하고, 기존 초기 스크립트는 `infra/vm-bootstrap/reference/`로 분리 보관했습니다.
 
@@ -105,12 +105,12 @@
 
 - **기존 스크립트 보관**: [infra/vm-bootstrap/reference/](../infra/vm-bootstrap/reference/README.md) — 초기 `basevm.ovf`·단일 서비스 기준 원본 스크립트 보존
 - **실배포 기준 스크립트 교체** ([infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)):
-  - `00-common.sh`: `-AllowRootSsh` / `ALLOW_ROOT_SSH=true` 시 Cloud-Init `root` 비밀번호 설정(`ROOT_PASSWORD`) 및 `/root/.ssh/authorized_keys` forced-command 자동 제거
+  - `00-common.sh`: `-AllowRootSsh` / `ALLOW_ROOT_SSH=true` 시 `00-root-login.conf` 생성, 기존 `/root/.ssh/authorized_keys` forced-command 제거 및 `ROOT_PASSWORD` 명시 시에만 `root` 비밀번호 설정
   - `02-nginx.sh`: MinIO 2노드 프록시(`/media/replays/`, `/media/live-loops/`, `/media/products/`, `/media/clips/`) 기본 적용 + `/var/cache/nginx/minio` 생성 (기존 SMB 마운트는 `NGINX_MEDIA_MODE=smb` 옵션 유지)
   - `03-fastapi.sh`: `FASTAPI_MODE=multi` 기본 적용 — `user` (`:8000`)·`admin` (`:8100`, `enshora-admin` 계정 + 워커 2종)·`video` (`:8200` + 동기화 워커 1종) 디렉터리·유닛 일괄 준비 (`current` 일반 디렉터리 미생성으로 심볼릭 링크 배포 충돌 방지)
-  - `04-db.sh` / `05-es.sh` / `06-kafka.sh` / `07-mongo.sh`: 운영과 동일한 Prometheus Exporter(`mysqld_exporter` `:9104`, `elasticsearch_exporter` `:9114`, `kafka_exporter` `:9308`, `mongodb_exporter` `:9216`) 자동 설치 지원 (`INSTALL_EXPORTER=true` 기본값, `06-kafka.sh` 기본 `KAFKA_DATA_DIR=/var/lib/kafka`)
-  - `11-mediamtx.sh`: MediaMTX + Live API(`enshora-live` 계정, Python 3.14, `enshora-live.service`·`enshora-live-product-sync.service`·`enshora-live-recorder.service`) 통합 설치 (`INSTALL_LIVE_API=true` 기본값)
-  - `bootstrap-vm.ps1`: `-AllowRootSsh` 시 `ROOT_PASSWORD` 자동 전달, 역할 설치 후 `16-node-exporter.sh` 자동 실행 (`-SkipNodeExporter`로 생략 가능)
+  - `04-db.sh` / `05-es.sh` / `06-kafka.sh` / `07-mongo.sh`: 운영과 동일한 Prometheus Exporter(`mysqld_exporter` `:9104`, `elasticsearch_exporter` `:9114`, `kafka_exporter` `:9308`, `mongodb_exporter` `:9216`) 설치 지원 (`INSTALL_EXPORTER=true` 기본값, 인증 정보는 `EnvironmentFile`로 분리; `05-es.sh` Exporter 기동 시 `ES_PASSWORD` 필수, `06-kafka.sh` 기본 `KAFKA_DATA_DIR=/var/lib/kafka`)
+  - `11-mediamtx.sh`: MediaMTX + `ffmpeg` + `/var/lib/mediamtx/recordings` + Live API(`enshora-live` 계정, Python 3.14, `enshora-live.service`·`enshora-live-product-sync.service`·`enshora-live-recorder.service`) 통합 설치 (`INSTALL_LIVE_API=true` 기본값; `MINIO_ACCESS_KEY`/`MINIO_SECRET_KEY` 전달 시 `/etc/enshora-live-recorder.env` 자동 생성)
+  - `bootstrap-vm.ps1`: `-AllowRootSsh`와 별도 `-RootPassword`(`$env:ROOT_PASSWORD`) 분리 전달, `node-exporter`·`prometheus`·`grafana`를 제외한 역할 실행 후 `16-node-exporter.sh` 자동 실행(`-SkipNodeExporter`로 생략 가능, 최소 환경변수만 전달)
 
 ---
 
@@ -134,6 +134,8 @@
 
 ## 8. 롤백 및 백업 보관 현황
 
-- **기존 레거시 VM 16대**: 각 물리 호스트의 `C:\Users\Playdata\Documents\Virtual Machines\`에 **전원 OFF 상태로 원본 그대로 보존**되어 있어, 문제 발생 시 신규 `<이름>-cloud` VM을 끄고 기존 VM을 켜는 것만으로 즉시 롤백 가능합니다.
+- **기존 레거시 VM 16대**: 각 물리 호스트의 `C:\Users\Playdata\Documents\Virtual Machines\`에 **전원 OFF 상태로 원본 그대로 보존**되어 있습니다.
+  - **무상태 서비스 (`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `mediamtx-01`)**: 신규 `<이름>-cloud` VM을 끄고 기존 VM을 기동해 즉시 롤백할 수 있습니다(동일 IP 충돌 방지를 위해 동시 기동 금지).
+  - **상태 저장 서비스 (`db-01`, `testdb-01`, `es-01`, `mongo-01`, `kafka-01`, `master-01`, `worker-01~03`)**: 교체 이후 신규 쓰기가 발생한 상태에서는 구 VM을 그대로 기동하면 **신규 데이터 유실 또는 정합성 불일치**가 발생합니다. 롤백이 필요하면 반드시 쓰기 중단(트래픽 차단) → 신규 VM에서 최종 덤프/스냅샷 추출 → 구 VM 기동 후 데이터 복원·정합성 검증 절차를 거쳐야 합니다.
 - **사전 빌드 OVA 16개 (`31.03 GB`)**: Google Drive `mlo-03-p3-team2/vm-cloud-migration/` 보관.
 - **이관 시점 데이터 백업**: `db-01`, `testdb-01`, `es-01`(데이터+keystore), `kafka-01`, `master-01`(NameNode+ZK), `mongo-01` 백업본 로컬 보관.

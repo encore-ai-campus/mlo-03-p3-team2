@@ -47,6 +47,8 @@ param(
 
     [switch]$AllowRootSsh,
 
+    [string]$RootPassword = $env:ROOT_PASSWORD,
+
     [switch]$SkipNodeExporter,
 
     [int]$Cpu = 0,
@@ -260,7 +262,10 @@ Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..."
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
 $allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
-$rootPasswordEnv = if ($AllowRootSsh) { "export ROOT_PASSWORD='$escapedGuestPw'" } else { "" }
+$rootPasswordEnv = if ($AllowRootSsh -and $RootPassword) {
+    $escapedRootPw = $RootPassword.Replace("'", "'""'""'")
+    "export ROOT_PASSWORD='$escapedRootPw'"
+} else { "" }
 $commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
@@ -332,7 +337,6 @@ if ($Role -ne "none") {
         $escaped = $val.Replace("'", "'""'""'")
         $envLines += "export $k='$escaped'"
     }
-    $envBlock = $envLines -join "`n"
 
     $snapshots = switch ($Role) {
         "db"       { "backend\user\sql\001_schema.sql" }
@@ -363,6 +367,11 @@ if ($Role -ne "none") {
         $rolePath = Join-Path $scriptDir $roleFile
         Write-Host "[3/4] 역할 스크립트($roleFile) 전송 및 실행..." -ForegroundColor Cyan
         Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, $rolePath, "/tmp/vm-bootstrap/$roleFile") | Out-Null
+        $envBlock = if ($roleFile -eq $roleMap["node-exporter"] -and $Role -ne "node-exporter") {
+            "export NEEDRESTART_MODE=l"
+        } else {
+            $envLines -join "`n"
+        }
         $roleCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/$roleFile
 chmod +x /tmp/vm-bootstrap/$roleFile

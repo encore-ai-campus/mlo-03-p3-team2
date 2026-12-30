@@ -89,16 +89,18 @@ if [ "$INSTALL_EXPORTER" = true ]; then
         install -m 755 "$tmp/${archive}/mysqld_exporter" /usr/local/bin/mysqld_exporter
     )
 
-    EXPORTER_DB_PASSWORD="${EXPORTER_DB_PASSWORD:-$(openssl rand -hex 16)}"
-    sql_password="${EXPORTER_DB_PASSWORD//\'/\'\'}"
-    mariadb <<EOF
+    if [ ! -f /etc/.mysqld_exporter.cnf ] || [ -n "${EXPORTER_DB_PASSWORD:-}" ]; then
+        EXPORTER_DB_PASSWORD="${EXPORTER_DB_PASSWORD:-$(openssl rand -hex 16)}"
+        sql_password="${EXPORTER_DB_PASSWORD//\'/\'\'}"
+        mariadb <<EOF
 SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';
 CREATE USER IF NOT EXISTS 'exporter'@'localhost' IDENTIFIED BY '${sql_password}';
 ALTER USER 'exporter'@'localhost' IDENTIFIED BY '${sql_password}';
 GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'localhost';
 EOF
-    install -m 600 /dev/null /etc/.mysqld_exporter.cnf
-    printf '[client]\nuser=exporter\npassword="%s"\n' "${EXPORTER_DB_PASSWORD}" > /etc/.mysqld_exporter.cnf
+        install -m 600 /dev/null /etc/.mysqld_exporter.cnf
+        printf '[client]\nuser=exporter\npassword="%s"\n' "${EXPORTER_DB_PASSWORD}" > /etc/.mysqld_exporter.cnf
+    fi
 
     cat > /etc/systemd/system/mysqld-exporter.service <<'EOF'
 [Unit]

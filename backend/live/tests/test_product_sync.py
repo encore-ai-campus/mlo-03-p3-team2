@@ -22,11 +22,15 @@ def test_live_connector_routes() -> None:
         "broadcast_likes": "like",
         "chat_messages": "chat",
         "studio_sessions": "studio-session",
+        "broadcast_watches": "watch",
     }
     assert config["database.include.list"] == "enshora_live"
     assert set(config["table.include.list"].split(",")) == {
         f"enshora_live[.]{table}" for table in routes
     }
+    # 브라우저 ID는 Kafka로 보내지 않는다.
+    column = "enshora_live[.]broadcast_watches[.]browser_id"
+    assert config["column.exclude.list"] == column
     for table, topic in routes.items():
         prefix = f"transforms.{table}."
         source = f"{config['topic.prefix']}.enshora_live.{table}"
@@ -42,7 +46,7 @@ def test_separate_database(client: TestClient) -> None:
                 text("SELECT name FROM sqlite_master WHERE type='table'")
             ).scalars()
         )
-        assert len(tables) == 9
+        assert len(tables) == 10
         assert not tables.intersection(
             {"users", "products", "channels", "categories", "channel_catalog"}
         )

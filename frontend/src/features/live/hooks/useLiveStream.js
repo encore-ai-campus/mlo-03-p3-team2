@@ -1,7 +1,7 @@
 import { onMounted, onUnmounted, reactive } from 'vue'
-import { isBroadcastEnded } from '../api/liveBroadcasts'
-import { playerSound } from '../data/playerSound'
-import { exchangeSdp } from '../webrtc/sdp'
+import { isBroadcastEnded, recordWatch } from '../api/liveBroadcasts.js'
+import { playerSound } from '../data/playerSound.js'
+import { exchangeSdp } from '../webrtc/sdp.js'
 
 const RETRY_MS = 2500
 
@@ -12,6 +12,7 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
   })
   let peer
   let timer
+  let isWatchRecorded = isPreview
 
   function play(stream) {
     video.value.srcObject = stream
@@ -63,7 +64,13 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
 
   return {
     viewer,
-    handlePlaying: () => Object.assign(viewer, { status: 'LIVE', isLive: true }),
+    handlePlaying: () => {
+      Object.assign(viewer, { status: 'LIVE', isLive: true })
+      // 다시 연결되어 재생될 때는 기록하지 않는다.
+      if (isWatchRecorded) return
+      isWatchRecorded = true
+      recordWatch(routeKey)
+    },
     toggleAudio: () => {
       viewer.isMuted = !viewer.isMuted
       playerSound.isMuted = viewer.isMuted

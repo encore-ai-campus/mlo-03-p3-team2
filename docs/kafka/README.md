@@ -37,7 +37,7 @@
 
 ---
 
-## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (13개 토픽 / 24파티션)
+## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (14개 토픽 / 26파티션)
 
 표는 저장소가 관리하는 계약이다. User v1·v2와 Live·Video CDC가 구성되어 있으며, 운영 Live 커넥터가 `RUNNING` 상태에서 `studio_sessions`를 `enshora.live.studio-session.v1`으로 발행하고 종료 세션으로 운영 Gold를 집계하는 것을 확인했다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)).
 
@@ -50,6 +50,7 @@
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U`, `S` |
 | `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `C`, `A` |
 | `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A`, `S` |
+| `enshora.live.watch.v1` | `live` | `watch_id` | 2 | `delete` (7일) | — (Admin 예정) |
 | `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | — |
 | `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | — |
 | `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | — |
@@ -60,7 +61,7 @@
 ### 파티션 수를 3 / 2 / 1로 나눈 이유
 - 현재 `kafka-01`은 **단일 브로커(4 vCPU / 4 GB RAM, JVM Heap 1 GB)**입니다. 파티션은 나중에 줄일 수 없고, 키 순서 보장 토픽은 늘리면 키 배치가 바뀌므로 **"과하지 않으면서 컨슈머를 2~3대까지 확장할 수 있는 최소선"**으로 잡았습니다.
   - **3 파티션 (`chat`, `like`)**: 인기 방송 1개에 트래픽이 몰려도 분산 키로 3개 파티션에 나눠 담아 병렬 처리.
-  - **2 파티션 (`product`, `broadcast`, `video.asset`, `viewer`, `order`)**: 대량 크롤링·타임세일·서버 2대 확장 시 병렬 처리 여유 확보.
+  - **2 파티션 (`product`, `broadcast`, `video.asset`, `viewer`, `watch`, `order`)**: 대량 크롤링·타임세일·서버 2대 확장 시 병렬 처리 여유 확보.
   - **1 파티션 (`broadcast-product`, `order-item`)**: 빈도가 낮고 순서·단순성이 우선.
 
 ### 컨슈머 그룹 규칙 (목적지별로 반드시 분리)

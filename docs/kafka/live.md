@@ -11,7 +11,7 @@
 - **내가 발행(원본 DB → Debezium CDC / 런타임 지표)**:
   - 방송 상태(`broadcasts`)와 스튜디오 세션(`studio_sessions`)
   - 방송-상품 연결(`broadcast_products`)
-  - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 동시 시청자 수(런타임 측정값)
+  - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 시청 기록(`broadcast_watches`), 동시 시청자 수(런타임 측정값)
 - **내가 구독(읽기 전용 조회본)**:
   - 상품 정보 로컬 조회본(`product_catalog`) — 방송에 상품을 붙일 때 `user` DB를 직접 조인하지 않기 위해 사용
 
@@ -26,6 +26,7 @@
 | `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user`, Spark |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
 | `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간, Spark |
+| `enshora.live.watch.v1` | `broadcast_watches` (CDC) | `watch_id` (`id`) | 2 | `delete` (7일) | Admin 누적 시청 수 *(소비자 구현 예정)* |
 | `enshora.live.viewer.v1` | **라이브 서버 직접 발행 *(계획)*** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | *(미구현 — 추후 Spark/Admin 확장)* |
 
 > **Debezium `message.key.columns` 설정 포인트**
@@ -44,6 +45,10 @@
 - **채팅 (`enshora.live.chat.v1`)**: 키를 **`message_id`**로 두어 3개 파티션에 고르게 분산합니다.
   - 시청자 화면의 실시간 채팅 순서는 `live` WebSocket 서버가 보장합니다. Kafka는 분석·대시보드 집계용입니다.
 - **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 등록·취소 순서는 지킵니다.
+- **시청 기록 (`enshora.live.watch.v1`)**: 키를 시청 기록의 `id`로 두어 인기 방송의 기록도 2개 파티션에 분산합니다.
+  - 메시지 1건은 **시청 1건**입니다. `viewer.v1`은 지금 보고 있는 사람 수이므로 서로 다릅니다.
+  - 5분 안 재접속과 상시 반복 라이브는 저장할 때 제외합니다. 브라우저 ID(`browser_id`)는 `column.exclude.list`로 빼고 보냅니다.
+  - `watched_at`은 UTC 기준 마이크로초입니다. 소비자는 `id`로 중복을 거르고 `op="c"` 건수를 셉니다.
 - **시청자 수 (`enshora.live.viewer.v1`, 계획)**:
   - 현재 Live 발행기와 구독자는 미구현 상태이며, 추후 도입 시 접속/하트비트마다 메시지를 보내지 않고 **1초 주기로 현재 접속자 수 스냅샷**을 발행하는 계약을 따릅니다.
   - 예시: `{"broadcast_id": 42, "shard_id": 0, "active_connections": 315, "measured_at": "2026-12-28T10:00:01Z"}`

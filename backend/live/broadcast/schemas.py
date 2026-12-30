@@ -1,4 +1,5 @@
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
@@ -69,6 +70,23 @@ class BroadcastList(BaseModel):
 class BroadcastDetail(Broadcast):
     products: list[Product]
     like_count: int
+
+
+class HistoryItem(BaseModel):
+    id: int
+    route_key: str
+    title: str
+    started_at: UtcDatetime
+    ended_at: UtcDatetime | None
+
+
+class History(BaseModel):
+    total: int
+    items: list[HistoryItem]
+
+
+class Watch(BaseModel):
+    browser_id: UUID
 
 
 class Likes(BaseModel):

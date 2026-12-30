@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 import pytest
@@ -371,3 +371,122 @@ def test_times_are_utc(client: TestClient, token: str) -> None:
         parsed = datetime.fromisoformat(value)
         assert parsed.tzinfo is not None
         assert abs((datetime.now(UTC) - parsed).total_seconds()) < 60, value
+
+
+def add_broadcast(client: TestClient, key: str, **values: str) -> None:
+    row = {"started_at": None, "ended_at": None, "video_url": None} | values
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO broadcasts (route_key, category_id, broadcast_type, title
+                                      , started_at, ended_at, video_url)
+                VALUES (:key, 2, 'live', :title, :started_at, :ended_at, :video_url)
+            """),
+            {"key": key, "title": f"조회 {key}"} | row,
+        )
+
+
+def test_history(client: TestClient) -> None:
+    # KST로 1월 1일의 처음과 마지막, 1월 2일의 처음에 시작한 방송이다.
+    add_broadcast(client, "first", started_at="2020-12-31 15:00:00")
+    add_broadcast(
+        client,
+        "last",
+        started_at="2021-01-01 14:59:59",
+        ended_at="2021-01-01 16:00:00",
+    )
+    add_broadcast(client, "next", started_at="2021-01-01 15:00:00")
+    add_broadcast(client, "waiting")
+    add_broadcast(
+        client,
+        "loop",
+        started_at="2021-01-01 01:00:00",
+        video_url="/media/live-loops/a.mp4",
+    )
+
+    def find(**params: str | int) -> tuple[int, list[str]]:
+        response = client.get(BASE + "/history", params={"title": "조회", **params})
+        assert response.status_code == 200
+        data = response.json()
+        return data["total"], [item["route_key"] for item in data["items"]]
+
+    new_year = {"start_date": "2021-01-01", "end_date": "2021-01-01"}
+    assert find() == (3, ["next", "last", "first"])
+    assert find(**new_year) == (2, ["last", "first"])
+    assert find(start_date="2021-01-02") == (1, ["next"])
+    assert find(end_date="2020-12-31") == (0, [])
+    assert find(limit=1, offset=1) == (3, ["last"])
+    assert find(title="조회 first") == (1, ["first"])
+    data = client.get(BASE + "/history", params=new_year).json()
+    assert data["items"][0] == {
+        "id": data["items"][0]["id"],
+        "route_key": "last",
+        "title": "조회 last",
+        "started_at": "2021-01-01T14:59:59Z",
+        "ended_at": "2021-01-01T16:00:00Z",
+    }
+    for params in (
+        {"start_date": "2021-01-02", "end_date": "2021-01-01"},
+        {"start_date": "0001-01-01"},
+        {"end_date": "9999-12-31"},
+        {"title": "가" * 201},
+    ):
+        assert client.get(BASE + "/history", params=params).status_code == 422
+
+
+def test_history_title_is_literal(client: TestClient) -> None:
+    titles = ["50% 할인!", "500원 특가", "상품_A", "상품BA", "가" * 200]
+    for number, title in enumerate(titles):
+        add_broadcast(
+            client, f"title-{number}", title=title, started_at="2021-01-01 00:00:00"
+        )
+    for keyword, title in (
+        ("50%", "50% 할인!"),
+        ("할인!", "50% 할인!"),
+        ("품_A", "상품_A"),
+        ("가" * 200, "가" * 200),
+    ):
+        data = client.get(BASE + "/history", params={"title": keyword}).json()
+        assert [item["title"] for item in data["items"]] == [title]
+
+
+def test_watch(client: TestClient) -> None:
+    started = "2021-01-01 00:00:00"
+    add_broadcast(client, "air", started_at=started)
+    add_broadcast(client, "waiting")
+    add_broadcast(client, "ended", started_at=started, ended_at="2021-01-01 01:00:00")
+    add_broadcast(
+        client, "loop", started_at=started, video_url="/media/live-loops/a.mp4"
+    )
+    browser_id = str(uuid4())
+
+    def watch(key: str, browser: str = browser_id) -> int:
+        url = f"{BASE}/{key}/watches"
+        assert client.post(url, json={"browser_id": browser}).status_code == 204
+        with client.app.state.database.connect() as conn:
+            return conn.execute(text("SELECT COUNT(*) FROM broadcast_watches")).scalar()
+
+    def move_back(minutes: int) -> None:
+        with client.app.state.database.connect() as conn:
+            conn.execute(
+                text("""
+                    UPDATE broadcast_watches
+                    SET    watched_at = datetime(watched_at, :minutes)
+                """),
+                {"minutes": f"-{minutes} minutes"},
+            )
+
+    assert [watch(key) for key in ("waiting", "ended", "loop")] == [0, 0, 0]
+    assert watch("air") == 1
+    move_back(4)
+    assert watch("air") == 1
+    assert watch("air", str(uuid4())) == 2
+    # 제외된 접속은 5분을 다시 시작하지 않는다.
+    move_back(2)
+    assert watch("air") == 3
+    url = BASE + "/{}/watches"
+    body = {"browser_id": browser_id}
+    assert client.post(url.format("missing"), json=body).status_code == 404
+    assert client.post(url.format("air"), json={"browser_id": "a"}).status_code == 422
+    client.app.state.settings.db_read_only = True
+    assert client.post(url.format("air"), json=body).status_code == 503

@@ -63,8 +63,12 @@ class Broadcast(BaseModel):
     representative_product: Product | None
 
 
+class BroadcastListItem(Broadcast):
+    viewer_count: int
+
+
 class BroadcastList(BaseModel):
-    items: list[Broadcast]
+    items: list[BroadcastListItem]
 
 
 class BroadcastDetail(Broadcast):

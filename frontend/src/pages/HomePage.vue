@@ -27,7 +27,7 @@ const byCategory = (items) => items.filter((item) => (
   isAll.value || item.category === category.value
 ))
 const lives = computed(() => byCategory(broadcasts.live).sort((a, b) => (
-  Number(b.isStudio) - Number(a.isStudio) || b.viewers - a.viewers
+  Number(b.isStudio) - Number(a.isStudio) || b.views - a.views
 )))
 const replays = computed(() => byCategory(broadcasts.replay))
 

@@ -1,7 +1,7 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 
 from live.auth.dependencies import CurrentUser, OptionalUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
@@ -29,6 +29,7 @@ legacy_router = APIRouter(prefix="/broadcasts", include_in_schema=False)
 
 @router.get("", response_model=BroadcastList)
 def broadcasts(
+    request: Request,
     conn: Conn,
     broadcast_type: Annotated[BroadcastType, Query(alias="type")] = "live",
     category: str | None = None,
@@ -39,6 +40,9 @@ def broadcasts(
     items = repository.broadcasts(
         conn, broadcast_type, category, featured, limit, offset
     )
+    for item in items:
+        room = request.app.state.rooms.get(item["id"])
+        item["viewer_count"] = len(room.viewers) if room else 0
     return {"items": items}
 
 

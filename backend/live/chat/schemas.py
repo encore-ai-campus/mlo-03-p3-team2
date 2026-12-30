@@ -17,3 +17,4 @@ class Message(MessageInput):
 
 class Join(BaseModel):
     access_token: str | None = None
+    is_viewer: bool = True

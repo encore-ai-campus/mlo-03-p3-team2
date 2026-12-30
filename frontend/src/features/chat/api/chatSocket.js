@@ -7,9 +7,10 @@ const CLOSE_INVALID_TOKEN = 4401
 const CLOSE_NOT_ALLOWED = 1008
 
 // 관리자 토큰은 회원 채팅에 쓸 수 없으므로 관리자 화면은 isReadOnly로 토큰 없이 접속한다.
+// 이 접속은 시청자 수에서 뺀다.
 export function connectChat(
   broadcastKey,
-  { onStatus, onMessage, onNotice = () => {}, onReady = () => {} },
+  { onStatus, onMessage, onNotice = () => {}, onReady = () => {}, onViewers = () => {} },
   { isReadOnly = false } = {},
 ) {
   const url = webSocketUrl(`/live/broadcasts/${encodeURIComponent(broadcastKey)}/chat`)
@@ -22,7 +23,9 @@ export function connectChat(
     onStatus('채팅 연결 중…', false)
     const connection = new WebSocket(url)
     socket = connection
-    connection.onopen = () => connection.send(JSON.stringify({ access_token: accessToken }))
+    connection.onopen = () => connection.send(JSON.stringify({
+      access_token: accessToken, is_viewer: !isReadOnly,
+    }))
     connection.onmessage = ({ data }) => {
       if (socket !== connection) return
       const event = JSON.parse(data)
@@ -36,6 +39,8 @@ export function connectChat(
         onMessage(event)
       } else if (event.type === 'notice') {
         onNotice(event.body)
+      } else if (event.type === 'viewers') {
+        onViewers(event.count)
       }
     }
     connection.onclose = ({ code }) => {

@@ -18,6 +18,7 @@ import { useShop } from '../hooks/useShop'
 import { useStageSwipe } from '../hooks/useStageSwipe'
 import BroadcastMedia from './BroadcastMedia.vue'
 import BroadcastPanel from './BroadcastPanel.vue'
+import LiveBadge from './LiveBadge.vue'
 import LiveStream from './LiveStream.vue'
 import LoopStream from './LoopStream.vue'
 import ProductThumb from './ProductThumb.vue'
@@ -252,7 +253,8 @@ useEventListener(() => document, 'keydown', (event) => {
 
         <div class="stage__top">
           <div class="stage__status">
-            <span :class="badge.style">{{ badge.label }}</span>
+            <LiveBadge v-if="viewer.isLive" :viewers="chat.viewers" />
+            <span v-else :class="badge.style">{{ badge.label }}</span>
             <span v-if="type === 'replay'" class="stage__meta">
               조회 {{ formatCompact(item.views) }} · {{ item.aired }} 방송 ·
               {{ formatDuration(replay.position) }} / {{ formatDuration(replay.duration) }}

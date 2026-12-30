@@ -1,6 +1,6 @@
 # 관리자 데이터 처리 현황·저장 용량 경고 — REVIEW
 
-- 관련 PLAN: [PLAN.md](PLAN.md) | 상태: 구현·로컬 확인 완료, 배포 전
+- 관련 PLAN: [PLAN.md](PLAN.md) | 상태: PR #269 머지·운영 배포 완료, 환경설정 반영 재배포 중
 
 ## 1. 검증 결과 (2026-12-30)
 - 백엔드: `ruff format --check`·`ruff check` 통과, `user` 30개·`admin` 38개·`video` 46개·`live` 43개 테스트 통과
@@ -21,6 +21,8 @@
 - MinIO에 `enshora-admin-metrics` 키를 만들었다. 지표 조회만 되고 버킷 목록·사용자 관리는 거부된다. 토큰은 2027-12-30에 만료된다.
 
 ## 3. 남은 과제 · 공유 사항
-- 배포 전: Jenkins의 Admin 환경설정에 `ADMIN_KAFKA_CONNECT_URL`, `ADMIN_PROMETHEUS_URL`, `ADMIN_MINIO_URLS`, `ADMIN_MINIO_METRICS_TOKEN`을 추가한다. 없으면 해당 항목만 `조회 실패`로 나온다.
-- 배포 후: Admin 서버 두 대에서 새 주소로 접속되는지 확인하고 `SPEC.md`의 API 설명을 갱신한다.
+- 첫 배포(2026-12-30 15:36 KST)에는 새 환경변수가 없어 변경 수집과 저장 용량이 조회 실패로 표시됐다.
+- Jenkins 자격 증명에 `ADMIN_KAFKA_CONNECT_URL`, `ADMIN_PROMETHEUS_URL`, `ADMIN_MINIO_URLS`, `ADMIN_MINIO_METRICS_TOKEN`을 추가했다. Jenkins는 같은 커밋의 배포를 건너뛰므로 이 문서 PR을 머지해 재배포한다.
+- Admin 서버 두 대에서 Kafka Connect·Prometheus·MinIO 두 대의 포트 접속을 확인했다(HTTP 200).
+- 재배포 후 관리자 로그인 화면 확인이 남았다.
 - 조경호: MinIO 두 대가 80%를 넘었다(`.161` 86.2%, `.162` 83.8%). 공간 확보가 필요하다.

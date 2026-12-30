@@ -96,6 +96,7 @@
 
 - 관리자 사이트는 `/pipeline`과 `/analytics`를 제공한다. 아래 API는 모두 기존 관리자 Bearer 인증을 사용한다.
 - `GET /api/admin/pipeline/status`는 HDFS·YARN·Spark History별 응답 상태와 확인 시각을 반환한다. 서버 환경변수로 읽기 주소를 설정하며 Spark는 최근 최대 20개 애플리케이션의 실행 이력을 제공한다.
+- `GET /api/admin/pipeline/overview`(관리자 인증)는 변경 수집 → 원본 저장 → 정리 → 계산 → 화면 반영 5단계 상태, 최근 집계 5회, 녹화 서버·MinIO 노드별 디스크 사용률(70% 이상 주의, 80% 이상 위험)을 반환한다. 조회에 실패한 항목만 `unavailable`로 표시한다. [작업 계획](docs/changes/037-admin-pipeline-overview/PLAN.md)
 - `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재 및 API 조회가 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 수치 대조가 남아 있다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)

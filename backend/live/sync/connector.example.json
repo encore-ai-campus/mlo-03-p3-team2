@@ -10,7 +10,8 @@
     "database.server.id": "<UNIQUE_SERVER_ID>",
     "topic.prefix": "enshora-live",
     "database.include.list": "enshora_live",
-    "table.include.list": "enshora_live[.]broadcasts,enshora_live[.]broadcast_products,enshora_live[.]broadcast_likes,enshora_live[.]chat_messages,enshora_live[.]studio_sessions",
+    "table.include.list": "enshora_live[.]broadcasts,enshora_live[.]broadcast_products,enshora_live[.]broadcast_likes,enshora_live[.]chat_messages,enshora_live[.]studio_sessions,enshora_live[.]broadcast_watches",
+    "column.exclude.list": "enshora_live[.]broadcast_watches[.]browser_id",
     "message.key.columns": "enshora_live[.]broadcast_products:broadcast_id;enshora_live[.]broadcast_likes:broadcast_id,user_id",
     "snapshot.mode": "initial",
     "include.schema.changes": "false",
@@ -20,7 +21,7 @@
     "key.converter.schemas.enable": "false",
     "value.converter": "org.apache.kafka.connect.json.JsonConverter",
     "value.converter.schemas.enable": "false",
-    "transforms": "broadcasts,broadcast_products,broadcast_likes,chat_messages,studio_sessions",
+    "transforms": "broadcasts,broadcast_products,broadcast_likes,chat_messages,studio_sessions,broadcast_watches",
     "transforms.broadcasts.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.broadcasts.topic.regex": "^enshora-live[.]enshora_live[.]broadcasts$",
     "transforms.broadcasts.topic.replacement": "enshora.live.broadcast.v1",
@@ -40,6 +41,10 @@
     "transforms.studio_sessions.type": "io.debezium.transforms.ByLogicalTableRouter",
     "transforms.studio_sessions.topic.regex": "^enshora-live[.]enshora_live[.]studio_sessions$",
     "transforms.studio_sessions.topic.replacement": "enshora.live.studio-session.v1",
-    "transforms.studio_sessions.key.enforce.uniqueness": "false"
+    "transforms.studio_sessions.key.enforce.uniqueness": "false",
+    "transforms.broadcast_watches.type": "io.debezium.transforms.ByLogicalTableRouter",
+    "transforms.broadcast_watches.topic.regex": "^enshora-live[.]enshora_live[.]broadcast_watches$",
+    "transforms.broadcast_watches.topic.replacement": "enshora.live.watch.v1",
+    "transforms.broadcast_watches.key.enforce.uniqueness": "false"
   }
 }

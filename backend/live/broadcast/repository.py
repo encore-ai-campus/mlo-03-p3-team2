@@ -1,3 +1,4 @@
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from uuid import uuid4
 
 from sqlalchemy import Connection, bindparam, text
@@ -6,6 +7,11 @@ from live.db import page
 from live.errors import AppError
 
 from .schemas import BroadcastCreate
+
+KST = timezone(timedelta(hours=9))
+REWATCH_AFTER = timedelta(minutes=5)
+# 상시 반복 라이브는 시청 기록과 방송 조회에서 제외한다.
+LOOPS = "/media/live-loops/%"
 
 SELECT_BROADCAST = """
     SELECT   b.*
@@ -184,6 +190,109 @@ def toggle_like(conn: Connection, route_key: str, user_id: int) -> dict:
         params,
     ).rowcount
     return {"is_liked": not deleted, "like_count": like_count(conn, item_id)}
+
+
+def watch(conn: Connection, route_key: str, browser_id: str) -> None:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    params = {
+        "id": broadcast_id(conn, route_key),
+        "browser_id": browser_id,
+        "now": now,
+        "since": now - REWATCH_AFTER,
+        "loops": LOOPS,
+    }
+    # 확인과 저장을 한 문장으로 합치면 동시 시청자끼리 잠금을 기다리므로 나눈다.
+    can_record = conn.execute(
+        text("""
+            SELECT   1
+            FROM     broadcasts b
+            WHERE    b.id              = :id
+            AND      b.broadcast_type  = 'live'
+            AND      b.started_at     IS NOT NULL
+            AND      b.ended_at       IS NULL
+            AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
+            AND      NOT EXISTS (
+                         SELECT   1
+                         FROM     broadcast_watches w
+                         WHERE    w.broadcast_id = b.id
+                         AND      w.browser_id   = :browser_id
+                         AND      w.watched_at   > :since
+                     )
+        """),
+        params,
+    ).scalar()
+    if not can_record:
+        return
+    conn.execute(
+        text("""
+            INSERT INTO broadcast_watches (broadcast_id
+                                         , browser_id
+                                         , watched_at
+                                          )
+            VALUES      (:id
+                       , :browser_id
+                       , :now
+                        )
+        """),
+        params,
+    )
+
+
+def escape_like(value: str) -> str:
+    # 제목에 든 %와 _를 글자 그대로 찾는다.
+    return value.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+
+
+def kst_midnight(day: date) -> datetime:
+    # DB와 같은 시간대 없는 UTC 시각으로 바꾼다.
+    return datetime.combine(day, time(), KST).astimezone(UTC).replace(tzinfo=None)
+
+
+def history(
+    conn: Connection,
+    title: str | None,
+    start_date: date | None,
+    end_date: date | None,
+    limit: int,
+    offset: int,
+) -> dict:
+    where = """
+        FROM     broadcasts
+        WHERE    broadcast_type  = 'live'
+        AND      started_at     IS NOT NULL
+        AND      (video_url IS NULL OR video_url NOT LIKE :loops)
+        AND      (:pattern IS NULL OR title LIKE :pattern ESCAPE '!')
+        AND      (:since IS NULL OR started_at >= :since)
+        AND      (:until IS NULL OR started_at < :until)
+    """
+    params = {
+        "loops": LOOPS,
+        "pattern": f"%{escape_like(title.strip())}%" if title else None,
+        "since": kst_midnight(start_date) if start_date else None,
+        "until": kst_midnight(end_date + timedelta(days=1)) if end_date else None,
+        "size": limit,
+        "offset": offset,
+    }
+    sql = (
+        """
+        SELECT   id
+               , route_key
+               , title
+               , started_at
+               , ended_at
+        """
+        + where
+        + """
+        ORDER BY started_at DESC
+               , id DESC
+        LIMIT    :size
+        OFFSET   :offset
+        """
+    )
+    return {
+        "total": conn.execute(text("SELECT COUNT(*)" + where), params).scalar(),
+        "items": [dict(row) for row in conn.execute(text(sql), params).mappings()],
+    }
 
 
 def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:

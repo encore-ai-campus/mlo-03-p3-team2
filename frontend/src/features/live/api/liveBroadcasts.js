@@ -32,3 +32,22 @@ export function fetchBroadcastLikes(routeKey, token, signal) {
     signal,
   })
 }
+
+// 5분 안 재접속을 서버가 거를 수 있게 브라우저마다 같은 ID를 보낸다.
+function browserId() {
+  const key = 'enshora.browserId'
+  const id = localStorage.getItem(key) || crypto.randomUUID()
+  localStorage.setItem(key, id)
+  return id
+}
+
+// 기록에 실패해도 시청은 계속되어야 하므로 오류를 알리지 않는다.
+export async function recordWatch(routeKey) {
+  try {
+    await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/watches`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ browser_id: browserId() }),
+    })
+  } catch { /* 시청 기록만 빠진다. */ }
+}

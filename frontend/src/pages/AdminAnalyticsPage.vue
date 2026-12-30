@@ -61,7 +61,7 @@ defineProps({ mode: { type: String, required: true } })
 .analytics .ops-form label { max-width: 100%; min-width: 0; }
 .analytics-select { flex: 1 1 180px; grid-template-columns: minmax(0, 1fr); }
 .analytics-grid, .analytics-charts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; margin: 16px 0 24px; }
-.analytics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.analytics-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .analytics-grid strong { font-size: clamp(17px, 2vw, 23px); letter-spacing: -.04em; }
 .analytics-grid small { color: #636875; }
 .analytics-grid .pending { background: #fafafc; color: #636875; }

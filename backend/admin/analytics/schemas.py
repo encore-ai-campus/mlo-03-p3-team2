@@ -79,6 +79,11 @@ class AnalyticsResult(BaseModel):
     broadcast_key: str
     sold_quantity: int | None
     sales_amount: int | None
+    gross_sales_amount: int | None
+    paid_order_count: int | None
+    refund_amount: int | None
+    refunded_order_count: int | None
+    cancelled_order_count: int | None
     chat_count: int | None
     gold_updated_at: datetime | None
     positive_count: int | None

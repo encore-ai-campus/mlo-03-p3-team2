@@ -115,6 +115,8 @@ def results(
     rows = conn.execute(
         text(
             "SELECT id, metric_date, broadcast_key, sold_quantity, sales_amount,"
+            " gross_sales_amount, paid_order_count, refund_amount,"
+            " refunded_order_count, cancelled_order_count,"
             " chat_count, gold_updated_at, positive_count, neutral_count, negative_count,"
             " analyzed_chat_count, total_chat_count, model_name, model_version, model_run_at"
             " FROM admin_analytics_results"

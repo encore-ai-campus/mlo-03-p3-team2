@@ -75,6 +75,9 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 
 ## 결과 해석과 현재 한계
 
+- Gold는 방송별 KST 결제일의 총결제액·결제 주문 수, 환불일의 환불액·환불 주문 수, 결제 전 취소일의 취소 주문 수를 집계합니다.
+- 새 Gold 배치를 실행하기 전에 `backend/admin/sql/006_admin_analytics_sales.sql`을 먼저 적용해야 합니다.
+
 - 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정 후 별도로 논의합니다.
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.

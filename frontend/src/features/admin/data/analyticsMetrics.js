@@ -49,6 +49,8 @@ export function dailySales(rows, period) {
 }
 
 export function summarize(rows) {
+  const gross = sum(rows, 'gross_sales_amount')
+  const orders = sum(rows, 'paid_order_count')
   let updated = null
   for (const row of rows) {
     const time = timestamp(row.gold_updated_at)
@@ -56,6 +58,12 @@ export function summarize(rows) {
   }
   return {
     amount: sum(rows, 'sales_amount'),
+    gross,
+    orders,
+    refund: sum(rows, 'refund_amount'),
+    refunds: sum(rows, 'refunded_order_count'),
+    cancelled: sum(rows, 'cancelled_order_count'),
+    average: gross != null && orders > 0 ? Math.round(gross / orders) : null,
     quantity: sum(rows, 'sold_quantity'),
     chats: sum(rows, 'chat_count'),
     updated,

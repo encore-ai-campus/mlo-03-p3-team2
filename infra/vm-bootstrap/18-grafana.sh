@@ -81,7 +81,8 @@ DASH_COUNT=0
 for JSON_FILE in /tmp/vm-bootstrap/01-service-slo-red.json \
                  /tmp/vm-bootstrap/02-data-mlops-pipeline.json \
                  /tmp/vm-bootstrap/03-datastore.json \
-                 /tmp/vm-bootstrap/04-host-deep-dive-use.json; do
+                 /tmp/vm-bootstrap/04-host-deep-dive-use.json \
+                 /tmp/vm-bootstrap/05-cluster-overview-all-hosts.json; do
     if [[ -f "${JSON_FILE}" ]]; then
         install -d -o grafana -g grafana -m 0755 /var/lib/grafana/dashboards/team02
         install -o grafana -g grafana -m 0644 "${JSON_FILE}" "/var/lib/grafana/dashboards/team02/$(basename "${JSON_FILE}")"

@@ -348,7 +348,8 @@ if ($Role -ne "none") {
             "infra\monitoring\grafana\dashboards\01-service-slo-red.json",
             "infra\monitoring\grafana\dashboards\02-data-mlops-pipeline.json",
             "infra\monitoring\grafana\dashboards\03-datastore.json",
-            "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json"
+            "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json",
+            "infra\monitoring\grafana\dashboards\05-cluster-overview-all-hosts.json"
         }
     }
     foreach ($snapshot in $snapshots) {

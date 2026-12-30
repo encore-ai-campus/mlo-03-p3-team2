@@ -222,6 +222,25 @@ def test_notice(client: TestClient) -> None:
     assert client.get(CHAT).json() == []
 
 
+def test_viewer_count(client: TestClient) -> None:
+    def listed() -> int:
+        items = client.get(BASE).json()["items"]
+        return next(x["viewer_count"] for x in items if x["route_key"] == "101")
+
+    assert listed() == 0
+    with client.websocket_connect(CHAT) as admin:
+        admin.send_json({"access_token": None, "is_viewer": False})
+        assert admin.receive_json()["type"] == "ready"
+        with client.websocket_connect(CHAT) as viewer:
+            viewer.send_json({"access_token": None})
+            assert viewer.receive_json()["type"] == "ready"
+            assert viewer.receive_json() == {"type": "viewers", "count": 1}
+            assert admin.receive_json() == {"type": "viewers", "count": 1}
+            assert listed() == 1
+        assert admin.receive_json() == {"type": "viewers", "count": 0}
+        assert listed() == 0
+
+
 @pytest.mark.parametrize(
     ("url", "token", "code"),
     [(CHAT, "invalid", 4401), (BASE + "/301/chat", None, 1008)],

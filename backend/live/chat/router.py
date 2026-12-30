@@ -19,6 +19,8 @@ router = APIRouter(tags=["채팅"], prefix="/broadcasts/{route_key}")
 class Room:
     def __init__(self) -> None:
         self.clients: set[WebSocket] = set()
+        self.viewers: set[WebSocket] = set()
+        self.is_count_pending = False
         self.lock = asyncio.Lock()
 
     async def publish(
@@ -34,6 +36,15 @@ class Room:
         async with self.lock:
             await run_in_threadpool(save_notice, db, room_id, body)
             await self.send_all({"type": "notice", "body": body})
+
+    async def send_viewer_count(self) -> None:
+        # 1초 동안 들어오고 나간 시청자를 모아 한 번만 보낸다.
+        if self.is_count_pending:
+            return
+        self.is_count_pending = True
+        await asyncio.sleep(1)
+        self.is_count_pending = False
+        await self.send_all({"type": "viewers", "count": len(self.viewers)})
 
     async def send_all(self, event: dict) -> None:
         for client in self.clients.copy():
@@ -116,7 +127,8 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
     db = state.database
     await websocket.accept()
     try:
-        token = Join.model_validate_json(await websocket.receive_text()).access_token
+        join = Join.model_validate_json(await websocket.receive_text())
+        token = join.access_token
         if token is not None:
             await run_in_threadpool(authenticate, state, token)
         room_id = await run_in_threadpool(get_room_id, db, route_key)
@@ -127,6 +139,9 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
         )
         room = state.rooms.setdefault(room_id, Room())
         room.clients.add(websocket)
+        if join.is_viewer:
+            room.viewers.add(websocket)
+        asyncio.create_task(room.send_viewer_count())
         try:
             while True:
                 raw = await websocket.receive_text()
@@ -138,6 +153,8 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
                 await room.publish(db, room_id, user, message.body)
         finally:
             room.clients.discard(websocket)
+            room.viewers.discard(websocket)
+            asyncio.create_task(room.send_viewer_count())
             if not room.clients and state.rooms.get(room_id) is room:
                 state.rooms.pop(room_id, None)
     except WebSocketDisconnect:

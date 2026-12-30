@@ -5,6 +5,7 @@ import AppIcon from '../../../shared/components/AppIcon.vue'
 import { bannerLives, broadcasts, catalogState } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
+import LiveBadge from './LiveBadge.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
 
@@ -165,7 +166,7 @@ onUnmounted(() => {
             :item="item"
           />
           <div class="hcard__top">
-            <span class="badge-live">LIVE</span>
+            <LiveBadge :viewers="item.viewers" />
           </div>
           <span class="hcard__play"><AppIcon name="play" /></span>
         </div>

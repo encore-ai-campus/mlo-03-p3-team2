@@ -24,7 +24,7 @@
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 확인 필요 | `enshora_user` 및 소비자 연동 안정화 |
 | 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회본, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 파이프라인·통계 API ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 확인 필요 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 방송 조회본 워커 ([video/application.py](backend/video/application.py)) | `구현` · 운영 확인 필요 | HAProxy `/api/video/*` 라우팅·워커 상시 운영 |
-| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video 등록) 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 시청자 수 집계 및 운영 안정화 |
+| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video 등록) 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 누적 시청자 수 집계 및 운영 안정화 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 이용자(`/live`·`/shorts`·`/replays`·`/orders`) 및 관리자 호스트(`admin.enshora.kro.kr`) 실 API 연동 코드 반영(목업 제거) | `구현` · 운영 확인 필요 | 운영 환경 전 화면 회귀 검증 완료 |
 | RDB (MariaDB 10.11) | 4개 서비스(`user`·`admin`·`video`·`live`) 전용 스키마 구현 | `구현` · 운영 확인 필요 | DB별 최소 권한 계정과 CDC 소스 운영 정착 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
@@ -76,7 +76,7 @@
 ### 4.1. Live 독립 API 계약 ([005 Phase 2](docs/changes/005-msa-live-service/PLAN.md))
 
 - Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
-- `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회합니다. 진행 중인 방송은 `started_at`이 있고 `ended_at`이 없는 방송입니다. 영상이 잠시 끊겨도 값은 바뀌지 않습니다. 동시 시청자 수는 제공하지 않습니다.
+- `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회합니다. 진행 중인 방송은 `started_at`이 있고 `ended_at`이 없는 방송입니다. 영상이 잠시 끊겨도 값은 바뀌지 않습니다. `viewer_count`는 채팅 연결로 센 현재 시청자 수이며 관리자 화면은 제외합니다.
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.

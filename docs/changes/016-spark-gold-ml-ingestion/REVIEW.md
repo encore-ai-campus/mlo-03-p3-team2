@@ -96,3 +96,8 @@
 - Gold 검증은 매시 0분과 30분에 실행한다. 종료 유예 15분, 채팅 재처리 2일, 격리 Silver 경로 /test/enshora-gold-jenkins-preview/silver를 사용한다. GOLD_PREVIEW는 JDBC 저장 전에 반환한다.
 - 운영 쓰기 승인을 받은 방송 2번은 별도 일회성 작업에서만 처리한다. 기존 결과를 로컬 JSON으로 백업했다.
 - 원복은 두 타이머를 disable --now로 중지한다. 다시 켤 때 enable --now를 사용한다.
+
+### 운영 적재 확인 (2026-12-30)
+- 앞서 기록한 Jenkins 예약·재제출 과제는 `gw-01`의 systemd 타이머를 유지하는 것으로 대체했다. Bronze 두 앱은 2분마다 상태를 확인해 없으면 재제출하며 12:34 YARN 재시작 후 약 2분 만에 다시 실행됐다. Gold는 매시 0분·30분에 실행한다. PR #270으로 운영 스크립트와 systemd 타이머·서비스 4개가 [pipeline/script/](../../../pipeline/script/README.md)에 반영됐다.
+- 운영 Live 커넥터는 `RUNNING` 상태에서 `studio_sessions`를 발행하며 종료 세션으로 Gold를 집계한다. 15:02 배치 기준 `enshora_admin.admin_analytics_results`는 11행이다. 방송 키 115의 결제 11개·1,044,900원은 User 주문 원본과 일치하며 환불 58,500원은 제외됐다. 방송 4411의 채팅 505건과 4412의 8건은 Live 원본과 일치한다.
+- 로그인 후 `/analytics` 화면 수치 확인이 남았다.

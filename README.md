@@ -49,7 +49,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 - **웹 요청과 API** — HAProxy가 HTTPS를 받으면 Vue 화면은 Nginx Blue/Green이 제공합니다. `/api/admin`은 관리자 서비스, `/api/video`는 다시보기·쇼츠 서비스, `/api/live`(방송 검색 포함)는 실시간 라이브 서비스로 전달하고, 나머지 공개 API는 `user` 서비스가 처리합니다.
 - **서비스별 저장소** — 목표 구조에서는 각 서비스가 독립된 MariaDB VM(`enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live`)을 소유하며, 같은 서비스의 Blue와 Green API만 자신의 DB를 공유합니다. 현재 구현 범위는 [SPEC.md](SPEC.md)와 [실배포 구성도](docs/images/system-architecture.png)에서 확인할 수 있습니다.
 - **변경 데이터와 조회용 저장소** — Debezium이 3개 서비스 MariaDB(`user`·`video`·`live`, 집계 재순환 방지를 위해 `admin` 제외)의 binlog를 Kafka로 발행합니다. Kafka Connect Sink는 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송·영상 검색 색인을 갱신하며, 각 서비스의 로컬 조회본과 관리자 실시간 대시보드는 독립 컨슈머 그룹으로 토픽을 구독합니다.
-- **데이터 적재와 집계** — Spark Structured Streaming(YARN cluster)이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. PySpark Batch(YARN client)가 데이터를 검증·중복 제거해 Silver를 만들고 Hive Metastore에 등록한 뒤, Gold로 집계해 `enshora_admin` 통계 테이블에 반영합니다.
+- **데이터 적재와 집계** — Spark Structured Streaming(YARN cluster)이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. PySpark Batch(YARN cluster)가 데이터를 검증·중복 제거해 Silver를 만들고, Gold로 집계해 `enshora_admin` 통계 테이블에 반영합니다. Hive Metastore 등록은 목표 구조입니다.
 - **라이브와 다시보기** — MediaMTX가 송출 영상과 음성을 받아 시청 브라우저에 WebRTC로 전달하는 구조입니다. 녹화 영상은 업로더를 거쳐 MinIO에 저장하고 다시보기·쇼츠에 활용합니다.
 - **Blue/Green 배포** — 변경 경로에 따라 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)이 붙은 GitHub PR이 병합되면 Jenkins가 해당 서비스의 비활성 슬롯에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다(`live`는 단독 서버 롤백 배포).
 

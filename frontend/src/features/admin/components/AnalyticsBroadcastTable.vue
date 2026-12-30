@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { format, sortedRows } from '../data/analyticsMetrics.js'
 import { formatKst } from '../data/pipelineOverview.js'
 
-const props = defineProps({ rows: Array, metric: String, failedShows: Boolean })
+const props = defineProps({ rows: Array, metric: String, failedShows: Boolean, isLoading: Boolean })
 const search = ref('')
 const status = ref('')
 const sort = ref('start')
@@ -25,6 +25,8 @@ const columns = [
   { key: 'updated', label: '마지막 집계' },
   { key: 'status', label: '상태' },
 ]
+// 다시 조회할 때는 보이던 행 수만큼 자리를 남긴다.
+const skeletonRows = computed(() => Math.max(5, Math.min(filtered.value.length, limit.value)))
 const visible = computed(() => columns.filter(c => !c.type || props.metric === 'all' || props.metric === c.type))
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
@@ -62,7 +64,7 @@ function cell(row, { key, unit }) {
       </select>
     </label>
   </div>
-  <p role="status" class="ops-muted">검색 결과 {{ filtered.length }}건{{ filtered.length ? '' : ' · 조건에 맞는 방송이 없습니다.' }}</p>
+  <p role="status" class="ops-muted skeleton-text">검색 결과 {{ filtered.length }}건{{ filtered.length ? '' : ' · 조건에 맞는 방송이 없습니다.' }}</p>
   <div class="ops-table-wrap">
     <table class="ops-table" aria-label="방송별 통계">
       <thead><tr>
@@ -72,7 +74,12 @@ function cell(row, { key, unit }) {
         </th>
       </tr></thead>
       <tbody>
-        <tr v-for="row in filtered.slice(0, limit)" :key="row.key">
+        <template v-if="isLoading">
+          <tr v-for="n in skeletonRows" :key="n">
+            <td v-for="col in visible" :key="col.key"><span class="skeleton-line">&nbsp;</span></td>
+          </tr>
+        </template>
+        <tr v-for="row in isLoading ? [] : filtered.slice(0, limit)" :key="row.key">
           <td v-for="col in visible" :key="col.key">{{ cell(row, col) }}</td>
         </tr>
       </tbody>

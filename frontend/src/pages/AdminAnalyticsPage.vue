@@ -10,7 +10,7 @@ defineProps({ mode: { type: String, required: true } })
   <div class="admin-ops">
     <AdminTopbar :active="mode" />
     <main class="ops-main">
-      <h1>{{ mode === 'pipeline' ? '데이터 처리' : '대쉬보드' }}</h1>
+      <h1>{{ mode === 'pipeline' ? '데이터 처리' : '대시보드' }}</h1>
       <AdminPipelinePanel v-if="mode === 'pipeline'" />
       <AdminAnalyticsPanel v-else />
     </main>
@@ -69,6 +69,9 @@ defineProps({ mode: { type: String, required: true } })
 .analytics-grid strong { font-size: clamp(17px, 2vw, 23px); letter-spacing: -.04em; }
 .analytics-grid small { color: var(--text-muted); }
 .analytics-grid .pending { background: var(--bg-soft); color: var(--text-muted); }
+.analytics-charts { position: relative; }
+.is-skeleton .chart svg { visibility: hidden; }
+.is-skeleton .chart { --skeleton-from: #f0f1f4; --skeleton-to: #e2e5ea; border-radius: 8px; background: var(--skeleton-from); animation: skeleton-pulse 1.6s ease-in-out infinite; }
 .analytics-charts text { font-size: 12px; fill: var(--text-muted); }
 .analytics-charts article { margin-top: 16px; font-size: 14px; }
 .analytics th button { background: transparent; padding: 0; border: none; font: inherit; color: inherit; cursor: pointer; }

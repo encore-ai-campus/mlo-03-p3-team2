@@ -11,7 +11,7 @@ const props = defineProps({
   size: { type: Number, default: 480 }, // 9:16 썸네일의 요청 너비
 })
 
-const emit = defineEmits(['coverReady'])
+const emit = defineEmits(['coverReady', 'buffering'])
 const image = useTemplateRef('image')
 const video = useTemplateRef('video')
 const hasImageError = ref(false)
@@ -64,8 +64,12 @@ watch(video, (element, _, onCleanup) => {
   }
   const card = element.closest('.card')
   if (!card) return
-  const playPreview = () => element.play().catch(() => {})
+  const playPreview = () => {
+    emit('buffering', true)
+    element.play().catch(() => emit('buffering', false))
+  }
   const stopPreview = () => {
+    emit('buffering', false)
     element.pause()
     element.currentTime = 0
     element.load()
@@ -73,6 +77,7 @@ watch(video, (element, _, onCleanup) => {
   card.addEventListener('mouseenter', playPreview)
   card.addEventListener('mouseleave', stopPreview)
   onCleanup(() => {
+    emit('buffering', false)
     card.removeEventListener('mouseenter', playPreview)
     card.removeEventListener('mouseleave', stopPreview)
   })
@@ -92,6 +97,7 @@ defineExpose({ video })
     :muted="isMuted"
     playsinline
     :preload="isPlayer ? 'metadata' : 'none'"
+    @playing="emit('buffering', false)"
     @error="if (!isReplay) hasVideoError = true;"
   />
   <div

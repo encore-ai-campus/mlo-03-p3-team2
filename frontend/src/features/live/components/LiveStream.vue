@@ -8,7 +8,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['change'])
 const video = useTemplateRef('video')
-const { viewer, handlePlaying, toggleAudio } = useLiveStream(props.routeKey, video, props)
+const { viewer, handlePlaying, handleWaiting, toggleAudio } = useLiveStream(props.routeKey, video, props)
 
 watch(viewer, () => emit('change', { ...viewer }), { immediate: true })
 defineExpose({ toggleAudio })
@@ -22,5 +22,6 @@ defineExpose({ toggleAudio })
     :muted="viewer.isMuted"
     playsinline
     @playing="handlePlaying"
+    @waiting="handleWaiting"
   />
 </template>

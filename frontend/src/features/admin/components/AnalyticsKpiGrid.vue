@@ -31,13 +31,13 @@ function delta(key) {
     <article v-for="card in visible" :key="card.title" class="ops-source" :class="{ pending: !card.key }">
       <h3>{{ card.title }}</h3>
       <template v-if="!card.key">
-        <strong>수집 전</strong>
+        <strong class="skeleton-text">수집 전</strong>
         <p class="ops-muted">연동 후 표시</p>
       </template>
       <strong v-else-if="card.key === 'count' && failedShows">조회 실패</strong>
       <template v-else>
-        <strong>{{ format(now[card.key], card.unit) }}</strong>
-        <p class="ops-muted">직전 기간 대비 <b>{{ delta(card.key) }}</b></p>
+        <strong class="skeleton-text">{{ format(now[card.key], card.unit) }}</strong>
+        <p class="ops-muted skeleton-text">직전 기간 대비 <b>{{ delta(card.key) }}</b></p>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>

@@ -19,6 +19,8 @@ loadReplays()
 useLiveBroadcasts()
 
 const category = ref('all')
+// 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
+const CHIP_WIDTHS = [83, 96, 96, 96, 124, 127, 127, 136, 96, 111, 108]
 const isAll = computed(() => category.value === 'all')
 watch(category, (code) => {
   loadClips(isAll.value ? undefined : categories.find((item) => item.code === code).id)
@@ -56,9 +58,18 @@ function handleClipsEnd() {
       >
         <span>{{ icon }}</span>{{ name }}
       </button>
+      <template v-if="!categories.length && !catalogState.categories.error">
+        <span
+          v-for="(width, index) in CHIP_WIDTHS"
+          :key="index"
+          class="chip skeleton-box"
+          :style="{ width: `${width}px` }"
+          aria-hidden="true"
+        />
+      </template>
     </div>
     <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
-    <div v-else-if="catalogState.live.isLoading && !broadcasts.live.length" class="row__track">
+    <div v-else-if="!catalogState.live.isReady && !broadcasts.live.length" class="row__track">
       <BroadcastSkeleton type="live" />
     </div>
     <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />

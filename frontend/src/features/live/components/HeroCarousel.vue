@@ -2,6 +2,7 @@
 import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import { bannerLives, broadcasts, catalogState } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
@@ -16,7 +17,7 @@ const SCALES = [1, 0.86, 0.74, 0.64, 0.56]
 const router = useRouter()
 const items = computed(bannerLives)
 const isLoading = computed(() => (
-  !broadcasts.live.length && catalogState.live.isLoading && !catalogState.live.error
+  !broadcasts.live.length && !catalogState.live.isReady && !catalogState.live.error
 ))
 const readyCovers = ref(new Set())
 const firstId = ref(items.value[0]?.id)
@@ -110,7 +111,7 @@ onUnmounted(() => {
         <div class="btn-primary skeleton-line" />
         <div class="hero__ctrl skeleton-line" />
       </div>
-      <div class="hero__stage"><div class="hcard skeleton-box" /></div>
+      <div class="hero__stage"><div class="hcard skeleton-box"><LoadingSpinner /></div></div>
     </div>
   </section>
   <section v-else-if="current" ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">

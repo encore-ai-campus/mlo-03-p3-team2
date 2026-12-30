@@ -11,7 +11,7 @@ const RESYNC_MS = 10_000
 // 녹화 영상을 서버 시각에 맞춰 반복 재생해 라이브처럼 보여 준다.
 export function useLoopStream(url, video, { isPreview = false } = {}) {
   const viewer = reactive({
-    status: '방송 연결 중', isLive: false, isMuted: isPreview || playerSound.isMuted,
+    status: '방송 연결 중', isLive: false, isBuffering: true, isMuted: isPreview || playerSound.isMuted,
   })
   let clockOffset = 0
   let syncedAt = 0
@@ -62,8 +62,9 @@ export function useLoopStream(url, video, { isPreview = false } = {}) {
     listeners: {
       loadedmetadata: start,
       timeupdate: () => sync(),
-      playing: () => Object.assign(viewer, { status: 'LIVE', isLive: true }),
-      error: () => Object.assign(viewer, { status: '방송 연결 안 됨', isLive: false }),
+      playing: () => Object.assign(viewer, { status: 'LIVE', isLive: true, isBuffering: false }),
+      waiting: () => { viewer.isBuffering = true },
+      error: () => Object.assign(viewer, { status: '방송 연결 안 됨', isLive: false, isBuffering: false }),
     },
     toggleAudio: () => {
       viewer.isMuted = !viewer.isMuted

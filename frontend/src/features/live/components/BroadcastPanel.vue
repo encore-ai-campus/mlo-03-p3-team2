@@ -1,9 +1,10 @@
 <script setup>
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { formatDuration, formatNumber } from '../../../shared/format'
+import { formatDuration } from '../../../shared/format'
 import { categoryName } from '../data/broadcastCatalog'
 import { useShop } from '../hooks/useShop'
+import ProductPrice from './ProductPrice.vue'
 import ProductThumb from './ProductThumb.vue'
 
 const props = defineProps({
@@ -86,7 +87,7 @@ defineExpose({ flash })
             }">
               {{ product.name }}
             </RouterLink>
-            <p class="pitem__price"><b>{{ formatNumber(product.price) }}원</b></p>
+            <p class="pitem__price"><ProductPrice :product="product" /></p>
             <p v-if="product.stock && product.stock < 100" class="pitem__meta">
               <b>{{ product.stock }}개 남음</b>
             </p>

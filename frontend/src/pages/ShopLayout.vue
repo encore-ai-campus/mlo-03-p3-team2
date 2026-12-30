@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
@@ -19,7 +19,9 @@ const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 
 const route = useRoute()
 const { user, logout } = useSession()
-const { openMemberCart } = useShop()
+const { memberCart, openMemberCart, preloadMemberCart } = useShop()
+const cartCount = computed(() => memberCart.value?.items.length ?? 0)
+watch(() => user.value?.login_id, preloadMemberCart, { immediate: true })
 const main = useTemplateRef('main')
 const header = useTemplateRef('header')
 const activeId = ref(null)
@@ -104,8 +106,14 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
           <AppIcon name="search" boxed />
         </button>
         <template v-if="user">
-          <button type="button" class="icon-btn" aria-label="장바구니" @click="openMemberCart">
+          <button
+            type="button"
+            class="icon-btn"
+            :aria-label="cartCount ? `장바구니, 상품 ${cartCount}개` : '장바구니'"
+            @click="openMemberCart"
+          >
             <AppIcon name="bag" boxed />
+            <span v-if="cartCount" class="icon-btn__count" aria-hidden="true">{{ cartCount > 99 ? '99+' : cartCount }}</span>
           </button>
           <RouterLink class="btn-login" to="/orders">결제내역</RouterLink>
           <button class="btn-login shop-logout" type="button" :aria-label="`${user.login_id} 로그아웃`" @click="logout">

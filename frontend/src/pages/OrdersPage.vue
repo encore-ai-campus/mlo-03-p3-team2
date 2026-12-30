@@ -20,6 +20,8 @@ const orders = ref([])
 const status = ref('loading')
 const attempt = ref(0)
 
+const itemLabel = (item) => `${item.product_name_snapshot} · ${item.quantity}개`
+
 const confirmingId = ref(null)
 const isCancelling = ref(false)
 const cancelError = ref('')
@@ -106,7 +108,17 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
 <template>
   <section class="section container orders" aria-labelledby="orders-title">
     <h1 id="orders-title">결제내역</h1>
-    <p v-if="status === 'loading'" role="status">결제내역을 불러오는 중이에요.</p>
+    <template v-if="status === 'loading'">
+      <span class="loading-status" role="status">결제내역을 불러오는 중이에요.</span>
+      <div v-for="n in 3" :key="n" class="orders__item" aria-hidden="true">
+        <span class="skeleton-line orders__line">&nbsp;</span>
+        <h2><span class="skeleton-line">&nbsp;</span></h2>
+        <p class="orders__total skeleton-line orders__line">&nbsp;</p>
+        <div class="orders__info">
+          <span v-for="line in 3" :key="line" class="skeleton-line orders__line">&nbsp;</span>
+        </div>
+      </div>
+    </template>
     <div v-else-if="status === 'error'" role="alert">
       <p>결제내역을 불러오지 못했어요.</p>
       <button class="btn-login" type="button" @click="attempt++">다시 조회</button>
@@ -118,9 +130,15 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
       description="장바구니에서 주문하면 여기에 표시돼요."
     />
     <article v-for="order in orders" :key="order.id" class="orders__item">
-      <header>
-        <h2>주문번호 {{ order.order_number }}</h2>
-        <p>{{ STATUS_LABELS[order.status] ?? order.status }} · {{ formatNumber(order.total_amount) }}원</p>
+      <p class="orders__status" :class="{ 'is-closed': order.cancelled_at || order.refunded_at }">
+        {{ STATUS_LABELS[order.status] ?? order.status }}
+      </p>
+      <h2>{{ order.items[0] ? itemLabel(order.items[0]) : '주문 상품' }}</h2>
+      <ul v-if="order.items.length > 1">
+        <li v-for="item in order.items.slice(1)" :key="item.product_id">{{ itemLabel(item) }}</li>
+      </ul>
+      <p class="orders__total">{{ formatNumber(order.total_amount) }}원</p>
+      <div class="orders__info">
         <p>주문 시각 <time :datetime="order.created_at">{{ formatOrderDate(order.created_at) }}</time></p>
         <p v-if="order.paid_at">
           결제 시각 <time :datetime="order.paid_at">{{ formatOrderDate(order.paid_at) }}</time>
@@ -131,13 +149,8 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
         <p v-if="order.refunded_at">
           취소·환불 시각 <time :datetime="order.refunded_at">{{ formatOrderDate(order.refunded_at) }}</time>
         </p>
-        <small v-if="order.payment_kind === 'test'">테스트 결제</small>
-      </header>
-      <ul>
-        <li v-for="item in order.items" :key="item.product_id">
-          {{ item.product_name_snapshot }} · {{ item.quantity }}개
-        </li>
-      </ul>
+        <p>주문번호 {{ order.order_number }}<template v-if="order.payment_kind === 'test'"> · 테스트 결제</template></p>
+      </div>
       <div v-if="cancelAction(order)" class="orders__actions">
         <template v-if="confirmingId === order.id">
           <p>주문을 취소할까요?</p>
@@ -167,10 +180,14 @@ watch([() => user.value?.login_id, attempt], async (_, __, onCleanup) => {
 .orders__actions p { width: 100%; }
 .orders__actions .btn-login { margin-left: 0; }
 .orders__actions button:disabled { opacity: .55; }
-.orders__item small { color: var(--text-muted); }
-.orders__item h2 { font-size: 16px; }
-.orders__item time { color: var(--text-muted); }
-.orders__item ul { margin-top: 12px; }
+.orders__actions .btn-login { min-height: 40px; }
+.orders__line { width: 40%; }
+.orders__status { font-weight: 800; }
+.orders__status.is-closed { color: var(--text-muted); }
+.orders__item h2 { margin-top: 8px; font-size: 16px; }
+.orders__item ul { margin-top: 4px; color: var(--text-2); }
+.orders__total { margin-top: 8px; font-size: 18px; font-weight: 800; }
+.orders__info { display: grid; gap: 4px; margin-top: 12px; color: var(--text-muted); font-size: 12px; }
 
 @media (max-width: 767px) {
   .orders h1 { font-size: 24px; }

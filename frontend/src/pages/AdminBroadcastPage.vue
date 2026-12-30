@@ -5,11 +5,14 @@ import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { connectChat } from '../features/chat/api/chatSocket.js'
+import { categoryName, loadCategories } from '../features/live/data/broadcastCatalog.js'
 import LivePublisher from '../features/live/components/LivePublisher.vue'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
+import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { formatNumber } from '../shared/format.js'
 
 const MAX_MESSAGES = 60
+loadCategories()
 
 const props = defineProps({ routeKey: { type: String, required: true } })
 const router = useRouter()
@@ -142,11 +145,6 @@ function refreshBroadcasts() {
   loadBroadcasts()
 }
 
-function showStats() {
-  panel.value = 'stats'
-  notice.value = '방송 통계 API가 아직 없어 통계를 표시할 수 없습니다.'
-}
-
 async function refreshDetail() {
   const routeKey = props.routeKey
   try {
@@ -164,11 +162,19 @@ async function refreshDetail() {
 <template>
   <div class="admin-console">
     <AdminTopbar :active="detail?.broadcast_type === 'replay' ? 'replays' : 'live'" />
-    <main class="admin-detail-main" :class="{ 'admin-detail-main--live': detail?.broadcast_type === 'live' }">
+    <main class="admin-detail-main" :class="{ 'admin-detail-main--live': !detail || detail.broadcast_type === 'live' }">
       <button class="admin-back" type="button" @click="router.push(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
         {{ detail?.broadcast_type === 'replay' ? '← 다시보기 목록으로' : '← 방송 목록으로' }}
       </button>
-      <p v-if="loading" class="admin-detail-state">방송 정보를 불러오는 중…</p>
+      <template v-if="loading">
+        <span class="loading-status" role="status">방송 정보를 불러오는 중</span>
+        <div class="admin-loading-heading" aria-hidden="true">
+          <span class="skeleton-line skeleton-line--title" /><span class="skeleton-line skeleton-line--sub" />
+        </div>
+        <div class="admin-detail-grid admin-detail-grid--live" aria-hidden="true">
+          <div v-for="n in 3" :key="n" class="admin-card admin-loading-card skeleton-box"><LoadingSpinner /></div>
+        </div>
+      </template>
       <section v-else-if="error" class="admin-detail-state admin-detail-state--error">
         <h1>방송 정보를 표시할 수 없습니다.</h1><p>{{ error }}</p>
         <button class="admin-detail-button" type="button" @click="router.push('/')">방송 목록으로</button>
@@ -180,7 +186,7 @@ async function refreshDetail() {
               <h1>{{ detail.title }}</h1>
               <span class="admin-status" :class="`admin-status--${status === '송출 중' ? 'live' : status === '종료' ? 'ended' : 'waiting'}`">{{ status }}</span>
             </div>
-            <p><template v-if="detail.category">{{ detail.category }} · </template>{{ dateLabel(detail.started_at) }} 시작</p>
+            <p><template v-if="detail.category">{{ categoryName(detail.category) }} · </template>{{ dateLabel(detail.started_at) }} 시작</p>
           </div>
         </div>
 
@@ -188,7 +194,7 @@ async function refreshDetail() {
 
         <div class="admin-detail-tabs" role="tablist" aria-label="방송 상세">
           <button type="button" role="tab" :aria-selected="panel === 'broadcast'" :class="{ 'is-active': panel === 'broadcast' }" @click="panel = 'broadcast'">방송 화면</button>
-          <button type="button" role="tab" :aria-selected="panel === 'stats'" :class="{ 'is-active': panel === 'stats' }" @click="showStats">방송 통계</button>
+          <button type="button" role="tab" :aria-selected="panel === 'stats'" :class="{ 'is-active': panel === 'stats' }" @click="panel = 'stats'">방송 통계</button>
         </div>
 
         <section v-show="panel === 'broadcast'" class="admin-detail-grid" :class="{ 'admin-detail-grid--live': detail.broadcast_type === 'live', 'admin-detail-grid--replay': detail.broadcast_type === 'replay' }">
@@ -200,7 +206,12 @@ async function refreshDetail() {
               </div>
               <button class="admin-list-refresh" type="button" :disabled="listLoading" @click="refreshBroadcasts">새로고침</button>
             </div>
-            <p v-if="listLoading" class="admin-list-state">{{ detail.broadcast_type === 'replay' ? '다시보기 목록' : '방송 목록' }}을 불러오는 중…</p>
+            <div v-if="listLoading" class="admin-broadcast-list">
+              <span class="loading-status" role="status">목록을 불러오는 중</span>
+              <div v-for="n in 5" :key="n" class="admin-broadcast-link" aria-hidden="true">
+                <span class="skeleton-line">&nbsp;</span><strong class="skeleton-line">&nbsp;</strong><small class="skeleton-line">&nbsp;</small>
+              </div>
+            </div>
             <p v-else-if="listError" class="admin-list-state admin-list-state--error" role="status">
               {{ listError }} <button type="button" @click="refreshBroadcasts">다시 시도</button>
             </p>
@@ -215,7 +226,7 @@ async function refreshDetail() {
               >
                 <span class="admin-broadcast-link__status" :class="`admin-broadcast-link__status--${broadcastStatus(broadcast) === '송출 중' ? 'live' : broadcastStatus(broadcast) === '종료' ? 'ended' : 'waiting'}`">{{ broadcastStatus(broadcast) }}</span>
                 <strong>{{ broadcast.title }}</strong>
-                <small>{{ broadcast.category }}</small>
+                <small v-if="broadcast.category">{{ categoryName(broadcast.category) }}</small>
               </RouterLink>
             </nav>
             <p v-else class="admin-list-state">표시할 {{ detail.broadcast_type === 'replay' ? '다시보기가' : '방송이' }} 없습니다.</p>
@@ -223,7 +234,7 @@ async function refreshDetail() {
 
           <div class="admin-live-layout" :class="{ 'admin-live-layout--live': detail.broadcast_type === 'live', 'admin-live-layout--replay': detail.broadcast_type === 'replay' }">
             <section class="admin-card admin-preview-card">
-              <div class="admin-card-heading"><div><p class="admin-card-kicker">{{ detail.broadcast_type === 'replay' ? 'REPLAY VIDEO' : 'LIVE PREVIEW' }}</p><h2>{{ detail.broadcast_type === 'replay' ? '다시보기 영상' : '영상 미리보기' }}</h2></div><span class="admin-source-tag">{{ detail.broadcast_type === 'live' && !detail.ended_at ? '라이브 송출' : detail.video_url ? (detail.broadcast_type === 'replay' ? '다시보기' : 'API 영상') : '영상 없음' }}</span></div>
+              <div class="admin-card-heading"><div><p class="admin-card-kicker">{{ detail.broadcast_type === 'replay' ? 'REPLAY VIDEO' : 'LIVE PREVIEW' }}</p><h2>{{ detail.broadcast_type === 'replay' ? '다시보기 영상' : '영상 미리보기' }}</h2></div><span class="admin-source-tag">{{ detail.broadcast_type === 'live' && !detail.ended_at ? '라이브 송출' : detail.video_url ? (detail.broadcast_type === 'replay' ? '다시보기' : '방송 영상') : '영상 없음' }}</span></div>
               <LivePublisher
                 v-if="detail.broadcast_type === 'live' && !detail.ended_at"
                 :key="detail.route_key"
@@ -281,16 +292,16 @@ async function refreshDetail() {
               </article>
             </div>
             <p v-else class="admin-products-empty">연결된 상품이 없습니다.</p>
-            <button class="admin-detail-button admin-detail-button--wide" type="button" disabled title="방송 상품 연결 API 미연동">방송 상품 연결</button>
             <RouterLink class="admin-detail-button admin-detail-button--wide" to="/products">상품 등록</RouterLink>
-            <p class="admin-api-note">상품 등록 화면은 이용할 수 있습니다. 방송에 상품을 연결하는 기능은 아직 준비되지 않았습니다.</p>
+            <p class="admin-api-note">방송에 상품을 연결하는 기능은 준비 중입니다.</p>
           </aside>
         </section>
 
         <section v-if="panel === 'stats'" class="admin-card admin-stats-empty">
-          <span class="admin-stats-icon">↗</span><h2>방송 통계를 표시할 수 없습니다.</h2>
-          <p>현재 API는 누적 조회 수만 제공합니다. 시청자·채팅·상품 성과 통계 API가 준비되면 연결합니다.</p>
+          <span class="admin-stats-icon">↗</span><h2>누적 조회 수만 표시합니다.</h2>
+          <p>결제와 채팅 통계는 대시보드에서 확인할 수 있습니다.</p>
           <div class="admin-single-metric"><span>누적 조회 수</span><strong>{{ detail.view_count.toLocaleString('ko-KR') }}</strong></div>
+          <RouterLink class="admin-detail-button admin-stats-link" to="/analytics">대시보드로 이동</RouterLink>
         </section>
       </template>
     </main>
@@ -298,6 +309,8 @@ async function refreshDetail() {
 </template>
 
 <style scoped>
+.admin-loading-heading { max-width: 420px; min-height: 148px; padding-top: 16px; }
+.admin-loading-card { position: relative; min-height: 480px; }
 .admin-console { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
 .admin-detail-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-detail-main--live { width: min(1360px, calc(100% - 48px)); }
@@ -398,6 +411,7 @@ a.admin-detail-button--wide { text-decoration: none; }
 .admin-stats-empty h2 { font-size: 19px; }
 .admin-stats-empty > p { max-width: 470px; margin: 8px auto 24px; color: var(--text-muted); font-size: 12px; }
 .admin-single-metric { width: min(360px, 100%); display: flex; justify-content: space-between; margin: auto; padding: 16px 16px; border: 1px solid var(--line); border-radius: 10px; color: var(--text-muted); font-size: 12px; }
+.admin-stats-link { margin-top: 16px; }
 .admin-single-metric strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .admin-detail-state { margin: 48px auto; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--text-muted); text-align: center; }
 .admin-detail-state h1 { color: var(--text); font-size: 20px; }

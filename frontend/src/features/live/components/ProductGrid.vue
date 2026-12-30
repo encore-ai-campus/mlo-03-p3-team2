@@ -1,5 +1,6 @@
 <script setup>
-import { formatNumber } from '../../../shared/format'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
+import ProductPrice from './ProductPrice.vue'
 import ProductThumb from './ProductThumb.vue'
 
 defineProps({
@@ -10,7 +11,15 @@ defineProps({
 
 <template>
   <div class="db-product-grid" aria-live="polite">
-    <p v-if="products.status === 'loading'" class="db-product-state">상품을 불러오는 중이에요.</p>
+    <template v-if="products.status === 'loading'">
+      <span class="loading-status">상품을 불러오는 중이에요.</span>
+      <div v-for="n in 10" :key="n" class="db-product-card" aria-hidden="true">
+        <div class="db-product-card__media skeleton-box"><LoadingSpinner /></div>
+        <span class="db-product-card__label skeleton-line">&nbsp;</span>
+        <h3><span class="skeleton-line skeleton-line--title" /></h3>
+        <p class="db-product-card__price skeleton-line">&nbsp;</p>
+      </div>
+    </template>
     <p v-else-if="products.status === 'error'" class="db-product-state">{{ products.error }}</p>
     <p v-else-if="products.status === 'idle'" class="db-product-state">{{ idleMessage }}</p>
     <p v-else-if="!products.items.length" class="db-product-state">조건에 맞는 상품이 없어요.</p>
@@ -27,7 +36,7 @@ defineProps({
       </div>
       <span class="db-product-card__label">Enshora 상품</span>
       <h3>{{ product.name }}</h3>
-      <p class="db-product-card__price">{{ formatNumber(product.price) }}원</p>
+      <p class="db-product-card__price"><ProductPrice :product="product" /></p>
     </RouterLink>
   </div>
 </template>

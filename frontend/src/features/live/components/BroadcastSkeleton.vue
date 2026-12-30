@@ -1,4 +1,6 @@
 <script setup>
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
+
 defineProps({ type: { type: String, required: true } })
 </script>
 
@@ -11,7 +13,7 @@ defineProps({ type: { type: String, required: true } })
     :class="`card--${type}`"
     aria-hidden="true"
   >
-    <div class="card__thumb skeleton-box" />
+    <div class="card__thumb skeleton-box"><LoadingSpinner /></div>
     <div class="card__body">
       <div class="card__title">
         <div class="skeleton-line skeleton-line--title" />

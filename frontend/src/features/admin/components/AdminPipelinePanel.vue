@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { fetchPipelineOverview, fetchPipelineStatus } from '../api/analytics'
 import { dangerMessage, formatKst } from '../data/pipelineOverview'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import PipelineFlow from './PipelineFlow.vue'
 import PipelineHealth from './PipelineHealth.vue'
 import StorageCapacity from './StorageCapacity.vue'
@@ -17,6 +18,7 @@ const overviewError = ref('')
 const warning = computed(() => dangerMessage(overview.value?.storages ?? []))
 let timer
 const isLoading = ref(false)
+const isFirstLoad = ref(true)
 const error = ref('')
 const lifetime = new AbortController()
 const dateTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' })
@@ -46,6 +48,7 @@ async function refresh() {
     load(fetchPipelineStatus, sources, error),
   ])
   isLoading.value = false
+  isFirstLoad.value = false
 }
 
 onMounted(() => {
@@ -63,15 +66,22 @@ onUnmounted(() => {
   <section class="ops-panel" aria-labelledby="flow-heading">
     <div class="ops-panel-heading">
       <h2 id="flow-heading">데이터 처리 흐름</h2>
-      <button class="ops-button" type="button" :disabled="isLoading" @click="refresh">새로고침</button>
+      <button class="ops-button" type="button" :disabled="isLoading" @click="refresh">{{ isLoading ? '확인 중…' : '새로고침' }}</button>
     </div>
-    <p v-if="isLoading" class="ops-muted" role="status">처리 흐름과 클러스터 상태를 확인하는 중…</p>
+    <template v-if="isFirstLoad && !overview">
+      <span class="loading-status" role="status">처리 흐름과 클러스터 상태를 확인하는 중</span>
+      <div class="pipeline-loading pipeline-loading--flow skeleton-box"><LoadingSpinner /></div>
+    </template>
     <p v-if="overviewError" class="ops-error" role="alert">{{ overviewError }}</p>
     <template v-if="overview">
       <p class="ops-muted">확인 {{ formatKst(overview.checked_at) }} · 60초마다 자동 갱신</p>
       <PipelineFlow :overview="overview" />
     </template>
   </section>
+  <template v-if="isFirstLoad && !overview">
+    <div class="ops-panel pipeline-loading pipeline-loading--health skeleton-box" aria-hidden="true" />
+    <div class="ops-panel pipeline-loading pipeline-loading--storage skeleton-box" aria-hidden="true" />
+  </template>
   <PipelineHealth v-if="overview?.lags && overview?.hdfs" :lags="overview.lags" :hdfs="overview.hdfs" />
   <StorageCapacity v-if="overview" :storages="overview.storages" />
   <section class="ops-panel" aria-labelledby="pipeline-heading">
@@ -81,6 +91,9 @@ onUnmounted(() => {
     <p v-if="sources?.length === 0" class="ops-muted">등록된 클러스터가 없습니다.</p>
     <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
     <div class="ops-source-grid">
+      <template v-if="isFirstLoad && !sources">
+        <div v-for="n in 3" :key="n" class="pipeline-loading skeleton-box" aria-hidden="true" />
+      </template>
       <article v-for="source in sources" :key="source.source" class="ops-source">
         <h3>{{ sourceNames[source.source] }}</h3>
         <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
@@ -116,5 +129,16 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
+/* 정상 응답일 때의 높이에 맞춰 아래 내용이 밀리지 않게 한다. */
+.pipeline-loading { position: relative; min-height: 238px; border-radius: 10px; }
+.pipeline-loading--flow { min-height: 512px; }
+.pipeline-loading--health { min-height: 404px; }
+.pipeline-loading--storage { min-height: 322px; }
+@media (max-width: 767px) {
+  .pipeline-loading { min-height: 108px; }
+  .pipeline-loading--flow { min-height: 1348px; }
+  .pipeline-loading--health { min-height: 640px; }
+  .pipeline-loading--storage { min-height: 672px; }
+}
 .capacity-alert { margin: 0 0 16px; padding: 16px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-weight: 700; }
 </style>

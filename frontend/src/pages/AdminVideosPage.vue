@@ -3,6 +3,7 @@ import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { fetchAdminVideos } from '../features/admin/api/console.js'
+import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { broadcastPath } from '../features/live/data/broadcastPath'
 
 const route = useRoute()
@@ -73,7 +74,7 @@ onScopeDispose(() => controller?.abort())
 
       <section class="admin-panel" :aria-label="label + ' 목록'">
         <div class="admin-list-toolbar">
-          <strong>표시 {{ items.length }}개</strong>
+          <strong>{{ isLoading && !items.length ? '불러오는 중' : `표시 ${items.length}개` }}</strong>
           <form role="search" @submit.prevent="loadVideos()">
             <label class="admin-search">
               <span aria-hidden="true">⌕</span>
@@ -83,11 +84,22 @@ onScopeDispose(() => controller?.abort())
           </form>
         </div>
 
-        <table v-if="items.length" class="admin-table">
+        <table v-if="items.length || isLoading" class="admin-table">
           <thead>
             <tr><th>{{ label }}</th><th>연결 방송</th><th>재생 시간</th><th>조회수</th><th>상태</th><th>재생</th></tr>
           </thead>
           <tbody>
+            <template v-if="!items.length">
+              <tr v-for="n in 5" :key="n" aria-hidden="true">
+                <td>
+                  <div class="video-info">
+                    <div class="thumbnail skeleton-box"><LoadingSpinner /></div>
+                    <span class="skeleton-line skeleton-line--title" />
+                  </div>
+                </td>
+                <td v-for="column in 5" :key="column"><span class="skeleton-line skeleton-line--sub" /></td>
+              </tr>
+            </template>
             <tr v-for="item in items" :key="item.id">
               <td>
                 <div class="video-info">
@@ -114,7 +126,7 @@ onScopeDispose(() => controller?.abort())
           </tbody>
         </table>
         <footer>
-          <p v-if="isLoading" role="status">{{ label }} 목록을 불러오는 중…</p>
+          <p v-if="isLoading" role="status" :class="{ 'loading-status': !items.length }">{{ label }} 목록을 불러오는 중…</p>
           <p v-else-if="error" role="alert">
             {{ error }} <button class="admin-btn" type="button" @click="loadVideos(nextAfterId ?? 0)">다시 시도</button>
           </p>

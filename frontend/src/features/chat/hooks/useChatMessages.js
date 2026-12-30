@@ -4,8 +4,12 @@ import { connectChat } from '../api/chatSocket'
 import { fetchRecentChat, mergeMessages } from '../api/recentChat'
 
 export function useChatMessages(broadcastKey, onNotice) {
-  const chat = reactive({ messages: [], status: '', canSend: false, viewers: 0 })
+  const chat = reactive({ messages: [], status: '', canSend: false, isLoading: true, viewers: 0 })
   let connection
+
+  function stopLoading() {
+    chat.isLoading = false
+  }
 
   function add(messages) {
     chat.messages = mergeMessages(chat.messages, messages)
@@ -21,7 +25,8 @@ export function useChatMessages(broadcastKey, onNotice) {
       onViewers: (count) => { chat.viewers = count },
       onMessage: (message) => add([message]),
       // 처음 들어오거나 다시 연결되면 앞선 채팅을 채운다.
-      onReady: () => fetchRecentChat(broadcastKey).then(add).catch(() => {}),
+      onReady: () => fetchRecentChat(broadcastKey).then(add).catch(() => {}).finally(stopLoading),
+      onDisconnect: stopLoading,
     })
   }
 

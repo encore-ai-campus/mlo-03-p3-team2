@@ -30,7 +30,7 @@ const height = amount => amount / step.value * 40
   <section class="ops-source">
     <h3>일별 결제금액 (원)</h3>
     <p class="ops-muted">KST 기준 · 테스트 결제 포함 · 환불 제외 · × 수집 전 · ○ 0원</p>
-    <div ref="container" class="ops-table-wrap">
+    <div ref="container" class="ops-table-wrap chart">
       <svg :viewBox="'0 0 ' + width + ' 210'" :width="width" height="210" font-size="12px"
            role="img" aria-label="일별 결제금액 막대그래프. 날짜별 금액은 아래 표에서 확인할 수 있습니다.">
         <g v-for="n in [0,1,2,3,4]" :key="n" :transform="'translate(0,' + (176 - n * 40) + ')'">

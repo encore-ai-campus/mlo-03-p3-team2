@@ -33,7 +33,7 @@ const router = createRouter({
     { path: '/replays', component: () => import('./pages/AdminVideosPage.vue'), meta: { requiresAdmin: true, title: '다시보기 관리 | Enshora' } },
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
     { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: '데이터 처리 | Enshora' } },
-    { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '대쉬보드 | Enshora' } },
+    { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '대시보드 | Enshora' } },
     {
       path: '/login',
       name: 'admin-login',

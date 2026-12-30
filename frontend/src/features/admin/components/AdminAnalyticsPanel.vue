@@ -6,6 +6,7 @@ import { formatKst } from '../data/pipelineOverview.js'
 import AnalyticsKpiGrid from './AnalyticsKpiGrid.vue'
 import AnalyticsDailyChart from './AnalyticsDailyChart.vue'
 import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import AdminSavedItems from './AdminSavedItems.vue'
 
 const day = 24 * 60 * 60 * 1000
@@ -19,11 +20,12 @@ const filters = ref({
 })
 const applied = ref({ ...filters.value })
 const broadcasts = ref([])
-const current = ref(null)
+// 첫 응답 전에는 빈 값으로 실제 화면과 같은 자리를 만든다.
+const current = ref(dashboard([], [], applied.value))
 const previous = ref(null)
 const failedShows = ref(false)
 const error = ref('')
-const isLoading = ref(false)
+const isLoading = ref(true)
 const resultHeading = ref(null)
 let request
 
@@ -101,23 +103,24 @@ onUnmounted(() => request?.abort())
       </label>
       <button class="ops-button ops-primary">조회</button>
     </form>
-    <p v-if="isLoading" class="ops-muted" role="status">통계를 불러오는 중…</p>
-    <div v-else-if="error" role="alert" class="ops-actions">
+    <span v-if="isLoading" class="loading-status" role="status">통계를 불러오는 중</span>
+    <div v-if="error" role="alert" class="ops-actions">
       <p class="ops-error">통계 조회 실패 · {{ error }}</p>
       <button class="ops-button" @click="load(applied)">다시 시도</button>
     </div>
-    <template v-else-if="current">
+    <div v-else :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" :inert="isLoading">
       <p class="ops-muted">{{ applied.start_date }} ~ {{ applied.end_date }} (KST) · {{ broadcasts.find(b => b.route_key === applied.broadcast_key)?.title || applied.broadcast_key || '전체 방송' }}</p>
-      <p class="ops-muted">마지막 집계 {{ current.updated == null ? '수집 전' : formatKst(new Date(current.updated)) }}</p>
-      <p v-if="!previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
-      <p v-if="failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
-      <p v-if="!current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
+      <p class="ops-muted skeleton-text">마지막 집계 {{ current.updated == null ? '수집 전' : formatKst(new Date(current.updated)) }}</p>
+      <p v-if="!isLoading && !previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
+      <p v-if="!isLoading && failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
+      <p v-if="!isLoading && !current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
       <AnalyticsKpiGrid :now="current" :before="previous" :metric="applied.metric" :failed-shows="failedShows" />
       <div v-if="applied.metric !== 'chat'" class="analytics-charts">
         <AnalyticsDailyChart :days="days" />
+        <LoadingSpinner v-if="isLoading" />
       </div>
-      <AnalyticsBroadcastTable :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" />
-    </template>
+      <AnalyticsBroadcastTable :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
+    </div>
   </section>
   <AdminSavedItems kind="reports" :defaults="filters" @open-report="openReport" />
 </template>

@@ -5,12 +5,13 @@ import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import AdminDashboard from '../features/admin/components/AdminDashboard.vue'
 import { createBroadcast, fetchBroadcastList, fetchBroadcastOptions } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
+import { categoryName, loadCategories } from '../features/live/data/broadcastCatalog.js'
 
 const router = useRouter()
 const broadcasts = ref([])
 const statusFilter = ref('all')
 const query = ref('')
-const isLoading = ref(false)
+const isLoading = ref(true)
 const error = ref('')
 const notice = ref('')
 const isCreateOpen = ref(false)
@@ -34,7 +35,8 @@ const counts = computed(() => ({
 const visibleBroadcasts = computed(() => broadcasts.value.filter((item) => {
   const matchesState = statusFilter.value === 'all'
     || stateOf(item) === statusFilter.value
-  const text = `${item.title} ${item.category ?? ''}`.toLocaleLowerCase()
+  const category = item.category ? `${item.category} ${categoryName(item.category)}` : ''
+  const text = `${item.title} ${category}`.toLocaleLowerCase()
   return matchesState && text.includes(query.value.trim().toLocaleLowerCase())
 }))
 
@@ -63,13 +65,14 @@ async function loadList() {
 }
 
 loadList()
+loadCategories()
 onScopeDispose(() => {
   requestController?.abort()
   optionsController?.abort()
 })
 
-function unavailable(action) {
-  if (action === 'stats') notice.value = '방송 통계 API가 아직 없어 통계를 표시할 수 없습니다.'
+function showStatsGuide() {
+  notice.value = '방송별 통계는 대시보드에서 확인할 수 있습니다.'
 }
 
 async function openCreateForm() {
@@ -137,7 +140,7 @@ async function submitBroadcast() {
         <div>
           <p class="admin-eyebrow">ENSHORA CONSOLE</p>
           <h1>방송 목록</h1>
-          <p class="admin-page-subtitle">실제 방송 API에서 불러온 운영 목록</p>
+          <p class="admin-page-subtitle">방송 상태를 확인하고 관리하세요.</p>
         </div>
         <button
           class="admin-btn admin-btn--dark"
@@ -166,7 +169,7 @@ async function submitBroadcast() {
               type="button"
               :aria-pressed="statusFilter === filter.id"
               @click="statusFilter = filter.id"
-            >{{ filter.name }} <span>{{ counts[filter.id] }}</span></button>
+            >{{ filter.name }} <span>{{ isLoading ? '–' : counts[filter.id] }}</span></button>
           </div>
           <label class="admin-search">
             <span class="admin-search__icon" aria-hidden="true">⌕</span>
@@ -179,6 +182,7 @@ async function submitBroadcast() {
           </label>
         </div>
 
+        <span v-if="isLoading" class="loading-status" role="status">방송 목록을 불러오는 중</span>
         <div class="admin-table-wrap">
           <table class="admin-table">
             <thead>
@@ -187,7 +191,11 @@ async function submitBroadcast() {
               </tr>
             </thead>
             <tbody>
-              <tr v-if="isLoading"><td colspan="5" class="admin-table-state">방송 목록을 불러오는 중…</td></tr>
+              <template v-if="isLoading">
+                <tr v-for="n in 5" :key="n" aria-hidden="true">
+                  <td v-for="column in 5" :key="column"><span class="skeleton-line skeleton-line--sub" /></td>
+                </tr>
+              </template>
               <tr v-else-if="error"><td colspan="5" class="admin-table-state admin-table-state--error">
                 {{ error }} <button class="admin-inline-action" type="button" @click="loadList">다시 시도</button>
               </td></tr>
@@ -200,21 +208,20 @@ async function submitBroadcast() {
                 </td>
                 <td class="admin-broadcast-cell">
                   <RouterLink :to="`/broadcasts/${encodeURIComponent(item.route_key)}`">{{ item.title }}</RouterLink>
-                  <span>{{ item.category }}</span>
+                  <span v-if="item.category">{{ categoryName(item.category) }}</span>
                 </td>
                 <td>{{ item.representative_product?.name || '없음' }}</td>
                 <td>{{ dateLabel(item.started_at) }}</td>
                 <td class="admin-row-actions">
                   <RouterLink class="admin-btn admin-btn--small" :to="`/broadcasts/${encodeURIComponent(item.route_key)}`">관리</RouterLink>
-                  <button class="admin-btn admin-btn--small" type="button" @click="unavailable('stats')">통계</button>
+                  <button class="admin-btn admin-btn--small" type="button" @click="showStatsGuide">통계</button>
                 </td>
               </tr>
             </tbody>
           </table>
         </div>
         <footer class="admin-panel-foot">
-          <span>표시 {{ visibleBroadcasts.length }}개</span>
-          <span>방송 데이터: Live API</span>
+          <span>{{ isLoading ? '불러오는 중' : `표시 ${visibleBroadcasts.length}개` }}</span>
         </footer>
       </section>
     </main>
@@ -234,7 +241,7 @@ async function submitBroadcast() {
             <span>카테고리</span>
             <select v-model.number="newCategoryId" required :disabled="isLoadingOptions || isCreating">
               <option value="">카테고리 선택</option>
-              <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
+              <option v-for="category in categories" :key="category.id" :value="category.id">{{ categoryName(category.name) }}</option>
             </select>
           </label>
           <p v-if="isLoadingOptions" class="admin-dialog-status" role="status">카테고리를 불러오는 중…</p>
@@ -276,7 +283,7 @@ async function submitBroadcast() {
 .admin-search__icon { font-size: 24px; line-height: 1; }
 .admin-search input { width: 100%; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--text); font-size: 13px; }
 .admin-search input::placeholder { color: var(--text-muted); }
-.admin-table-wrap { overflow-x: auto; padding: 0 20px; }
+.admin-table-wrap { position: relative; overflow-x: auto; padding: 0 20px; }
 .admin-table { width: 100%; border-collapse: collapse; text-align: left; }
 .admin-table th { height: 44px; border-bottom: 1px solid var(--line); color: var(--text-muted); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .admin-table td { height: 78px; border-bottom: 1px solid var(--line); color: var(--text-2); font-size: 13px; }

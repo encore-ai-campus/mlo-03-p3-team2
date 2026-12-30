@@ -11,7 +11,9 @@ export const keywords = reactive([])
 export const broadcasts = reactive({ live: [], clip: [], replay: [] })
 const state = () => ({ isLoading: false, error: '' })
 export const catalogState = reactive({
-  categories: state(), keywords: state(), live: state(),
+  categories: state(), keywords: state(),
+  // 주기적으로 다시 조회하므로 첫 조회가 끝났는지를 따로 기록한다.
+  live: { ...state(), isReady: false },
   clip: { ...state(), nextAfterId: 0 },
   replay: { ...state(), nextAfterId: 0 },
 })
@@ -130,6 +132,7 @@ export function loadLiveBroadcasts(signal) {
     const items = await fetchLiveBroadcasts(signal)
     if (signal?.aborted) return
     broadcasts.live = items.map(normalizeLive).filter((item) => item.isLoop || item.isStudio)
+    catalogState.live.isReady = true
   }, '라이브 목록을 불러오지 못했어요.', signal)
 }
 

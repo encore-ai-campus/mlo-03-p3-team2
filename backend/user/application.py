@@ -16,6 +16,7 @@ from user.db import Database
 from user.errors import register_error_handlers
 from user.product.crawler_router import router as crawler_router
 from user.product.router import router as product_router
+from user.product.router import view_router as product_view_router
 
 
 class HealthResponse(BaseModel):
@@ -54,6 +55,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     for router in (
         catalog_router,
         product_router,
+        product_view_router,
         commerce_router,
     ):
         app.include_router(router, prefix="/api")

@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import Connection
+from uuid import uuid4
 
 import httpx
 import jwt
@@ -79,13 +80,13 @@ def client() -> Iterator[TestClient]:
 
 
 def test_schema_and_seed(client: TestClient) -> None:
-    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 10
+    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 11
     assert DDL.count("FOREIGN KEY") == 7
     assert (
         DDL.count("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
-        == 10
+        == 11
     )
-    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 10
+    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 11
     assert "unit_price_snapshot" not in DDL
     assert "INSERT INTO" not in DDL
     with client.app.state.database.connect() as conn:
@@ -663,3 +664,116 @@ def test_checkout_uses_current_user_stock(member: TestClient) -> None:
     assert result.json()["error"]["code"] == "INSUFFICIENT_STOCK"
     assert member.get("/api/orders").json() == []
     assert member.get("/api/cart").json()["items"][0]["quantity"] == 2
+
+
+def test_test_payment_and_refund(member: TestClient) -> None:
+    items_path = "/api/cart/items"
+    payment_path = "/api/orders/test-payments"
+    item = {"product_id": 1, "quantity": 2, "source_broadcast_id": 115}
+    cart = member.post(items_path, json=item).json()
+    payment = {"request_id": str(uuid4()), "total_amount": cart["total_amount"]}
+    assert member.post(payment_path, json=payment).status_code == 404
+    member.app.state.settings.test_payment_enabled = True
+
+    wrong_amount = payment | {"total_amount": payment["total_amount"] + 1}
+    response = member.post(payment_path, json=wrong_amount)
+    assert response.json()["error"]["code"] == "PAYMENT_AMOUNT_CHANGED"
+    assert member.get("/api/cart").json() == cart
+    assert member.get("/api/orders").json() == []
+
+    response = member.post(payment_path, json=payment)
+    assert response.status_code == 201
+    order = response.json()
+    assert order["status"] == "paid"
+    assert order["payment_kind"] == "test"
+    assert order["paid_at"]
+    assert order["cancelled_at"] is order["refunded_at"] is None
+    assert order["items"][0]["quantity"] == 2
+    assert order["items"][0]["source_broadcast_id"] == 115
+    assert member.get("/api/cart").json()["items"] == []
+
+    new_cart = member.post(items_path, json=item).json()
+    assert member.post(payment_path, json=payment).json() == order
+    assert member.post(payment_path, json=wrong_amount).status_code == 409
+    assert member.get("/api/cart").json() == new_cart
+    assert member.get("/api/orders").json() == [order]
+
+    order_path = f"/api/orders/{order['id']}"
+    assert member.post(f"{order_path}/cancellations").status_code == 409
+    refund_path = f"{order_path}/refunds"
+    response = member.post(refund_path)
+    assert response.status_code == 200
+    refund = response.json()
+    assert refund["status"] == "refunded"
+    assert refund["paid_at"] == order["paid_at"]
+    assert refund["refunded_at"]
+    assert member.post(refund_path).json() == refund
+    assert member.post(payment_path, json=payment).json() == refund
+    assert member.get("/api/orders").json() == [refund]
+
+
+def test_test_payment_rolls_back_if_snapshot_fails(member: TestClient) -> None:
+    member.app.state.settings.test_payment_enabled = True
+    cart = member.post("/api/cart/items", json={"product_id": 1, "quantity": 1}).json()
+    with member.app.state.database.connect() as conn:
+        conn.exec_driver_sql("""CREATE TRIGGER fail_payment_snapshot BEFORE INSERT ON order_items
+                                BEGIN SELECT RAISE(ABORT,'snapshot'); END""")
+    response = member.post(
+        "/api/orders/test-payments",
+        json={"request_id": str(uuid4()), "total_amount": cart["total_amount"]},
+    )
+    assert response.status_code == 409
+    assert member.get("/api/cart").json() == cart
+    assert member.get("/api/orders").json() == []
+
+
+def test_cancel_order_and_reject_other_members(member: TestClient) -> None:
+    member.post("/api/cart/items", json={"product_id": 1, "quantity": 1})
+    order = member.post("/api/orders").json()
+    order_path = f"/api/orders/{order['id']}"
+    cancel_path = f"{order_path}/cancellations"
+    refund_path = f"{order_path}/refunds"
+    assert order["status"] == "pending"
+    assert order["paid_at"] is None
+    assert member.post(refund_path).status_code == 409
+
+    other = {"login_id": "other", "password": "test-password"}
+    assert (
+        member.post(
+            "/api/signup", json=other | {"email": "other@example.org"}
+        ).status_code
+        == 201
+    )
+    token = member.post("/api/login", json=other).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert member.post(cancel_path, headers=headers).status_code == 404
+    assert member.post(refund_path, headers=headers).status_code == 404
+
+    response = member.post(cancel_path)
+    assert response.status_code == 200
+    cancelled = response.json()
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancelled_at"]
+    assert cancelled["paid_at"] is cancelled["refunded_at"] is None
+    assert member.post(cancel_path).json() == cancelled
+    assert member.get("/api/orders").json() == [cancelled]
+
+
+def test_broadcast_product_views(client: TestClient) -> None:
+    path = "/api/product-views"
+    view = {"view_id": str(uuid4()), "product_id": 1, "broadcast_id": 115}
+    assert client.get("/api/products/1").status_code == 200
+    assert client.post(path, json=view | {"broadcast_id": 116}).status_code == 404
+    assert client.post(path, json=view).status_code == 204
+    assert client.post(path, json=view).status_code == 204
+    assert client.post(path, json=view | {"product_id": 4}).status_code == 409
+
+    second_view = view | {"view_id": str(uuid4())}
+    assert client.post(path, json=second_view).status_code == 204
+    with client.app.state.database.connect() as conn, conn.begin():
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM product_views").scalar() == 2
+        conn.exec_driver_sql(
+            "UPDATE broadcast_catalog SET is_deleted = 1 WHERE id = 115"
+        )
+    assert client.post(path, json=second_view).status_code == 204
+    assert client.post(path, json=view | {"view_id": str(uuid4())}).status_code == 404

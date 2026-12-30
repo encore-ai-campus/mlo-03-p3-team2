@@ -1,11 +1,15 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { readSession } from '../../auth/data/session'
+import { useSession } from '../../auth/hooks/useSession'
+import { createTestPayment } from '../api/orders'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import EmptyState from '../../../shared/components/EmptyState.vue'
-import { formatNumber } from '../../../shared/format'
+import { formatNumber, formatOrderDate } from '../../../shared/format'
 import { useBodyClass } from '../../../shared/hooks/useBodyClass'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
+import { useToast } from '../../../shared/hooks/useToast'
 import { useShop } from '../hooks/useShop'
 import ProductThumb from './ProductThumb.vue'
 
@@ -13,45 +17,24 @@ const route = useRoute()
 const {
   isCartOpen,
   memberCart, memberRows, isCartLoading, isCartMutating, cartError, openMemberCart,
-  changeMemberQuantity, removeMemberItem,
+  changeMemberQuantity, removeMemberItem, refreshMemberCart,
 } = useShop()
-const memberActionsDisabled = computed(() => (
-  isCartLoading.value || isCartMutating.value || Boolean(cartError.value)
-))
+const { logout } = useSession()
+const { showToast } = useToast()
 
 const paymentStep = ref('cart')
 const payment = ref(null)
 const stepTitle = ref(null)
-const headers = {
-  cart: '장바구니', confirm: '결제하기', processing: '결제하기',
-  paid: '결제 완료', cancelConfirm: '주문 취소', refunded: '취소·환불 완료',
-}
-const messages = {
-  confirm: '결제 내용을 확인해 주세요',
-  processing: '결제를 처리하고 있어요.',
-  paid: '결제가 완료되었습니다',
-  cancelConfirm: '주문을 취소할까요? 취소하면 바로 환불 처리돼요.',
-  refunded: '취소·환불이 완료되었습니다',
-}
-const timeFormat = new Intl.DateTimeFormat('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })
+const headers = { cart: '장바구니', confirm: '결제하기', paid: '결제 완료' }
 
-// 처리 단계를 벗어나거나 컴포넌트가 사라지면 Vue가 타이머를 정리한다.
-watch(paymentStep, (step, previous, onCleanup) => {
+watch(paymentStep, () => {
   if (isCartOpen.value) stepTitle.value?.focus()
-  if (step !== 'processing') return
-
-  const timer = setTimeout(() => {
-    if (!isCartOpen.value || paymentStep.value !== 'processing') return
-    payment.value.paidAt = new Date()
-    paymentStep.value = 'paid'
-  }, 800)
-  onCleanup(() => clearTimeout(timer))
 }, { flush: 'post' })
 
-function refund() {
-  payment.value.refundedAt = new Date()
-  paymentStep.value = 'refunded'
-}
+const isPaymentPending = ref(false)
+const memberActionsDisabled = computed(() => (
+  isCartLoading.value || isCartMutating.value || isPaymentPending.value || Boolean(cartError.value)
+))
 
 function resetPayment() {
   paymentStep.value = 'cart'
@@ -66,12 +49,60 @@ function close() {
 function startPayment() {
   if (memberActionsDisabled.value || !memberRows.value.length) return
   payment.value = {
+    requestId: crypto.randomUUID(),
     total: memberCart.value.total_amount,
     items: memberRows.value.map(({ key, product, qty, total }) => ({
       key, name: product.name, qty, total,
     })),
   }
   paymentStep.value = 'confirm'
+}
+
+async function submitPayment() {
+  const current = payment.value
+  const token = readSession()?.access_token
+  if (!token || isPaymentPending.value) return
+  isPaymentPending.value = true
+  try {
+    const result = await createTestPayment(token, current.requestId, current.total)
+    if (readSession()?.access_token !== token) return
+    if (result.status === 401) {
+      logout()
+      close()
+      return
+    }
+    if (!result.ok) {
+      if (payment.value === current) {
+        showToast(result.status === 404
+          ? '지금은 테스트 결제를 사용할 수 없어요.'
+          : result.data?.error?.message ?? '요청을 처리하지 못했어요.')
+        if (result.data?.error?.code === 'PAYMENT_AMOUNT_CHANGED') {
+          resetPayment()
+          await refreshMemberCart()
+        }
+      }
+      return
+    }
+    await refreshMemberCart()
+    if (payment.value !== current) return
+    const order = result.data
+    payment.value = {
+      paidAt: order.paid_at,
+      total: order.total_amount,
+      items: order.items.map((item) => ({
+        key: item.product_id,
+        name: item.product_name_snapshot,
+        qty: item.quantity,
+        total: Math.round(item.list_price_snapshot * (100 - item.discount_rate_snapshot) / 1000)
+          * 10 * item.quantity,
+      })),
+    }
+    paymentStep.value = 'paid'
+  } catch {
+    if (payment.value === current) showToast('결과를 확인하지 못했어요. 다시 시도해 주세요.')
+  } finally {
+    isPaymentPending.value = false
+  }
 }
 
 useBodyClass('no-scroll', isCartOpen)
@@ -82,7 +113,6 @@ useEventListener(() => document, 'keydown', (event) => {
   close()
 })
 watch(() => route.path, close)
-watch(() => route.fullPath, () => { if (payment.value) close() })
 watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
 </script>
 
@@ -98,17 +128,15 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
       </header>
       <div v-if="payment" class="drawer__body payment">
         <div role="status" aria-atomic="true">
-          <h3>{{ messages[paymentStep] }}</h3>
+          <h3 v-if="isPaymentPending">결제를 처리하고 있어요.</h3>
+          <h3 v-else-if="paymentStep === 'confirm'">결제 내용을 확인해 주세요</h3>
+          <h3 v-else>결제가 완료되었습니다</h3>
         </div>
         <span v-if="paymentStep === 'paid'" class="payment__badge">배송 준비 중</span>
-        <span v-if="paymentStep === 'refunded'" class="payment__badge">취소·환불 완료</span>
         <p v-if="payment.paidAt">
-          결제 시각 <time :datetime="payment.paidAt.toISOString()">{{ timeFormat.format(payment.paidAt) }}</time>
+          결제 시각 <time :datetime="payment.paidAt">{{ formatOrderDate(payment.paidAt) }}</time>
         </p>
-        <p v-if="payment.refundedAt">
-          취소·환불 시각 <time :datetime="payment.refundedAt.toISOString()">{{ timeFormat.format(payment.refundedAt) }}</time>
-        </p>
-        <p class="payment__notice">테스트 결제예요. 실제로 청구되지 않고 장바구니와 주문 내역에도 반영되지 않아요.</p>
+        <p class="payment__notice">테스트 결제예요. 실제로 청구되지 않아요.</p>
         <ul class="payment__items" aria-label="결제 상품">
           <li v-for="item in payment.items" :key="item.key" class="citem">
             <div class="citem__info">
@@ -171,24 +199,18 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
         </div>
       </div>
       <footer v-if="payment" class="drawer__foot payment__actions">
-        <template v-if="paymentStep === 'confirm' || paymentStep === 'processing'">
-          <button class="btn-order" type="button" :disabled="paymentStep === 'processing'" @click="paymentStep = 'processing'">
+        <template v-if="paymentStep === 'confirm'">
+          <button class="btn-order" type="button" :disabled="isPaymentPending" @click="submitPayment">
             {{ formatNumber(payment.total) }}원 결제하기
           </button>
-          <button class="btn-login" type="button" :disabled="paymentStep === 'processing'" @click="resetPayment">
+          <button class="btn-login" type="button" :disabled="isPaymentPending" @click="resetPayment">
             장바구니로 돌아가기
           </button>
         </template>
-        <template v-else-if="paymentStep === 'cancelConfirm'">
-          <button class="btn-order" type="button" @click="refund">주문 취소하기</button>
-          <button class="btn-login" type="button" @click="paymentStep = 'paid'">돌아가기</button>
-        </template>
         <template v-else>
-          <button class="btn-order" type="button" @click="close">
+          <RouterLink class="btn-order" to="/orders">주문 내역 보기</RouterLink>
+          <button class="btn-login" type="button" @click="close">
             {{ route.path.startsWith('/live/') ? '계속 시청하기' : '계속 쇼핑하기' }}
-          </button>
-          <button v-if="paymentStep === 'paid'" class="btn-login" type="button" @click="paymentStep = 'cancelConfirm'">
-            주문 취소
           </button>
         </template>
       </footer>
@@ -208,11 +230,11 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
 
 <style scoped>
 .btn-order:disabled { opacity: .55; cursor: default; }
-.payment { padding-top: 18px; }
+.payment { padding-top: 18px; overflow-wrap: anywhere; }
 .payment__badge { display: inline-block; margin: 8px 0; padding: 4px 10px; border-radius: var(--radius); background: var(--bg-soft); font-weight: 700; }
 .payment__notice { margin-top: 12px; padding-left: 10px; border-left: 3px solid var(--brand); color: var(--text-2); font-size: 13px; }
 .payment__items { list-style: none; margin: 12px 0; padding: 0; }
 .payment__actions { display: grid; gap: 8px; }
-.payment__actions .btn-order { margin-top: 0; }
+.payment__actions .btn-order { display: grid; place-items: center; margin-top: 0; }
 .payment__actions .btn-login { margin-left: 0; width: 100%; height: 44px; }
 </style>

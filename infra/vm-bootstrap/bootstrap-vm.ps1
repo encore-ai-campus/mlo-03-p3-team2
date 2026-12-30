@@ -51,7 +51,9 @@ param(
 
     [int]$RamMB = 0,
 
-    [hashtable]$RoleEnv = @{}
+    [hashtable]$RoleEnv = @{},
+
+    [switch]$CloudInit
 )
 
 $ErrorActionPreference = "Stop"
@@ -73,6 +75,10 @@ foreach ($k in $RoleEnv.Keys) {
 
 if (-not (Test-Path -LiteralPath $VmxPath)) {
     throw "VMX 파일을 찾을 수 없습니다: $VmxPath"
+}
+if ($CloudInit) {
+    # vmrun list의 절대 경로와 비교
+    $VmxPath = (Resolve-Path -LiteralPath $VmxPath).Path
 }
 
 if ([string]::IsNullOrEmpty($GuestPassword)) {
@@ -128,7 +134,7 @@ $needBridge = $SwitchToBridged -and -not $isBridged
 $needCpu = ($Cpu -gt 0) -and ($curCpu -ne $Cpu)
 $needRam = ($RamMB -gt 0) -and ($curRam -ne $RamMB)
 
-if ($needBridge -or $needCpu -or $needRam) {
+if ($needBridge -or $needCpu -or $needRam -or $CloudInit) {
     Write-Host "[1/4] VMX 설정을 반영합니다 (Bridged=$needBridge, Cpu=$Cpu, RamMB=$RamMB)..." -ForegroundColor Cyan
     if (Test-VmRunning $VmxPath) {
         Write-Host "  - VM 정상 종료(soft) 중..."
@@ -167,6 +173,52 @@ if ($needBridge -or $needCpu -or $needRam) {
             $vmxText += "`r`nmemsize = `"$RamMB`"`r`n"
         }
     }
+    if ($CloudInit) {
+        # Ubuntu Cloud 이미지 최초 부팅용 VMware guestinfo 설정
+        $metaData = @"
+instance-id: "$VmHostname"
+local-hostname: "$VmHostname"
+network:
+  version: 2
+  ethernets:
+    primary:
+      match:
+        name: "en*"
+      dhcp4: false
+      addresses: [$Ip/24]
+      routes:
+        - to: default
+          via: $Gateway
+      nameservers:
+        addresses: [8.8.8.8, 1.1.1.1]
+"@
+        $yamlPassword = $GuestPassword.Replace("'", "''")
+        $userData = @"
+#cloud-config
+users:
+  - name: '$($GuestUser.Replace("'", "''"))'
+    sudo: ALL=(ALL) NOPASSWD:ALL
+    groups: sudo
+    shell: /bin/bash
+    lock_passwd: false
+    plain_text_passwd: '$yamlPassword'
+ssh_pwauth: true
+chpasswd: { expire: false }
+package_update: false
+"@
+        $meta64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($metaData.Replace("`r", "")))
+        $user64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($userData.Replace("`r", "")))
+        $vmxText = $vmxText -replace '(?m)^[ \t]*(?:guestinfo\.(?:metadata|userdata)[^=\r\n]*|msg\.autoAnswer[ \t]*)=.*(?:\n|$)', ''
+        $vmxText = $vmxText.TrimEnd("`r", "`n") + @"
+
+guestinfo.metadata.encoding = "base64"
+guestinfo.metadata = "$meta64"
+guestinfo.userdata.encoding = "base64"
+guestinfo.userdata = "$user64"
+msg.autoAnswer = "TRUE"
+
+"@
+    }
     [System.IO.File]::WriteAllText((Resolve-Path -LiteralPath $VmxPath).Path, $vmxText, [System.Text.UTF8Encoding]::new($false))
 
     Write-Host "  - VM 부팅 중..."
@@ -185,6 +237,20 @@ if ($needBridge -or $needCpu -or $needRam) {
 }
 
 $escapedGuestPw = $GuestPassword.Replace("'", "'""'""'")
+
+if ($CloudInit) {
+    Write-Host "  - cloud-init 완료 대기 중..."
+    # VMware Tools 실행 직후에는 게스트 계정 생성이 끝나지 않을 수 있음
+    for ($attempt = 1; $attempt -le 5; $attempt++) {
+        try {
+            Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "cloud-init status --wait") | Out-Null
+            break
+        } catch {
+            if ($attempt -eq 5) { throw }
+            Start-Sleep -Seconds 3
+        }
+    }
+}
 
 # 2. 게스트에 공통 스크립트 복사 및 실행
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "mkdir -p /tmp/vm-bootstrap") | Out-Null

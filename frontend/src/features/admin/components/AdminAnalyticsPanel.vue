@@ -9,11 +9,6 @@ import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
 
-const queryHelp = [
-  '• 기본 조회는 오늘 포함 최근 7일(KST)입니다.',
-  '• 오늘은 진행 중이므로 정확한 일별 비교 시 종료일을 어제로 설정하세요.',
-  '• 판매 및 채팅 수치는 종료된 방송만 집계됩니다.',
-]
 const day = 24 * 60 * 60 * 1000
 const todayKst = Date.now() + (9 * day) / 24
 const isoDay = (value) => new Date(value).toISOString().slice(0, 10)
@@ -24,6 +19,16 @@ const filters = ref({
   metric: 'all',
 })
 const applied = ref({ ...filters.value })
+const queryHelp = computed(() => {
+  const { start_date, end_date } = applied.value
+  const appliedDays = (Date.parse(end_date) - Date.parse(start_date)) / day + 1
+  return [
+    '• 기본 조회: 오늘 포함 최근 7일(KST) 기준',
+    `• 직전 기간 비교: 조회 일수(${appliedDays}일)와 동일한 직전 기간 대비 증감률`,
+    '• 증감률 산식: (이번 기간 − 직전 기간) ÷ 직전 기간 × 100',
+    '• 판매 및 채팅 수치는 종료된 방송만 집계 (당일 비교 시 종료일을 어제로 설정 권장)',
+  ]
+})
 const broadcasts = ref([])
 // 첫 응답 전에는 빈 값으로 실제 화면과 같은 자리를 만든다.
 const current = ref(dashboard([], [], applied.value))

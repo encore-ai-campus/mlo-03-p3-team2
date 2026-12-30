@@ -75,7 +75,7 @@ watch(runs, async () => {
   </div>
   <div class="runs-heading">
     <h3>최근 집계 실행</h3>
-    <small v-if="yearLabel" class="ops-muted">{{ yearLabel }}</small>
+    <small v-if="yearLabel">{{ yearLabel }}</small>
   </div>
   <p v-if="overview.runs_status === 'unavailable'" class="ops-error">조회 실패</p>
   <p v-else-if="!runs.length" class="ops-muted">실행 기록이 없습니다.</p>
@@ -102,17 +102,17 @@ watch(runs, async () => {
 </template>
 
 <style scoped>
-.runs-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 24px 0 12px; }
+.runs-heading { display: flex; align-items: baseline; margin: 24px 0 12px; }
 .runs-heading h3 { margin: 0; }
-.runs-heading small { font-size: 12px; white-space: nowrap; }
+.runs-heading small { margin-left: 8px; font-size: 12px; font-weight: 400; color: var(--text-empty); white-space: nowrap; }
 .runs-scroll { overflow-x: auto; overflow-anchor: none; }
 .runs-table {
   table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px;
-  width: clamp(calc(96px + 84px * var(--run-count)), 100%, calc(96px + 100px * var(--run-count)));
+  width: max(100%, calc(96px + 84px * var(--run-count)));
 }
 .runs-table th, .runs-table td { padding-inline: 6px; }
 .runs-table th:not(:first-child), .runs-table td {
-  box-sizing: border-box; min-width: 84px; width: 84px; text-align: center;
+  text-align: center;
 }
 .runs-table th:first-child {
   box-sizing: border-box; min-width: 96px; width: 96px; text-align: left;

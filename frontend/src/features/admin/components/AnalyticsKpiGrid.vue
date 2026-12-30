@@ -12,6 +12,7 @@ const cards = [
   { title: '결제 상품 수', key: 'quantity', unit: '개', type: 'sales', payment: true },
   { title: '결제 전 취소', key: 'cancelled', unit: '건', type: 'sales' },
   { title: '채팅 수', key: 'chats', unit: '건', type: 'chat' },
+  { title: '좋아요 수', key: 'likes', unit: '개', type: 'likes' },
 ]
 const coreCards = [
   { title: '방송 건수', key: 'count', unit: '건' },
@@ -26,13 +27,6 @@ const visible = computed(() => {
 })
 
 const comparisonLabel = computed(() => previousPeriodLabel(props.period))
-const deltaHelp = computed(() => {
-  const days = (Date.parse(props.period.end_date) - Date.parse(props.period.start_date)) / 86400000 + 1
-  return [
-    '산식: (이번 기간 − 직전 기간) ÷ 직전 기간 × 100',
-    `조회 기간 바로 앞의 동일한 일수(${days}일)와 비교합니다.`,
-  ]
-})
 const pendingHelp = ['방송별 시청·상품 조회 이벤트 집계 연동 후 자동으로 표시됩니다.']
 
 function titleHelp(card) {
@@ -70,17 +64,14 @@ function delta(key) {
           {{ format(now[card.key], card.unit) }}
         </strong>
         <p class="ops-muted skeleton-text">
-          {{ comparisonLabel }}
-          <span class="kpi-delta">
-            <b>{{ delta(card.key) }}</b>
-            <InfoTooltip v-if="!isLoading" :label="`${card.title} 증감률 안내`" :lines="deltaHelp" />
-          </span>
+          {{ comparisonLabel }} <b>{{ delta(card.key) }}</b>
         </p>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>
           <span v-if="card.key === 'orders'"> · 평균 주문액 {{ now.average == null ? '—' : format(now.average, '원') }}</span>
         </small>
+        <small v-if="card.key === 'likes'">종료 방송 기준</small>
         <small v-if="card.key === 'count' && now.count === 0">진행 시간 —</small>
         <small v-else-if="card.key === 'count'">진행 시간 {{ format(now.duration, '시간') }} ({{ delta('duration') }})</small>
       </template>
@@ -92,5 +83,4 @@ function delta(key) {
 <style scoped>
 .kpi-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 .kpi-heading h3 { margin: 0; }
-.kpi-delta { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 </style>

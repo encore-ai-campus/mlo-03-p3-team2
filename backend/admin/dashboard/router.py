@@ -44,6 +44,7 @@ class RealtimeBroadcast(BaseModel):
     route_key: str
     title: str
     started_at: datetime
+    ended_at: datetime | None
     chat_count: int
     like_count: int
     paid_order_count: int
@@ -92,8 +93,10 @@ def broadcasts(
 
 
 @router.get("/broadcasts/realtime", response_model=RealtimeBroadcasts)
-def realtime_broadcasts(account: CurrentAdmin, conn: Conn) -> dict:
-    return repository.realtime_broadcasts(conn)
+def realtime_broadcasts(
+    account: CurrentAdmin, conn: Conn, route_key: str | None = None
+) -> dict:
+    return repository.realtime_broadcasts(conn, route_key)
 
 
 @router.get("/orders", response_model=Page[Order])

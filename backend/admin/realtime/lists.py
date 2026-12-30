@@ -1,5 +1,5 @@
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Connection, text
@@ -109,7 +109,15 @@ def list_entries(conn: Connection, entity: str, after_id: int, limit: int) -> di
     return page([json.loads(row) for row in rows], limit)
 
 
-def active_broadcasts(conn: Connection) -> list[dict[str, Any]]:
+def utc_datetime(value: str) -> datetime:
+    # Live DB는 UTC로 기록하며 CDC의 DATETIME 문자열에는 타임존이 없을 수 있다.
+    time = datetime.fromisoformat(value)
+    return time.replace(tzinfo=UTC) if time.tzinfo is None else time.astimezone(UTC)
+
+
+def active_broadcasts(
+    conn: Connection, route_key: str | None = None
+) -> list[dict[str, Any]]:
     if not is_ready(conn):
         raise AppError(503, "ADMIN_LIST_NOT_READY", "관리자 목록을 준비 중입니다.")
     rows = conn.execute(
@@ -121,6 +129,19 @@ def active_broadcasts(conn: Connection) -> list[dict[str, Any]]:
             """
         )
     ).scalars()
+    if route_key is not None:
+        now = datetime.now(UTC)
+        for row in map(json.loads, rows):
+            if row["route_key"] != route_key or not row["started_at"]:
+                continue
+            if utc_datetime(row["started_at"]) > now:
+                return []
+            ended = utc_datetime(row["ended_at"]) if row["ended_at"] else None
+            if ended is not None and ended <= now - timedelta(hours=24):
+                return []
+            return [row | {"ended_at": ended if ended and ended <= now else None}]
+        return []
+
     broadcasts = [
         row
         for row in map(json.loads, rows)

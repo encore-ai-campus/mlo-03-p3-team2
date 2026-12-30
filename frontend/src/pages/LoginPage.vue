@@ -50,7 +50,13 @@ function returnPath() {
 async function submit(values, signal) {
   await login(values, signal)
   const reopenCart = shouldReopenCart.value
-  await router.push(returnPath() ?? '/')
+  const target = returnPath() ?? '/'
+  // 플레이어를 닫을 때 로그인 화면으로 돌아가지 않도록 로그인 기록을 교체한다.
+  if (target.startsWith('/live/')) {
+    await router.replace(target)
+  } else {
+    await router.push(target)
+  }
   if (reopenCart) await openMemberCart()
 }
 </script>

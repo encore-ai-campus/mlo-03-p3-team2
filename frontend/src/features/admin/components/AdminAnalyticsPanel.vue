@@ -1,6 +1,11 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { fetchAnalyticsResults } from '../api/analytics'
+import { fetchAllAnalyticsResults, fetchAllBroadcasts } from '../api/analytics.js'
+import { dashboard, dailySales, previousPeriod } from '../data/analyticsMetrics.js'
+import { formatKst } from '../data/pipelineOverview.js'
+import AnalyticsKpiGrid from './AnalyticsKpiGrid.vue'
+import AnalyticsDailyChart from './AnalyticsDailyChart.vue'
+import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
 import AdminSavedItems from './AdminSavedItems.vue'
 
 const day = 24 * 60 * 60 * 1000
@@ -13,60 +18,55 @@ const filters = ref({
   metric: 'all',
 })
 const applied = ref({ ...filters.value })
-const results = ref([])
-const nextId = ref(null)
+const broadcasts = ref([])
+const current = ref(null)
+const previous = ref(null)
+const failedShows = ref(false)
 const error = ref('')
 const isLoading = ref(false)
-let request
 const resultHeading = ref(null)
-const number = new Intl.NumberFormat('ko-KR')
-const dateTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' })
-const showSales = computed(() => ['all', 'sales'].includes(applied.value.metric))
-const showChat = computed(() => ['all', 'chat'].includes(applied.value.metric))
-const showSentiment = computed(() => ['all', 'sentiment'].includes(applied.value.metric))
+let request
 
-function count(value, unit) {
-  return value === null ? '수집 전' : `${number.format(value)}${unit}`
-}
+const missingKey = computed(() => filters.value.broadcast_key &&
+  !broadcasts.value.some(show => show.route_key === filters.value.broadcast_key))
+const days = computed(() => dailySales(current.value.rows, applied.value))
 
-function timestamp(value) {
-  if (!value) return '수집 전'
-  const date = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(value) ? value : `${value}Z`)
-  return `${dateTime.format(date)} KST`
-}
-
-function ratio(value, total) {
-  return value === null || !total ? '—' : `${(value / total * 100).toFixed(1)}%`
-}
-
-async function load(afterId = 0) {
+async function load(query = filters.value) {
   request?.abort()
-  const current = new AbortController()
-  request = current
-  if (!afterId) {
-    applied.value = { ...filters.value, broadcast_key: filters.value.broadcast_key.trim() }
-    results.value = []
-    nextId.value = null
-  }
+  request = new AbortController()
+  const { signal } = request
+  const period = { ...query }
+  applied.value = period
   isLoading.value = true
   error.value = ''
   try {
-    const data = await fetchAnalyticsResults(applied.value, afterId, current.signal)
-    if (request === current) {
-      results.value = afterId ? [...results.value, ...data.items] : data.items
-      nextId.value = data.next_after_id
-    }
+    const prior = previousPeriod(period)
+    const [rows, oldRows, shows] = await Promise.all([
+      fetchAllAnalyticsResults(period, signal),
+      fetchAllAnalyticsResults(prior, signal).catch(() => null),
+      fetchAllBroadcasts(signal).catch(() => null),
+    ])
+    if (signal.aborted) return
+    failedShows.value = shows === null
+    broadcasts.value = shows ?? []
+    current.value = dashboard(rows, broadcasts.value, period)
+    previous.value = oldRows && dashboard(oldRows, broadcasts.value, prior)
   } catch (err) {
-    if (!current.signal.aborted) error.value = err.message
+    if (!signal.aborted) {
+      error.value = err.message
+      isLoading.value = false
+      request.abort()
+    }
   } finally {
-    if (request === current) isLoading.value = false
+    if (!signal.aborted) isLoading.value = false
   }
 }
 
 function openReport(report) {
   filters.value = {
     start_date: report.start_date, end_date: report.end_date,
-    broadcast_key: report.broadcast_key || '', metric: report.metric,
+    broadcast_key: report.broadcast_key || '',
+    metric: report.metric === 'sentiment' ? 'all' : report.metric,
   }
   resultHeading.value?.focus()
   load()
@@ -77,60 +77,46 @@ onUnmounted(() => request?.abort())
 </script>
 
 <template>
-  <section class="ops-panel" aria-labelledby="analytics-heading">
+  <section class="ops-panel analytics" aria-labelledby="analytics-heading">
     <div class="ops-panel-heading">
       <h2 id="analytics-heading" ref="resultHeading" tabindex="-1">통계 조회</h2>
     </div>
     <form class="ops-form" @submit.prevent="load()">
       <label>시작일 (KST) <input v-model="filters.start_date" type="date" required :max="filters.end_date"></label>
       <label>종료일 (KST) <input v-model="filters.end_date" type="date" required :min="filters.start_date"></label>
-      <label>방송 키 <input v-model="filters.broadcast_key" pattern="[A-Za-z0-9_\-]{1,64}" placeholder="전체 방송"></label>
+      <label class="analytics-select">방송
+        <select v-model="filters.broadcast_key">
+          <option value="">전체 방송</option>
+          <option v-if="missingKey" :value="filters.broadcast_key">{{ filters.broadcast_key }}</option>
+          <option v-for="show in broadcasts" :key="show.route_key" :value="show.route_key">
+            {{ show.title || show.route_key }}
+          </option>
+        </select>
+      </label>
       <label>지표
         <select v-model="filters.metric">
           <option value="all">전체 지표</option><option value="sales">판매</option>
-          <option value="chat">채팅</option><option value="sentiment">채팅 감성 분석</option>
+          <option value="chat">채팅</option>
         </select>
       </label>
-      <button class="ops-button ops-primary" :disabled="isLoading">조회</button>
+      <button class="ops-button ops-primary">조회</button>
     </form>
     <p v-if="isLoading" class="ops-muted" role="status">통계를 불러오는 중…</p>
-    <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
-    <p v-else-if="!isLoading && !results.length" class="ops-muted">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
-    <template v-if="results.length">
-      <div v-if="showSales || showChat" class="ops-table-wrap">
-        <table class="ops-table">
-          <caption>일별 집계 (KST)</caption>
-          <thead><tr>
-            <th scope="col">집계일</th><th scope="col">방송 키</th>
-            <th v-if="showSales" scope="col">확정 판매 수량</th><th v-if="showSales" scope="col">상품 결제 금액</th>
-            <th v-if="showChat" scope="col">채팅 수</th><th scope="col">마지막 집계</th>
-          </tr></thead>
-          <tbody><tr v-for="row in results" :key="row.id">
-            <td>{{ row.metric_date }}</td><td>{{ row.broadcast_key }}</td>
-            <td v-if="showSales">{{ count(row.sold_quantity, '개') }}</td><td v-if="showSales">{{ count(row.sales_amount, '원') }}</td>
-            <td v-if="showChat">{{ count(row.chat_count, '건') }}</td><td>{{ timestamp(row.gold_updated_at) }}</td>
-          </tr></tbody>
-        </table>
+    <div v-else-if="error" role="alert" class="ops-actions">
+      <p class="ops-error">통계 조회 실패 · {{ error }}</p>
+      <button class="ops-button" @click="load(applied)">다시 시도</button>
+    </div>
+    <template v-else-if="current">
+      <p class="ops-muted">{{ applied.start_date }} ~ {{ applied.end_date }} (KST) · {{ broadcasts.find(b => b.route_key === applied.broadcast_key)?.title || applied.broadcast_key || '전체 방송' }}</p>
+      <p class="ops-muted">마지막 집계 {{ current.updated == null ? '수집 전' : formatKst(new Date(current.updated)) }}</p>
+      <p v-if="!previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
+      <p v-if="failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
+      <p v-if="!current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
+      <AnalyticsKpiGrid :now="current" :before="previous" :metric="applied.metric" :failed-shows="failedShows" />
+      <div v-if="applied.metric !== 'chat'" class="analytics-charts">
+        <AnalyticsDailyChart :days="days" />
       </div>
-      <div v-if="showSentiment" class="ops-table-wrap">
-        <table class="ops-table">
-          <caption>채팅 감성 분석 (KST)</caption>
-          <thead><tr>
-            <th scope="col">집계일</th><th scope="col">방송 키</th><th scope="col">분석 완료 / 전체</th>
-            <th scope="col">긍정</th><th scope="col">중립</th><th scope="col">부정</th>
-            <th scope="col">모델 · 버전</th><th scope="col">모델 실행</th>
-          </tr></thead>
-          <tbody><tr v-for="row in results" :key="row.id">
-            <td>{{ row.metric_date }}</td><td>{{ row.broadcast_key }}</td>
-            <td>{{ row.analyzed_chat_count === null ? '수집 전' : `${count(row.analyzed_chat_count, '건')} / ${count(row.total_chat_count, '건')}` }}</td>
-            <td>{{ ratio(row.positive_count, row.analyzed_chat_count) }}</td><td>{{ ratio(row.neutral_count, row.analyzed_chat_count) }}</td>
-            <td>{{ ratio(row.negative_count, row.analyzed_chat_count) }}</td>
-            <td>{{ row.model_name ? `${row.model_name} · ${row.model_version || '버전 미제공'}` : '수집 전' }}</td>
-            <td>{{ timestamp(row.model_run_at) }}</td>
-          </tr></tbody>
-        </table>
-      </div>
-      <button v-if="nextId !== null" class="ops-button" type="button" :disabled="isLoading" @click="load(nextId)">통계 더 보기</button>
+      <AnalyticsBroadcastTable :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" />
     </template>
   </section>
   <AdminSavedItems kind="reports" :defaults="filters" @open-report="openReport" />

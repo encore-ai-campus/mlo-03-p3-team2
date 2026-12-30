@@ -11,7 +11,7 @@ const emit = defineEmits(['open-report'])
 const isMonitor = computed(() => props.kind === 'monitors')
 const title = computed(() => isMonitor.value ? '모니터링 항목' : '저장한 통계 리포트')
 const sourceLabels = { hdfs: 'HDFS', yarn: 'YARN', spark: 'Spark' }
-const metricLabels = { all: '전체 지표', sales: '판매', chat: '채팅', sentiment: '채팅 감성 분석' }
+const metricLabels = { all: '전체 지표', sales: '판매', chat: '채팅' }
 const statusLabels = { ok: '응답 정상', unavailable: '조회 실패', not_configured: '연결 설정 없음' }
 const items = ref([])
 const nextId = ref(null)
@@ -24,6 +24,10 @@ const form = ref(null)
 const editing = ref(null)
 const removing = ref(null)
 const lifetime = new AbortController()
+
+function reportMetric(metric) {
+  return metric === 'sentiment' ? 'all' : metric
+}
 
 async function load(afterId = 0) {
   isLoading.value = true
@@ -57,6 +61,7 @@ async function open(item, action) {
       editing.value = detail.id
       form.value = Object.fromEntries(Object.keys({ ...props.defaults, name: '' })
         .map((key) => [key, detail[key] ?? '']))
+      if (!isMonitor.value) form.value.metric = reportMetric(form.value.metric)
     }
   } catch (err) {
     if (!lifetime.signal.aborted) formError.value = err.message
@@ -169,7 +174,7 @@ onUnmounted(() => lifetime.abort())
         <div>
           <strong>{{ item.name }}</strong>
           <p v-if="isMonitor" class="ops-muted">{{ sourceLabels[item.source] }} · {{ monitorStatus(item) }}<span v-if="item.job_name"> · {{ item.job_name }}</span></p>
-          <p v-else class="ops-muted">{{ item.start_date }} ~ {{ item.end_date }} · {{ item.broadcast_key || '전체 방송' }} · {{ metricLabels[item.metric] }}</p>
+          <p v-else class="ops-muted">{{ item.start_date }} ~ {{ item.end_date }} · {{ item.broadcast_key || '전체 방송' }} · {{ metricLabels[reportMetric(item.metric)] }}</p>
         </div>
         <div class="ops-actions">
           <button v-if="!isMonitor" class="ops-button" type="button" :disabled="busy || Boolean(form) || Boolean(removing)" @click="open(item, 'view')">조회</button>

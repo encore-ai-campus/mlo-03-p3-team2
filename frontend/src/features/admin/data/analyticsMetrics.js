@@ -1,0 +1,122 @@
+const day = 86400000
+const iso = time => new Date(time).toISOString().slice(0, 10)
+export const kstDate = time => iso(time + 9 * 3600000)
+
+export function previousPeriod({ start_date, end_date, ...rest }) {
+  const start = Date.parse(start_date)
+  const length = Date.parse(end_date) - start + day
+  return { ...rest, start_date: iso(start - length), end_date: iso(start - day) }
+}
+
+function timestamp(value) {
+  if (!value) return null
+  const time = Date.parse(/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + 'Z')
+  return Number.isFinite(time) ? time : null
+}
+
+export function sum(rows, key) {
+  let total = null
+  for (const row of rows) {
+    if (row[key] != null) total = (total ?? 0) + Number(row[key])
+  }
+  return total
+}
+
+export function change(now, before) {
+  if (now == null || before == null || before === 0) return null
+  return (now - before) / before * 100
+}
+
+function groupBy(rows, key) {
+  const groups = new Map()
+  for (const row of rows) {
+    const id = key(row)
+    if (!groups.has(id)) groups.set(id, [])
+    groups.get(id).push(row)
+  }
+  return groups
+}
+
+export function dailySales(rows, period) {
+  const groups = groupBy(rows, row => row.metric_date)
+  const days = []
+  const end = Date.parse(period.end_date)
+  for (let time = Date.parse(period.start_date); time <= end; time += day) {
+    const date = iso(time)
+    days.push({ date, amount: sum(groups.get(date) ?? [], 'sales_amount') })
+  }
+  return days
+}
+
+export function summarize(rows) {
+  let updated = null
+  for (const row of rows) {
+    const time = timestamp(row.gold_updated_at)
+    if (time != null && (updated == null || time > updated)) updated = time
+  }
+  return {
+    amount: sum(rows, 'sales_amount'),
+    quantity: sum(rows, 'sold_quantity'),
+    chats: sum(rows, 'chat_count'),
+    updated,
+  }
+}
+
+function status(show, results) {
+  if (show && !show.ended_at) return show.started_at ? '방송 중' : '방송 전'
+  return results.length ? '집계완료' : '집계 전'
+}
+
+export function dashboard(results, broadcasts, period) {
+  const { broadcast_key, start_date, end_date } = period
+  const rows = results.filter(row => !broadcast_key || row.broadcast_key === broadcast_key)
+  const byKey = groupBy(rows, row => row.broadcast_key)
+  const shows = new Map()
+  const finished = []
+  for (const show of broadcasts) {
+    const key = show.route_key
+    if (broadcast_key && key !== broadcast_key) continue
+    const start = timestamp(show.started_at)
+    const end = timestamp(show.ended_at)
+    const date = start == null ? '' : kstDate(start)
+    const inPeriod = date >= start_date && date <= end_date
+    if (!inPeriod && !byKey.has(key)) continue
+    const duration = start != null && end != null && end >= start ? end - start : null
+    if (inPeriod && show.ended_at) finished.push({ duration })
+    shows.set(key, { ...show, start, duration })
+    if (!byKey.has(key)) byKey.set(key, [])
+  }
+  const table = []
+  for (const [key, items] of byKey) {
+    const show = shows.get(key)
+    table.push({
+      key, title: show?.title || key, start: show?.start, duration: show?.duration,
+      ...summarize(items), status: status(show, items),
+    })
+  }
+  return {
+    ...summarize(rows), rows, table, count: finished.length,
+    duration: sum(finished, 'duration'),
+  }
+}
+
+export function sortedRows(rows, key, descending) {
+  return [...rows].sort((a, b) => {
+    const left = a[key]
+    const right = b[key]
+    const empty = value => value == null || value === ''
+    if (empty(left) || empty(right)) return Number(empty(left)) - Number(empty(right))
+    const order = typeof left === 'string' ? left.localeCompare(right, 'ko') : left - right
+    return descending ? -order : order
+  })
+}
+
+export function format(value, unit = '') {
+  if (value == null) return '수집 전'
+  if (unit === '시간') {
+    const seconds = Math.floor(value / 1000)
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+      .map(n => String(n).padStart(2, '0')).join(':')
+  }
+  return value.toLocaleString('ko-KR') + unit
+}

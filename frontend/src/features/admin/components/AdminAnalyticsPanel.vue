@@ -7,7 +7,13 @@ import AnalyticsKpiGrid from './AnalyticsKpiGrid.vue'
 import AnalyticsDailyChart from './AnalyticsDailyChart.vue'
 import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
+import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
 
+const queryHelp = [
+  '• 기본 조회는 오늘 포함 최근 7일(KST)입니다.',
+  '• 오늘은 진행 중이므로 정확한 일별 비교 시 종료일을 어제로 설정하세요.',
+  '• 판매 및 채팅 수치는 종료된 방송만 집계됩니다.',
+]
 const day = 24 * 60 * 60 * 1000
 const todayKst = Date.now() + (9 * day) / 24
 const isoDay = (value) => new Date(value).toISOString().slice(0, 10)
@@ -74,7 +80,8 @@ onUnmounted(() => request?.abort())
 <template>
   <section class="core-metrics" aria-label="핵심 지표">
     <p class="ops-muted">{{ periodLabel }} · {{ broadcastName }}</p>
-    <AnalyticsKpiGrid core :now="current" :before="previous" :failed-shows="!isLoading && (failedShows || Boolean(error))"
+    <AnalyticsKpiGrid core :now="current" :before="previous" :period="applied" :is-loading="isLoading"
+                      :failed-shows="!isLoading && (failedShows || Boolean(error))"
                       :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" />
   </section>
   <section class="ops-panel analytics" aria-labelledby="analytics-heading">
@@ -99,7 +106,10 @@ onUnmounted(() => request?.abort())
           <option value="chat">채팅</option>
         </select>
       </label>
-      <button class="ops-button ops-primary">조회</button>
+      <div class="query-actions">
+        <button class="ops-button ops-primary">조회</button>
+        <InfoTooltip label="조회 기준 안내" text="조회 기준 안내" :lines="queryHelp" />
+      </div>
     </form>
     <span v-if="isLoading" class="loading-status" role="status">통계를 불러오는 중</span>
     <div v-if="error" role="alert" class="ops-actions">
@@ -111,7 +121,7 @@ onUnmounted(() => request?.abort())
       <p v-if="!isLoading && !previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
       <p v-if="!isLoading && failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
       <p v-if="!isLoading && !current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
-      <AnalyticsKpiGrid :now="current" :before="previous" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
+      <AnalyticsKpiGrid :now="current" :before="previous" :period="applied" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
       <div v-if="applied.metric !== 'chat'" class="analytics-charts">
         <AnalyticsDailyChart :days="days" />
         <LoadingSpinner v-if="isLoading" />
@@ -123,6 +133,7 @@ onUnmounted(() => request?.abort())
 
 <style scoped>
 .core-metrics { overflow-wrap: anywhere; }
+.query-actions { display: flex; align-items: center; gap: 12px; }
 .core-metrics :deep(.pending) { background: var(--bg-soft); }
 @media (min-width: 768px) {
   .core-metrics :deep(.analytics-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }

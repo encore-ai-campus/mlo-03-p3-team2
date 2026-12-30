@@ -217,7 +217,7 @@ bash configure/03-fastapi.sh
 
 ### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`12-hadoop.sh`)
 
-기본값은 `Hadoop 3.4.3`, `Java 17`, `hadoop` 계정, `/opt/hadoop`, `/data/hadoop`, `fs.defaultFS=hdfs://<마스터>:9000`, `dfs.replication=2`, `dfs.blocksize=64MB`, YARN `2048MB / 2 vcores`이며, 환경변수(`HADOOP_VERSION`, `HDFS_RPC_PORT`, `YARN_NM_MEMORY_MB` 등)로 변경할 수 있습니다.
+기본값은 `Hadoop 3.4.3`, `Java 17`, `hadoop` 계정, `/opt/hadoop`, `/data/hadoop`, `fs.defaultFS=hdfs://<마스터>:9000`, `dfs.replication=2`, `dfs.blocksize=64MB`, YARN `3072MB / 2 vcores`, `maximum-am-resource-percent=0.5`이며, 환경변수(`HADOOP_VERSION`, `HDFS_RPC_PORT`, `YARN_NM_MEMORY_MB`, `YARN_AM_MAX_PERCENT` 등)로 변경할 수 있습니다. 워커 1대 기본 구성 후 필요한 만큼 `add-worker`로 확장하는 방식입니다.
 
 1. **마스터 1대 먼저 설치 (`hadoop-master`)**
 ```powershell
@@ -243,7 +243,7 @@ bash configure/03-fastapi.sh
         HADOOP_MASTER_IP     = "192.168.0.182"
         HADOOP_MASTER_PUBKEY = "<마스터에서_출력된_ssh-ed25519_공개키>"
     } `
-    -Cpu 2 -RamMB 3072 `
+    -Cpu 2 -RamMB 4096 `
     -SwitchToBridged
 ```
 
@@ -251,8 +251,8 @@ bash configure/03-fastapi.sh
 ```bash
 # master-01에서 실행 (/etc/hosts·workers 등록 → 설정 scp 동기화 → 워커 DataNode/NodeManager 기동)
 sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.183
-sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
-sudo hadoop-cluster-ctl add-worker worker-03 192.168.0.185
+# 필요 시 워커를 추가할 때마다 반복 실행 (예: worker-02, worker-03 ...)
+# sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
 
 # 전체 클러스터 재기동/확인 시
 su - hadoop -c "stop-all.sh && start-all.sh"
@@ -269,7 +269,7 @@ su - hadoop -c "hdfs dfsadmin -report"
     -RoleEnv @{
         HADOOP_MASTER_HOST = "master-01"
         HADOOP_MASTER_IP   = "192.168.0.182"
-        HADOOP_HOSTS       = "worker-01:192.168.0.183,worker-02:192.168.0.184,worker-03:192.168.0.185"
+        HADOOP_HOSTS       = "worker-01:192.168.0.183" # 워커 추가 시 쉼표로 확장
     } `
     -Cpu 2 -RamMB 2048 `
     -SwitchToBridged

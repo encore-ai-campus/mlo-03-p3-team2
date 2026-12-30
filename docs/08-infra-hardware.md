@@ -135,13 +135,13 @@
 | `〃` | `〃` | Hadoop YARN ResourceManager (Web UI) | `8088` | `〃` | `〃` |
 | `〃` | `〃` | Spark History Server | `18080` | `〃` | `〃` |
 | `〃` | `〃` | Apache ZooKeeper 3.9.7 (Standalone) | `2181` | `〃` | `〃` |
-| `.183` | `worker-01` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 3 GB |
+| `.183` | `worker-01` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.14` | 2 vCPU / 3 GB |
+| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.14` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.31` | 2 vCPU / 3 GB |
+| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.31` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
 

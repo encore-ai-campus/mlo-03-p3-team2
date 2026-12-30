@@ -12,18 +12,19 @@
 #   HADOOP_MASTER_HOST   : 마스터 호스트명 (master 모드 기본: 현재 호스트명, worker 모드 필수 또는 기본 master-01)
 #   HADOOP_MASTER_IP     : 마스터 IP (master 모드 기본: 자동 감지 VM_IP, worker 모드 필수)
 #   HADOOP_MASTER_PUBKEY : 마스터 hadoop 계정의 SSH 공개키 (worker 모드에서 비밀번호 없는 SSH 자동 등록)
-#   HADOOP_HOSTS         : 추가 /etc/hosts 매핑 (예: "worker-01:192.168.0.183,worker-02:192.168.0.184,worker-03:192.168.0.185")
-#   HADOOP_WORKERS       : 마스터 workers 파일에 등록할 워커 호스트명 목록 (예: "worker-01,worker-02,worker-03")
+#   HADOOP_HOSTS         : 추가 /etc/hosts 매핑 (예: "worker-01:192.168.0.183", 워커 추가 시 쉼표로 확장)
+#   HADOOP_WORKERS       : 마스터 workers 파일에 등록할 워커 호스트명 목록 (예: "worker-01", 필요 시 쉼표로 확장)
 #   HADOOP_USER_PASSWORD : (선택) hadoop 계정 비밀번호 설정 시 지정
 #   HADOOP_AUTO_START    : master 모드 설치 후 데몬 자동 기동 여부 (기본: true)
 #   HDFS_RPC_PORT        : 기본 9000 (.pptx 기준 8020 변경 가능)
 #   HDFS_HTTP_PORT       : 기본 9870
 #   HDFS_REPLICATION     : 기본 2
 #   HDFS_BLOCKSIZE       : 기본 67108864 (64MB)
-#   YARN_NM_MEMORY_MB    : 기본 2048
+#   YARN_NM_MEMORY_MB    : 기본 3072
 #   YARN_MIN_ALLOC_MB    : 기본 512
-#   YARN_MAX_ALLOC_MB    : 기본 2048
+#   YARN_MAX_ALLOC_MB    : 기본 3072
 #   YARN_NM_VCORES       : 기본 2
+#   YARN_AM_MAX_PERCENT  : 기본 0.5 (capacity-scheduler.xml AM 최대 비율)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -52,10 +53,11 @@ HDFS_RPC_PORT="${HDFS_RPC_PORT:-9000}"
 HDFS_HTTP_PORT="${HDFS_HTTP_PORT:-9870}"
 HDFS_REPLICATION="${HDFS_REPLICATION:-2}"
 HDFS_BLOCKSIZE="${HDFS_BLOCKSIZE:-67108864}"
-YARN_NM_MEMORY_MB="${YARN_NM_MEMORY_MB:-2048}"
+YARN_NM_MEMORY_MB="${YARN_NM_MEMORY_MB:-3072}"
 YARN_MIN_ALLOC_MB="${YARN_MIN_ALLOC_MB:-512}"
-YARN_MAX_ALLOC_MB="${YARN_MAX_ALLOC_MB:-2048}"
+YARN_MAX_ALLOC_MB="${YARN_MAX_ALLOC_MB:-3072}"
 YARN_NM_VCORES="${YARN_NM_VCORES:-2}"
+YARN_AM_MAX_PERCENT="${YARN_AM_MAX_PERCENT:-0.5}"
 HADOOP_AUTO_START="${HADOOP_AUTO_START:-true}"
 
 HOSTS_BEGIN="# BEGIN ENSHORA HADOOP HOSTS"
@@ -400,6 +402,28 @@ ${SHUFFLE_PROPERTIES}
     </property>
 </configuration>
 EOF
+
+# capacity-scheduler.xml (소규모 클러스터 동시 AM 실행 한도 조정)
+if [[ -f "${HADOOP_CONF_DIR}/capacity-scheduler.xml" ]]; then
+    python3 - "${HADOOP_CONF_DIR}/capacity-scheduler.xml" "${YARN_AM_MAX_PERCENT}" <<'PY'
+import sys, xml.etree.ElementTree as ET
+path, val = sys.argv[1], sys.argv[2]
+tree = ET.parse(path)
+root = tree.getroot()
+key = "yarn.scheduler.capacity.maximum-am-resource-percent"
+for prop in root.findall("property"):
+    n = prop.find("name")
+    v = prop.find("value")
+    if n is not None and n.text == key and v is not None:
+        v.text = val
+        break
+else:
+    prop = ET.SubElement(root, "property")
+    ET.SubElement(prop, "name").text = key
+    ET.SubElement(prop, "value").text = val
+tree.write(path, encoding="utf-8", xml_declaration=True)
+PY
+fi
 
 # mapred-site.xml
 cat <<EOF > "${HADOOP_CONF_DIR}/mapred-site.xml"

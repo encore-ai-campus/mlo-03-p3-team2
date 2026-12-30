@@ -1,12 +1,28 @@
 [
   {
-    "targets": ["127.0.0.1:9115"],
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "web_health",
+      "service": "admin-web",
+      "instance": "https://admin.enshora.kro.kr/",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "https://admin.enshora.kro.kr/"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
     "labels": {
       "team": "team02",
       "scope": "slot_health",
-      "host": "fastapi-01",
-      "slot": "blue",
       "service": "user",
+      "slot": "blue",
+      "host": "fastapi-01",
       "api_port": "8000",
       "instance": "http://192.168.0.167:8000/api/health",
       "metrics_path": "/probe",
@@ -15,43 +31,49 @@
     }
   },
   {
-    "targets": ["127.0.0.1:9115"],
+    "targets": [
+      "127.0.0.1:9115"
+    ],
     "labels": {
       "team": "team02",
       "scope": "slot_health",
-      "host": "fastapi-01",
-      "slot": "blue",
       "service": "admin",
-      "api_port": "8100",
-      "instance": "http://192.168.0.167:8100/api/admin/health",
-      "metrics_path": "/probe",
-      "__param_module": "http_2xx",
-      "__param_target": "http://192.168.0.167:8100/api/admin/health"
-    }
-  },
-  {
-    "targets": ["127.0.0.1:9115"],
-    "labels": {
-      "team": "team02",
-      "scope": "slot_health",
-      "host": "fastapi-01",
       "slot": "blue",
-      "service": "video",
-      "api_port": "8200",
-      "instance": "http://192.168.0.167:8200/health",
+      "host": "fastapi-01",
+      "api_port": "8100",
+      "instance": "http://192.168.0.167:8100/api/health",
       "metrics_path": "/probe",
       "__param_module": "http_2xx",
-      "__param_target": "http://192.168.0.167:8200/health"
+      "__param_target": "http://192.168.0.167:8100/api/health"
     }
   },
   {
-    "targets": ["127.0.0.1:9115"],
+    "targets": [
+      "127.0.0.1:9115"
+    ],
     "labels": {
       "team": "team02",
       "scope": "slot_health",
-      "host": "fastapi-02",
-      "slot": "green",
+      "service": "video",
+      "slot": "blue",
+      "host": "fastapi-01",
+      "api_port": "8200",
+      "instance": "http://192.168.0.167:8200/api/health",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.167:8200/api/health"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "slot_health",
       "service": "user",
+      "slot": "green",
+      "host": "fastapi-02",
       "api_port": "8000",
       "instance": "http://192.168.0.168:8000/api/health",
       "metrics_path": "/probe",
@@ -60,33 +82,37 @@
     }
   },
   {
-    "targets": ["127.0.0.1:9115"],
+    "targets": [
+      "127.0.0.1:9115"
+    ],
     "labels": {
       "team": "team02",
       "scope": "slot_health",
-      "host": "fastapi-02",
-      "slot": "green",
       "service": "admin",
+      "slot": "green",
+      "host": "fastapi-02",
       "api_port": "8100",
-      "instance": "http://192.168.0.168:8100/api/admin/health",
+      "instance": "http://192.168.0.168:8100/api/health",
       "metrics_path": "/probe",
       "__param_module": "http_2xx",
-      "__param_target": "http://192.168.0.168:8100/api/admin/health"
+      "__param_target": "http://192.168.0.168:8100/api/health"
     }
   },
   {
-    "targets": ["127.0.0.1:9115"],
+    "targets": [
+      "127.0.0.1:9115"
+    ],
     "labels": {
       "team": "team02",
       "scope": "slot_health",
-      "host": "fastapi-02",
-      "slot": "green",
       "service": "video",
+      "slot": "green",
+      "host": "fastapi-02",
       "api_port": "8200",
-      "instance": "http://192.168.0.168:8200/health",
+      "instance": "http://192.168.0.168:8200/api/health",
       "metrics_path": "/probe",
       "__param_module": "http_2xx",
-      "__param_target": "http://192.168.0.168:8200/health"
+      "__param_target": "http://192.168.0.168:8200/api/health"
     }
   }
 ]

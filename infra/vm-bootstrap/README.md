@@ -29,9 +29,10 @@ infra/vm-bootstrap/
 │   ├── 14-hive-metastore.sh    # [선택] Apache Hive Standalone Metastore 4.1.0 + MariaDB JDBC
 │   ├── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 바이너리
 │   ├── 16-node-exporter.sh     # [선택] Prometheus Node Exporter 패키지
-│   └── 17-prometheus.sh        # [선택] Prometheus 서버 패키지
+│   ├── 17-prometheus.sh        # [선택] Prometheus 서버 패키지
+│   └── 18-grafana.sh           # [선택] Grafana OSS 패키지 및 4계층 대시보드 프로비저닝
 ├── configure/                  # [설정 적용] 설정 파일·DB/HDFS 초기화·systemd 기동·헬스체크 (멱등 재실행 가능)
-│   └── 01-haproxy.sh ~ 17-prometheus.sh
+│   └── 01-haproxy.sh ~ 18-grafana.sh
 ├── roles/
 │   └── 08-minio-win.ps1        # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러
 └── README.md

@@ -37,7 +37,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus", "grafana")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -241,6 +241,7 @@ if ($Role -ne "none") {
         "zookeeper"      = "15-zookeeper.sh"
         "node-exporter"  = "16-node-exporter.sh"
         "prometheus"     = "17-prometheus.sh"
+        "grafana"        = "18-grafana.sh"
     }
     $roleFile = $roleMap[$Role]
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입)
@@ -283,6 +284,12 @@ if ($Role -ne "none") {
                 "nginx"    { "infra\nginx\nginx.conf", "infra\nginx\sites-available\default" }
                 "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
                 "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
+                "grafana" {
+                    "infra\monitoring\grafana\dashboards\01-service-slo-red.json",
+                    "infra\monitoring\grafana\dashboards\02-data-mlops-pipeline.json",
+                    "infra\monitoring\grafana\dashboards\03-datastore.json",
+                    "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json"
+                }
             }
             foreach ($snapshot in $snapshots) {
                 $file = Join-Path $repoRoot $snapshot

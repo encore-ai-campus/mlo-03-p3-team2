@@ -8,7 +8,7 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 | --- | --- | --- |
 | `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산·좋아요·방송 상품 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
-| `./submit.sh gold-batch` | 일반 Silver를 갱신하고, 종료 방송의 채팅 Silver·일별 Gold를 HDFS에 저장한 뒤 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
+| `./submit.sh gold-batch` | Silver를 갱신하고 채팅·감성·주문의 통합 Gold를 HDFS에 공개한 뒤 공개본을 읽어 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
 
 일반 CDC와 채팅 Bronze는 1분 간격으로 저장합니다. `RAW_TOPICS`에서 토픽을 빼면 기존 체크포인트로는 앱이 실패하고, 다시 넣어도 복구되지 않으므로 토픽을 빼지 않습니다.
 
@@ -18,9 +18,11 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 
 1. `/bronze/enshora/chat/broadcast_id=<ID>/ingest_date=<KST 수집일>/`에서 보존된 채팅 CDC를 읽습니다.
 2. `/silver/enshora/chat/broadcast_id=<ID>/`에 메시지 ID별 최신 상태를 씁니다. Silver에는 정리한 본문, 파싱한 발송 시각, 집계·분석 가능 여부를 기록합니다. 삭제 이벤트는 본문 없이 남깁니다. 채팅 Silver 디렉터리는 Hadoop 실행 계정에만 허용합니다.
-3. `HDFS_CHAT_GOLD_ROOT`(기본 `/gold/enshora/chat-daily`)의 `metric_date=<KST 발송일>/broadcast_id=<ID>/`에 채팅 통계와 사전 버전을 씁니다. 완성된 Parquet을 다시 읽은 뒤 기존 판매 집계와 결합하고 Admin DB에 반영합니다.
+3. `HDFS_CHAT_GOLD_ROOT`(기본 `/gold/enshora/chat-daily`)의 `metric_date=<KST 발송일>/broadcast_id=<ID>/`에 채팅 통계와 사전 버전을 씁니다. 완성된 Parquet을 다시 읽어 주문 지표와 결합합니다.
+4. 통합 결과는 `HDFS_ANALYTICS_GOLD_ROOT`(기본 `/gold/enshora/analytics-daily`)의 `<실행 ID>/metric_date=<KST 집계일>/`에 Parquet으로 공개합니다. 주문만 있는 날도 포함합니다. 좋아요는 방송 종료일 행에 기록하고, 채팅 수집 여부와 감성 실행 여부에 따라 적재 모드를 기록합니다.
+5. 공개된 통합 Gold를 읽어 `(metric_date, broadcast_key)`로 upsert하며, 모든 모드가 성공하면 실행 경로에 `_DB_COMMITTED`를 남깁니다. 일부 모드만 성공했더라도 다음 배치는 같은 실행 ID와 집계 시각으로 다시 적재합니다.
 
-같은 방송을 다시 처리하면 해당 파티션을 교체합니다. DB 적재가 실패하면 동일한 방송을 재실행할 수 있고 기존 날짜·방송 키를 사용해 upsert합니다. 삭제 이벤트로 해당 날짜의 마지막 채팅이 사라지면 0으로 반영하며, 입력이 없는 경우 기존 집계를 유지합니다. 원복은 이전 배치 버전으로 전환합니다. 채팅 원문 자동 정리는 현재 운영 정책상 보류 상태입니다.
+같은 방송을 다시 처리하면 채팅 Gold의 해당 파티션을 교체합니다. 삭제 이벤트로 마지막 채팅이 사라지면 0으로 반영하며, 채팅 입력이 없는 날에는 DB의 기존 채팅·감성 값을 보존합니다. 미적재 통합 Gold는 완료 마커가 생길 때까지 보존합니다. 원복은 이전 배치 버전으로 전환합니다. 채팅 원문 자동 정리는 현재 운영 정책상 보류 상태입니다.
 
 ## gw-01 설정
 
@@ -77,6 +79,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 
 - Gold는 방송별 KST 결제일의 총결제액·결제 주문 수, 환불일의 환불액·환불 주문 수, 결제 전 취소일의 취소 주문 수를 집계합니다.
 - 새 Gold 배치를 실행하기 전에 `backend/admin/sql/006_admin_analytics_sales.sql`을 먼저 적용해야 합니다.
+- 좋아요 열이 없는 Admin DB에는 `backend/admin/sql/007_admin_analytics_likes.sql`을 먼저 적용합니다.
 
 - 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정 후 별도로 논의합니다.
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
@@ -89,6 +92,10 @@ Kafka source dependency는 Spark `spark-sql-kafka-0-10_2.13` package를 받습�
 
 ## 단일 테스트 방송 실행
 
-DB에 쓰지 않고 HDFS 결과를 검증하려면 `GOLD_PREVIEW=1`, `GOLD_BROADCAST_ID`, `HDFS_SILVER_ROOT`, `HDFS_CHAT_GOLD_ROOT`를 지정해 `gold-batch`를 실행합니다. `.env`를 불러온 경우에도 Silver·Gold 경로를 `/test/` 아래 별도 경로로 명시합니다.
+DB에 쓰지 않고 HDFS 결과를 검증하려면 `GOLD_PREVIEW=1`, `GOLD_BROADCAST_ID`, `HDFS_SILVER_ROOT`, `HDFS_CHAT_GOLD_ROOT`, `HDFS_ANALYTICS_GOLD_ROOT`를 지정해 `gold-batch`를 실행합니다. `.env`를 불러온 경우에도 Silver·두 Gold 경로를 `/test/` 아래 별도 경로로 명시합니다.
 
 격리된 DB와 HDFS 경로를 설정한 뒤 gw-01에서 GOLD_BROADCAST_ID=123 ./submit.sh gold-batch를 실행합니다. 123은 Live 방송의 숫자 ID로 바꿉니다. Silver는 공통 입력을 갱신하지만 Gold는 지정 방송만 DB에 씁니다. 종료 CDC가 유예시간을 통과하지 않았거나 결과 행이 없으면 실패합니다. 같은 방송을 다시 실행해 행이 중복되지 않는지 확인하고, Admin API 결과와 관리자 통계 화면의 날짜·방송 키·수치를 대조합니다.
+
+## 공개된 Gold 재적재
+
+DB 오류를 해소한 뒤 gw-01에서 `GOLD_REPLAY_RUN_ID=<미적재 실행 ID> ./submit.sh gold-batch`를 실행합니다. 실행 ID는 공개 경로의 마지막 디렉터리 이름입니다. 이 모드는 Silver 갱신 없이 기존 Parquet을 읽으며, 미리보기나 이미 DB에 반영된 실행 ID는 거부합니다. 재적재와 정기 배치는 같은 잠금을 사용합니다.

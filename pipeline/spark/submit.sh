@@ -22,9 +22,11 @@ HDFS_CHAT_BRONZE_ROOT="${HDFS_CHAT_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/chat}"
 if [[ "${GOLD_PREVIEW:-0}" == 1 ]]; then
     HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/test/enshora-gold-preview/silver}"
     HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/test/enshora-gold-preview/gold/chat-daily}"
+    HDFS_ANALYTICS_GOLD_ROOT="${HDFS_ANALYTICS_GOLD_ROOT:-/test/enshora-gold-preview/gold/analytics-daily}"
 else
     HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
     HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/gold/enshora/chat-daily}"
+    HDFS_ANALYTICS_GOLD_ROOT="${HDFS_ANALYTICS_GOLD_ROOT:-/gold/enshora/analytics-daily}"
 fi
 HDFS_CHECKPOINT_ROOT="${HDFS_CHECKPOINT_ROOT:-/checkpoints/enshora}"
 
@@ -97,11 +99,27 @@ case "${JOB}" in
         exec 9>"${HOME}/.enshora-gold-batch.lock"
         flock -n 9 || { echo "이미 실행 중인 Gold 배치가 있습니다." >&2; exit 1; }
         common+=(--conf spark.yarn.submit.waitAppCompletion=true)
+        if [[ "${GOLD_PREVIEW:-0}" != 1 ]]; then
+            app_tag="enshora-gold-production"
+            running="$("${YARN_BIN}" application -list -appStates SUBMITTED,ACCEPTED,RUNNING -appTags "${app_tag}")"
+            grep -q 'Total number of applications' <<<"${running}" || exit 1
+            if grep -q 'application_' <<<"${running}"; then
+                echo "이미 실행 중인 운영 Gold YARN 작업이 있습니다." >&2
+                exit 1
+            fi
+            common+=(--conf "spark.yarn.tags=${app_tag}")
+        fi
         if [[ -n "${GOLD_BROADCAST_ID:-}" && ! "${GOLD_BROADCAST_ID}" =~ ^[1-9][0-9]*$ ]]; then
             echo "GOLD_BROADCAST_ID must be a positive integer." >&2
             exit 2
         fi
-        required=(END_GRACE_MINUTES REPROCESS_DAYS)
+        required=()
+        if [[ -z "${GOLD_REPLAY_RUN_ID:-}" ]]; then
+            required+=(END_GRACE_MINUTES REPROCESS_DAYS)
+        elif [[ "${GOLD_PREVIEW:-0}" == 1 || -n "${GOLD_BROADCAST_ID:-}" ]]; then
+            echo "GOLD_REPLAY_RUN_ID는 미리보기·방송 지정과 함께 사용할 수 없습니다." >&2
+            exit 2
+        fi
         if [[ "${GOLD_PREVIEW:-0}" != 1 ]]; then
             required+=(ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH)
         fi
@@ -111,11 +129,13 @@ case "${JOB}" in
                 exit 1
             fi
         done
-        "${SPARK_SUBMIT}" "${common[@]}" \
-            --name "Enshora Silver compaction" \
-            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
-            --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
-            "${SCRIPT_DIR}/silver_compact.py"
+        if [[ -z "${GOLD_REPLAY_RUN_ID:-}" ]]; then
+            "${SPARK_SUBMIT}" "${common[@]}" \
+                --name "Enshora Silver compaction" \
+                --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
+                --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
+                "${SCRIPT_DIR}/silver_compact.py"
+        fi
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora Gold broadcast batch" \
             --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH:-}" \
@@ -125,14 +145,16 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.KNU_LEXICON_PATH=${KNU_LEXICON_PATH:-}" \
             --conf "spark.yarn.appMasterEnv.KNU_POSITIVE_THRESHOLD=${KNU_POSITIVE_THRESHOLD:-0}" \
             --conf "spark.yarn.appMasterEnv.KNU_NEGATIVE_THRESHOLD=${KNU_NEGATIVE_THRESHOLD:-0}" \
-            --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES}" \
-            --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS}" \
+            --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES:-}" \
+            --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS:-}" \
             --conf "spark.yarn.appMasterEnv.GOLD_PREVIEW=${GOLD_PREVIEW:-0}" \
             --conf "spark.yarn.appMasterEnv.GOLD_BROADCAST_ID=${GOLD_BROADCAST_ID:-}" \
             --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_GOLD_ROOT=${HDFS_CHAT_GOLD_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_ANALYTICS_GOLD_ROOT=${HDFS_ANALYTICS_GOLD_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.GOLD_REPLAY_RUN_ID=${GOLD_REPLAY_RUN_ID:-}" \
             "${SCRIPT_DIR}/gold_batch.py"
         ;;
 esac

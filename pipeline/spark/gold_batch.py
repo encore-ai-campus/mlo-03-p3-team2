@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -37,12 +38,19 @@ from pyspark.sql.types import (
     StringType,
     StructField,
     StructType,
+    TimestampNTZType,
     TimestampType,
 )
 
 CHAT_ROOT = os.getenv("HDFS_CHAT_BRONZE_ROOT", "/bronze/enshora/chat")
 SILVER_ROOT = os.getenv("HDFS_SILVER_ROOT", "/silver/enshora")
 CHAT_GOLD_ROOT = os.getenv("HDFS_CHAT_GOLD_ROOT", "/gold/enshora/chat-daily")
+ANALYTICS_GOLD_ROOT = os.getenv(
+    "HDFS_ANALYTICS_GOLD_ROOT",
+    "/test/enshora-gold-preview/gold/analytics-daily"
+    if os.getenv("GOLD_PREVIEW") == "1"
+    else "/gold/enshora/analytics-daily",
+)
 ADMIN_JDBC_URL = os.getenv("ADMIN_JDBC_URL", "")
 ADMIN_DB_USER = os.getenv("ADMIN_DB_USER", "")
 ADMIN_DB_PASSWORD_ALIAS = os.getenv(
@@ -83,6 +91,31 @@ SALES_COLUMNS = (
     "refunded_order_count",
     "cancelled_order_count",
 )
+CHAT_COUNT_COLUMNS = (
+    "chat_count",
+    "total_chat_count",
+    "positive_count",
+    "neutral_count",
+    "negative_count",
+    "analyzed_chat_count",
+)
+GOLD_SCHEMA = StructType(
+    [
+        StructField("metric_date", DateType(), False),
+        StructField("broadcast_key", StringType(), False),
+        *(
+            StructField(name, LongType())
+            for name in (*SALES_COLUMNS, "like_count", *CHAT_COUNT_COLUMNS)
+        ),
+        StructField("model_name", StringType()),
+        StructField("model_version", StringType()),
+        StructField("load_mode", StringType(), False),
+        StructField("gold_updated_at", TimestampNTZType(), False),
+    ]
+)
+LOAD_MODES = ("full", "no_sentiment", "sales_only")
+RUN_ID_PATTERN = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{32}")
+COMMITTED_MARKER = "_DB_COMMITTED"
 
 
 def upsert_sql(*extra_columns: str) -> str:
@@ -608,7 +641,128 @@ def jdbc_upsert(
     return written
 
 
+def publish_gold(
+    spark: SparkSession, rows_by_mode: dict[str, list[Row]], preview: bool
+) -> JavaObject:
+    run_at = datetime.now(UTC)
+    run_id = f"{run_at:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}"
+    if preview:
+        run_id = f"preview-{run_id}"
+    rows = []
+    for mode, metrics in rows_by_mode.items():
+        for row in metrics:
+            values = row.asDict()
+            values["load_mode"] = mode
+            values["gold_updated_at"] = run_at.replace(tzinfo=None)
+            rows.append(tuple(values.get(name) for name in GOLD_SCHEMA.fieldNames()))
+    keys = {(row[0], row[1]) for row in rows}
+    if len(keys) != len(rows) or any(not date or not key for date, key in keys):
+        raise ValueError("통합 Gold의 날짜·방송 키가 누락되었거나 중복되었습니다.")
+
+    path = spark.sparkContext._jvm.org.apache.hadoop.fs.Path
+    root = path(ANALYTICS_GOLD_ROOT)
+    fs = root.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    staging = path(root, f"._{run_id}")
+    published = path(root, run_id)
+    try:
+        (
+            spark.createDataFrame(rows, GOLD_SCHEMA)
+            .write.partitionBy("metric_date")
+            .parquet(str(staging))
+        )
+        staged = read_gold(spark, staging)
+        if staged.count() != len(rows):
+            raise RuntimeError(f"통합 Gold 저장 건수가 일치하지 않습니다: {staging}")
+        if fs.exists(published) or not fs.rename(staging, published):
+            raise RuntimeError(f"통합 Gold 공개 실패: {published}")
+    finally:
+        fs.delete(staging, True)
+    print(f"통합 Gold 공개 완료: {published}", flush=True)
+    return published
+
+
+def read_gold(spark: SparkSession, published: JavaObject) -> DataFrame:
+    frame = spark.read.parquet(str(published)).withColumn(
+        "metric_date", to_date("metric_date")
+    )
+    if dict(frame.dtypes) != {
+        field.name: field.dataType.simpleString() for field in GOLD_SCHEMA
+    }:
+        raise ValueError(f"통합 Gold 스키마가 일치하지 않습니다: {published}")
+    return frame
+
+
+def pending_gold(spark: SparkSession, requested_id: str) -> JavaObject | None:
+    path = spark.sparkContext._jvm.org.apache.hadoop.fs.Path
+    root = path(ANALYTICS_GOLD_ROOT)
+    fs = root.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    pending = []
+    if fs.exists(root):
+        for status in fs.listStatus(root):
+            run = status.getPath()
+            if (
+                status.isDirectory()
+                and RUN_ID_PATTERN.fullmatch(run.getName())
+                and not fs.exists(path(run, COMMITTED_MARKER))
+            ):
+                pending.append(run)
+    if len(pending) > 1:
+        raise RuntimeError(
+            "미적재 Gold 실행이 여러 개입니다. 공개 및 적재 순서를 확인하세요."
+        )
+    run = next(iter(pending), None)
+    if requested_id and (run is None or requested_id != run.getName()):
+        raise ValueError("GOLD_REPLAY_RUN_ID는 미적재 운영 실행 ID여야 합니다.")
+    return run
+
+
+def load_gold(spark: SparkSession, published: JavaObject, preview: bool) -> None:
+    rows = read_gold(spark, published).orderBy("metric_date", "broadcast_key").collect()
+    timestamps = {row.gold_updated_at for row in rows}
+    if len(timestamps) != 1 or None in timestamps:
+        raise ValueError(f"통합 Gold 집계 시각이 유효하지 않습니다: {published}")
+    if any(row.load_mode not in LOAD_MODES for row in rows):
+        raise ValueError(f"통합 Gold 적재 모드가 유효하지 않습니다: {published}")
+    if preview:
+        print(f"Gold 검증 완료: {len(rows)}행")
+        return
+    run_at = timestamps.pop()
+    written = 0
+    for mode in LOAD_MODES:
+        written += jdbc_upsert(
+            spark, [row for row in rows if row.load_mode == mode], run_at, mode
+        )
+    path = spark.sparkContext._jvm.org.apache.hadoop.fs.Path
+    fs = published.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
+    if not fs.createNewFile(path(published, COMMITTED_MARKER)):
+        raise RuntimeError(f"통합 Gold 적재 완료 기록 실패: {published}")
+    print(f"통합 Gold {written}건을 Admin DB에 upsert했습니다: {published}")
+
+
 def main() -> None:
+    preview = os.getenv("GOLD_PREVIEW") == "1"
+    replay_id = os.getenv("GOLD_REPLAY_RUN_ID", "")
+    if replay_id and (preview or os.getenv("GOLD_BROADCAST_ID")):
+        raise SystemExit(
+            "GOLD_REPLAY_RUN_ID는 미리보기·방송 지정과 함께 사용할 수 없습니다."
+        )
+    spark = (
+        SparkSession.builder.appName("Enshora Gold and KNU baseline")
+        .config("spark.sql.session.timeZone", "Asia/Seoul")
+        .getOrCreate()
+    )
+    try:
+        pending = None if preview else pending_gold(spark, replay_id)
+        if pending is not None:
+            load_gold(spark, pending, preview=False)
+            if replay_id or not os.getenv("GOLD_BROADCAST_ID"):
+                return
+        run_batch(spark, preview)
+    finally:
+        spark.stop()
+
+
+def run_batch(spark: SparkSession, preview: bool) -> None:
     target = os.environ.get("GOLD_BROADCAST_ID", "")
     target_id = int(target) if target else None
     if target_id is not None and target_id < 1:
@@ -621,89 +775,76 @@ def main() -> None:
         )
     if KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0:
         raise SystemExit("KNU 임계값은 positive >= 0, negative <= 0이어야 합니다.")
-    spark = (
-        SparkSession.builder.appName("Enshora Gold and KNU baseline")
-        .config("spark.sql.session.timeZone", "Asia/Seoul")
-        .getOrCreate()
-    )
-    try:
-        ended = read_ended_broadcasts(spark, target_id).cache()
-        broadcast_ids = ended.select("broadcast_id", "recent", "metric_date").collect()
-        if not broadcast_ids:
-            if target_id is not None:
-                raise SystemExit(
-                    f"No eligible studio session for broadcast {target_id}."
-                )
-            print("유예시간을 지난 미처리 범위의 종료 방송이 없습니다.")
-            return
-        keys = read_broadcast_keys(spark)
-        orders = read_silver(spark, "orders")
-        items = read_silver(spark, "order_items")
-        trie, version = load_lexicon(spark)
-        model_name = "knu_lexicon" if trie is not None else None
-        full_rows = []
-        no_sentiment_rows = []
-        sales_only_rows = []
-        all_sales = sales_metrics(
-            orders, items, read_silver(spark, "payment_dates"), ended
-        ).cache()
-        likes = {
-            row.broadcast_id: row.like_count
-            for row in read_silver(spark, "broadcast_likes").collect()
-        }
-        for session in broadcast_ids:
-            broadcast_id = session.broadcast_id
-            broadcast_key = keys.get(broadcast_id)
-            if not broadcast_key:
-                continue
-            chat = None
-            if session.recent or target_id is not None:
-                chat = materialize_chat(
-                    spark, broadcast_id, broadcast_key, trie, version
-                )
-            sales = (
-                all_sales.where(col("broadcast_id") == broadcast_id)
-                .drop("broadcast_id")
-                .withColumn("broadcast_key", lit(broadcast_key))
-            )
-            count_on_end_date = when(
-                col("metric_date") == lit(session.metric_date),
-                lit(likes.get(broadcast_id)),
-            )
-            sales = sales.withColumn("like_count", count_on_end_date.cast("long"))
-            if chat is None:
-                sales_only_rows.extend(sales.collect())
-                continue
-            # 채팅이 수집되지 않은 날짜는 기존 채팅·감성 값을 유지한다.
-            dates = chat.select("metric_date")
+    ended = read_ended_broadcasts(spark, target_id).cache()
+    broadcast_ids = ended.select("broadcast_id", "recent", "metric_date").collect()
+    if not broadcast_ids:
+        if target_id is not None:
+            raise SystemExit(f"No eligible studio session for broadcast {target_id}.")
+        print("유예시간을 지난 미처리 범위의 종료 방송이 없습니다.")
+        return
+    keys = read_broadcast_keys(spark)
+    orders = read_silver(spark, "orders")
+    items = read_silver(spark, "order_items")
+    trie, version = load_lexicon(spark)
+    model_name = "knu_lexicon" if trie is not None else None
+    full_rows = []
+    no_sentiment_rows = []
+    sales_only_rows = []
+    all_sales = sales_metrics(
+        orders, items, read_silver(spark, "payment_dates"), ended
+    ).cache()
+    likes = {
+        row.broadcast_id: row.like_count
+        for row in read_silver(spark, "broadcast_likes").collect()
+    }
+    for session in broadcast_ids:
+        broadcast_id = session.broadcast_id
+        broadcast_key = keys.get(broadcast_id)
+        if not broadcast_key:
+            continue
+        chat = None
+        if session.recent or target_id is not None:
+            chat = materialize_chat(spark, broadcast_id, broadcast_key, trie, version)
+        sales = (
+            all_sales.where(col("broadcast_id") == broadcast_id)
+            .drop("broadcast_id")
+            .withColumn("broadcast_key", lit(broadcast_key))
+        )
+        count_on_end_date = when(
+            col("metric_date") == lit(session.metric_date),
+            lit(likes.get(broadcast_id)),
+        ).cast("long")
+        if chat is None:
             sales_only_rows.extend(
-                sales.join(dates, "metric_date", "left_anti").collect()
+                sales.withColumn("like_count", count_on_end_date).collect()
             )
-            merged = merge_metrics(
-                chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
-            )
-            merged = merged.withColumn("like_count", count_on_end_date.cast("long"))
-            if trie is None:
-                no_sentiment_rows.extend(merged.collect())
-            else:
-                full_rows.extend(merged.collect())
-        if target_id is not None and not (
-            full_rows or no_sentiment_rows or sales_only_rows
-        ):
+            continue
+        # 채팅이 수집되지 않은 날짜는 기존 채팅·감성 값을 유지한다.
+        dates = chat.select("metric_date")
+        sales_only_rows.extend(
+            sales.join(dates, "metric_date", "left_anti")
+            .withColumn("like_count", count_on_end_date)
+            .collect()
+        )
+        merged = merge_metrics(
+            chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
+        ).withColumn("like_count", count_on_end_date)
+        if trie is None:
+            no_sentiment_rows.extend(merged.collect())
+        else:
+            full_rows.extend(merged.collect())
+    rows_by_mode = {
+        "full": full_rows,
+        "no_sentiment": no_sentiment_rows,
+        "sales_only": sales_only_rows,
+    }
+    if not any(rows_by_mode.values()):
+        if target_id is not None:
             raise SystemExit(f"No Gold rows produced for broadcast {target_id}.")
-        if os.getenv("GOLD_PREVIEW") == "1":
-            print(
-                f"Gold 검증 완료: {len(full_rows) + len(no_sentiment_rows) + len(sales_only_rows)}행"
-            )
-            return
-        run_at_utc = datetime.now(UTC).replace(tzinfo=None)
-        written = 0
-        written += jdbc_upsert(spark, full_rows, run_at_utc, "full")
-        written += jdbc_upsert(spark, no_sentiment_rows, run_at_utc, "no_sentiment")
-        written += jdbc_upsert(spark, sales_only_rows, run_at_utc, "sales_only")
-        print(f"Gold·감성 결과 {written}건을 Admin DB에 upsert했습니다.")
-    finally:
-        spark.stop()
+        print("저장할 통합 Gold 집계가 없습니다.")
+        return
+    published = publish_gold(spark, rows_by_mode, preview)
+    load_gold(spark, published, preview)
 
 
 if __name__ == "__main__":

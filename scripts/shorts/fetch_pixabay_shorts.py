@@ -22,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -31,6 +32,10 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 logger = logging.getLogger(__name__)
+
+THUMB_WIDTH = 540
+THUMB_HEIGHT = 960
+THUMB_JPEG_QUALITY = 78
 
 CATEGORIES: list[dict[str, Any]] = [
     {
@@ -533,15 +538,38 @@ def make_short_and_thumb(
         "-i",
         str(short_path),
         "-vf",
-        r"select=eq(n\,0)",
+        f"scale={THUMB_WIDTH}:{THUMB_HEIGHT}:flags=lanczos",
         "-frames:v",
         "1",
-        "-q:v",
-        "2",
-        str(tmp_thumb),
     ]
-    subprocess.run(thumb_cmd, capture_output=True, text=True, check=True)
-    tmp_thumb.replace(thumb_path)
+    try:
+        from PIL import Image
+    except ImportError:
+        Image = None
+
+    try:
+        if Image is None:
+            subprocess.run(
+                [*thumb_cmd, "-q:v", "5", str(tmp_thumb)],
+                capture_output=True,
+                check=True,
+            )
+        else:
+            frame = subprocess.run(
+                [*thumb_cmd, "-f", "image2pipe", "-vcodec", "png", "-"],
+                capture_output=True,
+                check=True,
+            )
+            with Image.open(BytesIO(frame.stdout)) as image:
+                image.convert("RGB").save(
+                    tmp_thumb,
+                    quality=THUMB_JPEG_QUALITY,
+                    optimize=True,
+                    progressive=True,
+                )
+        tmp_thumb.replace(thumb_path)
+    finally:
+        tmp_thumb.unlink(missing_ok=True)
 
     short_meta = probe_video(ffprobe_bin, short_path)
     return {

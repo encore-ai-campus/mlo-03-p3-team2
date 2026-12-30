@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onScopeDispose, ref } from 'vue'
+import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
@@ -7,10 +7,12 @@ import { fetchBroadcastList } from '../api/console'
 import { fetchRealtimeBroadcasts } from '../api/dashboard'
 import { format, isEmptyMetric } from '../data/analyticsMetrics.js'
 
-const props = defineProps({ routeKey: { type: String, required: true } })
+const props = defineProps({ routeKey: { type: String, required: true }, ended: Boolean, pending: Boolean, late: Boolean })
+const emit = defineEmits(['ended'])
 const router = useRouter()
 const { logout } = useSession()
-const broadcasts = ref(null)
+const broadcast = ref(null)
+const isEmpty = ref(false)
 const viewers = ref(new Map())
 const loading = ref(true)
 const error = ref('')
@@ -19,7 +21,7 @@ let statsTimer
 let viewersTimer
 let statsInFlight = false
 let viewersInFlight = false
-const broadcast = computed(() => broadcasts.value?.find(item => item.route_key === props.routeKey))
+let hasEmittedEnd = false
 const viewerCount = computed(() => viewers.value.get(props.routeKey))
 const metrics = [
   { label: '현재 시청자', key: 'viewers', unit: '명' },
@@ -29,6 +31,7 @@ const metrics = [
   { label: '판매 수량', key: 'sold_quantity', unit: '개' },
   { label: '결제 금액', key: 'sales_amount', unit: '원' },
 ]
+const visibleMetrics = computed(() => props.ended ? metrics.slice(1) : metrics)
 
 function requireLogin() {
   logout()
@@ -40,14 +43,20 @@ async function loadStats() {
   const session = readSession()
   if (!session) return requireLogin()
   statsInFlight = true
-  loading.value = broadcasts.value === null
+  loading.value = !broadcast.value && !isEmpty.value
   try {
-    const { ok, status, data } = await fetchRealtimeBroadcasts(session.access_token, controller.signal)
+    const { ok, status, data } = await fetchRealtimeBroadcasts(session.access_token, controller.signal, props.routeKey)
     if (controller.signal.aborted) return
     if (status === 401 || status === 403) return requireLogin()
     if (!ok || !Array.isArray(data?.items)) throw new Error()
-    broadcasts.value = data.items
+    const item = data.items.find(item => item.route_key === props.routeKey)
+    isEmpty.value = !item
+    if (item || !props.ended) broadcast.value = item ?? null
     error.value = ''
+    if (item?.ended_at && !hasEmittedEnd) {
+      hasEmittedEnd = true
+      emit('ended', item.ended_at)
+    }
   } catch {
     if (!controller.signal.aborted) error.value = '방송 통계를 불러오지 못했습니다.'
   } finally {
@@ -57,7 +66,7 @@ async function loadStats() {
 }
 
 async function loadViewers() {
-  if (document.hidden || viewersInFlight) return
+  if (document.hidden || props.ended || viewersInFlight) return
   viewersInFlight = true
   try {
     const items = await fetchBroadcastList('live', controller.signal)
@@ -70,12 +79,15 @@ async function loadViewers() {
   }
 }
 
-onMounted(() => {
-  void loadStats()
+onMounted(() => watch(() => props.ended, (ended, previous) => {
+  window.clearInterval(statsTimer)
+  window.clearInterval(viewersTimer)
+  if (previous === undefined) void loadStats()
+  statsTimer = window.setInterval(loadStats, ended ? 60000 : 5000)
+  if (ended) return
   void loadViewers()
-  statsTimer = window.setInterval(loadStats, 5000)
   viewersTimer = window.setInterval(loadViewers, 10000)
-})
+}, { immediate: true }))
 onScopeDispose(() => {
   controller.abort()
   window.clearInterval(statsTimer)
@@ -85,17 +97,21 @@ onScopeDispose(() => {
 
 <template>
   <section class="live-stats" aria-labelledby="live-stats-title">
-    <h2 id="live-stats-title">실시간 통계</h2>
-    <p class="ops-muted">방송 시작부터 지금까지 · 5초마다 갱신 · 테스트 결제 포함 · 환불 제외</p>
-    <p v-if="error && broadcasts === null && !loading" class="ops-error" role="alert">
+    <h2 id="live-stats-title">
+      {{ ended ? '종료 시점 통계' : '실시간 통계' }}{{ ended && !pending ? ' · 집계 전' : '' }}
+    </h2>
+    <p v-if="ended" class="ops-muted">환불과 늦게 들어온 주문에 따라 집계 값과 다를 수 있습니다.</p>
+    <p v-else class="ops-muted">방송 시작부터 지금까지 · 5초마다 갱신 · 테스트 결제 포함 · 환불 제외</p>
+    <p v-if="late" class="ops-muted" role="status">집계가 늦어지고 있습니다.</p>
+    <p v-if="error && !broadcast && !loading" class="ops-error" role="alert">
       {{ error }} <button class="ops-button" type="button" @click="loadStats">다시 시도</button>
     </p>
-    <p v-if="error && broadcasts !== null" class="refresh-error" role="status">
+    <p v-if="error && broadcast" class="refresh-error" role="status">
       최신 통계 갱신에 실패했습니다. 마지막으로 불러온 값을 표시합니다.
     </p>
     <span v-if="loading" class="loading-status" role="status">방송 통계를 불러오는 중</span>
     <div v-if="loading || broadcast" class="analytics-grid" :aria-hidden="loading">
-      <article v-for="{ label, key, unit } in metrics" :key="key" class="ops-source">
+      <article v-for="{ label, key, unit } in visibleMetrics" :key="key" class="ops-source">
         <h3>{{ label }}</h3>
         <span v-if="loading" class="skeleton-line skeleton-line--sub" />
         <strong v-else-if="key === 'viewers'" class="metric-value"
@@ -107,7 +123,11 @@ onScopeDispose(() => {
         </strong>
       </article>
     </div>
-    <p v-else-if="broadcasts !== null" class="ops-muted" role="status">실시간 값이 아직 없습니다.</p>
+    <p v-if="isEmpty && !error" class="ops-muted" role="status">
+      <template v-if="broadcast">마지막으로 불러온 통계를 표시합니다.</template>
+      <template v-else-if="ended">종료 시점 통계를 아직 불러올 수 없습니다. 집계가 완료되면 집계 값이 표시됩니다.</template>
+      <template v-else>실시간 값이 아직 없습니다.</template>
+    </p>
   </section>
 </template>
 

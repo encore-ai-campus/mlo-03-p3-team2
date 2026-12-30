@@ -17,8 +17,8 @@ def broadcasts(conn: Connection, after_id: int, limit: int) -> dict:
     return list_entries(conn, "broadcast", after_id, limit)
 
 
-def realtime_broadcasts(conn: Connection) -> dict:
-    items = active_broadcasts(conn)
+def realtime_broadcasts(conn: Connection, route_key: str | None = None) -> dict:
+    items = active_broadcasts(conn, route_key)
     stats = broadcast_stats(conn, [item["id"] for item in items])
     return {"items": [item | stats[item["id"]] for item in items]}
 

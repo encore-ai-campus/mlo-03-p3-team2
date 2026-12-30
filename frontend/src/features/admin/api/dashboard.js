@@ -7,8 +7,9 @@ export function fetchDashboard(accessToken, signal) {
   })
 }
 
-export function fetchRealtimeBroadcasts(accessToken, signal) {
-  return requestJson('/admin/broadcasts/realtime', {
+export function fetchRealtimeBroadcasts(accessToken, signal, routeKey) {
+  const query = routeKey == null ? '' : `?route_key=${encodeURIComponent(routeKey)}`
+  return requestJson(`/admin/broadcasts/realtime${query}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
     signal,
   })

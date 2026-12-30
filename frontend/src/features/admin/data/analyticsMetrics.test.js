@@ -1,8 +1,40 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broadcastCell, broadcastStatsCards, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
+import { broadcastCell, broadcastStatsCards, broadcastStatsState, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
 
 const period = { start_date: '2026-01-01', end_date: '2026-01-03' }
+
+test('송출 전과 송출 중은 종료 방송 집계 기준을 적용하지 않는다', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z')
+  assert.equal(broadcastStatsState(null, null, [], period, now), 'none')
+  assert.equal(broadcastStatsState('2026-01-02T13:00:00', null, [], period, now), 'none')
+  assert.equal(broadcastStatsState('2026-01-02T11:00:00', null, [], period, now), 'live')
+})
+
+test('현재 방송의 Gold 시각과 종료 후 2시간·24시간 경계를 확인한다', () => {
+  const start = '2026-01-01T22:00:00Z'
+  const end = '2026-01-02T09:00:00.123456+09:00'
+  const endMs = Date.parse(end)
+  const hour = 3600000
+  const query = { ...period, broadcast_key: 'live-a' }
+  const priorRows = [
+    { broadcast_key: 'live-a', gold_updated_at: '2026-01-02T00:00:00.123455' },
+    { broadcast_key: 'live-b', gold_updated_at: '2026-01-02T01:00:00' },
+  ]
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 2 * hour - 1), 'interim')
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 2 * hour), 'late')
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 24 * hour), 'none')
+  const rows = [...priorRows, { broadcast_key: 'live-a', gold_updated_at: '2026-01-02T00:00:00.123456' }]
+  assert.equal(broadcastStatsState(start, end, rows, query, endMs + 24 * hour), 'done')
+})
+
+test('조회 기간은 UTC 날짜 대신 종료일의 KST 날짜로 판단한다', () => {
+  const start = '2026-01-03T14:00:00Z'
+  const end = '2026-01-03T15:00:00'
+  const now = Date.parse('2026-01-03T16:00:00Z')
+  assert.equal(broadcastStatsState(start, end, [], period, now), 'none')
+  assert.equal(broadcastStatsState(start, end, [], { ...period, end_date: '2026-01-04' }, now), 'interim')
+})
 
 test('방송 통계 표시에서 미집계·조회 실패·실제 0을 구분한다', () => {
   const row = { likes: null, duration: null, updated: null, amount: 0 }

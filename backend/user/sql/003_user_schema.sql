@@ -74,9 +74,14 @@ CREATE TABLE orders (
     shipping_fee  INT UNSIGNED    NOT NULL DEFAULT 0,
     total_amount  INT UNSIGNED    NOT NULL,
     paid_at       DATETIME(6)     DEFAULT NULL,
+    cancelled_at  DATETIME(6)     DEFAULT NULL,
+    refunded_at   DATETIME(6)     DEFAULT NULL,
+    payment_kind  VARCHAR(20)     DEFAULT NULL,
+    payment_request_id CHAR(36)   DEFAULT NULL,
     created_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_orders_number (order_number),
+    UNIQUE KEY uq_orders_payment_request (user_id, payment_request_id),
     CONSTRAINT fk_orders_user FOREIGN KEY (user_id) REFERENCES users (id),
     CONSTRAINT ck_orders_status CHECK (status IN ('pending', 'paid', 'cancelled', 'refunded')),
     KEY ix_orders_user_created (user_id, created_at DESC),
@@ -100,6 +105,17 @@ CREATE TABLE order_items (
     CONSTRAINT ck_order_items_qty CHECK (quantity BETWEEN 1 AND 99),
     KEY ix_order_items_order (order_id),
     KEY ix_order_items_product (product_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE product_views (
+    id           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    view_id      CHAR(36)        NOT NULL,
+    product_id   BIGINT UNSIGNED NOT NULL,
+    broadcast_id BIGINT UNSIGNED NOT NULL,
+    created_at   DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at   DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    UNIQUE KEY uq_product_views_view (view_id),
+    KEY ix_product_views_broadcast_created (broadcast_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE popular_keywords (

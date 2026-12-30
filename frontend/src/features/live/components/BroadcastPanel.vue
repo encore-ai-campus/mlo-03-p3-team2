@@ -80,7 +80,10 @@ defineExpose({ flash })
             <small v-if="index === 0">대표</small><ProductThumb :product="product" :size="180" />
           </span>
           <div class="pitem__info">
-            <RouterLink class="pitem__name" :to="`/products/${product.id}`">
+            <RouterLink class="pitem__name" :to="{
+              path: `/products/${product.id}`,
+              query: { broadcast_id: item.dbId || item.broadcastId },
+            }">
               {{ product.name }}
             </RouterLink>
             <p class="pitem__price"><b>{{ formatNumber(product.price) }}원</b></p>

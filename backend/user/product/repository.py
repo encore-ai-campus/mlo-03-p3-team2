@@ -3,7 +3,7 @@ from sqlalchemy import Connection, text
 from user.db import page
 from user.errors import AppError
 
-from .schemas import ProductInput
+from .schemas import ProductInput, ProductViewInput
 
 _PRODUCT_WITH_BROADCAST = """
     SELECT   p.*
@@ -108,6 +108,49 @@ def detail(conn: Connection, product_id: int) -> dict:
             dict(row) for row in conn.execute(text(sql), params).mappings()
         ]
     return product
+
+
+def record_view(conn: Connection, view: ProductViewInput) -> None:
+    params = view.model_dump(mode="json")
+    conn.execute(
+        text("""
+            INSERT INTO product_views (view_id
+                                     , product_id
+                                     , broadcast_id
+                                      )
+            SELECT   :view_id
+                   , p.id
+                   , b.id
+            FROM     products p
+            JOIN     broadcast_product_catalog bp
+            ON       bp.product_id = p.id
+            JOIN     broadcast_catalog b
+            ON       b.id          = bp.broadcast_id
+            WHERE    p.id          = :product_id
+            AND      b.id          = :broadcast_id
+            AND      bp.is_deleted = 0
+            AND      b.is_deleted  = 0
+            LIMIT    1
+            ON DUPLICATE KEY UPDATE view_id = product_views.view_id
+        """),
+        params,
+    )
+    recorded = conn.execute(
+        text("""
+            SELECT   product_id
+                   , broadcast_id
+            FROM     product_views
+            WHERE    view_id = :view_id
+        """),
+        params,
+    ).first()
+    if recorded is None:
+        raise AppError(404, "NOT_FOUND", "방송에 연결된 상품을 찾을 수 없습니다.")
+    if (recorded.product_id, recorded.broadcast_id) != (
+        view.product_id,
+        view.broadcast_id,
+    ):
+        raise AppError(409, "PRODUCT_VIEW_CONFLICT", "이미 사용한 조회 ID입니다.")
 
 
 def save(

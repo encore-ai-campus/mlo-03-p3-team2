@@ -59,6 +59,7 @@ function normalizeLive(item) {
     category: item.category || '',
     notice: item.notice_text || '',
     viewers: item.view_count || 0,
+    startedAt: Date.parse(item.started_at) || 0,
     startedMin: item.started_at
       ? Math.max(0, Math.floor((Date.now() - Date.parse(item.started_at)) / 60000)) : 0,
     products: products.map(normalizeProduct),
@@ -108,6 +109,20 @@ export function loadKeywords() {
     const items = await fetchPopularKeywords()
     keywords.splice(0, keywords.length, ...items.map((item) => item.keyword))
   }, '인기 검색어를 불러오지 못했어요.')
+}
+
+const BANNER_LIMIT = 5
+
+// 송출 중인 방송을 추천, 최근 시작 순으로 먼저 보여 주고 남는 자리는 추천 상시 라이브로 채운다.
+export function bannerLives() {
+  return broadcasts.live
+    .filter((item) => item.isStudio || item.featured)
+    .sort((a, b) => (
+      Number(b.isStudio) - Number(a.isStudio)
+      || Number(b.featured) - Number(a.featured)
+      || b.startedAt - a.startedAt
+    ))
+    .slice(0, BANNER_LIMIT)
 }
 
 export function loadLiveBroadcasts(signal) {

@@ -1,6 +1,6 @@
 # 관리자 카메라 확인·방송 제거·최신순 목록 — PLAN
 
-- 위험도: R3(방송 삭제 포함) | 담당: 이세훈 | 상태: 승인 · [PR 1 구현·로컬 검증 완료](REVIEW.md) · PR 2 구현 전 | 공유: 이자연(관리자 화면)
+- 위험도: R3(방송 삭제 포함) | 담당: 이세훈 | 상태: 승인 · [PR 1 병합 · PR 2 구현·로컬 검증 완료 · 운영 확인 필요](REVIEW.md) | 공유: 이자연(관리자 화면)
 
 ## 1. 목적과 범위
 - 목적: 카메라와 마이크를 확인한 뒤 송출하고, 잘못 만든 방송을 지우고, 새로 만든 방송을 목록 맨 위에서 찾게 한다.
@@ -11,9 +11,9 @@
   - 연결 상태에서 `마이크 끄기`·`연결 해제`를 쓸 수 있다. 방송 중 새로고침하면 다시 연결한 뒤 `송출 재개`를 누른다.
 - **방송 제거(API)**: `DELETE /api/live/broadcasts/{route_key}`, Admin 토큰 필수, 성공하면 204.
   - `started_at`이 없는 라이브 방송만 지운다. 방송 행을 잠근 뒤 확인해 송출 시작과 겹쳐도 한쪽만 성공한다.
-  - 태그·상품 연결·좋아요·시청 기록·채팅·송출 세션을 같은 트랜잭션에서 먼저 지운다. 상품은 남는다.
+  - 태그·상품 연결·좋아요·채팅·송출 세션을 같은 트랜잭션에서 먼저 지운다. 상품은 남는다.
   - 오류: 401 인증 실패, 404 없는 방송, 409 이미 시작한 방송, 503 Admin 확인 불가·읽기 전용.
-- **방송 제거(화면)**: `송출 전` 방송의 상세 화면에만 버튼을 두고, 방송 제목이 적힌 확인 창을 거친다. 제거하면 방송 목록으로 돌아간다. 송출을 연결하는 동안에는 누를 수 없다.
+- **방송 제거(화면)**: `송출 전` 방송의 상세 화면에만 버튼을 두고, 방송 제목이 적힌 확인 창을 거친다. 제거하면 방송 목록으로 돌아간다.
 - **최신순(API)**: `GET /api/live/broadcasts`에 `sort=latest`(`id` 내림차순)를 추가한다. 생략하면 지금처럼 조회수순이다.
 - **최신순(화면)**: 관리자 홈, 방송 상세의 왼쪽 목록, 상품 등록의 방송 선택에 적용한다. 스토어 순서는 그대로다.
 - DB 스키마·환경변수·서버 설정 변경: 없음
@@ -29,7 +29,7 @@
 
 ## 4. 수정 파일 · 검증 · 배포 · 복구
 - PR 1(`frontend` 라벨): `features/live/components/LivePublisher.vue`
-- PR 2(`live`·`frontend` 라벨): `backend/live/broadcast/{router,repository}.py`, `backend/live/tests/test_live_api.py`, `features/admin/api/console.js`(+테스트), `pages/AdminBroadcastPage.vue`
+- PR 2(`live`·`frontend` 라벨): `backend/live/broadcast/{router,repository}.py`, `backend/live/studio/repository.py`, `backend/live/tests/test_live_api.py`, `features/admin/api/console.js`(+테스트), `pages/AdminBroadcastPage.vue`
 - 문서: 완료 후 `REVIEW.md`, `SPEC.md`의 Live API 설명, 루트 `PLAN.md` 색인(루트 문서는 수정 전 보고)
 - 검증: `AGENTS.md` 5장의 백엔드·프론트 명령, 로컬 화면 확인, 배포 후 테스트 방송으로 AC-01·04·06 확인
 - 배포: PR 2는 Live를 먼저, 프론트를 나중에 배포한다. Live 재시작으로 채팅이 끊기므로 방송이 없을 때 병합한다.

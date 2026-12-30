@@ -29,6 +29,7 @@ def lock_broadcast(conn: Connection, route_key: str) -> dict:
     # 같은 방송의 시작·수신·종료를 차례로 처리하도록 방송 행을 먼저 잠근다.
     sql = """
         SELECT   id
+               , started_at
                , ended_at
         FROM     broadcasts
         WHERE    route_key      = :key

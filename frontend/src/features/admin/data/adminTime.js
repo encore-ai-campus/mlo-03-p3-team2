@@ -41,7 +41,7 @@ export function runYearLabel(runs) {
   if (!years.length) return ''
   const first = String(Math.min(...years)).slice(-2)
   const last = String(Math.max(...years)).slice(-2)
-  return `(기준 연도: ${first === last ? first : first + '~' + last}년)`
+  return `${first === last ? first : first + '~' + last}년 기준`
 }
 
 export function formatDate(value) {

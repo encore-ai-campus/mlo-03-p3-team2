@@ -60,6 +60,6 @@ test('집계 기준 연도는 한국 시간 연도와 실제 이력 범위를 �
   const before = { started_at: '2026-12-31T14:59:59Z' }
   const after = { started_at: '2026-12-31T15:00:00Z' }
   assert.equal(runYearLabel([]), '')
-  assert.equal(runYearLabel([after]), '(기준 연도: 27년)')
-  assert.equal(runYearLabel([after, before]), '(기준 연도: 26~27년)')
+  assert.equal(runYearLabel([after]), '27년 기준')
+  assert.equal(runYearLabel([after, before]), '26~27년 기준')
 })

@@ -117,6 +117,14 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
       </div>
     </div>
   </header>
-  <main ref="main" class="app"><RouterView /></main>
+  <main ref="main" class="app">
+    <RouterView v-slot="{ Component }">
+      <Transition name="shop" @leave="(_, done) => done()">
+        <div :key="route.path" :class="{ 'shop-fade': route.hash || route.name === 'product-detail' }">
+          <component :is="Component" />
+        </div>
+      </Transition>
+    </RouterView>
+  </main>
   <AppFooter />
 </template>

@@ -33,6 +33,7 @@ let screenObserver
 function go(next) {
   index.value = (next + items.value.length) % items.value.length
   turn.value += 1
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   copy.value?.animate?.(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
     { duration: 450, easing: 'ease-out' },

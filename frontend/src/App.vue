@@ -1,6 +1,7 @@
 <script setup>
-import { watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { createProgress } from './shared/navigationProgress'
 import { useSession } from './features/auth/hooks/useSession'
 import CartDrawer from './features/live/components/CartDrawer.vue'
 import AppToast from './shared/components/AppToast.vue'
@@ -11,7 +12,13 @@ const route = useRoute()
 const router = useRouter()
 const { logout, syncSession } = useSession()
 
+const isNavigating = ref(false)
 if (!isAdminSite) {
+  const progress = createProgress((visible) => { isNavigating.value = visible })
+  router.beforeEach(progress.start)
+  router.afterEach(progress.finish)
+  router.onError((_, to) => progress.finish(to))
+
   watch(() => route.path, syncSession, { immediate: true })
 } else {
   watch(() => route.fullPath, (_, __, onCleanup) => {
@@ -30,6 +37,7 @@ if (!isAdminSite) {
 <template>
   <RouterView />
   <template v-if="!isAdminSite">
+    <div v-if="isNavigating" class="navigation-progress" aria-hidden="true" />
     <CartDrawer />
     <AppToast />
   </template>

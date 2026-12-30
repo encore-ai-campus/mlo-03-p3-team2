@@ -9,7 +9,7 @@ import { formatCompact, formatDuration, formatNumber } from '../../../shared/for
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
-import { BROADCAST_PATHS, broadcastPath } from '../data/broadcastPath'
+import { broadcastPath } from '../data/broadcastPath'
 import { playerSound } from '../data/playerSound'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
@@ -43,12 +43,7 @@ const mainProduct = computed(() => item.products[0])
 const siblings = computed(() => broadcasts[type])
 const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
 
-const close = () => {
-  const back = window.history.state?.back
-  const isFromPlayer = Object.values(BROADCAST_PATHS).some((path) => back?.startsWith(`${path}/`))
-  if (back && !isFromPlayer) router.back()
-  else router.push(`/#${type}`)
-}
+const emit = defineEmits(['close'])
 
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
@@ -166,7 +161,7 @@ const { handleWheel, handleTouchStart, handleTouchEnd } = useStageSwipe(go)
 
 function handleEscape() {
   if (isSheetOpen.value) isSheetOpen.value = false
-  else close()
+  else emit('close')
 }
 
 useEventListener(() => document, 'keydown', (event) => {
@@ -201,12 +196,6 @@ useEventListener(() => document, 'keydown', (event) => {
 </script>
 
 <template>
-  <div class="player is-open" role="dialog" aria-modal="true" aria-label="라이브 플레이어">
-    <div class="player__bg" :style="{ '--c1': item.theme[0], '--c2': item.theme[1] }" />
-    <button class="player__close" type="button" aria-label="플레이어 닫기" @click="close">
-      <AppIcon name="close" boxed />
-    </button>
-
     <div class="player__layout">
       <div class="player__nav">
         <button type="button" aria-label="이전 방송" :disabled="index <= 0" @click="go(-1)">
@@ -365,5 +354,4 @@ useEventListener(() => document, 'keydown', (event) => {
         @close="isSheetOpen = false"
       />
     </div>
-  </div>
 </template>

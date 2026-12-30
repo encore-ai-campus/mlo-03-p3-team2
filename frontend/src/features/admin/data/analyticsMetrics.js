@@ -1,3 +1,5 @@
+import { formatKst } from './pipelineOverview.js'
+
 const day = 86400000
 const iso = time => new Date(time).toISOString().slice(0, 10)
 export const kstDate = time => iso(time + 9 * 3600000)
@@ -8,7 +10,7 @@ export function previousPeriod({ start_date, end_date, ...rest }) {
   return { ...rest, start_date: iso(start - length), end_date: iso(start - day) }
 }
 
-function timestamp(value) {
+export function timestamp(value) {
   if (!value) return null
   const time = Date.parse(/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + 'Z')
   return Number.isFinite(time) ? time : null
@@ -128,4 +130,31 @@ export function format(value, unit = '') {
       .map(n => String(n).padStart(2, '0')).join(':')
   }
   return value.toLocaleString('ko-KR') + unit
+}
+
+export const broadcastColumns = [
+  { key: 'title', label: '라이브쇼핑명' },
+  { key: 'start', label: '시작 시각(KST)' },
+  { key: 'duration', label: '진행 시간', unit: '시간' },
+  { key: 'gross', label: '총결제액', unit: '원', type: 'sales' },
+  { key: 'refund', label: '환불액', unit: '원', type: 'sales' },
+  { key: 'amount', label: '결제금액', unit: '원', type: 'sales' },
+  { key: 'orders', label: '주문 수', unit: '건', type: 'sales' },
+  { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
+  { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
+  { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
+  { key: 'updated', label: '마지막 집계' },
+  { key: 'status', label: '상태' },
+]
+
+const dateTime = new Intl.DateTimeFormat('ko-KR', {
+  timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium',
+})
+export function broadcastCell(row, { key, unit }, failedShows = false) {
+  if (failedShows && ['start', 'duration', 'status'].includes(key)) return '조회 실패'
+  if (key === 'likes' && row.likes == null) return '미집계'
+  if (key === 'duration' && row.duration == null) return '—'
+  if (key === 'start') return row.start == null ? '—' : dateTime.format(row.start)
+  if (key === 'updated') return row.updated == null ? '수집 전' : formatKst(new Date(row.updated))
+  return format(row[key], unit)
 }

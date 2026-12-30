@@ -601,6 +601,208 @@ def test_dashboard_switches_to_user_v2_without_mixing_legacy_ids(
     assert after_delete["paid_order_amount"] == 0
 
 
+REALTIME_BROADCASTS_URL = "/api/admin/broadcasts/realtime"
+ZERO_BROADCAST_STATS = {
+    "chat_count": 0,
+    "like_count": 0,
+    "paid_order_count": 0,
+    "sold_quantity": 0,
+    "sales_amount": 0,
+}
+
+
+def add_broadcast_entry(
+    client: TestClient,
+    broadcast_id: int,
+    started_at: int | None,
+    ended_at: int | None = None,
+    broadcast_type: str = "live",
+) -> None:
+    process_message(
+        client.app.state.database,
+        list_message(
+            "enshora.live.broadcast.v1",
+            broadcast_id,
+            "enshora_live",
+            "broadcasts",
+            op="r",
+            after={
+                "id": broadcast_id,
+                "route_key": f"live-{broadcast_id}",
+                "title": f"방송 {broadcast_id}",
+                "started_at": started_at,
+                "ended_at": ended_at,
+                "broadcast_type": broadcast_type,
+            },
+        ),
+        lists=True,
+    )
+
+
+def test_realtime_broadcasts_require_admin_and_ready_projections(
+    client: TestClient,
+) -> None:
+    assert client.get(REALTIME_BROADCASTS_URL).status_code == 401
+    signup(client)
+    headers = login(client)
+    response = client.get(REALTIME_BROADCASTS_URL, headers=headers)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "REALTIME_PROJECTION_NOT_READY"
+
+    database = client.app.state.database
+    mark_aggregate_v2_ready(database)
+    add_broadcast_entry(client, 1, None)
+    add_broadcast_entry(client, 2, 1_000_000, 2_000_000)
+    add_broadcast_entry(client, 3, 1_000_000, broadcast_type="replay")
+    response = client.get(REALTIME_BROADCASTS_URL, headers=headers)
+    assert response.status_code == 200
+    assert response.json() == {"items": []}
+
+    add_broadcast_entry(client, 4, 4_000_000)
+    add_broadcast_entry(client, 5, 3_000_000)
+    response = client.get(REALTIME_BROADCASTS_URL, headers=headers)
+    assert [item["id"] for item in response.json()["items"]] == [4, 5]
+    with database.connect() as conn:
+        conn.execute(text("DELETE FROM admin_list_ready"))
+        conn.commit()
+    response = client.get(REALTIME_BROADCASTS_URL, headers=headers)
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "ADMIN_LIST_NOT_READY"
+
+
+def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
+    client: TestClient,
+) -> None:
+    signup(client)
+    headers = login(client)
+    mark_aggregate_v2_ready(client.app.state.database)
+    for broadcast_id in (1, 2, 3):
+        add_broadcast_entry(client, broadcast_id, broadcast_id * 1_000_000)
+
+    def expect_stats(overrides: dict[int, dict[str, int]]) -> None:
+        response = client.get(REALTIME_BROADCASTS_URL, headers=headers)
+        assert response.status_code == 200
+        assert response.json()["items"] == [
+            {
+                "id": broadcast_id,
+                "route_key": f"live-{broadcast_id}",
+                "title": f"방송 {broadcast_id}",
+                "started_at": f"1970-01-01T00:00:0{broadcast_id}",
+            }
+            | ZERO_BROADCAST_STATS
+            | overrides.get(broadcast_id, {})
+            for broadcast_id in (3, 2, 1)
+        ]
+
+    chat_topic = "enshora.live.chat.v1"
+    like_topic = "enshora.live.like.v1"
+    order_topic = "enshora.commerce.order.v2"
+    item_topic = "enshora.commerce.order-item.v2"
+    order_source = {"db": "enshora_user", "table": "orders"}
+    item_source = {"db": "enshora_user", "table": "order_items"}
+    expect_stats({})
+
+    chat = {"id": 1, "broadcast_id": 1}
+    like = {"broadcast_id": 1, "user_id": 1, "tap_count": 7}
+    for offset in (1, 2):
+        apply_realtime(
+            client, chat_topic, offset, {"op": "c", "after": chat | {"id": offset}}
+        )
+        apply_realtime(
+            client, like_topic, offset, {"op": "c", "after": like | {"user_id": offset}}
+        )
+
+    paid = {"id": 1, "status": "paid", "total_amount": 9999}
+    for order_id, status in ((1, "paid"), (2, "pending"), (3, "paid")):
+        apply_realtime(
+            client,
+            order_topic,
+            order_id,
+            {
+                "op": "c",
+                "after": paid | {"id": order_id, "status": status},
+                "source": order_source,
+            },
+        )
+    apply_realtime(
+        client,
+        order_topic,
+        4,
+        {"op": "d", "before": paid | {"id": 3}, "source": order_source},
+    )
+
+    item = {
+        "order_id": 1,
+        "source_broadcast_id": 1,
+        "list_price_snapshot": 105,
+        "discount_rate_snapshot": 10,
+        "quantity": 2,
+    }
+    for item_id, fields in (
+        (1, {}),
+        (2, {"list_price_snapshot": 125, "discount_rate_snapshot": 8, "quantity": 1}),
+        (3, {"source_broadcast_id": 2, "discount_rate_snapshot": 100}),
+        (4, {"order_id": 2}),
+        (5, {"order_id": 3}),
+        (6, {}),
+    ):
+        apply_realtime(
+            client,
+            item_topic,
+            item_id,
+            {
+                "op": "c",
+                "after": item | fields | {"id": item_id},
+                "source": item_source,
+            },
+        )
+    apply_realtime(
+        client,
+        item_topic,
+        7,
+        {"op": "d", "before": item | {"id": 6}, "source": item_source},
+    )
+    apply_realtime(client, "enshora.commerce.order.v1", 1, {"op": "c", "after": paid})
+    apply_realtime(
+        client,
+        "enshora.commerce.order-item.v1",
+        1,
+        {"op": "c", "after": item | {"id": 1}},
+    )
+
+    # 단가 94.5원은 90원, 115원은 120원, 할인율 100%는 0원이다.
+    expect_stats(
+        {
+            1: {
+                "chat_count": 2,
+                "like_count": 2,
+                "paid_order_count": 1,
+                "sold_quantity": 3,
+                "sales_amount": 300,
+            },
+            2: {"paid_order_count": 1, "sold_quantity": 2},
+        }
+    )
+
+    for topic, offset, event in (
+        (chat_topic, 3, {"op": "d", "before": chat}),
+        (like_topic, 3, {"op": "d", "before": like}),
+        (
+            order_topic,
+            5,
+            {
+                "op": "u",
+                "before": paid,
+                "after": paid | {"status": "refunded"},
+                "source": order_source,
+            },
+        ),
+    ):
+        assert apply_realtime(client, topic, offset, event)
+        assert not apply_realtime(client, topic, offset, event)
+    expect_stats({1: {"chat_count": 1, "like_count": 1}})
+
+
 def test_aggregate_worker_uses_user_v2_and_keeps_live_v1_topics() -> None:
     assert set(AGGREGATE_TOPICS) == {
         "enshora.catalog.product.v2",

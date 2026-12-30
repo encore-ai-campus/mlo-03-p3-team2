@@ -39,6 +39,22 @@ class Broadcast(BaseModel):
     ended_at: datetime | None
 
 
+class RealtimeBroadcast(BaseModel):
+    id: int
+    route_key: str
+    title: str
+    started_at: datetime
+    chat_count: int
+    like_count: int
+    paid_order_count: int
+    sold_quantity: int
+    sales_amount: int
+
+
+class RealtimeBroadcasts(BaseModel):
+    items: list[RealtimeBroadcast]
+
+
 class Order(BaseModel):
     id: int
     order_number: str
@@ -73,6 +89,11 @@ def broadcasts(
     account: CurrentAdmin, conn: Conn, after_id: Cursor = 0, limit: Limit = 20
 ) -> dict:
     return repository.broadcasts(conn, after_id, limit)
+
+
+@router.get("/broadcasts/realtime", response_model=RealtimeBroadcasts)
+def realtime_broadcasts(account: CurrentAdmin, conn: Conn) -> dict:
+    return repository.realtime_broadcasts(conn)
 
 
 @router.get("/orders", response_model=Page[Order])

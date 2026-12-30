@@ -107,3 +107,25 @@ def list_entries(conn: Connection, entity: str, after_id: int, limit: int) -> di
         {"entity": entity, "cursor": after_id, "size": limit + 1},
     ).scalars()
     return page([json.loads(row) for row in rows], limit)
+
+
+def active_broadcasts(conn: Connection) -> list[dict[str, Any]]:
+    if not is_ready(conn):
+        raise AppError(503, "ADMIN_LIST_NOT_READY", "관리자 목록을 준비 중입니다.")
+    rows = conn.execute(
+        text(
+            """
+            SELECT   payload
+            FROM     admin_list_entries
+            WHERE    entity_type = 'broadcast'
+            """
+        )
+    ).scalars()
+    broadcasts = [
+        row
+        for row in map(json.loads, rows)
+        if row["started_at"] and row["ended_at"] is None
+    ]
+    return sorted(
+        broadcasts, key=lambda row: (row["started_at"], row["id"]), reverse=True
+    )

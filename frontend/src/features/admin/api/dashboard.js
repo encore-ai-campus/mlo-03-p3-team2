@@ -6,3 +6,10 @@ export function fetchDashboard(accessToken, signal) {
     signal,
   })
 }
+
+export function fetchRealtimeBroadcasts(accessToken, signal) {
+  return requestJson('/admin/broadcasts/realtime', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal,
+  })
+}

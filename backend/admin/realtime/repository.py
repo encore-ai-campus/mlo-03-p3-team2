@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import Connection, text
+from sqlalchemy import Connection, bindparam, text
 
 from admin.errors import AppError
 
@@ -202,6 +202,78 @@ def dashboard(conn: Connection) -> dict[str, int | None]:
             "관리자 대시보드 집계 준비 중입니다.",
         )
     return dict(row)
+
+
+def broadcast_stats(
+    conn: Connection, broadcast_ids: list[int]
+) -> dict[int, dict[str, int]]:
+    if not is_v2_ready(conn):
+        raise AppError(
+            503, "REALTIME_PROJECTION_NOT_READY", "관리자 대시보드 집계 준비 중입니다."
+        )
+    stats = {
+        broadcast_id: {
+            "chat_count": 0,
+            "like_count": 0,
+            "paid_order_count": 0,
+            "sold_quantity": 0,
+            "sales_amount": 0,
+        }
+        for broadcast_id in broadcast_ids
+    }
+    if not stats:
+        return stats
+
+    # 할인율은 원본 제약으로 0~100이다. DECIMAL로 단가 곱셈의 범위를 넓힌다.
+    queries = (
+        """
+        SELECT   broadcast_id
+               , COUNT(*) AS chat_count
+        FROM     admin_realtime_chat_messages
+        WHERE    is_deleted   = 0
+        AND      broadcast_id IN :broadcast_ids
+        GROUP BY broadcast_id
+        """,
+        """
+        SELECT   broadcast_id
+               , COUNT(*) AS like_count
+        FROM     admin_realtime_likes
+        WHERE    is_deleted   = 0
+        AND      broadcast_id IN :broadcast_ids
+        GROUP BY broadcast_id
+        """,
+        """
+        SELECT   broadcast_id
+               , COUNT(DISTINCT order_id)             AS paid_order_count
+               , SUM(quantity)                        AS sold_quantity
+               , SUM((x - x % 1000) / 100 * quantity) AS sales_amount
+        FROM     (
+            SELECT   i.source_broadcast_id AS broadcast_id
+                   , i.order_id
+                   , i.quantity
+                   , CAST(i.list_price_snapshot AS DECIMAL(30, 0))
+                     * (100 - i.discount_rate_snapshot) + 500 AS x
+            FROM     admin_realtime_order_items_v2 i
+            JOIN     admin_realtime_orders_v2 o
+            ON       o.order_id      = i.order_id
+            WHERE    o.is_deleted    = 0
+            AND      i.is_deleted    = 0
+            AND      o.status        = 'paid'
+            AND      i.source_broadcast_id IN :broadcast_ids
+        ) paid_items
+        GROUP BY broadcast_id
+        """,
+    )
+    ids_param = bindparam("broadcast_ids", expanding=True)
+    for sql in queries:
+        rows = conn.execute(
+            text(sql).bindparams(ids_param), {"broadcast_ids": broadcast_ids}
+        ).mappings()
+        for row in rows:
+            stats[row["broadcast_id"]].update(
+                (key, int(value)) for key, value in row.items() if key != "broadcast_id"
+            )
+    return stats
 
 
 def _apply_product(conn: Connection, payload: dict[str, Any]) -> None:

@@ -1,8 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows } from './analyticsMetrics.js'
+import { broadcastCell, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows } from './analyticsMetrics.js'
 
 const period = { start_date: '2026-01-01', end_date: '2026-01-03' }
+
+test('방송 통계 표시에서 미집계·조회 실패·실제 0을 구분한다', () => {
+  const row = { likes: null, duration: null, updated: null, amount: 0 }
+  assert.equal(broadcastCell(row, { key: 'likes' }), '미집계')
+  assert.equal(broadcastCell(row, { key: 'duration', unit: '시간' }), '—')
+  assert.equal(broadcastCell(row, { key: 'duration', unit: '시간' }, true), '조회 실패')
+  assert.equal(broadcastCell(row, { key: 'updated' }), '수집 전')
+  assert.equal(broadcastCell(row, { key: 'amount', unit: '원' }), '0원')
+})
 
 test('직전 기간은 연도와 윤년 경계를 포함해 같은 일수다', () => {
   assert.deepEqual(previousPeriod(period), { start_date: '2025-12-29', end_date: '2025-12-31' })

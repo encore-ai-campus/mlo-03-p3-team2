@@ -61,13 +61,19 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
     calls = [
         ("POST", BASE),
         ("DELETE", BASE + "/101"),
+        ("POST", BASE + "/101/products"),
         ("PUT", NOTICE),
         ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
         ("PATCH", STUDIO + "/sessions/1"),
         ("POST", STUDIO + "/sessions/1/end"),
     ]
-    payload = {"title": "신규 방송", "category_id": 2, "body": "공지"}
+    payload = {
+        "title": "신규 방송",
+        "category_id": 2,
+        "body": "공지",
+        "product_ids": [1],
+    }
 
     def statuses() -> set[int]:
         return {client.request(m, url, json=payload).status_code for m, url in calls}
@@ -116,6 +122,45 @@ def test_create(client: TestClient) -> None:
         data["route_key"],
         second["route_key"],
     ]
+
+
+@pytest.mark.usefixtures("admin")
+def test_add_products(client: TestClient) -> None:
+    thumbnail = "https://example.com/cover.jpg"
+    payload = {"title": "상품 방송", "category_id": 2, "thumbnail_url": thumbnail}
+    room = client.post(BASE, json=payload).json()
+    assert room["thumbnail_url"] == thumbnail
+    url = f"{BASE}/{room['route_key']}"
+    products = client.get(BASE + "/102").json()["products"]
+    first = products[0]["id"]
+    with client.app.state.database.connect() as conn:
+        second = conn.execute(
+            text("SELECT MAX(id) FROM product_catalog WHERE is_deleted = 0")
+        ).scalar_one()
+    assert first != second
+    links = [
+        {"product_id": first, "display_order": 0},
+        {"product_id": second, "display_order": 1},
+    ]
+    # 상품을 하나씩 등록해도 처음 연결한 상품이 대표이고, 다시 보내도 늘지 않는다.
+    for link in (*links, links[0]):
+        response = client.post(
+            url + "/products", json={"product_ids": [link["product_id"]]}
+        )
+        assert response.status_code == 200 and response.json() == [link]
+    detail = client.get(url).json()
+    assert [item["id"] for item in detail["products"]] == [first, second]
+    assert detail["representative_product"]["id"] == first
+    pending = client.post(url + "/products", json={"product_ids": [999999]})
+    assert pending.status_code == 503
+    assert pending.json()["error"]["code"] == "PRODUCT_CATALOG_PENDING"
+    body = {"product_ids": [first]}
+    assert client.post(BASE + "/missing/products", json=body).status_code == 404
+    session = client.post(f"{STUDIO}/{room['route_key']}/sessions/start").json()
+    client.post(f"{STUDIO}/sessions/{session['id']}/end")
+    ended = client.post(url + "/products", json=body)
+    assert ended.status_code == 409
+    assert ended.json()["error"]["code"] == "BROADCAST_ENDED"
 
 
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:

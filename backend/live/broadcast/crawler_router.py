@@ -17,9 +17,12 @@ class BroadcastInfo(BaseModel):
     product_ids: list[int]
 
 
-class LinkBatch(BaseModel):
-    broadcast_id: Id
+class ProductIds(BaseModel):
     product_ids: list[Id] = Field(min_length=1, max_length=1000)
+
+
+class LinkBatch(ProductIds):
+    broadcast_id: Id
 
 
 class ProductLink(BaseModel):
@@ -115,7 +118,7 @@ def link_products(batch: LinkBatch, conn: Conn) -> list[ProductLink]:
             raise AppError(
                 503, "PRODUCT_CATALOG_PENDING", "상품 조회본 반영을 기다려 주세요."
             )
-        last_order = max(links.values(), default=0)
+        last_order = max(links.values(), default=-1)
         if last_order + len(new_ids) > 65535:
             raise AppError(
                 409, "DATA_CONFLICT", "방송 상품의 노출 순서 한도를 초과했습니다."

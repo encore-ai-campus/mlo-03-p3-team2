@@ -339,11 +339,13 @@ def create(conn: Connection, payload: BroadcastCreate) -> dict:
                                   , category_id
                                   , broadcast_type
                                   , title
+                                  , thumbnail_url
                                    )
             VALUES      (:route_key
                        , :category_id
                        , 'live'
                        , :title
+                       , :thumbnail_url
                         )
         """),
         payload.model_dump() | {"route_key": route_key},

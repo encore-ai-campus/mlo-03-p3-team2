@@ -17,6 +17,25 @@ export async function createProduct(product, accessToken, signal) {
   return data
 }
 
+export async function linkProduct(routeKey, productId, accessToken, signal, wait = 1000) {
+  // 방금 저장한 상품이 Live에 반영될 때까지 몇 번 다시 시도한다.
+  for (let tries = 1; ; tries += 1) {
+    const { ok, status, data } = await requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/products`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ product_ids: [productId] }),
+      signal,
+    }).catch(() => ({ ok: false }))
+    if (ok) return
+    if (status === 401) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+    if (status === 409) throw new Error('종료된 방송이거나 연결할 수 없는 상품입니다.')
+    if (data?.error?.code !== 'PRODUCT_CATALOG_PENDING' || tries === 5) {
+      throw new Error('방송에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요.')
+    }
+    await new Promise((resolve) => setTimeout(resolve, wait))
+  }
+}
+
 export async function createBroadcast(broadcast, accessToken, signal) {
   const { status, data } = await requestJson('/live/broadcasts', {
     method: 'POST',

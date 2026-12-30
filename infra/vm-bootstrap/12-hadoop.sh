@@ -16,8 +16,9 @@
 #   HADOOP_WORKERS       : 마스터 workers 파일에 등록할 워커 호스트명 목록 (예: "worker-01", 필요 시 쉼표로 확장)
 #   HADOOP_USER_PASSWORD : (선택) hadoop 계정 비밀번호 설정 시 지정
 #   HADOOP_AUTO_START    : master 모드 설치 후 데몬 자동 기동 여부 (기본: true)
-#   HDFS_RPC_PORT        : 기본 9000 (.pptx 기준 8020 변경 가능)
-#   HDFS_HTTP_PORT       : 기본 9870
+#   HDFS_RPC_PORT          : 기본 9000 (.pptx 기준 8020 변경 가능)
+#   HDFS_HTTP_PORT         : 기본 9870
+#   HADOOP_HTTP_STATICUSER : 기본 hadoop (Web UI 정적 사용자)
 #   HDFS_REPLICATION     : 기본 2
 #   HDFS_BLOCKSIZE       : 기본 67108864 (64MB)
 #   YARN_NM_MEMORY_MB    : 기본 3072
@@ -53,6 +54,7 @@ HADOOP_FALLBACK_URL="https://archive.apache.org/dist/hadoop/common/hadoop-${HADO
 
 HDFS_RPC_PORT="${HDFS_RPC_PORT:-9000}"
 HDFS_HTTP_PORT="${HDFS_HTTP_PORT:-9870}"
+HADOOP_HTTP_STATICUSER="${HADOOP_HTTP_STATICUSER:-hadoop}"
 HDFS_REPLICATION="${HDFS_REPLICATION:-2}"
 HDFS_BLOCKSIZE="${HDFS_BLOCKSIZE:-67108864}"
 YARN_NM_MEMORY_MB="${YARN_NM_MEMORY_MB:-3072}"
@@ -390,6 +392,10 @@ cat <<EOF > "${HADOOP_CONF_DIR}/core-site.xml"
     <property>
         <name>hadoop.tmp.dir</name>
         <value>${HADOOP_DATA_DIR}/tmp</value>
+    </property>
+    <property>
+        <name>hadoop.http.staticuser.user</name>
+        <value>${HADOOP_HTTP_STATICUSER}</value>
     </property>
 </configuration>
 EOF

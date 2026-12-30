@@ -39,7 +39,7 @@ Spark Gold도 주문·주문품목 v2를 별도 컨슈머 그룹으로 읽습니
 2. `admin_realtime_offsets`에는 토픽·파티션별 마지막 처리 offset만 저장합니다. 같은 offset이 재전달되면 집계하지 않습니다.
 3. offset 진행과 엔티티 상태·지표 갱신은 같은 DB 트랜잭션에서 커밋합니다.
 4. DB 커밋이 끝난 뒤 Kafka offset을 동기 커밋합니다. DB 커밋 후 Kafka 커밋이 실패해 재전달되어도 관리자 DB checkpoint가 중복 적용을 막습니다.
-5. offset이 새 값이어도 같은 엔티티 상태는 다시 더하지 않습니다. like는 누적 `tap_count`와 기존 값을 비교하고, 주문은 결제 상태·금액의 차이만 반영합니다.
+5. offset이 새 값이어도 같은 엔티티 상태는 다시 더하지 않습니다. like는 `tap_count`와 기존 값을 비교해 차이만 반영하고 취소(삭제)되면 기존 값을 빼며, 주문은 결제 상태·금액의 차이만 반영합니다.
 
 처리 지연은 Debezium의 `ts_ms`를 우선 쓰고, 값이 없을 때 Kafka record timestamp를 사용합니다.
 

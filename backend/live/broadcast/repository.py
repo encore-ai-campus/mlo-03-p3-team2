@@ -134,7 +134,7 @@ def like_count(conn: Connection, item_id: int) -> int:
     return int(
         conn.execute(
             text("""
-                SELECT   COALESCE(SUM(tap_count), 0)
+                SELECT   COUNT(*)
                 FROM     broadcast_likes
                 WHERE    broadcast_id = :id
             """),
@@ -143,8 +143,25 @@ def like_count(conn: Connection, item_id: int) -> int:
     )
 
 
-def like(conn: Connection, route_key: str, user_id: int) -> int:
+def likes(conn: Connection, route_key: str, user_id: int | None) -> dict:
     item_id = broadcast_id(conn, route_key)
+    row = conn.execute(
+        text("""
+            SELECT   id
+            FROM     broadcast_likes
+            WHERE    broadcast_id = :id
+            AND      user_id      = :user
+        """),
+        {"id": item_id, "user": user_id},
+    ).first()
+    return {"is_liked": row is not None, "like_count": like_count(conn, item_id)}
+
+
+def toggle_like(conn: Connection, route_key: str, user_id: int) -> dict:
+    item_id = broadcast_id(conn, route_key)
+    params = {"id": item_id, "user": user_id}
+    # 등록부터 시도해 행을 잠그고, 이미 누른 행(2 이상)이면 취소로 지운다.
+    # 삭제나 INSERT IGNORE를 먼저 하면 동시 요청끼리 교착된다.
     conn.execute(
         text("""
             INSERT INTO broadcast_likes (broadcast_id
@@ -155,9 +172,18 @@ def like(conn: Connection, route_key: str, user_id: int) -> int:
                         )
             ON DUPLICATE KEY UPDATE tap_count = tap_count + 1
         """),
-        {"id": item_id, "user": user_id},
+        params,
     )
-    return like_count(conn, item_id)
+    deleted = conn.execute(
+        text("""
+            DELETE FROM broadcast_likes
+            WHERE       broadcast_id = :id
+            AND         user_id      = :user
+            AND         tap_count    > 1
+        """),
+        params,
+    ).rowcount
+    return {"is_liked": not deleted, "like_count": like_count(conn, item_id)}
 
 
 def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:

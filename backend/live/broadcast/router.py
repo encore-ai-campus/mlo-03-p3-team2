@@ -1,8 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Response
 
-from live.auth.dependencies import CurrentUser, require_admin
+from live.auth.dependencies import CurrentUser, OptionalUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
 
 from . import repository
@@ -61,11 +61,17 @@ def detail(route_key: str, conn: Conn) -> dict:
     return repository.detail(conn, route_key)
 
 
+@router.get("/{route_key}/likes", response_model=Likes)
+def likes(route_key: str, user: OptionalUser, conn: Conn, response: Response) -> dict:
+    response.headers["Cache-Control"] = "private, no-store"
+    return repository.likes(conn, route_key, user.id if user else None)
+
+
 @router.post(
     "/{route_key}/likes", response_model=Likes, dependencies=[Depends(require_writable)]
 )
-def like(route_key: str, user: CurrentUser, conn: Conn) -> Likes:
-    return Likes(like_count=repository.like(conn, route_key, user.id))
+def like(route_key: str, user: CurrentUser, conn: Conn) -> dict:
+    return repository.toggle_like(conn, route_key, user.id)
 
 
 @legacy_router.get("", response_model=list[Broadcast])

@@ -90,6 +90,13 @@ def get_current_user(request: Request, credentials: Credentials) -> Member:
 CurrentUser = Annotated[Member, Depends(get_current_user)]
 
 
+def get_optional_user(request: Request, credentials: Credentials) -> Member | None:
+    return get_current_user(request, credentials) if credentials else None
+
+
+OptionalUser = Annotated[Member | None, Depends(get_optional_user)]
+
+
 def require_admin(request: Request, credentials: Credentials) -> None:
     if credentials is None:
         raise AppError(401, "LOGIN_REQUIRED", "관리자 로그인이 필요합니다.")

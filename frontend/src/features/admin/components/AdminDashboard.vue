@@ -75,12 +75,12 @@ onScopeDispose(() => {
 </template>
 
 <style scoped>
-.dashboard { margin-bottom: 24px; padding: 20px; background: white; border: 1px solid #e5e6e9; border-radius: 15px; }
+.dashboard { margin-bottom: 24px; padding: 20px; background: #fff; border: 1px solid var(--line); border-radius: 15px; }
 h2 { margin: 0 0 12px; font-size: 18px; }
 dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin: 0; }
-dl div { padding: 12px; background: #f4f5f7; border-radius: 8px; }
-dt { font-size: 13px; }
+dl div { padding: 12px; background: var(--bg-soft); border-radius: 8px; }
+dt { color: var(--text-2); font-size: 13px; }
 dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; }
-.event-lag { margin: 12px 0 0; color: #737782; font-size: 12px; }
-.refresh-error { margin: 8px 0 0; color: #b42318; font-size: 12px; }
+.event-lag { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; }
+.refresh-error { margin: 8px 0 0; color: var(--danger); font-size: 12px; }
 </style>

@@ -116,5 +116,5 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.capacity-alert { margin: 0 0 16px; padding: 14px; border-radius: 10px; background: #fff0f0; color: #b41722; font-weight: 700; }
+.capacity-alert { margin: 0 0 16px; padding: 16px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-weight: 700; }
 </style>

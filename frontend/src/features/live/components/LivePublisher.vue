@@ -178,13 +178,14 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.publisher-screen { display: grid; width: min(100%, 360px, calc((100dvh - 48px) * 9 / 16)); aspect-ratio: 9 / 16; margin-inline: auto; place-items: center; overflow: hidden; border-radius: 10px; background: #191a1d; color: #a7a9ae; font-size: 12px; }
+.publisher-screen { display: grid; width: min(100%, 360px, calc((100dvh - 48px) * 9 / 16)); aspect-ratio: 9 / 16; margin-inline: auto; place-items: center; overflow: hidden; border-radius: 10px; background: var(--player-bg); color: rgb(255 255 255 / 70%); font-size: 12px; }
 .publisher-screen video { width: 100%; height: 100%; object-fit: cover; object-position: center; }
-.publisher-status { margin-top: 14px; color: #5f636c; font-size: 13px; font-weight: 700; }
-.publisher-status.is-live { color: #bd2949; }
-.publisher-error { margin-top: 8px; color: #ae2d49; font-size: 12px; }
+.publisher-status { margin-top: 16px; color: var(--text-muted); font-size: 13px; font-weight: 700; }
+.publisher-status.is-live { color: var(--brand-strong); }
+.publisher-error { margin-top: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: 12px; }
 .publisher-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.publisher-actions button { min-height: 38px; padding: 0 14px; border: 1px solid #dfe1e5; border-radius: 9px; background: #fff; color: #30333a; font-size: 12px; font-weight: 680; }
-.publisher-actions button.is-primary { border-color: #bd2949; background: #bd2949; color: #fff; }
-.publisher-actions button:disabled { opacity: .5; cursor: not-allowed; }
+.publisher-actions button { min-height: 38px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--text-2); font-size: 12px; font-weight: 680; }
+.publisher-actions button.is-primary { border-color: var(--brand-strong); background: var(--brand-strong); color: #fff; }
+.publisher-actions button:focus-visible { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 24%, transparent); }
+.publisher-actions button:disabled { border-color: var(--line-strong); background: var(--bg-soft); color: var(--text-muted); cursor: not-allowed; }
 </style>

@@ -45,11 +45,12 @@ const runs = computed(() => oldestFirst(props.overview.runs))
 .flow + h3 { margin: 24px 0 12px; }
 .flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin-top: 16px; }
 .ops-source { position: relative; font-size: 14px; word-break: keep-all; overflow-wrap: anywhere; }
-.ops-source + .ops-source::before { content: '→'; position: absolute; left: -13px; top: 50%; transform: translate(-50%, -50%); color: #636875; }
-[data-status="failed"] { color: #b41722; }
-[data-status="warning"], [data-status="delayed"] { color: #865500; }
-[data-status="running"] { color: #185db3; }
-[data-status="succeeded"] { color: #23624d; }
+.ops-source + .ops-source::before { content: '→'; position: absolute; left: -13px; top: 50%; transform: translate(-50%, -50%); color: var(--text-muted); }
+[data-status="danger"], [data-status="failed"] { color: var(--danger); }
+[data-status="warning"], [data-status="delayed"] { color: var(--warning); }
+[data-status="running"] { color: var(--info); }
+[data-status="ok"], [data-status="succeeded"] { color: var(--success); }
+[data-status="unavailable"], .ops-error { color: var(--text-muted); }
 @media (max-width: 980px) {
   .flow { grid-template-columns: 1fr; }
   .ops-source + .ops-source::before { content: '↓'; left: 50%; top: -13px; }

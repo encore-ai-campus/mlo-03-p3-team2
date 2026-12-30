@@ -1,13 +1,15 @@
 import { onMounted, onUnmounted, reactive } from 'vue'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { connectChat } from '../api/chatSocket'
-
-const MAX_MESSAGES = 60
+import { fetchRecentChat, mergeMessages } from '../api/recentChat'
 
 export function useChatMessages(broadcastKey, onNotice) {
   const chat = reactive({ messages: [], status: '', canSend: false })
   let connection
-  let nextId = 0
+
+  function add(messages) {
+    chat.messages = mergeMessages(chat.messages, messages)
+  }
 
   function connect() {
     connection?.close()
@@ -16,10 +18,9 @@ export function useChatMessages(broadcastKey, onNotice) {
         Object.assign(chat, { status, canSend })
       },
       onNotice,
-      onMessage({ login_id, body }) {
-        chat.messages.push({ id: nextId++, login_id, body })
-        if (chat.messages.length > MAX_MESSAGES) chat.messages.shift()
-      },
+      onMessage: (message) => add([message]),
+      // 처음 들어오거나 다시 연결되면 앞선 채팅을 채운다.
+      onReady: () => fetchRecentChat(broadcastKey).then(add).catch(() => {}),
     })
   }
 

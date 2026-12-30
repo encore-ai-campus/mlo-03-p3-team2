@@ -71,7 +71,9 @@ async function putInCart() {
   <section class="product-detail container" aria-live="polite">
     <nav class="product-detail__breadcrumb" aria-label="현재 위치">
       <RouterLink to="/">홈</RouterLink><span aria-hidden="true">/</span>
-      <RouterLink to="/search">상품 검색</RouterLink><span aria-hidden="true">/</span>
+      <template v-if="detail?.category_name">
+        <span>{{ detail.category_name }}</span><span aria-hidden="true">/</span>
+      </template>
       <span>{{ detail?.name ?? '상품 상세' }}</span>
     </nav>
 
@@ -164,8 +166,7 @@ async function putInCart() {
 
       <section v-if="related.length" class="product-detail__related" aria-labelledby="related-title">
         <div class="product-detail__section-head">
-          <h2 id="related-title">같은 방송의 다른 상품</h2>
-          <RouterLink v-if="detail.broadcast_key" :to="`/live/${detail.broadcast_key}`">방송 보기</RouterLink>
+          <h2 id="related-title">비슷한 상품</h2>
         </div>
         <div class="product-detail__related-grid">
           <RouterLink
@@ -248,8 +249,7 @@ async function putInCart() {
 .product-detail__reason-icon :deep([data-icon]) { width: 18px; height: 18px; }
 .product-detail__reason h2 { font-size: 14px; font-weight: 800; }
 .product-detail__reason p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
-.product-detail__reason a,
-.product-detail__section-head > a {
+.product-detail__reason a {
   display: inline-block;
   margin-top: 9px;
   color: #b5123f;
@@ -272,7 +272,6 @@ async function putInCart() {
 .product-detail__related { max-width: 1120px; margin: 82px auto 0; padding-top: 28px; border-top: 1px solid var(--line); }
 .product-detail__section-head { display: flex; align-items: end; justify-content: space-between; margin-bottom: 20px; }
 .product-detail__section-head h2 { margin-top: 5px; font-size: 22px; font-weight: 800; }
-.product-detail__section-head > a { margin: 0; color: var(--text-2); }
 .product-detail__related-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; }
 .product-detail__related-card { display: flex; min-width: 0; flex-direction: column; gap: 7px; }
 .product-detail__related-image { position: relative; display: grid; aspect-ratio: 1; place-items: center; overflow: hidden; border-radius: 12px; background: var(--bg-soft); }

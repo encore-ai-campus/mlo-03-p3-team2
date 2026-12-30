@@ -24,7 +24,7 @@ const hdfsFields = {
         <strong class="ops-source-status">{{ statuses[lag.status] }}</strong>
         <p v-if="lag.messages != null" class="ops-muted">밀린 메시지 {{ number.format(lag.messages) }}건</p>
       </article>
-      <article class="ops-source" :data-status="hdfs.status">
+      <article class="ops-source hdfs" :data-status="hdfs.status">
         <h3>HDFS 저장소</h3>
         <strong class="ops-source-status">{{ statuses[hdfs.status] }}</strong>
         <dl>
@@ -39,14 +39,20 @@ const hdfsFields = {
 </template>
 
 <style scoped>
-.ops-source-grid { margin-top: 16px; }
+.ops-source-grid { margin-top: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
 .ops-source { --tone: #23624d; }
+.hdfs { grid-column: 1 / -1; }
+.hdfs dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px 48px; }
+.hdfs dl div { flex-wrap: wrap; }
 [data-status="delayed"], [data-status="warning"] { --tone: #916000; }
 [data-status="danger"] { --tone: #c01624; }
 [data-status="unavailable"] { --tone: #636875; }
 .ops-source-status { color: var(--tone); }
 .ops-source-status::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: currentColor; margin-right: 6px; }
+@media (max-width: 900px) {
+  .ops-source-grid, .hdfs dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 600px) {
-  .ops-source-grid { grid-template-columns: 1fr; }
+  .ops-source-grid, .hdfs dl { grid-template-columns: minmax(0, 1fr); }
 }
 </style>

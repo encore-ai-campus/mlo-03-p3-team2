@@ -2,13 +2,11 @@
 import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { formatCompact } from '../../../shared/format'
-import { broadcasts } from '../data/broadcastCatalog'
+import { broadcasts, catalogState } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
-import ViewersBadge from './ViewersBadge.vue'
 
 const DEFAULT_CARD_WIDTH = 290
 const OFFSETS = [0, 0.86, 1.58, 2.2, 2.75]
@@ -16,6 +14,11 @@ const SCALES = [1, 0.86, 0.74, 0.64, 0.56]
 
 const router = useRouter()
 const items = computed(() => broadcasts.live.filter(({ featured }) => featured))
+const isLoading = computed(() => (
+  !broadcasts.live.length && catalogState.live.isLoading && !catalogState.live.error
+))
+const readyCovers = ref(new Set())
+const firstId = ref(items.value[0]?.id)
 const index = ref(0)
 const turn = ref(0) // 이동할 때마다 타이머 애니메이션을 다시 시작한다.
 const cardWidth = ref(DEFAULT_CARD_WIDTH)
@@ -30,6 +33,7 @@ let screenObserver
 function go(next) {
   index.value = (next + items.value.length) % items.value.length
   turn.value += 1
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   copy.value?.animate?.(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
     { duration: 450, easing: 'ease-out' },
@@ -82,6 +86,7 @@ watch(hero, (element) => {
 })
 // 새 라이브가 켜지면 첫 카드로 보여 주고, 그 외에는 보고 있던 카드를 유지한다.
 watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
+  firstId.value ??= ids[0]
   if (ids.join() === oldIds.join()) return
   const hasNewLive = !oldIds.includes(ids[0])
   index.value = hasNewLive ? 0 : Math.max(0, ids.indexOf(oldIds[index.value]))
@@ -95,18 +100,27 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <section v-if="current" ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
+  <section v-if="isLoading" class="hero" aria-hidden="true">
+    <div class="hero__inner container">
+      <div class="hero__copy">
+        <div class="hero__eyebrow skeleton-line skeleton-line--sub" />
+        <div class="hero__title skeleton-line" />
+        <div class="hero__prod"><div class="skeleton-line" /></div>
+        <div class="btn-primary skeleton-line" />
+        <div class="hero__ctrl skeleton-line" />
+      </div>
+      <div class="hero__stage"><div class="hcard skeleton-box" /></div>
+    </div>
+  </section>
+  <section v-else-if="current" ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
     <div class="hero__bg" />
     <div class="hero__inner container">
       <div class="hero__copy">
-        <p class="hero__eyebrow"><span class="live-dot" />지금 가장 핫한 라이브</p>
+        <p class="hero__eyebrow"><span class="live-dot" />지금 진행 중인 라이브</p>
         <div ref="copy">
           <h1 class="hero__title">{{ current.title }}</h1>
-          <p class="hero__viewers">
-            <span><AppIcon name="eye" /><b>{{ formatCompact(current.viewers) }}</b>명 시청 중</span>
-          </p>
-          <div v-if="current.products.length" class="hero__prod">
-            <ProductMini :key="current.id" :product="current.products[0]" />
+          <div class="hero__prod">
+            <ProductMini v-if="current.products.length" :key="current.id" :product="current.products[0]" />
           </div>
         </div>
         <button class="btn-primary" type="button" @click="open">
@@ -139,10 +153,19 @@ onUnmounted(() => {
           @keydown.enter.prevent="select(cardIndex)"
           @keydown.space.prevent="select(cardIndex)"
         >
-          <BroadcastMedia :item="item" :size="600" />
-          <LivePreview v-if="isOnScreen && cardLayouts[cardIndex].isActive" :item="item" />
+          <BroadcastMedia
+            :item="item"
+            :size="600"
+            cover-only
+            :priority="item.id === firstId && cardLayouts[cardIndex].isActive"
+            @cover-ready="readyCovers.add(item.id)"
+          />
+          <LivePreview
+            v-if="isOnScreen && item.id === current.id && (!item.cover || readyCovers.has(item.id))"
+            :item="item"
+          />
           <div class="hcard__top">
-            <span class="badge-live">LIVE</span><ViewersBadge :viewers="item.viewers" />
+            <span class="badge-live">LIVE</span>
           </div>
           <span class="hcard__play"><AppIcon name="play" /></span>
         </div>

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
+import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import {
@@ -53,7 +54,9 @@ function handleClipsEnd() {
       </button>
     </div>
     <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
-    <p v-else-if="catalogState.live.isLoading && !broadcasts.live.length" role="status">라이브를 불러오는 중이에요.</p>
+    <div v-else-if="catalogState.live.isLoading && !broadcasts.live.length" class="row__track">
+      <BroadcastSkeleton type="live" />
+    </div>
     <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" description="다른 카테고리도 확인해 보세요." />
     <ScrollRow v-if="lives.length" :arrow-top="202" :reset-key="category">
       <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
@@ -62,7 +65,9 @@ function handleClipsEnd() {
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />
     <p v-if="catalogState.clip.error" role="alert">{{ catalogState.clip.error }}</p>
-    <p v-else-if="catalogState.clip.isLoading && !broadcasts.clip.length" role="status">숏클립을 불러오는 중이에요.</p>
+    <div v-else-if="catalogState.clip.isLoading && !broadcasts.clip.length" class="row__track">
+      <BroadcastSkeleton type="clip" />
+    </div>
     <EmptyState v-else-if="!broadcasts.clip.length" icon="📺" title="등록된 숏클립이 없어요" description="새 영상이 등록되면 여기에서 볼 수 있어요." />
     <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160" @reach-end="handleClipsEnd">
       <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
@@ -71,9 +76,11 @@ function handleClipsEnd() {
   <section id="replay" class="section container">
     <SectionHead title="다시보기" description="놓친 라이브를 다시 만나보세요" />
     <p v-if="catalogState.replay.error" role="alert">{{ catalogState.replay.error }}</p>
-    <p v-else-if="catalogState.replay.isLoading" role="status">다시보기를 불러오는 중이에요.</p>
+    <div v-else-if="catalogState.replay.isLoading && !broadcasts.replay.length" class="grid">
+      <BroadcastSkeleton type="replay" />
+    </div>
     <EmptyState v-else-if="!replays.length" icon="📺" title="조건에 맞는 방송이 없어요" description="다른 카테고리도 확인해 보세요." />
-    <div class="grid">
+    <div v-if="replays.length" class="grid">
       <BroadcastCard v-for="item in replays" :key="item.id" :item="item" />
     </div>
     <div v-if="catalogState.replay.nextAfterId > 0" class="more-wrap">

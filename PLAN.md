@@ -70,6 +70,7 @@
 | [024-video-broadcast-sync-worker](docs/changes/024-video-broadcast-sync-worker/PLAN.md) | Video 방송 조회본 Kafka 동기화 워커 systemd 등록 및 배포 반영 | R3 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/024-video-broadcast-sync-worker/REVIEW.md) | 조경호 |
 | [025-cart-checkout-flow](docs/changes/025-cart-checkout-flow/PLAN.md) | 라이브 장바구니 결제 금액 확인·테스트 결제·취소/환불 화면 흐름 | R2 | [로컬 검증 완료 · 운영 확인 필요](docs/changes/025-cart-checkout-flow/REVIEW.md) | 프론트엔드 |
 | [025-user-dashboard-metrics](docs/changes/025-user-dashboard-metrics/PLAN.md) | 테스트 결제·장바구니 비우기·주문 취소/환불·방송별 상품 조회 기록 | R3 | [User API·기존 버튼 연동](docs/changes/025-user-dashboard-metrics/REVIEW.md) | 전희정 |
+| [044-user-product-view-cdc](docs/changes/044-user-product-view-cdc/PLAN.md) | 상품 조회 CDC 운영 연결 | R3 | [운영 발행·재전송 확인](docs/changes/044-user-product-view-cdc/REVIEW.md) | 전희정 |
 | [026-live-product-catalog-v2-sync](docs/changes/026-live-product-catalog-v2-sync/PLAN.md) | 운영 Live 상품 워커의 v2 구독 재개 | R3 | [운영 반영 완료 · Lag 0](docs/changes/026-live-product-catalog-v2-sync/REVIEW.md) | 이세훈 |
 | [027-user-product-category](docs/changes/027-user-product-category/PLAN.md) | #230 User 상품 카테고리 스키마와 API | R3 | [구현·로컬 검증 완료](docs/changes/027-user-product-category/REVIEW.md) | 전희정 |
 | [031-replay-bronze-seed](docs/changes/031-replay-bronze-seed/PLAN.md) | 가상 회원 채팅 505건 bronze 적재 시험 | R3 | [완료 · 505건 일치](docs/changes/031-replay-bronze-seed/REVIEW.md) | 이세훈 |

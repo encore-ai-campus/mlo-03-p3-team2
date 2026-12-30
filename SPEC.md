@@ -64,7 +64,7 @@
 - 회원은 본인의 `pending` 주문 전체를 취소하거나 `paid` 테스트 주문 전체를 환불할 수 있습니다. 주문 응답은 `payment_kind`, `paid_at`, `cancelled_at`, `refunded_at`을 제공하고 시각은 UTC입니다. 환불 후에도 `paid_at`을 보존합니다.
 - 비회원도 `POST /api/product-views`에 `{view_id, product_id, broadcast_id}`를 보내 방송별 조회를 기록할 수 있습니다. 방송 화면의 상품 링크로 상세를 열면 프론트가 이 API를 호출하며, 네트워크 재시도는 같은 조회 UUID를 사용합니다. 기존 상품 상세 GET에는 기록을 추가하지 않았습니다.
 - 장바구니의 결제 버튼은 테스트 결제 API를 호출합니다. 성공하면 장바구니를 다시 조회하고 완료 화면에 주문 스냅샷과 `배송 준비 중`을 표시합니다. 취소는 주문 내역에서 합니다. `pending`은 취소 API, `paid` 테스트 주문은 환불 API를 호출하고 응답의 상태와 처리 시각을 표시합니다. 배송 상태는 저장하지 않으며 `paid`를 `배송 준비 중`으로 표시합니다.
-- 기존 DB는 [007_user_dashboard_metrics.sql](backend/user/sql/007_user_dashboard_metrics.sql)을 API 배포 전에 적용합니다. [CDC 예시](backend/user/sync/connector.example.json)는 상품 조회를 `enshora.catalog.product-view.v2`로 전달하며, 운영 커넥터 반영과 집계 소비는 별도 작업입니다.
+- 기존 DB는 [007_user_dashboard_metrics.sql](backend/user/sql/007_user_dashboard_metrics.sql)을 API 배포 전에 적용합니다. 운영 User 커넥터가 상품 조회 CDC를 `enshora.catalog.product-view.v2`에 발행합니다. 집계 소비와 기존 행 백필은 후속 작업입니다. [운영 검증](docs/changes/044-user-product-view-cdc/REVIEW.md)
 
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
 - User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.

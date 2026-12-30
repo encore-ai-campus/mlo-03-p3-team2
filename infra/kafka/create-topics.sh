@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 인자 없이 실행하면 v1 토픽 11개를, user-v2를 지정하면 User v2 토픽 3개를 생성
+# 인자 없이 실행하면 v1 토픽 11개를, user-v2를 지정하면 User v2 토픽 4개를 생성
 # 실행 위치: kafka-01 VM (192.168.0.180) 또는 kafka-topics.sh가 설치된 호스트
 # 선택 환경변수:
 #   BOOTSTRAP_SERVERS (기본: 192.168.0.180:9092)
@@ -51,6 +51,7 @@ case "${1:-}" in
         create_compact_topic "enshora.catalog.product.v2" 2
         create_delete_topic "enshora.commerce.order.v2" 2 604800000
         create_delete_topic "enshora.commerce.order-item.v2" 1 604800000
+        create_delete_topic "enshora.catalog.product-view.v2" 1 604800000
         exit 0
         ;;
     '') ;;

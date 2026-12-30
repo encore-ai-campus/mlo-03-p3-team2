@@ -15,7 +15,7 @@ const shouldReopenCart = computed(() => !isAdminSite && route.query.cart === '1'
 const notice = computed(() => {
   if ('registered' in route.query) return '회원가입이 완료됐어요. 로그인해 주세요.'
   if (shouldReopenCart.value) return '장바구니를 확인하려면 로그인해 주세요.'
-  if (route.query.returnTo === '/orders' && !isAdminSite) return '주문 내역을 보려면 로그인해 주세요.'
+  if (route.query.returnTo === '/orders' && !isAdminSite) return '결제내역을 보려면 로그인해 주세요.'
   return returnPath() ? '상품을 담으려면 로그인해 주세요.' : ''
 })
 const errorNotice = computed(() => isAdminSite && route.query.unavailable === '1'

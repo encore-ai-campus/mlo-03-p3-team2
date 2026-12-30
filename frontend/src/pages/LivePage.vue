@@ -10,6 +10,7 @@ import {
 import { BROADCAST_PATHS, broadcastPath } from '../features/live/data/broadcastPath'
 import AppFooter from '../shared/components/AppFooter.vue'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
+import { useEventListener } from '../shared/hooks/useEventListener'
 
 const props = defineProps({ id: { type: String, required: true } })
 const router = useRouter()
@@ -57,6 +58,10 @@ watch(() => props.id, async (id, _, onCleanup) => {
 
 useBodyClass('no-scroll', isOpen)
 useBodyClass('player-open', isOpen)
+useEventListener(() => window, 'keydown', (event) => {
+  if (event.defaultPrevented || event.key !== 'Escape') return
+  if (isOpen.value && !item.value) close()
+})
 </script>
 
 <template>

@@ -107,7 +107,7 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
           <button type="button" class="icon-btn" aria-label="장바구니" @click="openMemberCart">
             <AppIcon name="bag" boxed />
           </button>
-          <RouterLink class="btn-login" to="/orders">주문 내역</RouterLink>
+          <RouterLink class="btn-login" to="/orders">결제내역</RouterLink>
           <button class="btn-login" type="button" @click="logout">{{ user.login_id }}</button>
         </template>
         <template v-else>

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { readSession } from '../../auth/data/session.js'
 import { endSession, startSession } from '../api/studio.js'
 import { publishStream } from '../webrtc/whipPublisher.js'
@@ -13,8 +13,9 @@ const props = defineProps({
 const emit = defineEmits(['change'])
 
 const labels = {
-  idle: '송출 전',
+  idle: '연결 전',
   opening: '카메라와 마이크를 여는 중',
+  ready: '아직 시청자에게 보이지 않습니다',
   connecting: '송출 연결 중',
   live: '송출 중',
   reconnecting: '연결이 끊겨 다시 연결하는 중',
@@ -26,6 +27,7 @@ const labels = {
 const state = ref(props.endedAt ? 'ended' : 'idle')
 const stream = shallowRef(null)
 const isMuted = ref(false)
+const micLevel = ref(0)
 const isEnding = ref(false)
 const error = ref('')
 let publisher
@@ -33,7 +35,7 @@ let startId = 0
 
 const hasStarted = ref(Boolean(props.startedAt))
 const isSending = computed(() => ['connecting', 'live', 'reconnecting', 'waiting'].includes(state.value))
-const isBusy = computed(() => state.value === 'opening' || isSending.value)
+const canStart = computed(() => ['ready', 'occupied'].includes(state.value))
 const startLabel = computed(() => {
   if (state.value === 'occupied') return '다시 시도'
   return hasStarted.value ? '송출 재개' : '송출 시작'
@@ -45,7 +47,7 @@ function accessToken() {
   return session.access_token
 }
 
-function stopSending() {
+function closeCamera() {
   startId += 1
   publisher?.stop()
   publisher = undefined
@@ -63,7 +65,7 @@ function handleState(next) {
     hasStarted.value = true
     emit('change')
   }
-  if (next === 'occupied') stopSending()
+  if (next === 'occupied') publisher = undefined
 }
 
 async function openCamera() {
@@ -82,33 +84,47 @@ async function openCamera() {
   }
 }
 
-async function start() {
-  if (isBusy.value) return
+async function connect() {
   const current = ++startId
   error.value = ''
   state.value = 'opening'
   try {
-    const token = accessToken()
     const media = await openCamera()
     if (current !== startId) {
       for (const track of media.getTracks()) track.stop()
       return
     }
-    stream.value = media
     for (const track of media.getTracks()) {
       track.onended = () => {
-        stopSending()
-        state.value = 'idle'
-        error.value = '카메라나 마이크 연결이 끊겼습니다. 장치를 확인한 뒤 송출을 재개해 주세요.'
+        disconnect()
+        error.value = '카메라나 마이크 연결이 끊겼습니다. 장치를 확인한 뒤 다시 연결해 주세요.'
       }
     }
-    await startSession(props.routeKey, token)
-    if (current !== startId) return
-    publisher = publishStream(props.routeKey, media, handleState)
+    stream.value = media
+    state.value = 'ready'
   } catch (cause) {
     if (current !== startId) return
-    stopSending()
     state.value = 'idle'
+    error.value = cause.message
+  }
+}
+
+function disconnect() {
+  closeCamera()
+  state.value = 'idle'
+}
+
+async function start() {
+  const current = ++startId
+  error.value = ''
+  state.value = 'connecting'
+  try {
+    await startSession(props.routeKey, accessToken())
+    if (current !== startId) return
+    publisher = publishStream(props.routeKey, stream.value, handleState)
+  } catch (cause) {
+    if (current !== startId) return
+    state.value = 'ready'
     error.value = cause.message
   }
 }
@@ -123,7 +139,7 @@ async function end() {
     // 새로고침한 뒤에도 종료할 수 있도록 진행 중인 세션을 다시 받아온다.
     const session = await startSession(props.routeKey, token)
     await endSession(session.id, token)
-    stopSending()
+    closeCamera()
     state.value = 'ended'
     emit('change')
   } catch (cause) {
@@ -143,10 +159,26 @@ function confirmLeave(event) {
 }
 
 function handlePageHide() {
-  if (!isBusy.value) return
-  stopSending()
-  state.value = 'idle'
+  if (state.value !== 'ended') disconnect()
 }
+
+// 말할 때 움직이는 막대로 마이크가 들어오는지 확인한다.
+watch(stream, (media, _, onCleanup) => {
+  micLevel.value = 0
+  if (!media) return
+  const context = new AudioContext()
+  const analyser = context.createAnalyser()
+  const samples = new Float32Array(analyser.fftSize)
+  context.createMediaStreamSource(media).connect(analyser)
+  const timer = setInterval(() => {
+    analyser.getFloatTimeDomainData(samples)
+    micLevel.value = Math.min(1, Math.max(...samples.map(Math.abs)) * 2)
+  }, 100)
+  onCleanup(() => {
+    clearInterval(timer)
+    context.close()
+  })
+})
 
 onMounted(() => {
   window.addEventListener('beforeunload', confirmLeave)
@@ -155,7 +187,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('beforeunload', confirmLeave)
   window.removeEventListener('pagehide', handlePageHide)
-  stopSending()
+  closeCamera()
 })
 </script>
 
@@ -163,29 +195,46 @@ onUnmounted(() => {
   <div class="publisher">
     <div class="publisher-screen">
       <video v-show="stream" :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
-      <p v-if="!stream">{{ state === 'ended' ? '송출이 끝난 방송입니다.' : '송출을 시작하면 카메라 화면이 표시됩니다.' }}</p>
+      <p v-if="!stream">{{ state === 'ended' ? '송출이 끝난 방송입니다.' : '카메라를 연결하면 화면이 표시됩니다.' }}</p>
+      <span v-else class="publisher-badge" :class="{ 'is-live': state === 'live' }">{{ state === 'live' ? 'LIVE' : '미리보기' }}</span>
     </div>
+    <dl v-if="stream" class="publisher-devices">
+      <dt>카메라</dt><dd>연결됨</dd>
+      <dt>마이크</dt><dd>{{ isMuted ? '꺼짐' : '연결됨' }}</dd>
+      <dd class="publisher-meter" role="meter" aria-label="마이크 입력 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(micLevel * 100)"><i :style="{ transform: `scaleX(${micLevel})` }" /></dd>
+    </dl>
     <p class="publisher-status" :class="{ 'is-live': state === 'live' }" role="status">
       {{ labels[state] }}<template v-if="isMuted"> · 마이크 꺼짐</template>
     </p>
     <p v-if="error" class="publisher-error" role="alert">{{ error }}</p>
     <div v-if="state !== 'ended'" class="publisher-actions">
-      <button v-if="!isBusy" class="is-primary" type="button" :disabled="isEnding" @click="start">{{ startLabel }}</button>
+      <button v-if="['idle', 'opening'].includes(state)" class="is-dark" type="button" :disabled="isEnding || state === 'opening'" @click="connect">{{ state === 'opening' ? '연결하는 중…' : '카메라·마이크 연결' }}</button>
+      <button v-if="!isSending" class="is-primary" type="button" :disabled="isEnding || !canStart" @click="start">{{ startLabel }}</button>
       <button v-if="stream" type="button" :aria-pressed="isMuted" @click="toggleMute">{{ isMuted ? '마이크 켜기' : '마이크 끄기' }}</button>
+      <button v-if="canStart" type="button" :disabled="isEnding" @click="disconnect">연결 해제</button>
       <button v-if="hasStarted || isSending" type="button" :disabled="isEnding" @click="end">{{ isEnding ? '종료하는 중' : '송출 종료' }}</button>
     </div>
+    <p v-if="state === 'idle'" class="publisher-hint">화면과 마이크를 확인한 뒤 송출을 시작할 수 있습니다.</p>
   </div>
 </template>
 
 <style scoped>
-.publisher-screen { display: grid; width: min(100%, 360px, calc((100dvh - 48px) * 9 / 16)); aspect-ratio: 9 / 16; margin-inline: auto; place-items: center; overflow: hidden; border-radius: 10px; background: var(--player-bg); color: rgb(255 255 255 / 70%); font-size: 12px; }
+.publisher-screen { position: relative; display: grid; width: min(100%, 360px, calc((100dvh - 48px) * 9 / 16)); aspect-ratio: 9 / 16; margin-inline: auto; place-items: center; overflow: hidden; border-radius: 10px; background: var(--player-bg); color: rgb(255 255 255 / 70%); font-size: 12px; }
 .publisher-screen video { width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.publisher-badge { position: absolute; top: 12px; left: 12px; padding: 4px 8px; border-radius: 5px; background: rgb(0 0 0 / 60%); color: #fff; font-weight: 700; }
+.publisher-badge.is-live { background: var(--brand-strong); }
+.publisher-devices { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 8px 12px; margin-top: 16px; color: var(--text-2); font-size: 13px; }
+.publisher-devices dt { grid-column: 1; font-weight: 700; }
+.publisher-meter { height: 8px; overflow: hidden; border-radius: 999px; background: var(--neutral-bg); }
+.publisher-meter i { display: block; height: 100%; background: var(--success); transform-origin: left; transition: transform .1s linear; }
 .publisher-status { margin-top: 16px; color: var(--text-muted); font-size: 13px; font-weight: 700; }
 .publisher-status.is-live { color: var(--brand-strong); }
 .publisher-error { margin-top: 8px; padding: 8px 12px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 8px; background: var(--danger-bg); color: var(--danger); font-size: 12px; }
 .publisher-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .publisher-actions button { min-height: 38px; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--text-2); font-size: 12px; font-weight: 680; }
 .publisher-actions button.is-primary { border-color: var(--brand-strong); background: var(--brand-strong); color: #fff; }
+.publisher-actions button.is-dark { border-color: var(--text); background: var(--text); color: #fff; }
 .publisher-actions button:focus-visible { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 24%, transparent); }
-.publisher-actions button:disabled { border-color: var(--line-strong); background: var(--bg-soft); color: var(--text-muted); cursor: not-allowed; }
+.publisher-actions button:is(:disabled, .is-primary:disabled, .is-dark:disabled) { border-color: var(--line-strong); background: var(--bg-soft); color: var(--text-muted); cursor: not-allowed; }
+.publisher-hint { margin-top: 12px; color: var(--text-muted); font-size: 12px; }
 </style>

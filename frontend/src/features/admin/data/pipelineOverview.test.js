@@ -1,11 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { dangerMessage, labels, oldestFirst, percent, storageDisplayNames } from './pipelineOverview.js'
+import { dangerMessage, labels, recentRuns, percent, storageDisplayNames } from './pipelineOverview.js'
 
-test('원본 최신순을 유지하고 표는 오래된 순으로 미실행과 실패를 구분한다', () => {
+test('서버 최신순을 유지하고 최근 집계 실행은 최대 12개를 표시한다', () => {
   const runs = [{ gold: 'failed' }, { gold: 'not_run' }]
-  assert.deepEqual(oldestFirst(runs).map(run => labels[run.gold]), ['미실행', '실패'])
+  assert.deepEqual(recentRuns(runs).map(run => labels[run.gold]), ['실패', '미실행'])
   assert.equal(runs[0].gold, 'failed')
+  const latestFirst = Array.from({ length: 13 }, (_, index) => 13 - index)
+  assert.deepEqual(recentRuns(latestFirst), latestFirst.slice(0, 12))
+  assert.equal(latestFirst.length, 13)
   assert.equal(labels.warning, '확인 필요')
 })
 

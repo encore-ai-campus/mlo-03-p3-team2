@@ -130,14 +130,27 @@ export function dashboard(results, broadcasts, period) {
   }
 }
 
-export function sortedRows(rows, key, descending) {
+function isLive(row) {
+  return row.status === '방송 중'
+}
+
+function isBottomRow(row) {
+  return row.start == null || (!isLive(row) && row.updated == null)
+}
+
+function compareValues(left, right, descending) {
+  const empty = value => value == null || value === ''
+  if (empty(left) || empty(right)) return Number(empty(left)) - Number(empty(right))
+  const order = typeof left === 'string' ? left.localeCompare(right, 'ko') : left - right
+  return descending ? -order : order
+}
+
+export function sortedRows(rows, key = null, descending = true) {
   return [...rows].sort((a, b) => {
-    const left = a[key]
-    const right = b[key]
-    const empty = value => value == null || value === ''
-    if (empty(left) || empty(right)) return Number(empty(left)) - Number(empty(right))
-    const order = typeof left === 'string' ? left.localeCompare(right, 'ko') : left - right
-    return descending ? -order : order
+    const group = Number(isBottomRow(a)) - Number(isBottomRow(b))
+    if (group) return group
+    if (key) return compareValues(a[key], b[key], descending)
+    return Number(isLive(b)) - Number(isLive(a)) || compareValues(a.start, b.start, true)
   })
 }
 

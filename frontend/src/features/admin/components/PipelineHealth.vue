@@ -20,13 +20,17 @@ const hdfsFields = {
     <p class="ops-muted">5분 동안 계속 밀려 있으면 지연 · 누락 블록이 있으면 위험</p>
     <div class="ops-source-grid">
       <article v-for="lag in lags" :key="lag.key" class="ops-source" :data-status="lag.status">
-        <h3>{{ lag.label }}</h3>
-        <strong class="ops-source-status">{{ statuses[lag.status] }}</strong>
+        <div class="ops-source-heading">
+          <h3>{{ lag.label }}</h3>
+          <strong class="ops-source-status">{{ statuses[lag.status] }}</strong>
+        </div>
         <p v-if="lag.messages != null" class="ops-muted">밀린 메시지 {{ number.format(lag.messages) }}건</p>
       </article>
       <article class="ops-source hdfs" :data-status="hdfs.status">
-        <h3>HDFS 저장소</h3>
-        <strong class="ops-source-status">{{ statuses[hdfs.status] }}</strong>
+        <div class="ops-source-heading">
+          <h3>HDFS 저장소</h3>
+          <strong class="ops-source-status">{{ statuses[hdfs.status] }}</strong>
+        </div>
         <dl>
           <div v-for="(label, key) in hdfsFields" :key="key">
             <dt>{{ label }}</dt>

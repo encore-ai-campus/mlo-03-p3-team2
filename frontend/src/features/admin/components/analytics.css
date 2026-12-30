@@ -8,7 +8,13 @@
 .ops-error, .ops-muted { margin: 8px 0; font-size: 13px; overflow-wrap: anywhere; }
 .ops-muted { color: var(--text-muted); }
 .ops-source { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 10px; }
+.ops-panel .ops-source, .core-metrics .ops-source {
+  background: #fff; border-color: var(--admin-line); box-shadow: 0 1px 2px rgb(0 0 0 / 5%);
+}
 .ops-source h3 { margin: 0 0 8px; font-size: 16px; }
+.ops-source-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.ops-source-heading h3 { min-width: 0; overflow-wrap: anywhere; }
+.ops-source-heading .ops-source-status { white-space: nowrap; }
 .ops-source details { margin-top: 12px; font-size: 13px; }
 .ops-source summary { cursor: pointer; }
 .ops-table-wrap { overflow-x: auto; margin: 16px 0; }

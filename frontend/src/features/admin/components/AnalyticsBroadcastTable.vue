@@ -1,12 +1,13 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { RouterLink } from 'vue-router'
-import { broadcastCell, broadcastColumns, sortedRows } from '../data/analyticsMetrics.js'
+import { RouterLink, useRouter } from 'vue-router'
+import { broadcastCell, broadcastColumns, isEmptyMetric, sortedRows } from '../data/analyticsMetrics.js'
 
 const props = defineProps({ rows: Array, metric: String, failedShows: Boolean, isLoading: Boolean, period: { type: Object, required: true } })
 const search = ref('')
 const status = ref('')
-const sort = ref('start')
+const router = useRouter()
+const sort = ref(null)
 const descending = ref(true)
 const limit = ref(20)
 watch([search, status, sort, descending], () => { limit.value = 20 })
@@ -22,8 +23,35 @@ const filtered = computed(() => {
 })
 
 function order(key) {
-  descending.value = key === sort.value && !descending.value
-  sort.value = key
+  if (sort.value !== key) {
+    sort.value = key
+    descending.value = true
+  } else if (descending.value) {
+    descending.value = false
+  } else {
+    sort.value = null
+  }
+}
+
+function cellClass(row, column) {
+  const { key, unit } = column
+  if (props.failedShows && ['start', 'duration', 'status'].includes(key)) return ''
+  if (isEmptyMetric(row[key])) return 'cell-empty'
+  return unit ? 'cell-number' : ''
+}
+
+function statisticsRoute(row) {
+  return {
+    path: `/broadcasts/${encodeURIComponent(row.key)}`,
+    query: { panel: 'stats', start_date: props.period.start_date, end_date: props.period.end_date },
+  }
+}
+
+function openStatistics(event, row) {
+  if (event.defaultPrevented || event.target.closest('a') || event.button !== 0 ||
+      event.ctrlKey || event.metaKey || event.shiftKey || event.altKey ||
+      window.getSelection()?.type === 'Range') return
+  router.push(statisticsRoute(row))
 }
 
 </script>
@@ -39,9 +67,11 @@ function order(key) {
       </select>
     </label>
   </div>
-  <p role="status" class="ops-muted skeleton-text">검색 결과 {{ filtered.length }}건{{ filtered.length ? '' : ' · 조건에 맞는 방송이 없습니다.' }}</p>
+  <p role="status" class="ops-muted skeleton-text">검색 결과 {{ filtered.length }}건{{ filtered.length ? '' : ' · 조건에 맞는 방송이 없습니다.' }}
+    <small v-if="!sort" class="default-sort">기본 정렬: 방송 중 먼저 · 최신 시작순</small>
+  </p>
   <div class="ops-table-wrap">
-    <table class="ops-table" aria-label="방송별 통계">
+    <table class="ops-table broadcast-table" aria-label="방송별 통계">
       <thead><tr>
         <th v-for="{ key, label } in visible" :key="key" scope="col"
             :aria-sort="sort !== key ? 'none' : descending ? 'descending' : 'ascending'">
@@ -54,12 +84,11 @@ function order(key) {
             <td v-for="col in visible" :key="col.key"><span class="skeleton-line">&nbsp;</span></td>
           </tr>
         </template>
-        <tr v-for="row in isLoading ? [] : filtered.slice(0, limit)" :key="row.key" class="broadcast-row">
-          <td v-for="col in visible" :key="col.key">
-            <RouterLink v-if="col.key === 'title'" class="broadcast-link" :to="{
-              path: `/broadcasts/${encodeURIComponent(row.key)}`,
-              query: { panel: 'stats', start_date: period.start_date, end_date: period.end_date },
-            }">{{ broadcastCell(row, col, failedShows) }}</RouterLink>
+        <tr v-for="row in isLoading ? [] : filtered.slice(0, limit)" :key="row.key" class="broadcast-row"
+            @click="openStatistics($event, row)">
+          <td v-for="col in visible" :key="col.key" :class="cellClass(row, col)">
+            <RouterLink v-if="col.key === 'title'" class="broadcast-link" :to="statisticsRoute(row)"
+                        :title="row.title">{{ broadcastCell(row, col, failedShows) }}</RouterLink>
             <template v-else>{{ broadcastCell(row, col, failedShows) }}</template>
           </td>
         </tr>
@@ -70,9 +99,23 @@ function order(key) {
 </template>
 
 <style scoped>
-.broadcast-row { position: relative; }
-.broadcast-link::after { position: absolute; inset: 0; content: ''; }
-.broadcast-row:hover { background: var(--bg-soft); }
+.default-sort { margin-inline-start: 8px; font-size: 12px; }
+.broadcast-table { border-collapse: separate; border-spacing: 0; }
+.broadcast-table :is(th, td):first-child {
+  position: sticky; left: 0; z-index: 1; border-right: 1px solid var(--admin-line);
+}
+.broadcast-table td:first-child { background: #fff; }
+.broadcast-row { cursor: pointer; }
+.broadcast-row:hover, .broadcast-row:hover td:first-child { background: var(--bg-soft); }
+.broadcast-link {
+  display: block; width: fit-content; max-width: 260px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap;
+}
 .broadcast-row:hover .broadcast-link, .broadcast-link:focus-visible { text-decoration: underline; }
-.broadcast-link:focus-visible::after { outline: 2px solid var(--brand-strong); outline-offset: -2px; }
+.broadcast-link:focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 2px; }
+.cell-empty { color: var(--text-empty); }
+.cell-number { color: var(--text); font-weight: 600; }
+@media (max-width: 767px) {
+  .broadcast-link { max-width: 150px; }
+}
 </style>

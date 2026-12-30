@@ -20,10 +20,10 @@ defineProps({ mode: { type: String, required: true } })
 <style src="../features/admin/components/analytics.css"></style>
 
 <style>
-.admin-ops { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
+.admin-ops { min-height: 100vh; background: var(--admin-bg); color: var(--text); }
 .ops-main { max-width: 1280px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 52px) 56px; }
 .ops-main h1 { margin: 0 0 24px; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.04em; }
-.ops-panel { margin-bottom: 20px; padding: clamp(20px, 3vw, 24px); background: #fff; border: 1px solid var(--line); border-radius: 14px; }
+.ops-panel { margin-bottom: 20px; padding: clamp(20px, 3vw, 24px); background: #fff; border: 1px solid var(--admin-line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
 .ops-panel-heading { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
 .ops-panel-heading h2 { margin: 0; font-size: 19px; }
 .ops-primary { color: #fff; background: var(--text); border-color: var(--text); }

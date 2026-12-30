@@ -1,4 +1,5 @@
 <script setup>
+import { formatDateTime } from '../features/admin/data/adminTime'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminBroadcastStats from '../features/admin/components/AdminBroadcastStats.vue'
@@ -38,11 +39,7 @@ const status = computed(() => detail.value?.ended_at
   : detail.value?.started_at ? '송출 중' : '송출 전')
 
 function dateLabel(value) {
-  if (!value) return '시간 정보 없음'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '시간 정보 없음' : new Intl.DateTimeFormat('ko-KR', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
+  return value && !Number.isNaN(new Date(value).getTime()) ? formatDateTime(value) : '시간 정보 없음'
 }
 
 function broadcastStatus(item) {
@@ -328,7 +325,7 @@ async function refreshDetail() {
 <style scoped>
 .admin-loading-heading { max-width: 420px; min-height: 148px; padding-top: 16px; }
 .admin-loading-card { position: relative; min-height: 480px; }
-.admin-console { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
+.admin-console { min-height: 100vh; background: var(--admin-bg); color: var(--text); }
 .admin-detail-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-detail-main--live { width: min(1360px, calc(100% - 48px)); }
 .admin-back { margin-bottom: 20px; color: var(--text-muted); font-size: 13px; font-weight: 650; }

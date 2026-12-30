@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import AppIcon from '../shared/components/AppIcon.vue'
+import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { formatNumber } from '../shared/format'
 import { getProduct, recordProductView } from '../features/live/api/catalog'
 import { useRoute, useRouter } from 'vue-router'
 import { useShop } from '../features/live/hooks/useShop'
+import ProductPrice from '../features/live/components/ProductPrice.vue'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -77,8 +79,16 @@ async function putInCart() {
       <span>{{ detail?.name ?? '상품 상세' }}</span>
     </nav>
 
-    <div v-if="status === 'loading'" class="product-detail__message" role="status">
-      상품 정보를 불러오는 중이에요.
+    <div v-if="status === 'loading'" class="product-detail__layout">
+      <span class="loading-status" role="status">상품 정보를 불러오는 중이에요.</span>
+      <div class="product-detail__visual skeleton-box" aria-hidden="true"><LoadingSpinner /></div>
+      <div class="product-detail__info" aria-hidden="true">
+        <h1><span class="skeleton-line">&nbsp;</span></h1>
+        <div class="product-detail__price"><span class="skeleton-line product-detail__price-line">&nbsp;</span></div>
+        <div class="product-detail__facts">
+          <div v-for="n in 2" :key="n"><span class="skeleton-line">&nbsp;</span><strong class="skeleton-line">&nbsp;</strong></div>
+        </div>
+      </div>
     </div>
     <div v-else-if="status === 'error' || status === 'missing'" class="product-detail__message">
       <AppIcon name="search" boxed />
@@ -105,13 +115,13 @@ async function putInCart() {
           <h1>{{ detail.name }}</h1>
 
           <div class="product-detail__price">
-            <strong>{{ formatNumber(price) }}<small>원</small></strong>
+            <ProductPrice :product="detail" />
           </div>
 
           <div class="product-detail__facts">
             <div>
               <span>배송</span>
-              <strong>배송 정보는 주문 전 확인해 주세요</strong>
+              <strong>{{ detail.is_free_shipping ? '무료배송' : '배송비는 장바구니에서 확인해 주세요' }}</strong>
             </div>
             <div>
               <span>재고</span>
@@ -181,7 +191,7 @@ async function putInCart() {
               </ProductThumb>
             </span>
             <span class="product-detail__related-name">{{ item.name }}</span>
-            <strong>{{ formatNumber(item.price) }}원</strong>
+            <ProductPrice class="product-detail__related-price" :product="item" :show-original="false" />
           </RouterLink>
         </div>
       </section>
@@ -234,9 +244,10 @@ async function putInCart() {
 .product-detail__visual .product-fallback { font-size: clamp(28px, 4vw, 40px); }
 .product-detail__info { min-width: 0; padding: 8px 0; overflow-wrap: anywhere; }
 .product-detail__info h1 { margin-top: 22px; font-size: clamp(25px, 3vw, 34px); font-weight: 800; line-height: 1.35; letter-spacing: -.04em; }
-.product-detail__price { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; margin-top: 22px; }
-.product-detail__price strong { font-size: 34px; font-weight: 800; letter-spacing: -.04em; }
-.product-detail__price strong small { margin-left: 3px; font-size: 19px; }
+.product-detail__price { margin-top: 20px; font-size: 34px; letter-spacing: -.04em; }
+.product-detail__price-line { width: 60%; }
+.product-detail__price :deep(.price) { column-gap: 8px; }
+.product-detail__price :deep(del) { font-size: 18px; letter-spacing: -.01em; }
 .product-detail__facts { margin-top: 26px; padding: 19px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .product-detail__facts div { display: grid; grid-template-columns: 62px 1fr; gap: 10px; padding: 6px 0; font-size: 14px; }
 .product-detail__facts span, .product-detail__quantity > span { color: var(--text-muted); }
@@ -277,7 +288,7 @@ async function putInCart() {
 .product-detail__related-image { position: relative; display: grid; aspect-ratio: 1; place-items: center; overflow: hidden; border-radius: 12px; background: var(--bg-soft); }
 .product-detail__related-image :deep(.pimg) { width: 100%; height: 100%; object-fit: cover; }
 .product-detail__related-name { overflow: hidden; font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.product-detail__related-card > strong { font-size: 14px; }
+.product-detail__related-price { font-size: 14px; }
 .product-detail__message { display: flex; min-height: 55vh; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--text-2); text-align: center; }
 .product-detail__message :deep([data-icon]) { width: 28px; height: 28px; color: var(--text-3); }
 .product-detail__message h1 { color: var(--text); font-size: 23px; }
@@ -296,8 +307,8 @@ async function putInCart() {
   }
   .product-detail__info { padding-top: 0; }
   .product-detail__info h1 { margin-top: 16px; font-size: 25px; }
-  .product-detail__price { margin-top: 16px; }
-  .product-detail__price strong { font-size: 30px; }
+  .product-detail__price { margin-top: 16px; font-size: 28px; }
+  .product-detail__price :deep(del) { font-size: 16px; }
   .product-detail__actions { display: none; }
   .product-detail__checkout-note { margin-top: 14px; }
   .product-detail__related { margin-top: 48px; }

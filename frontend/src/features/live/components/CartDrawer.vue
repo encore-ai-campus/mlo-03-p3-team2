@@ -171,7 +171,18 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
         <p>결제 금액 <strong>{{ formatNumber(payment.total) }}원</strong></p>
       </div>
       <div v-else class="drawer__body">
-        <p v-if="isCartLoading" role="status">장바구니를 불러오는 중이에요.</p>
+        <template v-if="isCartLoading">
+          <span class="loading-status" role="status">장바구니를 불러오는 중이에요.</span>
+          <template v-if="!memberCart">
+            <div v-for="n in 3" :key="n" class="citem" aria-hidden="true">
+              <span class="citem__thumb skeleton-box" />
+              <div class="citem__info">
+                <span class="skeleton-line skeleton-line--title" />
+                <span class="skeleton-line skeleton-line--sub" />
+              </div>
+            </div>
+          </template>
+        </template>
         <p v-if="isCartMutating" role="status">요청을 처리하는 중이에요.</p>
         <div v-if="cartError" role="alert">
           <p>{{ cartError }}</p>

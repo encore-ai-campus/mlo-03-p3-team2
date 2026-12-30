@@ -7,6 +7,7 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
   const replay = reactive({
     isAvailable: isSupported && Boolean(item.video),
     hasError: false,
+    isBuffering: isSupported && Boolean(item.video),
     isPaused: false,
     isMuted: playerSound.isMuted,
     position: 0,
@@ -18,6 +19,7 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
       if (video) {
         replay.hasError = false
         replay.isAvailable = true
+        replay.isBuffering = true
       }
     })
   }
@@ -28,6 +30,7 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
     Object.assign(replay, {
       isAvailable: true,
       isPaused: video.paused,
+      isBuffering: !video.paused && video.readyState < HTMLMediaElement.HAVE_FUTURE_DATA,
       isMuted: video.muted,
       position: video.currentTime,
       duration: video.duration || item.sec,
@@ -40,7 +43,7 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
   }
 
   function handleError() {
-    Object.assign(replay, { isAvailable: false, hasError: true })
+    Object.assign(replay, { isAvailable: false, isBuffering: false, hasError: true })
   }
 
   function seek(position) {
@@ -66,6 +69,7 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
 
   const syncEvents = [
     'loadedmetadata', 'timeupdate', 'seeking', 'play', 'pause', 'volumechange',
+    'waiting', 'canplay', 'playing',
   ]
   const listeners = isSupported
     ? {

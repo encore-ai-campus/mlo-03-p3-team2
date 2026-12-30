@@ -2,6 +2,7 @@
 import { onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import { formatCompact, formatDuration } from '../../../shared/format'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
@@ -16,6 +17,7 @@ const open = () => router.push(broadcastPath(props.item.type, props.item.routeId
 // 마우스가 스쳐 지나갈 때마다 영상을 연결하지 않도록 잠시 머물렀을 때만 재생한다.
 const PREVIEW_DELAY_MS = 200
 const isPreviewing = ref(false)
+const isBuffering = ref(false)
 let previewTimer
 
 function startPreview({ pointerType }) {
@@ -44,7 +46,8 @@ onUnmounted(stopPreview)
     @keydown.space.self.prevent="open"
   >
     <div class="card__thumb">
-      <BroadcastMedia :item="item" />
+      <BroadcastMedia :item="item" @buffering="isBuffering = $event" />
+      <LoadingSpinner v-if="isBuffering" is-delayed />
       <LivePreview v-if="isPreviewing" :item="item" />
       <template v-if="item.type === 'live'">
         <div class="card__badges">

@@ -6,7 +6,8 @@ import ChatMessages from '../../chat/components/ChatMessages.vue'
 import { useChatMessages } from '../../chat/hooks/useChatMessages'
 import { useReplayChat } from '../../chat/hooks/useReplayChat'
 import AppIcon from '../../../shared/components/AppIcon.vue'
-import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
+import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
+import { formatCompact, formatDuration } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
@@ -21,6 +22,7 @@ import BroadcastPanel from './BroadcastPanel.vue'
 import LiveBadge from './LiveBadge.vue'
 import LiveStream from './LiveStream.vue'
 import LoopStream from './LoopStream.vue'
+import ProductPrice from './ProductPrice.vue'
 import ProductThumb from './ProductThumb.vue'
 import StageProgress from './StageProgress.vue'
 
@@ -66,6 +68,7 @@ const isOnAir = item.isStudio || item.isLoop
 const viewer = ref({
   status: isOnAir ? '방송 연결 중' : item.isEnded ? '방송 종료' : '방송 대기 중',
   isLive: false,
+  isBuffering: isOnAir,
   isMuted: playerSound.isMuted,
 })
 
@@ -95,6 +98,7 @@ const badge = computed(() => (
     ? { label: viewer.value.status, style: viewer.value.isLive ? 'badge-live' : 'badge-gray' }
     : BADGES[type]
 ))
+const isBuffering = computed(() => (isLive ? viewer.value.isBuffering : replay.isBuffering))
 const hasAudioButton = computed(() => (isLive ? viewer.value.isLive : replay.isAvailable))
 const isMuted = computed(() => (isLive ? viewer.value.isMuted : replay.isMuted))
 const toggleAudio = () => (isLive ? stream.value.toggleAudio() : replayVideo.toggleAudio())
@@ -250,6 +254,7 @@ useEventListener(() => document, 'keydown', (event) => {
         </div>
         <div class="stage__shade" />
         <div v-if="replay.isAvailable" class="stage__dim" />
+        <LoadingSpinner v-if="isBuffering" is-delayed />
 
         <div class="stage__top">
           <div class="stage__status">
@@ -275,7 +280,10 @@ useEventListener(() => document, 'keydown', (event) => {
           </p>
         </div>
 
-        <ChatMessages :messages="isLive ? chat.messages : replayMessages" />
+        <ChatMessages
+          :messages="isLive ? chat.messages : replayMessages"
+          :is-loading="isLive && chat.isLoading"
+        />
         <button
           v-if="replay.isAvailable"
           ref="playbackButton"
@@ -334,7 +342,7 @@ useEventListener(() => document, 'keydown', (event) => {
             <span class="product-pill__info">
               <span class="product-pill__name">{{ mainProduct.name }}</span>
               <span class="product-pill__price">
-                <b>{{ formatNumber(mainProduct.price) }}원</b>
+                <ProductPrice :product="mainProduct" :show-original="false" />
               </span>
             </span>
             <span class="product-pill__more">

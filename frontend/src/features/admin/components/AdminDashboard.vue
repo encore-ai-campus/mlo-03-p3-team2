@@ -59,18 +59,21 @@ onScopeDispose(() => {
 <template>
   <section class="dashboard" aria-labelledby="dashboard-title">
     <h2 id="dashboard-title">운영 대시보드</h2>
-    <p v-if="loading && !metrics" role="status">지표를 불러오는 중…</p>
-    <p v-else-if="error && !metrics" role="alert">{{ error }} <button type="button" @click="load">다시 시도</button></p>
-    <dl v-else-if="metrics">
+    <p v-if="error && !metrics" role="alert">{{ error }} <button type="button" @click="load">다시 시도</button></p>
+    <dl v-else-if="metrics || loading" :class="{ 'is-skeleton': !metrics }" :aria-hidden="!metrics">
       <div v-for="(label, key) in fields" :key="key">
         <dt>{{ label }}</dt>
-        <dd>{{ number.format(metrics[key]) }}{{ key === 'paid_order_amount' ? '원' : '건' }}</dd>
+        <dd class="skeleton-text">{{ number.format(metrics?.[key] ?? 0) }}{{ key === 'paid_order_amount' ? '원' : '건' }}</dd>
       </div>
     </dl>
     <p v-else>표시할 지표가 없습니다.</p>
+    <template v-if="loading && !metrics">
+      <span class="loading-status" role="status">지표를 불러오는 중</span>
+      <p class="event-lag" aria-hidden="true"><span class="skeleton-line">&nbsp;</span></p>
+    </template>
     <p v-if="error && metrics" class="refresh-error" role="status">최신 지표 갱신 실패: {{ error }}</p>
-    <p v-if="metrics && metrics.last_event_lag_ms == null" class="event-lag">최근 Kafka 이벤트 대기 중</p>
-    <p v-else-if="metrics" class="event-lag">최근 Kafka 처리 지연 {{ number.format(metrics.last_event_lag_ms) }}ms</p>
+    <p v-if="metrics && metrics.last_event_lag_ms == null" class="event-lag">새 데이터를 기다리는 중</p>
+    <p v-else-if="metrics" class="event-lag">데이터 반영 지연 {{ number.format(metrics.last_event_lag_ms) }}ms</p>
   </section>
 </template>
 
@@ -82,5 +85,6 @@ dl div { padding: 12px; background: var(--bg-soft); border-radius: 8px; }
 dt { color: var(--text-2); font-size: 13px; }
 dd { margin: 4px 0 0; font-size: 20px; font-weight: 700; }
 .event-lag { margin: 12px 0 0; color: var(--text-muted); font-size: 12px; }
+.event-lag .skeleton-line { width: 140px; }
 .refresh-error { margin: 8px 0 0; color: var(--danger); font-size: 12px; }
 </style>

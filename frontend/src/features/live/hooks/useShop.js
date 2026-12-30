@@ -68,6 +68,16 @@ async function refreshMemberCart() {
   }
 }
 
+// 헤더에 개수를 표시하려고 미리 조회한다. 실패하면 개수만 숨기고, 장바구니를 열 때 다시 조회한다.
+async function preloadMemberCart() {
+  const token = readSession()?.access_token
+  if (!token || memberCart.value || isCartLoading.value || isCartMutating.value) return
+  const request = ++cartRequest
+  const result = await fetchCart(token).catch(() => null)
+  if (request !== cartRequest || !isCurrentSession(token)) return
+  if (result?.ok && Array.isArray(result.data?.items)) memberCart.value = result.data
+}
+
 async function submitCartChange(send, failureMessage) {
   const token = readSession()?.access_token
   if (!token) return 'login'
@@ -142,7 +152,7 @@ function removeMemberItem(productId) {
 export function useShop() {
   return {
     isCartOpen,
-    addProductToCart, openMemberCart, refreshMemberCart,
+    addProductToCart, openMemberCart, preloadMemberCart, refreshMemberCart,
     memberCart, memberRows, isCartLoading, isCartMutating, cartError,
     changeMemberQuantity, removeMemberItem,
   }

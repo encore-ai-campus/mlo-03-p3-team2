@@ -1,5 +1,5 @@
 <script setup>
-import { formatNumber } from '../../../shared/format'
+import ProductPrice from './ProductPrice.vue'
 import ProductThumb from './ProductThumb.vue'
 
 defineProps({ product: { type: Object, required: true } })
@@ -10,9 +10,7 @@ defineProps({ product: { type: Object, required: true } })
     <span class="pmini__thumb"><ProductThumb :product="product" :size="120" /></span>
     <div class="pmini__info">
       <p class="pmini__name">{{ product.name }}</p>
-      <p class="pmini__price">
-        <b>{{ formatNumber(product.price) }}원</b>
-      </p>
+      <p class="pmini__price"><ProductPrice :product="product" :show-original="false" /></p>
     </div>
   </div>
 </template>

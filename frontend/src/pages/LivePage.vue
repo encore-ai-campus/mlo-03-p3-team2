@@ -1,18 +1,22 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../shared/components/AppIcon.vue'
 import BroadcastMedia from '../features/live/components/BroadcastMedia.vue'
 import BroadcastPlayer from '../features/live/components/BroadcastPlayer.vue'
+import PanelSkeleton from '../features/live/components/PanelSkeleton.vue'
+import ChatMessages from '../features/chat/components/ChatMessages.vue'
 import {
   broadcasts, categories, loadCategories, resolveBroadcastByRoute,
 } from '../features/live/data/broadcastCatalog'
 import { BROADCAST_PATHS, broadcastPath } from '../features/live/data/broadcastPath'
 import AppFooter from '../shared/components/AppFooter.vue'
+import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
 import { useEventListener } from '../shared/hooks/useEventListener'
 
 const props = defineProps({ id: { type: String, required: true } })
+const route = useRoute()
 const router = useRouter()
 const item = ref(null)
 const message = ref('')
@@ -23,6 +27,7 @@ const preview = computed(() => {
     if (match) return match
   }
 })
+const isLiveLoading = computed(() => route.path.startsWith(`${BROADCAST_PATHS.live}/`))
 const theme = computed(() => (item.value || preview.value)?.theme)
 let isFirstBroadcast = true
 
@@ -85,12 +90,23 @@ useEventListener(() => window, 'keydown', (event) => {
           <BroadcastMedia :key="preview.routeId" :item="preview" cover-only priority />
           <div class="stage__shade" />
         </div>
+        <LoadingSpinner is-delayed />
         <div class="stage__top">
+          <div class="stage__status">
+            <span class="badge-gray" role="status">방송을 불러오는 중이에요</span>
+          </div>
           <h2 v-if="preview" class="stage__title">{{ preview.title }}</h2>
-          <p role="status">방송을 불러오는 중이에요</p>
+          <div v-else class="stage__title"><span class="skeleton-line skeleton-line--title" /></div>
         </div>
+        <template v-if="isLiveLoading">
+          <ChatMessages is-loading />
+          <div class="stage__bottom" aria-hidden="true">
+            <div class="product-pill skeleton-box" />
+            <div class="chat-form skeleton-box" />
+          </div>
+        </template>
       </section>
-      <div class="panel" aria-hidden="true" />
+      <PanelSkeleton />
     </div>
   </div>
   <template v-else>

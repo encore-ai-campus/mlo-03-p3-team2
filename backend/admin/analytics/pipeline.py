@@ -36,15 +36,18 @@ class NoRedirect(HTTPRedirectHandler):
 
 
 def read_json(base: HttpUrl, path: str) -> Any:
-    url = str(base).rstrip("/") + path
-    request = Request(url, headers={"Accept": "application/json"})
+    return json.loads(read_bytes(base, path, {"Accept": "application/json"}))
+
+
+def read_bytes(base: HttpUrl, path: str, headers: dict[str, str]) -> bytes:
+    request = Request(str(base).rstrip("/") + path, headers=headers)
     with build_opener(ProxyHandler({}), NoRedirect()).open(
         request, timeout=2
     ) as response:
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError("수집 응답 크기 초과")
-    return json.loads(body)
+    return body
 
 
 def hdfs(base: HttpUrl) -> dict:

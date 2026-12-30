@@ -150,7 +150,7 @@ onScopeDispose(() => controller?.abort())
 </template>
 
 <style scoped>
-.admin-console { min-height: 100vh; color: var(--text); background: var(--bg-soft); }
+.admin-console { min-height: 100vh; color: var(--text); background: var(--admin-bg); }
 .admin-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-page-head { margin-bottom: 24px; }
 .admin-eyebrow { margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 800; letter-spacing: .13em; }

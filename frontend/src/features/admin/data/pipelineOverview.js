@@ -16,8 +16,8 @@ export const labels = {
   unknown: '기록 없음', unavailable: '조회 실패', succeeded: '성공', not_run: '미실행',
 }
 
-export function oldestFirst(runs) {
-  return [...runs].reverse()
+export function recentRuns(runs) {
+  return runs.slice(0, 12)
 }
 
 export function percent(value) {

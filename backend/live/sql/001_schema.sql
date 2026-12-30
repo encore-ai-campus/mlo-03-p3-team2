@@ -1,9 +1,8 @@
--- enshora_live 전용. 타 서비스의 회원·상품·채널·카테고리는 숫자 ID만 참조한다.
+-- enshora_live 전용. 타 서비스의 회원·상품·카테고리는 숫자 ID만 참조한다.
 
 CREATE TABLE broadcasts (
     id                     BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     route_key              VARCHAR(50)     NOT NULL,
-    channel_id             BIGINT UNSIGNED NULL,
     category_id            BIGINT UNSIGNED NOT NULL,
     broadcast_type         VARCHAR(16)     NOT NULL,
     title                  VARCHAR(200)    NOT NULL,
@@ -25,8 +24,7 @@ CREATE TABLE broadcasts (
     CONSTRAINT ck_broadcasts_duration CHECK (duration_sec IS NULL OR duration_sec > 0),
     CONSTRAINT ck_broadcasts_ended CHECK (ended_at IS NULL OR started_at IS NULL OR ended_at >= started_at),
     KEY ix_broadcasts_type_cat (broadcast_type, category_id, view_count DESC),
-    KEY ix_broadcasts_featured (broadcast_type, is_featured),
-    KEY ix_broadcasts_channel (channel_id)
+    KEY ix_broadcasts_featured (broadcast_type, is_featured)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE broadcast_tags (
@@ -108,16 +106,6 @@ CREATE TABLE product_catalog (
     source_offset     BIGINT          NOT NULL DEFAULT -1,
     created_at        DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at        DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
-CREATE TABLE channel_catalog (
-    id              BIGINT UNSIGNED NOT NULL PRIMARY KEY,
-    name            VARCHAR(100)    NOT NULL,
-    avatar_emoji    VARCHAR(16),
-    avatar_url      VARCHAR(2048),
-    follower_count  BIGINT UNSIGNED NOT NULL DEFAULT 0,
-    created_at      DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
-    updated_at      DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE category_catalog (

@@ -26,6 +26,7 @@ CREATE TABLE categories (
 
 CREATE TABLE products (
     id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    category_id       BIGINT UNSIGNED  DEFAULT NULL,
     product_key       VARCHAR(50)      NOT NULL,
     name              VARCHAR(200)     NOT NULL,
     image_url         VARCHAR(2048)    DEFAULT NULL,
@@ -36,8 +37,10 @@ CREATE TABLE products (
     created_at        DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at        DATETIME(6)      NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_products_key (product_key),
+    CONSTRAINT fk_products_category FOREIGN KEY (category_id) REFERENCES categories (id),
     CONSTRAINT ck_products_discount CHECK (discount_rate BETWEEN 0 AND 100),
-    KEY ix_products_name (name)
+    KEY ix_products_name (name),
+    KEY ix_products_category_id (category_id, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE carts (

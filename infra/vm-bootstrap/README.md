@@ -217,6 +217,8 @@ bash 03-fastapi.sh
 
 - `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash 10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
 - Windows에서는 `-Role kafka-sink`로 실행할 수 있으며, `kafka-01` RAM을 6 GB로 증설한 경우 `CONNECT_HEAP_OPTS="-Xms512m -Xmx1536m"`를 함께 전달해 Connect JVM 힙을 확장할 수 있습니다.
+- ES Sink가 HTTPS(`es-truststore.jks`)를 사용하는 경우 `es-01`의 `/etc/elasticsearch/certs/http_ca.crt`를 복사한 뒤 `ES_CA_CERT_PATH`와 `ES_TRUSTSTORE_PASSWORD`를 전달하면 `/etc/kafka/config/es-truststore.jks`가 자동 생성됩니다.
+- MariaDB(`db-01`)를 덤프 복원으로 새 VM에 교체해 binlog 포지션이 초기화된 경우, 각 Debezium Source 커넥터는 `snapshot.mode=no_data`로 설정한 뒤 `PUT /connectors/<name>/stop` → `DELETE /connectors/<name>/offsets` → `PUT /connectors/<name>/resume` 순서로 오프셋을 리셋해야 중복 스냅샷 없이 현재 binlog부터 CDC를 재개할 수 있습니다.
 
 ### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`12-hadoop.sh`)
 

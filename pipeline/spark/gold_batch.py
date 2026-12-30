@@ -523,7 +523,9 @@ def main() -> None:
         ):
             raise SystemExit(f"No Gold rows produced for broadcast {target_id}.")
         if os.getenv("GOLD_PREVIEW") == "1":
-            print(f"Gold 검증 완료: {len(full_rows) + len(no_sentiment_rows) + len(sales_only_rows)}행")
+            print(
+                f"Gold 검증 완료: {len(full_rows) + len(no_sentiment_rows) + len(sales_only_rows)}행"
+            )
             return
         run_at_utc = datetime.now(UTC).replace(tzinfo=None)
         written = 0

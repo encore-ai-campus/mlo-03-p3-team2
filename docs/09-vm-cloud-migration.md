@@ -53,7 +53,7 @@
      - **`mongo-01` (`.172`)**: `mongodump`/`mongorestore` 복원 + `mongodb-exporter` (`:9216`) 검증
      - **`kafka-01` (`.180`)**: `/var/lib/kafka` (`13.28 MB`) + `/etc/kafka/config/*` 이관, `kafka`·`kafka-connect`·`kafbat-ui`·`kafka-exporter` 전체 기동 확인
      - **Hadoop 클러스터 (`.181`~`.185`)**: `master-01` NameNode `fsimage`/edits + ZooKeeper 데이터 복원, `worker-02`/`worker-03` DataNode 블록(`2.32 GB` / `2.29 GB`) 직접 이관 → `Live datanodes (3)`, `Missing blocks: 0`, `YARN 3/3 RUNNING` 확인
-   - **Jenkins 배포 호환**: Cloud-Init 기본 잠금 상태인 `root` 비밀번호를 설정하고 `/root/.ssh/authorized_keys`의 forced-command를 제거해 16대 전체 `root` SSH(키·비밀번호) 접속을 검증했습니다.
+   - **Jenkins 배포 호환**: Cloud-Init 기본 잠금 상태인 `root` 비밀번호를 설정하고 `/root/.ssh/authorized_keys`의 forced-command를 제거해 16대 전체 `root` SSH(키·비밀번호) 접속을 검증했습니다. 교체 직후 Jenkins `live` 잡(`.173`)의 `known_hosts` 구 호스트 키를 정리하고 녹화 업로더 환경(`ffmpeg`, `/var/lib/mediamtx/recordings`, `/etc/enshora-live-recorder.env`)을 복구해 `#242` 배포 `SUCCESS`까지 확인했습니다([#299](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/299)).
 
 ---
 

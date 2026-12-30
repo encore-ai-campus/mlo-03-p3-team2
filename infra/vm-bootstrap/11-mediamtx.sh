@@ -40,3 +40,47 @@ sleep 2
 systemctl is-active mediamtx
 /opt/mediamtx/mediamtx --version
 ss -lntup | grep mediamtx
+
+INSTALL_LIVE_API="${INSTALL_LIVE_API:-true}"
+if [ "${INSTALL_LIVE_API}" = true ]; then
+    apt-get update
+    apt-get install -y software-properties-common ffmpeg
+    add-apt-repository -y ppa:deadsnakes/ppa
+    apt-get update
+    apt-get install -y python3.14 python3.14-venv
+
+    id -u enshora-live >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin enshora-live
+    install -d -m 755 -o enshora-live -g enshora-live /srv/fastapi-live /srv/fastapi-live/releases
+
+    write_live_unit() {
+        local name="$1" user="$2" args="$3" options=""
+        if [ "$name" = enshora-live-recorder ]; then
+            options="EnvironmentFile=-/etc/enshora-live-recorder.env
+Nice=19"
+        fi
+        cat > "/etc/systemd/system/${name}.service" <<EOF
+[Unit]
+Description=Enshora ${name}
+After=network.target mediamtx.service
+ConditionFileIsExecutable=/srv/fastapi-live/current/.venv/bin/python
+
+[Service]
+User=${user}
+${options}
+WorkingDirectory=/srv/fastapi-live/current
+ExecStart=/srv/fastapi-live/current/.venv/bin/python -m ${args}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    }
+
+    write_live_unit enshora-live enshora-live "uvicorn live.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    write_live_unit enshora-live-product-sync enshora-live live.sync.product_catalog
+    write_live_unit enshora-live-recorder mediamtx live.recording.uploader
+
+    systemctl daemon-reload
+    systemctl enable enshora-live.service enshora-live-product-sync.service enshora-live-recorder.service
+fi

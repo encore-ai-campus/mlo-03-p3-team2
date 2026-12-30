@@ -1,0 +1,139 @@
+# 운영 VM 16대 Cloud-Init 경량 이미지 전면 교체 보고서
+
+> 기준일: `2026-12-30` · 대상: 온프레미스 노트북 7대(`.8`, `.14`, `.20`, `.31`, `.161`, `.162`, `.163`) 위 운영 VM 16대 전체
+
+기존 수동 설치 기반(`basevm.ovf`) 운영 VM 16대를 **Ubuntu 24.04 Standard Cloud Image (`-CloudInit`)** 기반의 경량·표준화된 VM으로 전면 교체한 배경, 이미지 선정 벤치마크, 무손실 이관 절차, 그리고 교체 전·후 실측 이점을 정리한 문서입니다.
+
+---
+
+## 1. 교체 전 상황 및 문제점
+
+교체 전 운영 VM 16대는 초기 실습용 `basevm.ovf` 이미지를 복제해 수동으로 패키지와 서비스를 누적 설치한 상태였으며, 다음 문제가 누적되어 있었습니다.
+
+1. **높은 OS 기본 메모리·디스크 점유**
+   - 16대 VM의 합산 실사용 RAM이 **21,699 MB (약 21.2 GB)**에 달했고, 특히 저스펙 노트북 3대(`.161`·`.162`·`.163`, 각 16 GB RAM)에서 Windows 호스트 여유 메모리가 빠듯해지는 원인이 되었습니다.
+   - OS 이미지·캐시·불필요한 백그라운드 데몬(`multipathd`, `ModemManager`, `udisks2`, `unattended-upgrades`, `fwupd-refresh` 등)과 잔여 파일이 누적되어 16대 합산 디스크 사용량이 **155.0 GB**에 달했습니다.
+2. **HDFS 저장 공간 부족**
+   - `worker-01~03`의 루트 디스크가 기존 OS·캐시(노드당 13~14 GB)에 크게 잠식되어, 3노드 전체 HDFS Present Capacity가 **15.50 GB**에 불과했습니다.
+3. **부트스트랩 스크립트와 실운영 환경 간 드리프트(Drift)**
+   - 운영 중 추가된 항목들(FastAPI 멀티 서비스 `user`/`admin`/`video`, `enshora-admin`·`enshora-live` 시스템 계정, Nginx MinIO 프록시 `/media/clips/`·`/media/products/`, DB·ES·Kafka·Mongo Prometheus Exporter, `mediamtx-01` Live API 통합, Jenkins `root` SSH 설정)이 초기 부트스트랩 스크립트에 반영되어 있지 않아, 장애 시 클린 VM에서 즉시 재구축하기 어려웠습니다.
+4. **신규 VM 프로비저닝 속도 및 일관성 부족**
+   - 기존 `basevm.ovf`는 NAT·고정 IP(`192.168.100.204`)·SSH 비활성화 상태에서 시작해 수동 개입이 많았고, VM마다 설치된 운영·진단 CLI 유틸리티가 달라 트러블슈팅 효율이 떨어졌습니다.
+
+---
+
+## 2. 베이스 이미지 선정 (Standard Cloud vs Minimal Cloud 실측)
+
+2 vCPU / 2 GB RAM 동일 조건(VMware Workstation, Ubuntu 24.04.5 LTS)에서 두 후보 이미지를 직접 실측 비교했습니다.
+
+| 항목 | Ubuntu 24.04 Standard Cloud (`.ova`) | Ubuntu 24.04 Minimal Cloud (`.img`) |
+|---|---|---|
+| 베이스 이미지 크기 | `551 MB` | `233 MB` |
+| VMware 디스크 컨트롤러 호환 | `lsilogic`·`sata0`·`nvme0` 정상 부팅 | `lsilogic`·`sata0`·`nvme0` 커널 패닉 (`ide0:0`만 부팅) |
+| `open-vm-tools` / `guestinfo` | 기본 내장 (시드 ISO 없이 **13초** 무인 부팅) | 미내장 (별도 시드 ISO·수동 설치 필요) |
+| 데몬 정리 후 실사용 RAM | **285 MB** (`AnonPages` 24.3 MB, `node-exporter`·CLI 29종 포함) | 307 MB (`AnonPages` 30~44 MB, 기본 상태) |
+| **결론** | **채택** (RAM 더 적고 VMware 네이티브 호환·무인 부팅 지원) | 탈락 (스토리지 드라이버 부재·운용 복잡도 높음) |
+
+---
+
+## 3. 16대 운영 VM 무손실 교체 절차
+
+서비스 중단 시간과 데이터 유실 위험을 최소화하기 위해 **사전 빌드 → 클라우드 동기화 → 호스트별 순차 교체** 방식으로 진행했습니다.
+
+1. **사전 OVA 빌드 (`WIN-CKH` 빌드 호스트)**
+   - 16대 운영 VM의 실제 설정·서비스·Exporter·권한을 감사한 뒤, `WIN-CKH`에서 Ubuntu 24.04 Standard Cloud 기반으로 16대 각각의 프로덕션 동일 `.ova` 이미지를 사전 빌드했습니다.
+2. **Google Drive 동기화 및 로컬 SSD 스테이징**
+   - 16개 `.ova`(총 `31.03 GB`)를 Google Drive(`mlo-03-p3-team2/vm-cloud-migration/`)로 동기화한 뒤, 작업 노트북 로컬 SSD로 오프라인 다운로드해 호스트 전송 속도를 확보했습니다.
+3. **호스트별 순차 교체 및 데이터 무손실 이관**
+   - 기존 16대 레거시 VM은 **삭제하지 않고 전원 OFF 상태로 보존**하고, 신규 VM은 `<이름>-cloud`로 임포트해 동일 고정 IP로 교체했습니다.
+   - 상태 저장 서비스는 교체 직전 덤프/아카이브를 추출해 즉시 복원·검증했습니다:
+     - **`db-01` (`.169`)**: 전체 `mariadb-dump` (`2.29 MB`) 복원 + `mysqld-exporter` (`:9104`) 검증
+     - **`testdb-01` (`.171`)**: 19개 DB 전체 덤프 (`21.92 MB`) 복원
+     - **`es-01` (`.170`)**: `/var/lib/elasticsearch` + `elasticsearch.keystore` 이관, 5개 인덱스 문서 수 100% 일치 확인 (`enshora_products` 29,796건, `search_bench_enshora` 200,000건, `enshora.catalog.product.v2` 4,379건 등)
+     - **`mongo-01` (`.172`)**: `mongodump`/`mongorestore` 복원 + `mongodb-exporter` (`:9216`) 검증
+     - **`kafka-01` (`.180`)**: `/var/lib/kafka` (`13.28 MB`) + `/etc/kafka/config/*` 이관, `kafka`·`kafka-connect`·`kafbat-ui`·`kafka-exporter` 전체 기동 확인
+     - **Hadoop 클러스터 (`.181`~`.185`)**: `master-01` NameNode `fsimage`/edits + ZooKeeper 데이터 복원, `worker-02`/`worker-03` DataNode 블록(`2.32 GB` / `2.29 GB`) 직접 이관 → `Live datanodes (3)`, `Missing blocks: 0`, `YARN 3/3 RUNNING` 확인
+   - **Jenkins 배포 호환**: Cloud-Init 기본 잠금 상태인 `root` 비밀번호를 설정하고 `/root/.ssh/authorized_keys`의 forced-command를 제거해 16대 전체 `root` SSH(키·비밀번호) 접속을 검증했습니다.
+
+---
+
+## 4. 교체 전·후 실측 비교 (16대 전체)
+
+> 교체 후 수치는 `2026-12-30` 전체 16대 정상 운영 상태 실측(`free -m`, `df -h /`) 기준입니다.
+
+| VM IP | 호스트명 | 물리 호스트 | 교체 전 RAM | 교체 후 RAM | RAM 변화 | 교체 전 디스크 | 교체 후 디스크 |
+|---|---|---|---:|---:|---:|---|---|
+| `.164` | `haproxy-01` | `.163` | 630 MB | 340 MB | -290 MB (-46.0%) | 6.5 GB | 2.0 GB / 19 GB (11%) |
+| `.165` | `nginx-01` | `.162` | 567 MB | 296 MB | -271 MB (-47.8%) | 6.4 GB | 2.0 GB / 19 GB (11%) |
+| `.166` | `nginx-02` | `.161` | 627 MB | 303 MB | -324 MB (-51.7%) | 6.4 GB | 2.0 GB / 19 GB (11%) |
+| `.167` | `fastapi-01` | `.162` | 1,136 MB | 704 MB | -432 MB (-38.0%) | 10.0 GB | 2.4 GB / 24 GB (11%) |
+| `.168` | `fastapi-02` | `.161` | 1,160 MB | 827 MB | -333 MB (-28.7%) | 11.0 GB | 2.4 GB / 24 GB (11%) |
+| `.169` | `db-01` | `.162` | 944 MB | 625 MB | -319 MB (-33.8%) | 7.2 GB | 2.4 GB / 29 GB (9%) |
+| `.170` | `es-01` | `.161` | 2,485 MB | 2,815 MB | +330 MB *(JVM 힙)* | 8.0 GB | 3.5 GB / 29 GB (13%) |
+| `.171` | `testdb-01` | `.8` | 697 MB | 657 MB | -40 MB (-5.7%) | 9.9 GB | 3.4 GB / 38 GB (9%) |
+| `.172` | `mongo-01` | `.161` | 604 MB | 386 MB | -218 MB (-36.1%) | 7.7 GB | 3.2 GB / 24 GB (14%) |
+| `.173` | `mediamtx-01` | `.20` | 820 MB | 521 MB | -299 MB (-36.5%) | 9.9 GB | 2.2 GB / 24 GB (10%) |
+| `.180` | `kafka-01` | `.163` | 3,077 MB | 1,646 MB | -1,431 MB (-46.5%) | 8.9 GB | 5.9 GB / 29 GB (21%) |
+| `.181` | `gw-01` | `.20` | 1,033 MB | 612 MB | -421 MB (-40.8%) | 13.0 GB | 5.3 GB / 29 GB (19%) |
+| `.182` | `master-01` | `.20` | 1,832 MB | 1,341 MB | -491 MB (-26.8%) | 9.1 GB | 5.4 GB / 29 GB (19%) |
+| `.183` | `worker-01` | `.8` | 1,579 MB | 841 MB | -738 MB (-46.7%) | 14.0 GB | 6.2 GB / 33 GB (19%) |
+| `.184` | `worker-02` | `.14` | 2,513 MB | 831 MB | -1,682 MB (-66.9%) | 13.0 GB | 7.0 GB / 33 GB (22%) |
+| `.185` | `worker-03` | `.31` | 1,995 MB | 825 MB | -1,170 MB (-58.6%) | 14.0 GB | 7.0 GB / 33 GB (22%) |
+| **합계** | **16대 전체** | **7대 호스트** | **21,699 MB** | **13,570 MB** | **-8,129 MB (-37.5%)** | **155.0 GB** | **62.3 GB (-59.8%)** |
+
+---
+
+## 5. 교체 후 얻은 주요 이점
+
+1. **운영 메모리 7.94 GB (-37.5%) 절감**
+   - 16대 전체 실사용 RAM이 `21.19 GB → 13.25 GB`로 감소해, 특히 16 GB 저스펙 호스트(`.161`·`.162`·`.163`)의 스왑·메모리 압박이 크게 완화되었습니다.
+2. **디스크 사용량 92.7 GB (-59.8%) 절감 및 HDFS 용량 5.4배 확대**
+   - 16대 합산 디스크 사용량이 `155.0 GB → 62.3 GB`로 줄어 물리 호스트 SSD 여유 공간을 대폭 확보했습니다.
+   - Hadoop HDFS Present Capacity가 **`15.50 GB → 84.19 GB` (+68.7 GB)**로 확대되어 Bronze/Gold 파이프라인 적재 여유가 크게 늘었습니다.
+3. **공통 운영 환경 및 CLI 29종 표준화**
+   - 모든 VM이 동일한 `00-common.sh` 기반(NIC 자동 감지 `ens192`, 불필요 데몬 비활성화, `jq`·`htop`·`iotop`·`ncdu`·`tcpdump`·`rsync`·`ripgrep`·`fd` 등 공통 CLI 29종)으로 통일되어 장애 진단 속도가 향상되었습니다.
+4. **Cloud-Init `guestinfo` 무인 프로비저닝 체계 확립**
+   - 시드 ISO 없이 `bootstrap-vm.ps1 -CloudInit`만으로 계정·IP·호스트명·SSH(`-AllowRootSsh` 시 Jenkins `root` 비밀번호·키 자동 해제)까지 완전 자동화할 수 있습니다.
+5. **실배포 기준 부트스트랩 스크립트 동기화**
+   - 교체 과정에서 확인된 운영 드리프트를 모두 `infra/vm-bootstrap/` 현행 스크립트에 반영하고, 기존 초기 스크립트는 `infra/vm-bootstrap/reference/`로 분리 보관했습니다.
+
+---
+
+## 6. 부트스트랩 스크립트 구조 개편 (`infra/vm-bootstrap/`)
+
+실제 운영 VM 16대에 배포된 구성을 클린 VM에서 그대로 재현할 수 있도록 스크립트를 개편했습니다.
+
+- **기존 스크립트 보관**: [infra/vm-bootstrap/reference/](../infra/vm-bootstrap/reference/README.md) — 초기 `basevm.ovf`·단일 서비스 기준 원본 스크립트 보존
+- **실배포 기준 스크립트 교체** ([infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)):
+  - `00-common.sh`: `-AllowRootSsh` / `ALLOW_ROOT_SSH=true` 시 Cloud-Init `root` 비밀번호 설정(`ROOT_PASSWORD`) 및 `/root/.ssh/authorized_keys` forced-command 자동 제거
+  - `02-nginx.sh`: MinIO 2노드 프록시(`/media/replays/`, `/media/live-loops/`, `/media/products/`, `/media/clips/`) 기본 적용 + `/var/cache/nginx/minio` 생성 (기존 SMB 마운트는 `NGINX_MEDIA_MODE=smb` 옵션 유지)
+  - `03-fastapi.sh`: `FASTAPI_MODE=multi` 기본 적용 — `user` (`:8000`)·`admin` (`:8100`, `enshora-admin` 계정 + 워커 2종)·`video` (`:8200` + 동기화 워커 1종) 디렉터리·유닛 일괄 준비 (`current` 일반 디렉터리 미생성으로 심볼릭 링크 배포 충돌 방지)
+  - `04-db.sh` / `05-es.sh` / `06-kafka.sh` / `07-mongo.sh`: 운영과 동일한 Prometheus Exporter(`mysqld_exporter` `:9104`, `elasticsearch_exporter` `:9114`, `kafka_exporter` `:9308`, `mongodb_exporter` `:9216`) 자동 설치 지원 (`INSTALL_EXPORTER=true` 기본값, `06-kafka.sh` 기본 `KAFKA_DATA_DIR=/var/lib/kafka`)
+  - `11-mediamtx.sh`: MediaMTX + Live API(`enshora-live` 계정, Python 3.14, `enshora-live.service`·`enshora-live-product-sync.service`·`enshora-live-recorder.service`) 통합 설치 (`INSTALL_LIVE_API=true` 기본값)
+  - `bootstrap-vm.ps1`: `-AllowRootSsh` 시 `ROOT_PASSWORD` 자동 전달, 역할 설치 후 `16-node-exporter.sh` 자동 실행 (`-SkipNodeExporter`로 생략 가능)
+
+---
+
+## 7. 실배포 기준 스크립트 클린 검증 (`WIN-CKH`)
+
+교체된 현행 스크립트(`infra/vm-bootstrap/`)가 클린 Ubuntu 24.04 Standard Cloud 이미지에서 오류 없이 실운영 구성을 재현하는지 `WIN-CKH` VMware Workstation(NAT `192.168.0.2`)에서 검증했습니다. (문법 검사: Git Bash `bash -n` 19/19 통과, PowerShell AST 0 오류)
+
+| 검증 대상 (`bootstrap-vm.ps1 -CloudInit`) | 종료 코드 | 검증 항목 |
+|---|---|---|
+| `nginx` (`-AllowRootSsh`) | `EXIT=0` | `nginx` active, `/media/clips/`·`/media/products/` 프록시, `/var/cache/nginx/minio`, `node-exporter` active, `root` 비밀번호 해제 및 `00-root-login.conf` |
+| `fastapi` (`-AllowRootSsh`) | `EXIT=0` | Python `3.14.11`, `enshora-admin` 계정, `enshora-*.service` 6종, `current` 디렉터리 충돌 없음, `node-exporter` active, `root` 비밀번호 해제 |
+| `db` | `EXIT=0` | `mariadb` active, `mysqld-exporter` (`:9104`, `mysql_up 1`) active, `node-exporter` active |
+| `es` | `EXIT=0` | `elasticsearch` active (`analysis-nori`), `elasticsearch-exporter` (`:9114`) active, `node-exporter` active |
+| `kafka` | `EXIT=0` | `kafka` (`log.dirs=/var/lib/kafka`) active, `kafbat-ui` active, `kafka-exporter` (`:9308`) active, `node-exporter` active |
+| `mongo` | `EXIT=0` | `mongod` active, `mongodb-exporter` (`:9216`) active, `node-exporter` active |
+| `mediamtx` (`-AllowRootSsh`) | `EXIT=0` | `mediamtx` active, Python `3.14.11`, `ffmpeg`, `enshora-live` 계정, `enshora-live*.service` 3종, `node-exporter` active, `root` 비밀번호 해제 |
+
+> 검증에 사용한 임시 VM 폴더(`D:\vm-verify-prod`)는 테스트 완료 후 삭제했습니다.
+
+---
+
+## 8. 롤백 및 백업 보관 현황
+
+- **기존 레거시 VM 16대**: 각 물리 호스트의 `C:\Users\Playdata\Documents\Virtual Machines\`에 **전원 OFF 상태로 원본 그대로 보존**되어 있어, 문제 발생 시 신규 `<이름>-cloud` VM을 끄고 기존 VM을 켜는 것만으로 즉시 롤백 가능합니다.
+- **사전 빌드 OVA 16개 (`31.03 GB`)**: Google Drive `mlo-03-p3-team2/vm-cloud-migration/` 보관.
+- **이관 시점 데이터 백업**: `db-01`, `testdb-01`, `es-01`(데이터+keystore), `kafka-01`, `master-01`(NameNode+ZK), `mongo-01` 백업본 로컬 보관.

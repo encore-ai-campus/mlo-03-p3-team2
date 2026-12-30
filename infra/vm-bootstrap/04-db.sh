@@ -76,4 +76,47 @@ if [ "${INIT_SCHEMA}" = "true" ] && [ -f "${SCHEMA_SQL}" ]; then
     fi
 fi
 
+INSTALL_EXPORTER="${INSTALL_EXPORTER:-true}"
+MYSQLD_EXPORTER_VERSION="${MYSQLD_EXPORTER_VERSION:-0.15.1}"
+if [ "$INSTALL_EXPORTER" = true ]; then
+    apt-get install -y curl openssl
+    (
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        archive="mysqld_exporter-${MYSQLD_EXPORTER_VERSION}.linux-amd64"
+        curl -fsSL --retry 3 "https://github.com/prometheus/mysqld_exporter/releases/download/v${MYSQLD_EXPORTER_VERSION}/${archive}.tar.gz" \
+            | tar -xz -C "$tmp" "${archive}/mysqld_exporter"
+        install -m 755 "$tmp/${archive}/mysqld_exporter" /usr/local/bin/mysqld_exporter
+    )
+
+    EXPORTER_DB_PASSWORD="${EXPORTER_DB_PASSWORD:-$(openssl rand -hex 16)}"
+    sql_password="${EXPORTER_DB_PASSWORD//\'/\'\'}"
+    mariadb <<EOF
+SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';
+CREATE USER IF NOT EXISTS 'exporter'@'localhost' IDENTIFIED BY '${sql_password}';
+ALTER USER 'exporter'@'localhost' IDENTIFIED BY '${sql_password}';
+GRANT PROCESS, REPLICATION CLIENT, SELECT ON *.* TO 'exporter'@'localhost';
+EOF
+    install -m 600 /dev/null /etc/.mysqld_exporter.cnf
+    printf '[client]\nuser=exporter\npassword="%s"\n' "${EXPORTER_DB_PASSWORD}" > /etc/.mysqld_exporter.cnf
+
+    cat > /etc/systemd/system/mysqld-exporter.service <<'EOF'
+[Unit]
+Description=Prometheus mysqld exporter
+After=network.target mariadb.service
+
+[Service]
+ExecStart=/usr/local/bin/mysqld_exporter --config.my-cnf=/etc/.mysqld_exporter.cnf --web.listen-address=:9104
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable mysqld-exporter.service
+    systemctl restart mysqld-exporter.service
+    curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:9104/metrics -o /dev/null
+fi
+
 echo "MariaDB 설정 완료: $(systemctl is-active mariadb)"

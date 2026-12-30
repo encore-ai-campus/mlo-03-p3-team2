@@ -50,7 +50,7 @@ systemctl enable elasticsearch.service
 systemctl restart elasticsearch.service
 
 # 선택: elastic 비밀번호 동기화
-if [ -n "${ES_PASSWORD}" ]; then
+if [ -n "${ES_PASSWORD}" ] && [ "${ES_USER:-elastic}" = elastic ]; then
     ES_CA=/etc/elasticsearch/certs/http_ca.crt
     ES_URL=https://127.0.0.1:9200
     AUTH_STATUS=$(printf 'Authorization: Basic %s\n' "$(printf 'elastic:%s' "${ES_PASSWORD}" | base64 -w 0)" \
@@ -62,6 +62,51 @@ if [ -n "${ES_PASSWORD}" ]; then
     elif [ "${AUTH_STATUS}" != "200" ]; then
         echo "[오류] Elasticsearch 인증 확인 실패 (HTTP ${AUTH_STATUS})"
         exit 1
+    fi
+fi
+
+INSTALL_EXPORTER="${INSTALL_EXPORTER:-true}"
+ES_EXPORTER_VERSION="${ES_EXPORTER_VERSION:-1.8.0}"
+if [ "$INSTALL_EXPORTER" = true ]; then
+    apt-get install -y python3
+    (
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        archive="elasticsearch_exporter-${ES_EXPORTER_VERSION}.linux-amd64"
+        curl -fsSL --retry 3 "https://github.com/prometheus-community/elasticsearch_exporter/releases/download/v${ES_EXPORTER_VERSION}/${archive}.tar.gz" \
+            | tar -xz -C "$tmp" "${archive}/elasticsearch_exporter"
+        install -m 755 "$tmp/${archive}/elasticsearch_exporter" /usr/local/bin/elasticsearch_exporter
+    )
+
+    cat > /etc/systemd/system/elasticsearch-exporter.service <<'EOF'
+[Unit]
+Description=Prometheus elasticsearch exporter
+After=network.target elasticsearch.service
+
+[Service]
+EnvironmentFile=/etc/default/elasticsearch-exporter
+ExecStart=/usr/local/bin/elasticsearch_exporter --es.uri=${ES_URI} --es.ssl-skip-verify --es.all --web.listen-address=:9114
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    if [ -n "${ES_PASSWORD}" ]; then
+        install -m 600 /dev/null /etc/default/elasticsearch-exporter
+        ES_USER="${ES_USER:-elastic}" ES_PASSWORD="${ES_PASSWORD}" python3 - <<'PY' > /etc/default/elasticsearch-exporter
+import os
+from urllib.parse import quote
+
+user = quote(os.environ["ES_USER"], safe="")
+password = quote(os.environ["ES_PASSWORD"], safe="")
+print(f"ES_URI=https://{user}:{password}@127.0.0.1:9200")
+PY
+        systemctl enable elasticsearch-exporter.service
+        systemctl restart elasticsearch-exporter.service
+    else
+        echo "[안내] elastic 비밀번호 설정 후 /etc/default/elasticsearch-exporter (권한 600)에 ES_URI를 지정하고 systemctl enable --now elasticsearch-exporter.service를 실행하세요."
     fi
 fi
 

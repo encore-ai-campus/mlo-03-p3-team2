@@ -31,6 +31,7 @@ infra/vm-bootstrap/
 ├── 16-node-exporter.sh         # [선택] Prometheus Node Exporter (`:9100`)
 ├── 17-prometheus.sh            # [선택] Prometheus 서버 + Grafana 대시보드
 ├── 18-grafana.sh               # [선택] Grafana OSS + Prometheus 데이터소스·4계층 대시보드 프로비저닝
+├── reference/                  # [보관] Cloud-Init 실운영 전면 교체 이전 원본 부트스트랩 스크립트
 └── README.md
 ```
 
@@ -102,34 +103,31 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 > haproxy -c -f /etc/haproxy/haproxy.cfg && systemctl restart haproxy
 > ```
 
-**Nginx (`nginx-01` / `nginx-02`, 쇼츠 SMB 마운트 포함)**
+**Nginx (`nginx-01` / `nginx-02`, MinIO 미디어 프록시 기본)**
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\nginx-02\nginx-02.vmx" `
     -Ip "192.168.0.166" `
     -VmHostname "nginx-02" `
     -Role "nginx" `
-    -RoleEnv @{
-        SHORTS_SMB_HOST = "192.168.0.161"
-        SMB_USER        = "playdata"
-        SMB_PASSWORD    = "<호스트_비밀번호>"
-    } `
+    -CloudInit `
     -AllowRootSsh `
     -SwitchToBridged
 ```
+> 기본 모드(`NGINX_MEDIA_MODE=minio`)에서는 Windows 호스트 2노드 MinIO(`MINIO_UPSTREAM_HOSTS=192.168.0.161:9000,192.168.0.162:9000`, `MINIO_MEDIA_BUCKET=enshora-media`)로 `/media/replays/`, `/media/live-loops/`, `/media/products/`, `/media/clips/`를 프록시하고 `/var/cache/nginx/minio`를 생성합니다. 레거시 SMB 마운트가 필요하면 `NGINX_MEDIA_MODE=smb`와 `SHORTS_SMB_HOST`/`SMB_USER`/`SMB_PASSWORD`를 전달하세요.
 
-**FastAPI (`fastapi-01` / `fastapi-02`, v2 단일 서비스)**
+**FastAPI (`fastapi-01` / `fastapi-02`, 실운영 멀티 서비스 기본)**
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\fastapi-01\fastapi-01.vmx" `
     -Ip "192.168.0.167" `
     -VmHostname "fastapi-01" `
     -Role "fastapi" `
+    -CloudInit `
     -AllowRootSsh `
     -SwitchToBridged
 ```
-> 기본값은 `APP_ROOT=/srv/fastapi`, `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/admin`을 `:8100`, `/api/video`를 `:8200`, `/api/live`(및 기존 방송 조회)를 `.173:8000`, 나머지 공개 `/api/*`를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
-> 같은 서버에 `admin`(`:8100`)·`video`(`:8200`)를 추가하거나 별도 라이브 서버에 `live`(`:8000`)를 띄울 때는 `APP_ROOT`, `APP_PORT`, `APP_MODULE`, `SERVICE_NAME`을 지정해 서비스별 디렉터리와 `.venv`를 분리할 수 있습니다(예: `APP_ROOT=/srv/fastapi/admin APP_PORT=8100 APP_MODULE=admin.main:app SERVICE_NAME=enshora-admin.service bash 03-fastapi.sh`).
+> 기본 모드(`FASTAPI_MODE=multi`)에서는 실운영 `fastapi-01`/`fastapi-02`와 동일하게 `user` (`:8000`, `enshora-backend.service`), `admin` (`:8100`, `enshora-admin` 계정 + `enshora-admin.service`·`enshora-admin-lists.service`·`enshora-admin-realtime.service`), `video` (`:8200`, `enshora-video.service`·`enshora-video-broadcast-sync.service`) 디렉터리와 systemd 유닛 6종을 일괄 준비합니다. 단일 서비스만 필요하면 `FASTAPI_MODE=single`과 `APP_ROOT`/`APP_PORT`/`APP_MODULE`/`SERVICE_NAME`을 지정하세요.
 
 **MariaDB (`db-01`)**
 ```powershell
@@ -148,17 +146,21 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 > `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
 > `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
 
-**MediaMTX (`mediamtx-01`)**
+**MediaMTX + Live API (`mediamtx-01`)**
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\mediamtx-01\mediamtx-01.vmx" `
     -Ip "192.168.0.173" `
     -VmHostname "mediamtx-01" `
     -Role "mediamtx" `
+    -CloudInit `
+    -AllowRootSsh `
     -Cpu 1 -RamMB 4096 `
     -SwitchToBridged
 ```
-> `infra/mediamtx/`의 설정과 systemd 유닛을 설치합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`를 사용합니다.
+> `infra/mediamtx/`의 설정·systemd 유닛과 함께, 기본값(`INSTALL_LIVE_API=true`)으로 `enshora-live` 시스템 계정·Python 3.14·`/srv/fastapi-live/releases`·Live systemd 유닛 3종(`enshora-live.service`, `enshora-live-product-sync.service`, `enshora-live-recorder.service`)을 함께 구성합니다. WHIP·WHEP은 `8889/TCP`, 영상은 `8189/UDP`, Live API는 `8000/TCP`를 사용합니다.
+
+> **공통 모니터링 Exporter 자동 포함**: `bootstrap-vm.ps1`에서 `-Role`을 지정하면 역할 스크립트 실행 뒤 `16-node-exporter.sh`(`:9100`)가 자동 실행됩니다(`-SkipNodeExporter`로 생략 가능). 또한 `04-db.sh`(`mysqld_exporter` `:9104`), `05-es.sh`(`elasticsearch_exporter` `:9114`), `06-kafka.sh`(`kafka_exporter` `:9308`, 기본 `KAFKA_DATA_DIR=/var/lib/kafka`), `07-mongo.sh`(`mongodb_exporter` `:9216`)는 기본값(`INSTALL_EXPORTER=true`)으로 각 서비스 Exporter를 함께 설치합니다. 전체 교체 이력과 실측 결과는 [docs/09-vm-cloud-migration.md](../../docs/09-vm-cloud-migration.md)를 참고하세요.
 
 **MinIO (`minio-01` ~ `minio-02`, 2노드 분산 오브젝트 스토리지)**
 ```powershell

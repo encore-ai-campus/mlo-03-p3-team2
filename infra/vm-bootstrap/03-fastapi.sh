@@ -22,10 +22,60 @@ echo "============================================================"
 # 1. Python 3.14 설치 (deadsnakes PPA)
 echo "[1/1] Python 3.14 설치..."
 apt-get update
-apt-get install -y software-properties-common curl
+apt-get install -y software-properties-common curl rsync
 add-apt-repository -y ppa:deadsnakes/ppa
 apt-get update
 apt-get install -y python3.14 python3.14-venv python3.14-dev
+
+FASTAPI_MODE="${FASTAPI_MODE:-multi}"
+if [ "${FASTAPI_MODE}" = multi ]; then
+    id -u enshora-admin >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin enshora-admin
+    mkdir -p /srv/fastapi/releases /srv/fastapi-video/releases
+    install -d -o enshora-admin -g enshora-admin /srv/fastapi-admin /srv/fastapi-admin/releases
+
+    # current 링크는 Jenkins가 배포 시 생성합니다.
+    write_unit() {
+        local name="$1" root="$2" args="$3" options=""
+        if [ "$root" = /srv/fastapi-admin ]; then
+            options="User=enshora-admin
+Group=enshora-admin
+NoNewPrivileges=true
+UMask=0077"
+        fi
+        cat > "/etc/systemd/system/${name}.service" <<EOF
+[Unit]
+Description=Enshora ${name}
+After=network.target
+ConditionFileIsExecutable=${root}/current/.venv/bin/python
+
+[Service]
+${options}
+WorkingDirectory=${root}/current
+ExecStart=${root}/current/.venv/bin/python ${args}
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    }
+
+    write_unit enshora-backend /srv/fastapi "-m uvicorn user.main:app --host 0.0.0.0 --port 8000"
+    write_unit enshora-admin /srv/fastapi-admin "-B -m uvicorn admin.main:app --host 0.0.0.0 --port 8100"
+    write_unit enshora-admin-lists /srv/fastapi-admin "-B -m admin.realtime.worker --lists"
+    write_unit enshora-admin-realtime /srv/fastapi-admin "-B -m admin.realtime.worker"
+    write_unit enshora-video /srv/fastapi-video "-m uvicorn video.main:app --host 0.0.0.0 --port 8200"
+    write_unit enshora-video-broadcast-sync /srv/fastapi-video "-m video.sync.broadcast_catalog"
+
+    systemctl daemon-reload
+    systemctl enable enshora-backend.service enshora-admin.service enshora-admin-lists.service \
+        enshora-admin-realtime.service enshora-video.service enshora-video-broadcast-sync.service
+    exit 0
+elif [ "${FASTAPI_MODE}" != single ]; then
+    echo "[오류] FASTAPI_MODE는 multi 또는 single이어야 합니다."
+    exit 1
+fi
 
 APP_ROOT="${APP_ROOT:-/srv/fastapi}"
 APP_PORT="${APP_PORT:-8000}"

@@ -82,4 +82,35 @@ else
     echo "[2/2] 무인증 외부 노출 방지를 위해 bindIp는 127.0.0.1로 유지합니다."
 fi
 
+INSTALL_EXPORTER="${INSTALL_EXPORTER:-true}"
+MONGODB_EXPORTER_VERSION="${MONGODB_EXPORTER_VERSION:-0.41.2}"
+if [ "$INSTALL_EXPORTER" = true ]; then
+    (
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        archive="mongodb_exporter-${MONGODB_EXPORTER_VERSION}.linux-amd64"
+        curl -fsSL --retry 3 "https://github.com/percona/mongodb_exporter/releases/download/v${MONGODB_EXPORTER_VERSION}/${archive}.tar.gz" \
+            | tar -xz -C "$tmp" "${archive}/mongodb_exporter"
+        install -m 755 "$tmp/${archive}/mongodb_exporter" /usr/local/bin/mongodb_exporter
+    )
+
+    cat > /etc/systemd/system/mongodb-exporter.service <<'EOF'
+[Unit]
+Description=Prometheus mongodb exporter
+After=network.target mongod.service
+
+[Service]
+ExecStart=/usr/local/bin/mongodb_exporter --mongodb.uri=mongodb://127.0.0.1:27017 --compatible-mode --web.listen-address=:9216
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable mongodb-exporter.service
+    systemctl restart mongodb-exporter.service
+    systemctl is-active --quiet mongodb-exporter.service
+fi
+
 echo "MongoDB 설정 완료: $(systemctl is-active mongod) (포트 27017)"

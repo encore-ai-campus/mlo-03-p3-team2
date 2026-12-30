@@ -157,6 +157,7 @@ def main() -> None:
                 f"{args.checkpoint_root.rstrip('/')}/bronze-{args.mode}-v1",
             )
             .partitionBy(*partition_columns)
+            .trigger(processingTime="1 minute")
             .start()
         )
         query.awaitTermination()

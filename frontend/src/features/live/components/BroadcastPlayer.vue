@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import ChatForm from '../../chat/components/ChatForm.vue'
 import ChatMessages from '../../chat/components/ChatMessages.vue'
 import { useChatMessages } from '../../chat/hooks/useChatMessages'
+import { useReplayChat } from '../../chat/hooks/useReplayChat'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
@@ -55,7 +56,7 @@ function go(delta) {
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
-// 채팅은 라이브 방송에서만 연결한다.
+// 실시간 채팅은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive
   ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
   : {}
@@ -84,6 +85,9 @@ const media = useTemplateRef('media')
 const { replay, listeners, seek, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
   onEnded: advanceClip,
 })
+const replayMessages = type === 'replay'
+  ? useReplayChat(item.routeId, () => replay.position)
+  : undefined
 
 const badge = computed(() => (
   isLive
@@ -269,7 +273,7 @@ useEventListener(() => document, 'keydown', (event) => {
           </p>
         </div>
 
-        <ChatMessages :messages="chat?.messages" />
+        <ChatMessages :messages="isLive ? chat.messages : replayMessages" />
         <button
           v-if="replay.isAvailable"
           ref="playbackButton"

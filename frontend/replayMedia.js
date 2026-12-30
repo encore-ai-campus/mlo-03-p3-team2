@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream'
 
 export const REPLAY_PATH = '/media/replays/'
 export const LIVE_LOOP_PATH = '/media/live-loops/'
-const CONTENT_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' }
+const CONTENT_TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg', json: 'application/json' }
 
 // 'bytes=시작-끝' 헤더 하나를 해석한다. 전체 응답이면 null, 범위를 벗어나면 false를 반환한다.
 export function parseRange(header, size) {
@@ -25,7 +25,7 @@ export function createReplayHandler(mediaDir, basePath = REPLAY_PATH) {
 
     const fail = (status, headers = {}) => res.writeHead(status, headers).end()
     const name = path.slice(basePath.length)
-    const extension = /^[\w-]+\.(mp4|jpg)$/.exec(name)?.[1]
+    const extension = /^[\w-]+\.(mp4|jpg|json)$/.exec(name)?.[1]
     if (!mediaDir || !extension) return fail(404)
 
     const file = join(mediaDir, name)

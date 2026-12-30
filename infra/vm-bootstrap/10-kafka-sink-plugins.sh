@@ -5,6 +5,9 @@
 #   MONGO_SINK_VERSION (기본: 3.2.0)
 #   ES_SINK_VERSION    (기본: 16.0.1)
 #   CONNECT_HEAP_OPTS  (선택: 예 "-Xms512m -Xmx1536m", 미지정 시 기존 kafka-connect.service 힙 유지)
+#   ES_CA_CERT_PATH (기본: 빈 값, 예: /tmp/vm-bootstrap/http_ca.crt, 지정 시 ES Sink SSL 신뢰 저장소 생성)
+#   ES_TRUSTSTORE_PATH (기본: /etc/kafka/config/es-truststore.jks)
+#   ES_TRUSTSTORE_PASSWORD (기본: 빈 값, ES_CA_CERT_PATH 지정 시 필수)
 
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -96,6 +99,35 @@ if [[ -n "${CONNECT_HEAP_OPTS}" ]]; then
     if ! grep -Fqx "${DESIRED_HEAP_LINE}" "${CONNECT_UNIT}"; then
         sed -i "s|^Environment=\"KAFKA_HEAP_OPTS=.*|${DESIRED_HEAP_LINE}|" "${CONNECT_UNIT}"
     fi
+fi
+
+# 선택: ES Sink SSL 신뢰 저장소 생성
+ES_CA_CERT_PATH="${ES_CA_CERT_PATH:-}"
+ES_TRUSTSTORE_PATH="${ES_TRUSTSTORE_PATH:-/etc/kafka/config/es-truststore.jks}"
+if [[ -n "${ES_CA_CERT_PATH}" ]]; then
+    if [[ ! -f "${ES_CA_CERT_PATH}" ]]; then
+        echo "[오류] ES_CA_CERT_PATH에 지정한 CA 인증서 파일을 찾을 수 없습니다." >&2
+        exit 1
+    fi
+    if [[ -z "${ES_TRUSTSTORE_PASSWORD:-}" ]]; then
+        echo "[오류] ES_CA_CERT_PATH 지정 시 ES_TRUSTSTORE_PASSWORD를 설정해 주세요." >&2
+        exit 1
+    fi
+
+    KEYTOOL=/usr/lib/jvm/java-17-openjdk-amd64/bin/keytool
+    if [[ ! -x "${KEYTOOL}" ]] && ! KEYTOOL="$(command -v keytool)"; then
+        echo "[오류] 신뢰 저장소 생성에 필요한 keytool을 찾을 수 없습니다." >&2
+        exit 1
+    fi
+    "${KEYTOOL}" -importcert -noprompt -alias es-ca -file "${ES_CA_CERT_PATH}" \
+        -storetype JKS -keystore "${TMP_DIR}/es-truststore.jks" \
+        -storepass:env ES_TRUSTSTORE_PASSWORD
+
+    # 대상과 같은 디렉터리에서 이름을 바꿔 원자적으로 교체
+    STAGED_JKS="$(mktemp "${ES_TRUSTSTORE_PATH}.XXXXXX")"
+    trap 'rm -f -- "${STAGED_JKS}"; rm -rf -- "${TMP_DIR}"' EXIT
+    install -m 644 "${TMP_DIR}/es-truststore.jks" "${STAGED_JKS}"
+    mv -fT -- "${STAGED_JKS}" "${ES_TRUSTSTORE_PATH}"
 fi
 
 # 4. Kafka Connect 재시작 및 3개 플러그인(Debezium + Mongo + ES) 등록 확인

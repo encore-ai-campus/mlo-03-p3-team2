@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
@@ -19,8 +19,12 @@ loadReplays()
 useLiveBroadcasts()
 
 const category = ref('all')
+const isAll = computed(() => category.value === 'all')
+watch(category, (code) => {
+  loadClips(isAll.value ? undefined : categories.find((item) => item.code === code).id)
+})
 const byCategory = (items) => items.filter((item) => (
-  category.value === 'all' || item.category === category.value
+  isAll.value || item.category === category.value
 ))
 const lives = computed(() => byCategory(broadcasts.live).sort((a, b) => (
   Number(b.isStudio) - Number(a.isStudio) || b.viewers - a.viewers
@@ -57,7 +61,7 @@ function handleClipsEnd() {
     <div v-else-if="catalogState.live.isLoading && !broadcasts.live.length" class="row__track">
       <BroadcastSkeleton type="live" />
     </div>
-    <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" description="다른 카테고리도 확인해 보세요." />
+    <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
     <ScrollRow v-if="lives.length" :arrow-top="202" :reset-key="category">
       <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
     </ScrollRow>
@@ -68,8 +72,8 @@ function handleClipsEnd() {
     <div v-else-if="catalogState.clip.isLoading && !broadcasts.clip.length" class="row__track">
       <BroadcastSkeleton type="clip" />
     </div>
-    <EmptyState v-else-if="!broadcasts.clip.length" icon="📺" title="등록된 숏클립이 없어요" description="새 영상이 등록되면 여기에서 볼 수 있어요." />
-    <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160" @reach-end="handleClipsEnd">
+    <EmptyState v-else-if="!broadcasts.clip.length" icon="📺" title="등록된 숏클립이 없어요" :description="isAll ? '새 영상이 등록되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
+    <ScrollRow v-if="broadcasts.clip.length" :arrow-top="160" :reset-key="category" @reach-end="handleClipsEnd">
       <BroadcastCard v-for="item in broadcasts.clip" :key="item.id" :item="item" />
     </ScrollRow>
   </section>
@@ -79,7 +83,7 @@ function handleClipsEnd() {
     <div v-else-if="catalogState.replay.isLoading && !broadcasts.replay.length" class="grid">
       <BroadcastSkeleton type="replay" />
     </div>
-    <EmptyState v-else-if="!replays.length" icon="📺" title="조건에 맞는 방송이 없어요" description="다른 카테고리도 확인해 보세요." />
+    <EmptyState v-else-if="!replays.length" icon="📺" title="등록된 다시보기가 없어요" :description="isAll ? '라이브가 끝나면 여기에서 다시 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
     <div v-if="replays.length" class="grid">
       <BroadcastCard v-for="item in replays" :key="item.id" :item="item" />
     </div>

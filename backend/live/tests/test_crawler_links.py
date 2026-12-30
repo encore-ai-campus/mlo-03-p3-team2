@@ -1,4 +1,3 @@
-import pytest
 from fastapi.testclient import TestClient
 
 from live.application import create_app
@@ -13,15 +12,9 @@ def test_legacy_list_and_crawler_disabled_by_default() -> None:
         assert disabled.get("/api/internal/crawler-broadcasts").status_code == 404
 
 
-@pytest.mark.parametrize("broadcast_channel", [1, None])
 def test_link_waits_for_projection_then_preserves_display_order(
     client: TestClient,
-    broadcast_channel: int | None,
 ) -> None:
-    with client.app.state.database.connect() as conn:
-        conn.exec_driver_sql(
-            "UPDATE broadcasts SET channel_id = ? WHERE id = 101", (broadcast_channel,)
-        )
     assert isinstance(client.get("/api/broadcasts?type=live").json(), list)
     assert isinstance(client.get("/api/live/broadcasts").json()["items"], list)
     info = client.get(

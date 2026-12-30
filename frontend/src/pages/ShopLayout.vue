@@ -108,7 +108,10 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
             <AppIcon name="bag" boxed />
           </button>
           <RouterLink class="btn-login" to="/orders">결제내역</RouterLink>
-          <button class="btn-login" type="button" @click="logout">{{ user.login_id }}</button>
+          <button class="btn-login shop-logout" type="button" :aria-label="`${user.login_id} 로그아웃`" @click="logout">
+            <span class="shop-logout__name">{{ user.login_id }}</span>
+            <span class="shop-logout__action">로그아웃</span>
+          </button>
         </template>
         <template v-else>
           <RouterLink class="btn-login" to="/login">로그인</RouterLink>
@@ -128,3 +131,19 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
   </main>
   <AppFooter />
 </template>
+
+<style scoped>
+
+.shop-logout { display: inline-grid; place-items: center; white-space: nowrap; }
+.shop-logout > span { grid-area: 1 / 1; transition: opacity .15s ease; }
+.shop-logout__action { opacity: 0; }
+.shop-logout:hover .shop-logout__name,
+.shop-logout:focus-visible .shop-logout__name { opacity: 0; }
+.shop-logout:hover .shop-logout__action,
+.shop-logout:focus-visible .shop-logout__action { opacity: 1; }
+@media (hover: none) {
+  .shop-logout__name { opacity: 0; }
+  .shop-logout__action { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) { .shop-logout > span { transition: none; } }
+</style>

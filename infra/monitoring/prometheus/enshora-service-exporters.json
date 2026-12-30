@@ -1,0 +1,42 @@
+[
+  {
+    "targets": [
+      "192.168.0.164:9101"
+    ],
+    "labels": {
+      "host": "haproxy-01",
+      "role": "edge",
+      "component": "haproxy"
+    }
+  },
+  {
+    "targets": [
+      "192.168.0.169:9104"
+    ],
+    "labels": {
+      "host": "db-01",
+      "role": "mariadb",
+      "component": "mariadb"
+    }
+  },
+  {
+    "targets": [
+      "192.168.0.170:9114"
+    ],
+    "labels": {
+      "host": "es-01",
+      "role": "elasticsearch",
+      "component": "elasticsearch"
+    }
+  },
+  {
+    "targets": [
+      "192.168.0.172:9216"
+    ],
+    "labels": {
+      "host": "mongo-01",
+      "role": "mongodb",
+      "component": "mongodb"
+    }
+  }
+]

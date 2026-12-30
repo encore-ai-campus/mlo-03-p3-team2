@@ -7,9 +7,15 @@ import json
 import os
 
 from pyspark.sql import DataFrame, SparkSession
-from pyspark.sql.functions import coalesce, col, current_timestamp, from_json, to_date, udf
+from pyspark.sql.functions import (
+    coalesce,
+    col,
+    current_timestamp,
+    from_json,
+    to_date,
+    udf,
+)
 from pyspark.sql.types import LongType, StringType, StructField, StructType
-
 from topics import (
     LIVE_CHAT_TOPIC,
     LIVE_STUDIO_SESSION_TOPIC,
@@ -37,10 +43,15 @@ CDC_ENVELOPE = StructType(
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--mode", choices=("raw", "chat"), required=True)
-    parser.add_argument("--bootstrap-servers", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS"))
+    parser.add_argument(
+        "--bootstrap-servers", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS")
+    )
     parser.add_argument("--bronze-root", default=os.getenv("HDFS_BRONZE_ROOT"))
+    parser.add_argument("--chat-root", default=os.getenv("HDFS_CHAT_BRONZE_ROOT"))
     parser.add_argument("--checkpoint-root", default=os.getenv("HDFS_CHECKPOINT_ROOT"))
-    parser.add_argument("--starting-offsets", default=os.getenv("KAFKA_STARTING_OFFSETS", "earliest"))
+    parser.add_argument(
+        "--starting-offsets", default=os.getenv("KAFKA_STARTING_OFFSETS", "earliest")
+    )
     parser.add_argument("--max-offsets-per-trigger", type=int, default=None)
     return parser.parse_args()
 
@@ -105,14 +116,12 @@ def chat_events(events: DataFrame) -> DataFrame:
     )
     return decoded.select(
         coalesce(col("cdc.after.id"), col("cdc.before.id")).alias("message_id"),
-        coalesce(
-            col("cdc.after.broadcast_id"), col("cdc.before.broadcast_id")
-        ).alias("broadcast_id"),
+        coalesce(col("cdc.after.broadcast_id"), col("cdc.before.broadcast_id")).alias(
+            "broadcast_id"
+        ),
         col("cdc.op").alias("operation"),
         coalesce(col("cdc.after.body"), col("cdc.before.body")).alias("body"),
-        coalesce(col("cdc.after.sent_at"), col("cdc.before.sent_at")).alias(
-            "sent_at"
-        ),
+        coalesce(col("cdc.after.sent_at"), col("cdc.before.sent_at")).alias("sent_at"),
         col("partition").alias("kafka_partition"),
         col("offset").alias("kafka_offset"),
         col("timestamp").alias("kafka_timestamp"),
@@ -133,7 +142,7 @@ def main() -> None:
         events = source(spark, args)
         if args.mode == "chat":
             frame = chat_events(events)
-            output = f"{args.bronze_root.rstrip('/')}/chat"
+            output = args.chat_root or f"{args.bronze_root.rstrip('/')}/chat"
             partition_columns = ["broadcast_id", "ingest_date"]
         else:
             frame = raw_events(events)

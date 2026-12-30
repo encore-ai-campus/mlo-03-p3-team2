@@ -14,6 +14,7 @@ from pyspark.sql.functions import (
     timestamp_micros,
     timestamp_millis,
     timestamp_seconds,
+    to_date,
     to_timestamp,
     when,
 )
@@ -26,7 +27,6 @@ from pyspark.sql.types import (
     StructType,
     TimestampType,
 )
-
 from topics import (
     LIVE_BROADCAST_TOPIC,
     LIVE_STUDIO_SESSION_TOPIC,
@@ -96,9 +96,7 @@ def compact(
     columns: list[Column],
 ) -> None:
     latest_events = latest(events, topic)
-    frame = latest_events.select(
-        value("id").cast("long").alias(entity_id), *columns
-    )
+    frame = latest_events.select(value("id").cast("long").alias(entity_id), *columns)
     output = f"{SILVER_ROOT.rstrip('/')}/{output_name}"
     frame.write.mode("overwrite").parquet(output)
     print(f"Silver {entity_id} 최신 상태를 {output}에 반영했습니다.")
@@ -148,6 +146,18 @@ def main() -> None:
                 value("total_amount").cast("long").alias("total_amount"),
             ],
         )
+        # 환불로 paid_at이 지워져도 이전 결제일을 재집계한다.
+        order_events = events.where(col("topic") == USER_ORDER_TOPIC)
+        payment_dates = [
+            order_events.select(
+                value("id", image).cast("long").alias("order_id"),
+                to_date(timestamp_value("paid_at", image)).alias("metric_date"),
+            )
+            for image in ("before", "after")
+        ]
+        payment_dates[0].union(payment_dates[1]).dropna().distinct().write.mode(
+            "overwrite"
+        ).parquet(f"{SILVER_ROOT.rstrip('/')}/payment_dates")
         compact(
             events,
             USER_ORDER_ITEM_TOPIC,
@@ -155,15 +165,11 @@ def main() -> None:
             "order_items",
             [
                 value("order_id").cast("long").alias("order_id"),
-                value("source_broadcast_id").cast("long").alias(
-                    "source_broadcast_id"
-                ),
-                value("list_price_snapshot").cast("long").alias(
-                    "list_price_snapshot"
-                ),
-                value("discount_rate_snapshot").cast("long").alias(
-                    "discount_rate_snapshot"
-                ),
+                value("source_broadcast_id").cast("long").alias("source_broadcast_id"),
+                value("list_price_snapshot").cast("long").alias("list_price_snapshot"),
+                value("discount_rate_snapshot")
+                .cast("long")
+                .alias("discount_rate_snapshot"),
                 value("quantity").cast("long").alias("quantity"),
             ],
         )

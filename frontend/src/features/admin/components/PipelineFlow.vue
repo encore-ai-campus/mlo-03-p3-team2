@@ -1,10 +1,10 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { labels, recentRuns, stages } from '../data/pipelineOverview'
+import { computed, nextTick, ref, watch } from 'vue'
+import { labels, recentRunsOldestFirst, stages } from '../data/pipelineOverview'
 import { formatDateTime, runTimeTitles, runYearLabel } from '../data/adminTime'
 
 const props = defineProps({ overview: { type: Object, required: true } })
-const runs = computed(() => recentRuns(props.overview.runs))
+const runs = computed(() => recentRunsOldestFirst(props.overview.runs))
 const yearLabel = computed(() => runYearLabel(runs.value))
 const scrollArea = ref(null)
 const visibleColumns = ref([-1, -1])
@@ -37,10 +37,19 @@ watch(scrollArea, (area, _, onCleanup) => {
   observer.observe(area)
   observer.observe(area.querySelector('table'))
   onCleanup(() => observer.disconnect())
+  area.scrollLeft = area.scrollWidth - area.clientWidth
   updateVisibleColumns()
 }, { flush: 'post' })
 
-watch(runs, updateVisibleColumns, { flush: 'post' })
+watch(runs, async () => {
+  const area = scrollArea.value
+  if (!area) return
+  const wasAtEnd = area.scrollWidth - area.clientWidth - area.scrollLeft <= 1
+  await nextTick()
+  if (area !== scrollArea.value) return
+  if (wasAtEnd) area.scrollLeft = area.scrollWidth - area.clientWidth
+  updateVisibleColumns()
+})
 </script>
 
 <template>
@@ -52,12 +61,16 @@ watch(runs, updateVisibleColumns, { flush: 'post' })
       </div>
       <p class="ops-muted">{{ stages[step.key].tool }}</p>
       <p>{{ stages[step.key].description }}</p>
-      <strong class="ops-source-status" :data-status="step.status">{{ labels[step.status] }}</strong>
-      <p class="ops-muted">{{ stages[step.key].time }}<br>{{ formatDateTime(step.last_at) }}</p>
-      <template v-if="step.key === 'publish'">
-        <span v-if="step.row_count != null">최근 반영 {{ step.row_count }}건</span>
-        <p v-if="step.status === 'warning'" class="ops-muted">대상 방송이 없거나 저장되지 않았습니다</p>
-      </template>
+      <div class="flow-status">
+        <strong class="ops-source-status" :data-status="step.status">{{ labels[step.status] }}</strong>
+        <small v-if="step.key === 'publish' && step.row_count != null" class="ops-muted">
+          최근 반영 {{ step.row_count }}건
+        </small>
+      </div>
+      <p class="ops-muted flow-time">{{ stages[step.key].time }}<br>{{ formatDateTime(step.last_at) }}</p>
+      <p v-if="step.key === 'publish' && step.status === 'warning'" class="ops-muted flow-warning">
+        대상 방송이 없거나 저장되지 않았습니다
+      </p>
     </article>
   </div>
   <div class="runs-heading">
@@ -92,7 +105,7 @@ watch(runs, updateVisibleColumns, { flush: 'post' })
 .runs-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 24px 0 12px; }
 .runs-heading h3 { margin: 0; }
 .runs-heading small { font-size: 12px; white-space: nowrap; }
-.runs-scroll { overflow-x: auto; }
+.runs-scroll { overflow-x: auto; overflow-anchor: none; }
 .runs-table {
   table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 12px;
   width: clamp(calc(96px + 84px * var(--run-count)), 100%, calc(96px + 100px * var(--run-count)));
@@ -114,16 +127,35 @@ watch(runs, updateVisibleColumns, { flush: 'post' })
 .run-status[data-status="failed"] { color: var(--danger); background: var(--danger-bg); }
 .run-status[data-status="running"] { color: var(--info); background: var(--info-bg); }
 .cycle-badge { padding: 2px 6px; border-radius: 8px; color: var(--info); background: var(--info-bg); font-size: 11px; font-weight: 650; white-space: nowrap; }
-.flow { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 24px; margin-top: 16px; }
-.ops-source { position: relative; font-size: 14px; word-break: keep-all; overflow-wrap: anywhere; }
+.flow {
+  --step-rows: minmax(28px, auto) minmax(20px, auto) minmax(42px, auto) minmax(24px, auto) minmax(36px, auto);
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px 24px; margin-top: 16px;
+}
+.ops-source {
+  position: relative; display: grid; row-gap: 4px; padding-inline: 12px;
+  font-size: 14px; word-break: keep-all; overflow-wrap: anywhere;
+}
+.ops-source :is(h3, p, .ops-muted) { margin: 0; }
+.ops-source-heading { align-items: center; gap: 4px; min-height: 28px; }
+.flow-status { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.flow-status strong { white-space: nowrap; }
+.flow-status small { font-size: 11px; text-align: right; }
+.flow-time { align-self: end; min-height: 36px; }
 .ops-source + .ops-source::before { content: '→'; position: absolute; left: -13px; top: 50%; transform: translate(-50%, -50%); color: var(--text-muted); }
 [data-status="danger"], [data-status="failed"] { color: var(--danger); }
 [data-status="warning"], [data-status="delayed"] { color: var(--warning); }
 [data-status="running"] { color: var(--info); }
 [data-status="ok"], [data-status="succeeded"] { color: var(--success); }
 [data-status="unavailable"], .ops-error { color: var(--text-muted); }
+@media (width > 980px) {
+  .flow { grid-template-rows: var(--step-rows); }
+  .flow:has(.flow-warning) { grid-template-rows: var(--step-rows) auto; }
+  .flow .ops-source { grid-row: span 5; grid-template-rows: subgrid; }
+  .flow:has(.flow-warning) .ops-source { grid-row: span 6; }
+}
 @media (max-width: 980px) {
-  .flow { grid-template-columns: 1fr; }
+  .flow { grid-template-columns: minmax(0, 1fr); row-gap: 24px; }
+  .flow .ops-source { grid-template-rows: var(--step-rows); }
   .ops-source + .ops-source::before { content: '↓'; left: 50%; top: -13px; }
 }
 </style>

@@ -143,6 +143,8 @@ def main() -> None:
             [
                 value("status").alias("status"),
                 timestamp_value("paid_at").alias("paid_at"),
+                timestamp_value("cancelled_at").alias("cancelled_at"),
+                timestamp_value("refunded_at").alias("refunded_at"),
                 value("total_amount").cast("long").alias("total_amount"),
             ],
         )

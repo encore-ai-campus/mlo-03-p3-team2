@@ -13,6 +13,7 @@ from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
 from pyspark.sql.functions import (
     coalesce,
     col,
+    count_distinct,
     expr,
     floor,
     lit,
@@ -73,47 +74,45 @@ SENTIMENT_SCHEMA = StructType(
     ]
 )
 
-UPSERT_SQL = """
-INSERT INTO admin_analytics_results
-       (metric_date, broadcast_key, sold_quantity, sales_amount, chat_count
-      , gold_updated_at, positive_count, neutral_count, negative_count
-      , analyzed_chat_count, total_chat_count, model_name, model_version, model_run_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+SALES_COLUMNS = (
+    "sold_quantity",
+    "sales_amount",
+    "gross_sales_amount",
+    "paid_order_count",
+    "refund_amount",
+    "refunded_order_count",
+    "cancelled_order_count",
+)
+
+
+def upsert_sql(*extra_columns: str) -> str:
+    updated = (*SALES_COLUMNS, *extra_columns)
+    columns = ("metric_date", "broadcast_key", *updated)
+    updates = ",\n     ".join(f"{name} = VALUES({name})" for name in updated)
+    return f"""
+INSERT INTO admin_analytics_results ({", ".join(columns)})
+VALUES ({", ".join("?" for _ in columns)})
 ON DUPLICATE KEY UPDATE
-       sold_quantity      = VALUES(sold_quantity)
-     , sales_amount       = VALUES(sales_amount)
-     , chat_count         = VALUES(chat_count)
-     , gold_updated_at    = VALUES(gold_updated_at)
-     , positive_count     = VALUES(positive_count)
-     , neutral_count      = VALUES(neutral_count)
-     , negative_count     = VALUES(negative_count)
-     , analyzed_chat_count = VALUES(analyzed_chat_count)
-     , total_chat_count   = VALUES(total_chat_count)
-     , model_name         = VALUES(model_name)
-     , model_version      = VALUES(model_version)
-     , model_run_at       = VALUES(model_run_at)
+       {updates}
 """
-UPSERT_NO_SENTIMENT_SQL = """
-INSERT INTO admin_analytics_results
-       (metric_date, broadcast_key, sold_quantity, sales_amount, chat_count
-      , gold_updated_at, total_chat_count)
-VALUES (?, ?, ?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE
-       sold_quantity    = VALUES(sold_quantity)
-     , sales_amount     = VALUES(sales_amount)
-     , chat_count       = VALUES(chat_count)
-     , gold_updated_at  = VALUES(gold_updated_at)
-     , total_chat_count = VALUES(total_chat_count)
-"""
-UPSERT_SALES_ONLY_SQL = """
-INSERT INTO admin_analytics_results
-       (metric_date, broadcast_key, sold_quantity, sales_amount, gold_updated_at)
-VALUES (?, ?, ?, ?, ?)
-ON DUPLICATE KEY UPDATE
-       sold_quantity   = VALUES(sold_quantity)
-     , sales_amount    = VALUES(sales_amount)
-     , gold_updated_at = VALUES(gold_updated_at)
-"""
+
+
+UPSERT_SQL = upsert_sql(
+    "chat_count",
+    "gold_updated_at",
+    "positive_count",
+    "neutral_count",
+    "negative_count",
+    "analyzed_chat_count",
+    "total_chat_count",
+    "model_name",
+    "model_version",
+    "model_run_at",
+)
+UPSERT_NO_SENTIMENT_SQL = upsert_sql(
+    "chat_count", "gold_updated_at", "total_chat_count"
+)
+UPSERT_SALES_ONLY_SQL = upsert_sql("gold_updated_at")
 
 
 def hdfs_exists(spark: SparkSession, path: str) -> bool:
@@ -411,9 +410,6 @@ def sales_metrics(
     linked = items.withColumnRenamed("source_broadcast_id", "broadcast_id").join(
         ended.select("broadcast_id"), "broadcast_id"
     )
-    lines = linked.join(orders, "order_id").where(
-        (col("status") == "paid") & col("paid_at").isNotNull()
-    )
     keys = ["broadcast_id", "metric_date"]
     dates = (
         linked.join(payment_dates, "order_id")
@@ -428,18 +424,50 @@ def sales_metrics(
         )
         * 10
     )
-    totals = (
-        lines.withColumn("metric_date", to_date(col("paid_at")))
-        .withColumn("line_amount", unit_price * col("quantity"))
-        .groupBy(*keys)
-        .agg(
-            spark_sum("quantity").cast("long").alias("sold_quantity"),
-            spark_sum("line_amount").cast("long").alias("sales_amount"),
+    # 주문 하나를 결제·환불·취소 날짜별 행으로 나눠 각 날짜에 집계한다.
+    events = (
+        linked.join(orders, "order_id")
+        .select(
+            "broadcast_id",
+            "order_id",
+            "status",
+            "quantity",
+            (unit_price * col("quantity")).alias("line_amount"),
+            when(col("status").isin("paid", "refunded"), to_date("paid_at")).alias(
+                "payment"
+            ),
+            when(col("status") == "refunded", to_date("refunded_at")).alias("refund"),
+            when(
+                (col("status") == "cancelled") & col("paid_at").isNull(),
+                to_date("cancelled_at"),
+            ).alias("cancellation"),
         )
+        .unpivot(
+            ["broadcast_id", "order_id", "status", "quantity", "line_amount"],
+            ["payment", "refund", "cancellation"],
+            "event_type",
+            "metric_date",
+        )
+        .where(col("metric_date").isNotNull())
     )
-    return dates.join(totals, keys, "full").fillna(
-        {"sold_quantity": 0, "sales_amount": 0}
+    payment = col("event_type") == "payment"
+    refund = col("event_type") == "refund"
+    cancellation = col("event_type") == "cancellation"
+    paid = payment & (col("status") == "paid")
+    totals = events.groupBy(*keys).agg(
+        spark_sum(when(paid, col("quantity"))).cast("long").alias("sold_quantity"),
+        spark_sum(when(paid, col("line_amount"))).cast("long").alias("sales_amount"),
+        spark_sum(when(payment, col("line_amount")))
+        .cast("long")
+        .alias("gross_sales_amount"),
+        count_distinct(when(payment, col("order_id"))).alias("paid_order_count"),
+        spark_sum(when(refund, col("line_amount"))).cast("long").alias("refund_amount"),
+        count_distinct(when(refund, col("order_id"))).alias("refunded_order_count"),
+        count_distinct(when(cancellation, col("order_id"))).alias(
+            "cancelled_order_count"
+        ),
     )
+    return dates.join(totals, keys, "full").fillna(0, subset=list(SALES_COLUMNS))
 
 
 def merge_metrics(
@@ -462,8 +490,7 @@ def merge_metrics(
     else:
         combined = chat.join(sales, ["metric_date", "broadcast_key"], "full_outer")
     result = (
-        combined.withColumn("sold_quantity", coalesce(col("sold_quantity"), lit(0)))
-        .withColumn("sales_amount", coalesce(col("sales_amount"), lit(0)))
+        combined.fillna(0, subset=list(SALES_COLUMNS))
         .withColumn("chat_count", coalesce(col("chat_count"), lit(0)))
         .withColumn("total_chat_count", coalesce(col("total_chat_count"), lit(0)))
         .withColumn("model_name", lit(model_name).cast("string"))
@@ -523,7 +550,7 @@ def jdbc_upsert(
         for row in rows:
             statement.setDate(1, jvm.java.sql.Date.valueOf(str(row.metric_date)))
             statement.setString(2, row.broadcast_key)
-            values = [row.sold_quantity, row.sales_amount]
+            values = [getattr(row, name) for name in SALES_COLUMNS]
             if mode != "sales_only":
                 values.append(row.chat_count)
             for index, value in enumerate(values, start=3):
@@ -532,32 +559,37 @@ def jdbc_upsert(
                 else:
                     statement.setLong(index, int(value))
             timestamp = run_at_utc.strftime("%Y-%m-%d %H:%M:%S.%f")
-            timestamp_index = 5 if mode == "sales_only" else 6
+            timestamp_index = 3 + len(values)
             statement.setString(timestamp_index, timestamp)
             if mode == "no_sentiment":
-                statement.setLong(7, int(row.total_chat_count or 0))
+                statement.setLong(timestamp_index + 1, int(row.total_chat_count or 0))
             elif mode == "full":
-                for index, name in (
-                    (7, "positive_count"),
-                    (8, "neutral_count"),
-                    (9, "negative_count"),
-                    (10, "analyzed_chat_count"),
-                    (11, "total_chat_count"),
+                for index, name in enumerate(
+                    (
+                        "positive_count",
+                        "neutral_count",
+                        "negative_count",
+                        "analyzed_chat_count",
+                        "total_chat_count",
+                    ),
+                    start=timestamp_index + 1,
                 ):
                     value = getattr(row, name)
                     if value is None:
                         statement.setNull(index, jvm.java.sql.Types.BIGINT)
                     else:
                         statement.setLong(index, int(value))
-                for index, value in ((12, row.model_name), (13, row.model_version)):
+                for index, value in enumerate(
+                    (row.model_name, row.model_version), start=timestamp_index + 6
+                ):
                     if value is None:
                         statement.setNull(index, jvm.java.sql.Types.VARCHAR)
                     else:
                         statement.setString(index, value)
                 if row.model_name is None:
-                    statement.setNull(14, jvm.java.sql.Types.TIMESTAMP)
+                    statement.setNull(timestamp_index + 8, jvm.java.sql.Types.TIMESTAMP)
                 else:
-                    statement.setString(14, timestamp)
+                    statement.setString(timestamp_index + 8, timestamp)
             statement.addBatch()
             written += 1
         statement.executeBatch()

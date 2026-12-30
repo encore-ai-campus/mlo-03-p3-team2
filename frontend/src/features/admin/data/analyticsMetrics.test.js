@@ -29,7 +29,37 @@ test('채팅 수는 수집 전과 0건을 구분하고 수집된 값만 합산�
   assert.equal(summarize([{ chat_count: null }]).chats, null)
   assert.equal(summarize([{ chat_count: null }, { chat_count: 0 }]).chats, 0)
   const rows = [{ chat_count: 2, sales_amount: 100 }, { chat_count: null }, { chat_count: 3, sold_quantity: 0 }]
-  assert.deepEqual(summarize(rows), { amount: 100, quantity: 0, chats: 5, updated: null })
+  const { amount, quantity, chats, updated } = summarize(rows)
+  assert.deepEqual({ amount, quantity, chats, updated }, { amount: 100, quantity: 0, chats: 5, updated: null })
+})
+
+test('결제 지표는 수집된 값만 합산하고 평균 주문액은 원 단위로 반올림한다', () => {
+  const fields = {
+    gross_sales_amount: 101, paid_order_count: 2,
+    refund_amount: 20, refunded_order_count: 1, cancelled_order_count: 0,
+  }
+  const rows = [{ broadcast_key: 'a', ...fields }, { broadcast_key: 'a', gross_sales_amount: 2 }]
+  const { gross, orders, refund, refunds, cancelled, average } = summarize(rows)
+  assert.deepEqual({ gross, orders, refund, refunds, cancelled, average }, {
+    gross: 103, orders: 2, refund: 20, refunds: 1, cancelled: 0, average: 52,
+  })
+  const [broadcast] = dashboard(rows, [], period).table
+  assert.deepEqual([broadcast.gross, broadcast.refund, broadcast.orders], [103, 20, 2])
+})
+
+test('새 결제 지표는 미수집과 실제 0을 구분한다', () => {
+  const keys = {
+    gross: 'gross_sales_amount', orders: 'paid_order_count', refund: 'refund_amount',
+    refunds: 'refunded_order_count', cancelled: 'cancelled_order_count',
+  }
+  for (const value of [null, 0]) {
+    const row = Object.fromEntries(Object.values(keys).map(key => [key, value]))
+    const summary = summarize([row])
+    for (const key of Object.keys(keys)) assert.equal(summary[key], value)
+    assert.equal(summary.average, null)
+  }
+  assert.equal(summarize([{ paid_order_count: 2 }]).average, null)
+  assert.equal(summarize([{ gross_sales_amount: 0, paid_order_count: 2 }]).average, 0)
 })
 
 test('마지막 집계 시각은 시간대가 없으면 UTC로 읽고 가장 늦은 값을 사용한다', () => {

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 인자 없이 실행하면 v1 토픽 10개를, user-v2를 지정하면 User v2 토픽 3개를 생성
+# 인자 없이 실행하면 v1 토픽 11개를, user-v2를 지정하면 User v2 토픽 3개를 생성
 # 실행 위치: kafka-01 VM (192.168.0.180) 또는 kafka-topics.sh가 설치된 호스트
 # 선택 환경변수:
 #   BOOTSTRAP_SERVERS (기본: 192.168.0.180:9092)
@@ -71,6 +71,7 @@ create_delete_topic "enshora.live.broadcast-product.v1" 1 604800000  # 7일
 create_delete_topic "enshora.live.chat.v1"              3 86400000   # 24시간
 create_delete_topic "enshora.live.like.v1"              3 172800000  # 48시간
 create_delete_topic "enshora.live.viewer.v1"            2 86400000   # 24시간
+create_delete_topic "enshora.live.watch.v1"             2 604800000  # 7일
 create_delete_topic "enshora.commerce.order.v1"         2 604800000  # 7일
 create_delete_topic "enshora.commerce.order-item.v1"    1 604800000  # 7일
 

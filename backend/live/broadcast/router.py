@@ -1,9 +1,11 @@
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
 
 from live.auth.dependencies import CurrentUser, OptionalUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
+from live.errors import AppError
 
 from . import repository
 from .schemas import (
@@ -13,11 +15,15 @@ from .schemas import (
     BroadcastList,
     BroadcastOptions,
     BroadcastType,
+    History,
     Likes,
     SearchPage,
+    Watch,
 )
 
 router = APIRouter(tags=["방송"], prefix="/broadcasts")
+Title = Annotated[str, Query(min_length=1, max_length=200, pattern=r"\S")]
+Day = Annotated[date, Query(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
 legacy_router = APIRouter(prefix="/broadcasts", include_in_schema=False)
 
 
@@ -51,6 +57,20 @@ def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> d
     return repository.search(conn, q, after_id, limit)
 
 
+@router.get("/history", response_model=History)
+def history(
+    conn: Conn,
+    title: Title | None = None,
+    start_date: Day | None = None,
+    end_date: Day | None = None,
+    limit: Limit = 20,
+    offset: Cursor = 0,
+) -> dict:
+    if start_date and end_date and start_date > end_date:
+        raise AppError(422, "INVALID_PERIOD", "시작일은 종료일보다 늦을 수 없습니다.")
+    return repository.history(conn, title, start_date, end_date, limit, offset)
+
+
 @router.get("/options", response_model=BroadcastOptions)
 def options(conn: Conn) -> dict:
     return repository.options(conn)
@@ -72,6 +92,13 @@ def likes(route_key: str, user: OptionalUser, conn: Conn, response: Response) ->
 )
 def like(route_key: str, user: CurrentUser, conn: Conn) -> dict:
     return repository.toggle_like(conn, route_key, user.id)
+
+
+@router.post(
+    "/{route_key}/watches", status_code=204, dependencies=[Depends(require_writable)]
+)
+def watch(route_key: str, payload: Watch, conn: Conn) -> None:
+    repository.watch(conn, route_key, str(payload.browser_id))
 
 
 @legacy_router.get("", response_model=list[Broadcast])

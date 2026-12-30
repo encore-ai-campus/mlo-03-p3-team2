@@ -62,6 +62,18 @@ CREATE TABLE broadcast_likes (
     UNIQUE KEY uq_broadcast_likes_pair (broadcast_id, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- 시청 1건. browser_id는 5분 안 재접속을 거를 때만 쓰고 Kafka로 보내지 않는다.
+CREATE TABLE broadcast_watches (
+    id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    broadcast_id  BIGINT UNSIGNED NOT NULL,
+    browser_id    CHAR(36)        NOT NULL,
+    watched_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    created_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+    CONSTRAINT fk_broadcast_watches_broadcast FOREIGN KEY (broadcast_id) REFERENCES broadcasts (id),
+    KEY ix_broadcast_watches_recent (broadcast_id, browser_id, watched_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE chat_messages (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
     broadcast_id  BIGINT UNSIGNED NOT NULL,

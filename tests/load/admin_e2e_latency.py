@@ -53,15 +53,15 @@ def main() -> int:
                     likes, headers={"Authorization": f"Bearer {user}"}
                 )
                 response.raise_for_status()
-                if type(response.json()["like_count"]) is not int:
-                    raise ValueError("Live like_count 형식 오류")
+                # 누를 때마다 등록(+1)과 취소(-1)가 번갈아 일어난다.
+                change = 1 if response.json()["is_liked"] else -1
                 while True:
                     after = like_count(client, dashboard, admin)
                     duration = perf_counter() - start
-                    if after > before:
+                    if after != before:
                         elapsed = round(duration, 6)
                         result = "pass" if duration <= TARGET_SECONDS else "late"
-                        if after != before + 1:
+                        if after != before + change:
                             result = "ambiguous"
                         break
                     if duration >= TARGET_SECONDS:

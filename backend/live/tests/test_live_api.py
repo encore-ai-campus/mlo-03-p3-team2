@@ -5,6 +5,7 @@ from uuid import UUID
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 from starlette.websockets import WebSocketDisconnect
 
 BASE = "/api/live/broadcasts"
@@ -112,14 +113,30 @@ def test_create(client: TestClient) -> None:
 
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
     path = BASE + "/101/likes"
+    # 예전 누적 행도 한 명으로 센다.
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text("""
+                INSERT INTO broadcast_likes (broadcast_id, user_id, tap_count)
+                SELECT id, 2, 5 FROM broadcasts WHERE route_key = '101'
+            """)
+        )
+    guest = client.get(path)
+    assert guest.json() == {"is_liked": False, "like_count": 1}
+    assert guest.headers["Cache-Control"] == "private, no-store"
+    assert client.get(BASE + "/missing/likes").status_code == 404
     assert client.post(path).status_code == 401
     client.headers["Authorization"] = "Bearer invalid"
+    assert client.get(path).status_code == 401
     assert client.post(path).status_code == 401
     client.headers["Authorization"] = "Bearer " + token
-    for count in (1, 2):
-        assert client.post(path).json() == {"like_count": count}
-    assert client.get(BASE + "/101").json()["like_count"] == 2
+    for is_liked, count in ((True, 2), (False, 1), (True, 2)):
+        expected = {"is_liked": is_liked, "like_count": count}
+        assert client.post(path).json() == expected
+        assert client.get(path).json() == expected
+        assert client.get(BASE + "/101").json()["like_count"] == count
     user_api.return_value.status_code = 401
+    assert client.get(path).status_code == 401
     assert client.post(path).status_code == 401
 
 
@@ -127,6 +144,7 @@ def test_read_only(client: TestClient, token: str) -> None:
     client.app.state.settings.db_read_only = True
     client.headers["Authorization"] = "Bearer " + token
     assert client.get(BASE).status_code == 200
+    assert client.get(BASE + "/101/likes").status_code == 200
     for url in [
         BASE,
         BASE + "/101/likes",

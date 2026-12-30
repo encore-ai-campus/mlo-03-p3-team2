@@ -43,7 +43,7 @@
 
 - **채팅 (`enshora.live.chat.v1`)**: 키를 **`message_id`**로 두어 3개 파티션에 고르게 분산합니다.
   - 시청자 화면의 실시간 채팅 순서는 `live` WebSocket 서버가 보장합니다. Kafka는 분석·대시보드 집계용입니다.
-- **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 연속 탭 순서는 지킵니다.
+- **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 등록·취소 순서는 지킵니다.
 - **시청자 수 (`enshora.live.viewer.v1`, 계획)**:
   - 현재 Live 발행기와 구독자는 미구현 상태이며, 추후 도입 시 접속/하트비트마다 메시지를 보내지 않고 **1초 주기로 현재 접속자 수 스냅샷**을 발행하는 계약을 따릅니다.
   - 예시: `{"broadcast_id": 42, "shard_id": 0, "active_connections": 315, "measured_at": "2026-12-28T10:00:01Z"}`
@@ -60,11 +60,13 @@
 
 ## 5. 꼭 챙길 주의사항
 
-1. **`broadcast_likes.tap_count`는 누적값입니다**
-   - `001_schema.sql`에서 `(broadcast_id, user_id)`가 UNIQUE이고 좋아요를 누를 때마다 `tap_count`가 `1 → 2 → 3`으로 올라갑니다.
-   - 컨슈머(Admin·Spark)가 `after.tap_count`만 그대로 더하면 실제 3번인데 6번으로 잘못 집계됩니다. Debezium 메시지에 **`before` 이미지가 포함되도록(`binlog_row_image=FULL`)** MariaDB 설정을 유지하고, `op`별로 다음과 같이 처리합니다:
-     - `op="c"` (신규 INSERT, `before`는 `null`): `tap_delta = after.tap_count`
-     - `op="u"` (UPDATE): `tap_delta = after.tap_count - before.tap_count`
+1. **`broadcast_likes`는 계정당 한 행이며, 취소하면 행이 삭제됩니다**
+   - 좋아요 등록은 `op="c"`(`tap_count = 1`), 취소는 같은 트랜잭션의 `op="u"`(`tap_count + 1`)와 `op="d"`로 발행됩니다. 좋아요 수는 남아 있는 행 수입니다.
+   - `tap_count`는 이전 누적 방식의 컬럼입니다. 정리 전의 기존 행에는 2 이상이 남아 있을 수 있습니다.
+   - 컨슈머는 이벤트마다 기존 상태와의 차이만 반영합니다. Debezium 메시지에 **`before` 이미지가 포함되도록(`binlog_row_image=FULL`)** MariaDB 설정을 유지합니다:
+     - `op="c"` (등록, `before`는 `null`): `after.tap_count`를 더함
+     - `op="u"` (취소 직전 또는 기존 누적값 정리): `after.tap_count - before.tap_count`를 반영
+     - `op="d"` (취소, `after`는 `null`): `before.tap_count`를 뺌
      - `op="r"` (초기 스냅샷, `before`는 `null`): 기준선(baseline)으로만 반영하고 실시간 증분으로 중복 합산하지 않음
 2. **스트림 키·인증 토큰은 절대 Kafka에 넣지 않기**
    - MediaMTX 송출 키, JWT, 인증 정보는 DB CDC 대상 컬럼에서 제외합니다.

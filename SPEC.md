@@ -74,7 +74,7 @@
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
-- `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
+- `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를, `notice`로 현재 공지를 알립니다. `{body}` 저장 후 같은 방송에 `message` 이벤트를, 공지 변경 후 `notice` 이벤트(`body`, 내리면 null)를 전송합니다. 단일 워커 기준입니다.
 - Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 송출 시작 API는 방송의 송출 세션을 만듭니다. 이미 송출을 시작한 방송이면 새로 만들지 않고 기존 세션을 이어서 사용합니다. 영상이 들어오면 세션 상태가 `publishing`으로 바뀌고, 송출을 종료한 방송은 다시 시작할 수 없어 409를 반환합니다. 영상은 `/media/{route_key}/whip`으로 보내고 `/whep`으로 봅니다. 같은 내부망에서만 되고, 시청에는 로그인이 필요 없습니다. 영상 서버는 송출자의 관리자 토큰을 확인하지 않습니다.
 

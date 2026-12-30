@@ -46,6 +46,8 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 - `bash infra/kafka/create-topics.sh user-v2`는 `kafka-01`에서 저장소 루트를 기준으로 RF 1의 세 토픽을 생성하는 명령입니다. 적용 후 파티션·보관 정책을 대조합니다.
 - [Debezium 소스](../../backend/user/sync/connector.example.json)는 `enshora_user`의 세 테이블만 읽고 키·스키마·삭제 이벤트를 유지합니다. 전용 테이블 0건과 복제 서버 ID 미사용을 확인한 뒤 `no_data`로 먼저 시작할 수 있습니다. 기존 발행을 비운 뒤 공용 소스의 `table.include.list`에서 `enshora.products`, `enshora.orders`, `enshora.order_items`만 제거합니다.
 - [Elasticsearch Sink](../../backend/user/sync/product-es-sink.example.json)는 새 상품 토픽을 동명 인덱스 `enshora.catalog.product.v2`에 씁니다. 검색 읽기 경로는 새 인덱스에서 상품 생성·수정·삭제 검증을 마친 뒤 전환합니다.
+  - 커넥터 등록 전에 [색인 예시](../../backend/user/sync/product-es-index.example.json)로 `enshora.catalog.product.v2`를 먼저 만듭니다. 이미 만든 색인의 필드 형식은 바꿀 수 없습니다.
+  - Cast는 `is_free_shipping`의 숫자와 참/거짓 값을 `boolean`으로 맞춥니다. `products` 재생성 후에는 Kafka 값 형식과 커넥터 task 상태를 확인합니다.
 - [MongoDB Sink](../../backend/user/sync/product-mongodb-sink.example.json)는 새 상품 토픽만 `enshora.products`에 씁니다. 기존 `enshora-products-mongodb-sink`의 쓰기 중지와 컬렉션 0건을 확인한 뒤 신규 Sink를 등록합니다.
 - 설정 예시의 `<…>` 값은 운영 등록 시 보안 저장소에서 주입합니다. 신규 Sink는 신규 토픽의 첫 이벤트를 쓰기 전에 시작해 파티션 할당을 확인합니다. Admin 주문·주문상품 소비와 Live 상품 소비는 [운영 전환 계획](../changes/007-msa-user-service/PLAN.md)에 따라 전환합니다.
 

@@ -1,8 +1,9 @@
 <script setup>
 import { computed } from 'vue'
-import { change, format, isEmptyMetric, positiveCardsFirst } from '../data/analyticsMetrics.js'
+import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
+import { change, format, isEmptyMetric, positiveCardsFirst, previousPeriodLabel } from '../data/analyticsMetrics.js'
 
-const props = defineProps({ now: Object, before: Object, metric: String, failedShows: Boolean, core: Boolean, isLoading: Boolean })
+const props = defineProps({ now: Object, before: Object, period: { type: Object, required: true }, metric: String, failedShows: Boolean, core: Boolean, isLoading: Boolean })
 const cards = [
   { title: '총결제액', key: 'gross', unit: '원', type: 'sales', payment: true },
   { title: '환불액', key: 'refund', unit: '원', type: 'sales', payment: true },
@@ -24,6 +25,26 @@ const visible = computed(() => {
   return props.isLoading ? matching : positiveCardsFirst(matching, card => props.now[card.key] > 0)
 })
 
+const comparisonLabel = computed(() => previousPeriodLabel(props.period))
+const deltaHelp = computed(() => {
+  const days = (Date.parse(props.period.end_date) - Date.parse(props.period.start_date)) / 86400000 + 1
+  return [
+    '산식: (이번 기간 − 직전 기간) ÷ 직전 기간 × 100',
+    `조회 기간 바로 앞의 동일한 일수(${days}일)와 비교합니다.`,
+  ]
+})
+const pendingHelp = ['방송별 시청·상품 조회 이벤트 집계 연동 후 자동으로 표시됩니다.']
+
+function titleHelp(card) {
+  if (card.key === 'amount') return ['산식: 총결제액 − 환불액', '종료된 방송 기준으로 집계됩니다.']
+  if (card.title === '전환율') return [
+    '산식: 결제 주문 수 ÷ 누적 시청 수 × 100',
+    '예: 시청 1,000건 중 주문 30건 → 3.0% (시청 집계 연동 후 표시)',
+  ]
+  if (!card.key && ['누적 시청 수', '상품 조회 수'].includes(card.title)) return pendingHelp
+  return null
+}
+
 function delta(key) {
   const diff = change(props.now[key], props.before?.[key])
   if (diff == null) return '—'
@@ -35,7 +56,10 @@ function delta(key) {
 <template>
   <div class="analytics-grid">
     <article v-for="card in visible" :key="card.title" class="ops-source" :class="{ pending: !card.key }">
-      <h3>{{ card.title }}</h3>
+      <div class="kpi-heading">
+        <h3>{{ card.title }}</h3>
+        <InfoTooltip v-if="!isLoading && titleHelp(card)" :label="`${card.title} 안내`" :lines="titleHelp(card)" />
+      </div>
       <template v-if="!card.key">
         <strong class="skeleton-text metric-value is-empty">수집 전</strong>
         <p class="ops-muted">연동 후 표시</p>
@@ -45,7 +69,13 @@ function delta(key) {
         <strong class="skeleton-text metric-value" :class="{ 'is-empty': isEmptyMetric(now[card.key]) }">
           {{ format(now[card.key], card.unit) }}
         </strong>
-        <p class="ops-muted skeleton-text">직전 기간 대비 <b>{{ delta(card.key) }}</b></p>
+        <p class="ops-muted skeleton-text">
+          {{ comparisonLabel }}
+          <span class="kpi-delta">
+            <b>{{ delta(card.key) }}</b>
+            <InfoTooltip v-if="!isLoading" :label="`${card.title} 증감률 안내`" :lines="deltaHelp" />
+          </span>
+        </p>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>
@@ -58,3 +88,9 @@ function delta(key) {
     <small v-if="!core" class="ops-muted" style="grid-column: 1 / -1">주문·환불·취소 건수는 방송별로 셉니다. 여러 방송 상품을 함께 산 주문은 방송마다 1건입니다.</small>
   </div>
 </template>
+
+<style scoped>
+.kpi-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
+.kpi-heading h3 { margin: 0; }
+.kpi-delta { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+</style>

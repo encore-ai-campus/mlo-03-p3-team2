@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broadcastCell, broadcastStatsCards, broadcastStatsState, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
+import { broadcastCell, broadcastStatsCards, broadcastStatsState, sum, previousPeriod, previousPeriodLabel, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
 
 const period = { start_date: '2026-01-01', end_date: '2026-01-03' }
 
@@ -48,6 +48,18 @@ test('방송 통계 표시에서 미집계·조회 실패·실제 0을 구분한
 test('직전 기간은 연도와 윤년 경계를 포함해 같은 일수다', () => {
   assert.deepEqual(previousPeriod(period), { start_date: '2025-12-29', end_date: '2025-12-31' })
   assert.equal(previousPeriod({ start_date: '2024-03-01', end_date: '2024-03-01' }).start_date, '2024-02-29')
+})
+
+test('비교 기간 표기는 7일, 하루, 연말, 윤년 날짜를 월/일로 표시한다', () => {
+  const cases = [
+    ['2026-12-25', '2026-12-31', '12/18~12/24'],
+    ['2026-07-02', '2026-07-02', '07/01~07/01'],
+    ['2026-01-03', '2026-01-09', '12/27~01/02'],
+    ['2024-03-01', '2024-03-07', '02/23~02/29'],
+  ]
+  for (const [start_date, end_date, expected] of cases) {
+    assert.equal(previousPeriodLabel({ start_date, end_date }), `직전 기간(${expected}) 대비`)
+  }
 })
 
 test('빈 날, 수집 전, 실제 0과 합산', () => {

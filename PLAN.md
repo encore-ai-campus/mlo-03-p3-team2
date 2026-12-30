@@ -36,7 +36,8 @@
 | --- | --- | :---: | :---: | --- |
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
 | [049-file-live-prerequisites](docs/changes/049-file-live-prerequisites/PLAN.md) | 상품·방송 연결 API와 관리자 상품 화면 연결, MediaMTX 접속 주소 정리 | R3 | [연결 기능 구현·로컬 검증 완료 · MediaMTX 설정 대기](docs/changes/049-file-live-prerequisites/REVIEW.md) | 이세훈 |
-| [052-admin-pipeline-align](docs/changes/052-admin-pipeline-align/PLAN.md) | 관리자 데이터 처리 카드 정렬과 최근 집계 실행 표시 개선 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/052-admin-pipeline-align/REVIEW.md) | 이자연 |
+| [053-admin-kpi-tooltips](docs/changes/053-admin-kpi-tooltips/PLAN.md) | 관리자 KPI 비교 기간과 지표·조회 기준 툴팁 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/053-admin-kpi-tooltips/REVIEW.md) | 이자연 |
+| [052-admin-pipeline-align](docs/changes/052-admin-pipeline-align/PLAN.md) | 관리자 데이터 처리 카드 정렬과 최근 집계 실행 표시 개선 | R2 | [운영 배포 완료](docs/changes/052-admin-pipeline-align/REVIEW.md) | 이자연 |
 | [051-admin-ended-broadcast-interim-stats](docs/changes/051-admin-ended-broadcast-interim-stats/PLAN.md) | 방송 종료 후 첫 집계 전까지 실시간 값 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/051-admin-ended-broadcast-interim-stats/REVIEW.md) | 이자연 |
 | [050-admin-monitor-scan](docs/changes/050-admin-monitor-scan/PLAN.md) | 관리자 모니터링과 방송별 통계 정렬 개선 | R2 | [운영 배포 완료](docs/changes/050-admin-monitor-scan/REVIEW.md) | 이자연 |
 | [048-admin-dashboard-polish](docs/changes/048-admin-dashboard-polish/PLAN.md) | 관리자 핵심 지표, 방송 통계, 데이터 처리 화면 개선 | R2 | [운영 배포 완료](docs/changes/048-admin-dashboard-polish/REVIEW.md) | 이자연 |

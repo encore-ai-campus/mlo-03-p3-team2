@@ -332,6 +332,7 @@ Desktop                                  Mobile (<=767px)
   4. 레시피 관리                목록 / 상세·수정 / 재료·상품 매핑 / 추천 미리보기
   ```
 - **Panels**: White fill, `1px solid var(--line)`, `10px` radius, `20px` padding, zero shadow.
+- **InfoTooltip**: 지표와 조회 기준을 마우스·키보드·터치로 확인하는 공용 안내 버튼.
 - **Tables**: Sticky `40px` header, `56px` rows (`72px` with thumbnails), `14px` text, left-aligned text / right-aligned `tabular-nums` numbers.
 - **Row Actions**: Expose one primary action + overflow menu; never hide actions behind hover-only triggers.
 - **Unsaved Changes Bar**: Sticky bottom bar (`"저장하지 않은 변경 3건 · 취소 · 저장"`) whenever edits are dirty.

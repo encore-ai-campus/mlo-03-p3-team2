@@ -10,6 +10,12 @@ export function previousPeriod({ start_date, end_date, ...rest }) {
   return { ...rest, start_date: iso(start - length), end_date: iso(start - day) }
 }
 
+export function previousPeriodLabel(period) {
+  const prior = previousPeriod(period)
+  const monthDay = date => date.slice(5).replace('-', '/')
+  return `직전 기간(${monthDay(prior.start_date)}~${monthDay(prior.end_date)}) 대비`
+}
+
 export function timestamp(value) {
   if (!value) return null
   const time = Date.parse(/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + 'Z')

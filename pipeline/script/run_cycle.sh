@@ -18,6 +18,8 @@ case "${1:-}" in
         if [[ "$1" == gold-production ]]; then
             export GOLD_PREVIEW=0
             export HDFS_SILVER_ROOT=/silver/enshora
+        else
+            export HDFS_CHAT_GOLD_ROOT=/test/enshora-gold-jenkins-preview/gold/chat-daily
         fi
         export END_GRACE_MINUTES="${END_GRACE_MINUTES:-15}"
         export REPROCESS_DAYS="${REPROCESS_DAYS:-2}"

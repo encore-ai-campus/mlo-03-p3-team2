@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# 역할: [설정 적용] Grafana 포트 · Prometheus 데이터소스 · 4계층 대시보드 프로비저닝 및 기동
+# 역할: Grafana OSS 설치 및 포트 · Prometheus 데이터소스 · 4계층 대시보드 프로비저닝
 # 사용법:
-#   sudo bash configure/18-grafana.sh
+#   sudo bash 18-grafana.sh
 #
 # 주요 환경변수:
 #   GRAFANA_PORT       : Grafana HTTP 포트 (기본: 3000)
@@ -9,6 +9,7 @@
 #   PROMETHEUS_DS_UID  : Grafana Prometheus 데이터소스 UID (기본: bg7hzghzaibcwd)
 
 set -euo pipefail
+export DEBIAN_FRONTEND=noninteractive
 
 if [[ "$(id -u)" -ne 0 ]]; then
     echo "[오류] root 권한으로 실행해 주세요."
@@ -24,25 +25,45 @@ if [[ ! "${GRAFANA_PORT}" =~ ^[0-9]{1,5}$ ]] || (( 10#${GRAFANA_PORT} < 1 || 10#
     exit 1
 fi
 
-if ! systemctl cat grafana-server.service >/dev/null 2>&1 || ! command -v curl >/dev/null; then
-    echo "[오류] grafana-server 또는 curl이 없습니다. install/18-grafana.sh를 먼저 실행해 주세요."
-    exit 1
+echo "============================================================"
+echo "  [역할: grafana] Grafana OSS 설치 및 대시보드 프로비저닝"
+echo "============================================================"
+
+# 1. 필수 패키지 확인 및 설치
+echo "[1/6] 필수 패키지 확인 및 설치..."
+NEED_PKGS=()
+for PKG in curl wget apt-transport-https software-properties-common gpg; do
+    if ! dpkg-query -W -f='${Status}' "${PKG}" 2>/dev/null | grep -q '^install ok installed$'; then
+        NEED_PKGS+=("${PKG}")
+    fi
+done
+if [[ "${#NEED_PKGS[@]}" -gt 0 ]]; then
+    apt-get -o DPkg::Lock::Timeout=120 update
+    apt-get -o DPkg::Lock::Timeout=120 install -y "${NEED_PKGS[@]}"
 fi
 
-echo "============================================================"
-echo "  [역할: grafana] Grafana 설정 및 대시보드 프로비저닝"
-echo "============================================================"
+# 2. Grafana OSS 저장소 등록 및 설치
+echo "[2/6] Grafana OSS 저장소 등록 및 설치..."
+if [[ ! -s /usr/share/keyrings/grafana.key ]]; then
+    wget -q -O - https://packages.grafana.com/gpg.key | gpg --dearmor --batch --yes -o /usr/share/keyrings/grafana.key
+    chmod 0644 /usr/share/keyrings/grafana.key
+fi
+if [[ ! -s /etc/apt/sources.list.d/grafana.list ]]; then
+    echo "deb [signed-by=/usr/share/keyrings/grafana.key] https://packages.grafana.com/oss/deb stable main" > /etc/apt/sources.list.d/grafana.list
+fi
+apt-get -o DPkg::Lock::Timeout=120 update
+apt-get -o DPkg::Lock::Timeout=120 install -y grafana
 
-# 1. Grafana 포트 설정
-echo "[1/4] Grafana 포트 설정 (:${GRAFANA_PORT})..."
+# 3. Grafana 포트 설정
+echo "[3/6] Grafana 포트 설정 (:${GRAFANA_PORT})..."
 mkdir -p /etc/systemd/system/grafana-server.service.d
 cat <<EOF > /etc/systemd/system/grafana-server.service.d/port.conf
 [Service]
 Environment="GF_SERVER_HTTP_PORT=${GRAFANA_PORT}"
 EOF
 
-# 2. Prometheus 데이터소스 및 대시보드 프로비저닝
-echo "[2/4] Prometheus 데이터소스 및 대시보드 프로비저닝..."
+# 4. Prometheus 데이터소스 및 대시보드 프로비저닝
+echo "[4/6] Prometheus 데이터소스 및 대시보드 프로비저닝..."
 mkdir -p /etc/grafana/provisioning/datasources
 cat <<EOF > /etc/grafana/provisioning/datasources/prometheus.yml
 apiVersion: 1
@@ -84,8 +105,8 @@ EOF
     echo "  - 프로비저닝된 대시보드: ${DASH_COUNT}개 (/var/lib/grafana/dashboards/team02)"
 fi
 
-# 3. systemd 서비스 기동 및 방화벽 설정
-echo "[3/4] grafana-server.service 기동 및 방화벽 설정..."
+# 5. systemd 서비스 기동 및 방화벽 설정
+echo "[5/6] grafana-server.service 기동 및 방화벽 설정..."
 systemctl daemon-reload
 systemctl enable grafana-server
 systemctl restart grafana-server
@@ -94,8 +115,8 @@ if command -v ufw >/dev/null && LC_ALL=C ufw status | grep -q '^Status: active$'
     ufw allow "${GRAFANA_PORT}/tcp"
 fi
 
-# 4. 서비스 응답 확인
-echo "[4/4] Grafana 응답 확인..."
+# 6. 서비스 응답 확인
+echo "[6/6] Grafana 응답 확인..."
 HEALTH_URL="http://127.0.0.1:${GRAFANA_PORT}/api/health"
 DEADLINE=$((SECONDS + 20))
 READY=false

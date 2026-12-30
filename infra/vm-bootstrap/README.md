@@ -10,31 +10,27 @@
 
 ```text
 infra/vm-bootstrap/
-├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun, -Phase all|install|configure)
+├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun)
 ├── 00-common.sh                # 공통 세팅 (netplan 고정 IP, /etc/hostname, ssh)
-├── install/                    # [순수 설치] 패키지·바이너리·계정·디렉터리 (설정/비밀번호 미포함)
-│   ├── 01-haproxy.sh           # HAProxy 패키지 + deploy 계정
-│   ├── 02-nginx.sh             # Nginx + rsync + cifs-utils
-│   ├── 03-fastapi.sh           # Python 3.14 (deadsnakes) + 빌드/네트워크 패키지
-│   ├── 04-db.sh                # MariaDB 서버 패키지
-│   ├── 05-es.sh                # [선택] Elasticsearch 9.6.0 + analysis-nori 플러그인
-│   ├── 06-kafka.sh             # [선택] Java 17/25 + Kafka 4.4.0 + Kafbat UI 1.5.1 바이너리
-│   ├── 07-mongo.sh             # [선택/레거시] MongoDB 8.0 패키지
-│   ├── 08-minio.sh             # [선택/VM용] Go + MinIO 바이너리 + minio-user 계정
-│   ├── 09-debezium.sh          # [선택] Debezium 3.8.0.Final MariaDB 커넥터 플러그인
-│   ├── 10-kafka-sink-plugins.sh # [선택] MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1) 플러그인
-│   ├── 11-mediamtx.sh          # [선택] MediaMTX v1.23.0 바이너리
-│   ├── 12-hadoop.sh            # [선택] Java 17 + Apache Hadoop 3.4.3 + hadoop 계정
-│   ├── 13-spark.sh             # [선택] Apache Spark 4.1.4 바이너리
-│   ├── 14-hive-metastore.sh    # [선택] Apache Hive Standalone Metastore 4.1.0 + MariaDB JDBC
-│   ├── 15-zookeeper.sh         # [선택] Apache ZooKeeper 3.9.7 바이너리
-│   ├── 16-node-exporter.sh     # [선택] Prometheus Node Exporter 패키지
-│   ├── 17-prometheus.sh        # [선택] Prometheus 서버 패키지
-│   └── 18-grafana.sh           # [선택] Grafana OSS 패키지 및 4계층 대시보드 프로비저닝
-├── configure/                  # [설정 적용] 설정 파일·DB/HDFS 초기화·systemd 기동·헬스체크 (멱등 재실행 가능)
-│   └── 01-haproxy.sh ~ 18-grafana.sh
-├── roles/
-│   └── 08-minio-win.ps1        # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러
+├── 01-haproxy.sh               # HAProxy 설치·설정 + deploy 계정
+├── 02-nginx.sh                 # Nginx + rsync + cifs-utils + 쇼츠 SMB 마운트
+├── 03-fastapi.sh               # Python 3.14 (deadsnakes) + 서비스별 .venv·systemd
+├── 04-db.sh                    # MariaDB 서버 + DB/계정·초기 스키마
+├── 05-es.sh                    # [선택] Elasticsearch 9.6.0 + analysis-nori 플러그인
+├── 06-kafka.sh                 # [선택] Java 17/25 + Kafka 4.4.0 KRaft + Kafbat UI 1.5.1
+├── 07-mongo.sh                 # [선택/레거시] MongoDB 8.0
+├── 08-minio.sh                 # [선택/VM용] Go + MinIO + 디스크 마운트·systemd
+├── 08-minio-win.ps1            # [선택/Windows용] Windows 호스트 네이티브 MinIO(minio.exe) + 작업 스케줄러
+├── 09-debezium.sh              # [선택] Debezium 3.8.0.Final MariaDB CDC (`db` / `connect`)
+├── 10-kafka-sink-plugins.sh    # [선택] MongoDB Sink(3.2.0) + Confluent ES Sink(16.0.1) 플러그인
+├── 11-mediamtx.sh              # [선택] MediaMTX v1.23.0 + systemd
+├── 12-hadoop.sh                # [선택] Java 17 + Apache Hadoop 3.4.3 (`master` / `worker` / `gateway`)
+├── 13-spark.sh                 # [선택] Apache Spark 4.1.4 + Kafka 커넥터 JAR (`gateway` / `history` / `worker`)
+├── 14-hive-metastore.sh        # [선택] Apache Hive Standalone Metastore 4.1.0 (`server` / `client`)
+├── 15-zookeeper.sh             # [선택] Apache ZooKeeper 3.9.7
+├── 16-node-exporter.sh         # [선택] Prometheus Node Exporter (`:9100`)
+├── 17-prometheus.sh            # [선택] Prometheus 서버 + Grafana 대시보드
+├── 18-grafana.sh               # [선택] Grafana OSS + Prometheus 데이터소스·4계층 대시보드 프로비저닝
 └── README.md
 ```
 
@@ -57,12 +53,9 @@ Windows 기본 실행 정책 때문에 스크립트가 차단되면 `powershell 
 $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```
 
-### 2-1. 공통 세팅 및 실행 단계(`-Phase`) 선택
+### 2-1. 공통 세팅만 실행
 
-`-Phase` 옵션으로 설치와 설정 적용을 분리 실행할 수 있습니다.
-- `-Phase all` *(기본값)*: `00-common.sh` → `install/<역할>.sh` → `configure/<역할>.sh` 순차 실행
-- `-Phase install`: `00-common.sh` → `install/<역할>.sh` 순수 설치만 실행
-- `-Phase configure`: `configure/<역할>.sh` 설정만 빠르게 재적용 (`00-common.sh` 생략)
+`00-common.sh`로 고정 IP·호스트명·SSH만 먼저 세팅할 수 있습니다. `-Role`을 지정하면 `00-common.sh` 실행 후 해당 번호의 역할 스크립트를 이어서 실행합니다.
 
 ```powershell
 # 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -71,14 +64,6 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -Ip "192.168.0.175" `
     -VmHostname "test-01" `
     -SwitchToBridged
-
-# 이미 설치된 VM에 설정만 재적용
-.\infra\vm-bootstrap\bootstrap-vm.ps1 `
-    -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.181" `
-    -VmHostname "gw-01" `
-    -Role "spark-hive" `
-    -Phase "configure"
 ```
 
 ### 2-2. 역할별 설치 예시
@@ -128,7 +113,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -SwitchToBridged
 ```
 > 기본값은 `APP_ROOT=/srv/fastapi`, `APP_PORT=8000`, `APP_MODULE=user.main:app`, `SERVICE_NAME=enshora-backend.service`입니다. HAProxy([infra/haproxy/haproxy.cfg](../haproxy/haproxy.cfg))는 `/api/admin`을 `:8100`, `/api/video`를 `:8200`, `/api/live`(및 기존 방송 조회)를 `.173:8000`, 나머지 공개 `/api/*`를 `:8000` Blue/Green 슬롯으로 라우팅합니다.
-> 같은 서버에 `admin`(`:8100`)·`video`(`:8200`)를 추가하거나 별도 라이브 서버에 `live`(`:8000`)를 띄울 때는 `APP_ROOT`, `APP_PORT`, `APP_MODULE`, `SERVICE_NAME`을 지정해 서비스별 디렉터리와 `.venv`를 분리할 수 있습니다(예: `APP_ROOT=/srv/fastapi/admin APP_PORT=8100 APP_MODULE=admin.main:app SERVICE_NAME=enshora-admin.service bash configure/03-fastapi.sh`).
+> 같은 서버에 `admin`(`:8100`)·`video`(`:8200`)를 추가하거나 별도 라이브 서버에 `live`(`:8000`)를 띄울 때는 `APP_ROOT`, `APP_PORT`, `APP_MODULE`, `SERVICE_NAME`을 지정해 서비스별 디렉터리와 `.venv`를 분리할 수 있습니다(예: `APP_ROOT=/srv/fastapi/admin APP_PORT=8100 APP_MODULE=admin.main:app SERVICE_NAME=enshora-admin.service bash 03-fastapi.sh`).
 
 **MariaDB (`db-01`)**
 ```powershell
@@ -180,7 +165,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 **MinIO Windows 호스트 직접 설치 (`08-minio-win.ps1`, 2대 구성)**
 ```powershell
 # Windows 호스트 PC 2대에서 각각 관리자 PowerShell로 실행 (Git Bash 불필요)
-powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\roles\08-minio-win.ps1 `
+powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\08-minio-win.ps1 `
     -RootUser "admin" `
     -RootPassword "<MinIO_관리자_비밀번호>" `
     -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `
@@ -199,21 +184,20 @@ VM 콘솔이나 SSH로 들어간 상태에서 스크립트만 따로 실행할 �
 sudo su - root
 # Jenkins 배포 대상 VM이면 ALLOW_ROOT_SSH=true 를 함께 지정
 ALLOW_ROOT_SSH=true bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
-bash install/03-fastapi.sh
-bash configure/03-fastapi.sh
+bash 03-fastapi.sh
 ```
 
 ### 3-1. Debezium MariaDB CDC 준비
 
-- `db-01` (`192.168.0.169`)에서는 MariaDB 설치 후 `sudo bash install/09-debezium.sh db && sudo bash configure/09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 `DEBEZIUM_DB_PASSWORD` 환경변수 또는 대화형 프롬프트로 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
-- 새 `kafka-01`에서는 `06-kafka.sh`로 Kafka 4.4.0을 설치·설정한 뒤 `sudo bash install/09-debezium.sh connect && sudo bash configure/09-debezium.sh connect`를 실행합니다. Windows에서는 Kafka가 설치된 VM에 `-Role debezium`을 지정할 수 있습니다. 기본 브로커 주소는 `VM_IP:9092` 또는 `127.0.0.1:9092`이며 `KAFKA_BOOTSTRAP_SERVERS`로 지정할 수 있습니다.
+- `db-01` (`192.168.0.169`)에서는 MariaDB 설치 후 `sudo bash 09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 `DEBEZIUM_DB_PASSWORD` 환경변수 또는 대화형 프롬프트로 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
+- 새 `kafka-01`에서는 `06-kafka.sh`로 Kafka 4.4.0을 설치·설정한 뒤 `sudo bash 09-debezium.sh connect`를 실행합니다. Windows에서는 Kafka가 설치된 VM에 `-Role debezium`을 지정할 수 있습니다. 기본 브로커 주소는 `VM_IP:9092` 또는 `127.0.0.1:9092`이며 `KAFKA_BOOTSTRAP_SERVERS`로 지정할 수 있습니다.
 - 기존 ZooKeeper 모드 Kafka를 전환할 때는 토픽·오프셋을 확인하고 데이터가 있으면 Kafka의 ZooKeeper → KRaft 마이그레이션을 먼저 진행합니다. `06-kafka.sh`는 새 설치용으로 기존 설정을 다시 작성합니다.
 - Connect REST는 Kafka 서버의 `0.0.0.0:8083`에서 응답합니다(`rest.advertised.host.name`은 `VM_IP` 자동 반영). `systemctl status kafka-connect`와 `curl -fsS http://<KAFKA_IP>:8083/connector-plugins`로 확인합니다.
 - 실제 CDC를 시작하려면 캡처 대상 DB·테이블과 토픽 접두사를 정하고 MariaDB 커넥터를 별도로 등록합니다. 설치 스크립트는 Connect 워커와 플러그인까지 준비합니다.
 
 ### 3-2. Kafka Connect Sink 플러그인 설치 (MongoDB + Elasticsearch 9.x)
 
-- `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash install/10-kafka-sink-plugins.sh && sudo bash configure/10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
+- `09-debezium.sh connect`가 끝난 `kafka-01`에서 `sudo bash 10-kafka-sink-plugins.sh`를 실행하면 **MongoDB 공식 Sink Connector (`3.2.0`)**와 **Confluent Elasticsearch Sink Connector (`16.0.1`, ES 8.x/9.x 공식 지원)**를 `/etc/kafka/plugins/sink-plugins`에 설치하고 `plugin.path` 반영 후 `kafka-connect` 재기동·등록 확인까지 수행합니다.
 - Windows에서는 `-Role kafka-sink`로 실행할 수 있으며, `kafka-01` RAM을 6 GB로 증설한 경우 `CONNECT_HEAP_OPTS="-Xms512m -Xmx1536m"`를 함께 전달해 Connect JVM 힙을 확장할 수 있습니다.
 
 ### 3-3. Hadoop 단일 마스터 + 워커 증설형 클러스터 (`12-hadoop.sh`)
@@ -305,7 +289,7 @@ su - hadoop -c "hdfs dfsadmin -report"
     -VmHostname "gw-01" `
     -Role "spark-gateway"
 ```
-> `install/13-spark.sh gateway` 실행 시 Apache Spark 공식 Kafka 커넥터(`spark-sql-kafka-0-10_2.13:4.1.4`, `spark-token-provider-kafka-0-10_2.13:4.1.4`, `kafka-clients:3.9.1`, `commons-pool2:2.12.1`)가 `/opt/spark/jars/`에 함께 설치되어 HDFS `/apps/spark-jars.zip`에 포함됩니다(`--packages` 없이 YARN에서 `format("kafka")` 바로 사용 가능). 이미 구축된 `gw-01`에 커넥터를 추가해 아카이브를 갱신할 때는 `sudo bash install/13-spark.sh gateway && sudo SPARK_FORCE_ARCHIVE=true bash configure/13-spark.sh gateway`를 순서대로 실행합니다.
+> `13-spark.sh gateway` 실행 시 Apache Spark 공식 Kafka 커넥터(`spark-sql-kafka-0-10_2.13:4.1.4`, `spark-token-provider-kafka-0-10_2.13:4.1.4`, `kafka-clients:3.9.1`, `commons-pool2:2.12.1`)가 `/opt/spark/jars/`에 함께 설치되어 HDFS `/apps/spark-jars.zip`에 포함됩니다(`--packages` 없이 YARN에서 `format("kafka")` 바로 사용 가능). 이미 구축된 `gw-01`에 커넥터를 추가해 아카이브를 갱신할 때는 `sudo SPARK_FORCE_ARCHIVE=true bash 13-spark.sh gateway`를 실행합니다.
 
 ### 3-5. Hive Standalone Metastore 4.1.0 + Spark 연동 (`14-hive-metastore.sh`)
 
@@ -357,11 +341,10 @@ su - hadoop -c "hdfs dfsadmin -report"
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
     -Ip "192.168.0.181" `
     -VmHostname "gw-01" `
-    -Role "node-exporter" `
-    -Phase "all"
+    -Role "node-exporter"
 ```
 
-> 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash install/16-node-exporter.sh && sudo bash configure/16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1 -Phase all|install`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
+> 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash 16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
 
 ---
 

@@ -35,17 +35,17 @@ HADOOP_CONF_DIR="${HADOOP_HOME}/etc/hadoop"
 SPARK_HOME="/opt/spark"
 HIVE_METASTORE_VERSION="${HIVE_METASTORE_VERSION:-4.1.0}"
 HIVE_HOME="/opt/hive-metastore"
+HIVE_DIR="/opt/apache-hive-metastore-${HIVE_METASTORE_VERSION}-bin"
 HIVE_METASTORE_PORT="${HIVE_METASTORE_PORT:-9083}"
 HIVE_HEAP_MB="${HIVE_HEAP_MB:-320}"
 HIVE_DB_HOST="${HIVE_DB_HOST:-127.0.0.1}"
 HIVE_DB_PORT="${HIVE_DB_PORT:-3306}"
 HIVE_DB_NAME="${HIVE_DB_NAME:-metastore}"
 HIVE_DB_USER="${HIVE_DB_USER:-hive}"
+MARIADB_JDBC_VERSION="${MARIADB_JDBC_VERSION:-3.5.11}"
+HIVE_METASTORE_TGZ_URL="${HIVE_METASTORE_TGZ_URL:-https://archive.apache.org/dist/hive/hive-standalone-metastore-${HIVE_METASTORE_VERSION}/hive-standalone-metastore-${HIVE_METASTORE_VERSION}-bin.tar.gz}"
+MARIADB_JDBC_URL="${MARIADB_JDBC_URL:-https://repo1.maven.org/maven2/org/mariadb/jdbc/mariadb-java-client/${MARIADB_JDBC_VERSION}/mariadb-java-client-${MARIADB_JDBC_VERSION}.jar}"
 
-if [[ "${ROLE}" == "server" && -z "${HIVE_DB_PASSWORD:-}" ]]; then
-    echo "[오류] 서버 설치에 필요한 HIVE_DB_PASSWORD 환경변수를 설정해 주세요."
-    exit 1
-fi
 if [[ ! -d "${HADOOP_CONF_DIR}" ]] || ! id -u hadoop >/dev/null 2>&1; then
     echo "[오류] 먼저 12-hadoop.sh로 Hadoop과 hadoop 계정을 설치해 주세요."
     exit 1
@@ -56,15 +56,56 @@ if [[ "${ROLE}" == "client" && ! -d "${SPARK_HOME}/conf" ]]; then
     exit 1
 fi
 
+LOCAL_DB=false
+if [[ "${HIVE_DB_HOST}" == "127.0.0.1" || "${HIVE_DB_HOST}" == "localhost" ]]; then
+    LOCAL_DB=true
+fi
+
+# 자동 감지 전에 python3 설치 확인
+NEED_PKGS=()
+command -v python3 >/dev/null || NEED_PKGS+=(python3)
+if [[ "${ROLE}" == "server" ]]; then
+    command -v wget >/dev/null || NEED_PKGS+=(wget)
+    if [[ "${LOCAL_DB}" == "true" ]] && ! command -v mariadbd >/dev/null; then
+        NEED_PKGS+=(mariadb-server)
+    fi
+fi
+if [[ "${#NEED_PKGS[@]}" -gt 0 ]]; then
+    apt-get -o DPkg::Lock::Timeout=120 update
+    apt-get -o DPkg::Lock::Timeout=120 install -y "${NEED_PKGS[@]}"
+fi
+
+if [[ "${ROLE}" == "client" ]]; then
+    echo "Spark Hive 클라이언트 설치 준비 완료!"
+else
+    # 1. Metastore 및 MariaDB JDBC 드라이버 설치
+    echo "[1/6] Hive Metastore 및 JDBC 드라이버 설치 확인..."
+    TMP_DIR="$(mktemp -d)"
+    trap 'rm -rf -- "${TMP_DIR}"' EXIT
+    if [[ ! -x "${HIVE_DIR}/bin/start-metastore" ]]; then
+        wget --timeout=30 --tries=2 -qO "${TMP_DIR}/metastore.tgz" "${HIVE_METASTORE_TGZ_URL}"
+        tar -xzf "${TMP_DIR}/metastore.tgz" -C /opt
+        [[ -x "${HIVE_DIR}/bin/start-metastore" ]]
+    fi
+    ln -sfn "${HIVE_DIR}" "${HIVE_HOME}"
+    JDBC_JAR="${HIVE_HOME}/lib/mariadb-java-client-${MARIADB_JDBC_VERSION}.jar"
+    if [[ ! -s "${JDBC_JAR}" ]]; then
+        wget --timeout=30 --tries=2 -qO "${TMP_DIR}/jdbc.jar" "${MARIADB_JDBC_URL}"
+        install -m 0644 "${TMP_DIR}/jdbc.jar" "${JDBC_JAR}"
+    fi
+    chown -R hadoop:hadoop "${HIVE_DIR}"
+    chown -h hadoop:hadoop "${HIVE_HOME}"
+fi
+
+if [[ "${ROLE}" == "server" && -z "${HIVE_DB_PASSWORD:-}" ]]; then
+    echo "[오류] 서버 설치에 필요한 HIVE_DB_PASSWORD 환경변수를 설정해 주세요."
+    exit 1
+fi
+
 # 00-common.sh 재실행으로 127.0.1.1 <hostname>이 복원된 경우 루프백 바인딩 충돌 방지
 CUR_HOST="$(hostname -s)"
 if grep -Eq "^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|$)" /etc/hosts; then
     sed -i -E "s#^127\.0\.1\.1[[:space:]]+${CUR_HOST}([[:space:]]|\$).*#127.0.1.1\tlocalhost#" /etc/hosts
-fi
-
-LOCAL_DB=false
-if [[ "${HIVE_DB_HOST}" == "127.0.0.1" || "${HIVE_DB_HOST}" == "localhost" ]]; then
-    LOCAL_DB=true
 fi
 
 # core-site.xml에서 fs.defaultFS(hdfs://host:port) 자동 감지
@@ -156,8 +197,8 @@ PY
     exit 0
 fi
 
-# 1. 로컬 MariaDB 설정 (외부 DB는 기존 계정 사용)
-echo "[1/6] MariaDB 설정 확인..."
+# 2. 로컬 MariaDB 설정 (외부 DB는 기존 계정 사용)
+echo "[2/6] MariaDB 설정 확인..."
 if [[ "${LOCAL_DB}" == "true" ]]; then
     systemctl enable --now mariadb
     # 비밀번호는 환경변수로 읽고 SQL은 표준 입력으로만 전달
@@ -184,9 +225,6 @@ PY
         exit 1
     fi
 fi
-
-TMP_DIR="$(mktemp -d)"
-trap 'rm -rf -- "${TMP_DIR}"' EXIT
 
 # 3. DB 비밀번호가 포함된 설정은 hadoop 계정만 읽도록 제한
 echo "[3/6] metastore-site.xml 작성..."

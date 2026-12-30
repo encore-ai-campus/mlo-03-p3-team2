@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 역할: MariaDB 설정
+# 역할: MariaDB 설치 및 설정
 # 선택 환경변수:
 #   DB_NAME     (기본: enshora)
 #   DB_USER     (예: team)
@@ -14,6 +14,15 @@ if [ "$(id -u)" -ne 0 ]; then
     echo "[오류] root 권한으로 실행해 주세요."
     exit 1
 fi
+
+echo "============================================================"
+echo "  [역할: db] MariaDB 설치"
+echo "============================================================"
+
+# 1. MariaDB 설치
+echo "[1/1] mariadb-server 설치..."
+apt-get update
+apt-get install -y mariadb-server
 
 DB_NAME="${DB_NAME:-enshora}"
 DB_USER="${DB_USER:-}"

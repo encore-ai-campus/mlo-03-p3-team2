@@ -16,6 +16,10 @@ if [[ "$(id -u)" != 0 ]]; then
 fi
 
 if [[ "$MODE" == db ]]; then
+    if ! command -v mariadb >/dev/null; then
+        echo "[오류] 먼저 MariaDB를 설치해 주세요."
+        exit 1
+    fi
     KAFKA_IP="${DEBEZIUM_KAFKA_IP:-192.168.0.180}"
     if [[ ! "$KAFKA_IP" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]]; then
         echo "[오류] DEBEZIUM_KAFKA_IP에 Kafka 서버의 IPv4 주소를 지정해 주세요."
@@ -74,6 +78,28 @@ DEBEZIUM_VERSION=3.8.0.Final
 DEBEZIUM_ARTIFACT="debezium-connector-mariadb-${DEBEZIUM_VERSION}"
 PLUGIN_ROOT="${KAFKA_HOME}/plugins/debezium-${DEBEZIUM_VERSION}"
 PLUGIN_DIR="${PLUGIN_ROOT}/debezium-connector-mariadb"
+
+if [[ ! -x "${KAFKA_HOME}/bin/connect-distributed.sh" || ! -f "${KAFKA_HOME}/libs/kafka_2.13-4.4.0.jar" ]]; then
+    echo "[오류] 06-kafka.sh 기준의 Kafka 4.4.0이 설치되어 있어야 합니다."
+    exit 1
+fi
+
+if ! command -v mariadb >/dev/null || ! command -v curl >/dev/null; then
+    apt-get update
+    apt-get install -y mariadb-client curl
+fi
+
+mkdir -p "${PLUGIN_ROOT}"
+TMP_DIR="$(mktemp -d "${KAFKA_HOME}/plugins/.debezium.XXXXXX")"
+trap 'rm -rf -- "${TMP_DIR}"' EXIT
+if [[ ! -f "${PLUGIN_DIR}/${DEBEZIUM_ARTIFACT}.jar" ]]; then
+    curl -fsSL --retry 2 --connect-timeout 10 --max-time 180 -o "${TMP_DIR}/plugin.tar.gz" \
+        "https://repo.maven.apache.org/maven2/io/debezium/debezium-connector-mariadb/${DEBEZIUM_VERSION}/${DEBEZIUM_ARTIFACT}-plugin.tar.gz"
+    tar -xzf "${TMP_DIR}/plugin.tar.gz" -C "${TMP_DIR}" --no-same-owner
+    [[ -f "${TMP_DIR}/debezium-connector-mariadb/${DEBEZIUM_ARTIFACT}.jar" ]]
+    mv -T "${TMP_DIR}/debezium-connector-mariadb" "${PLUGIN_DIR}"
+fi
+
 CONNECT_CONFIG="${KAFKA_HOME}/config/connect-debezium.properties"
 CONNECT_UNIT=/etc/systemd/system/kafka-connect.service
 if [[ -z "${VM_IP:-}" ]]; then
@@ -87,7 +113,7 @@ fi
 BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-${VM_IP:-127.0.0.1}:9092}"
 CONNECT_ADVERTISED_HOST="${KAFKA_CONNECT_ADVERTISED_HOST:-${VM_IP:-127.0.0.1}}"
 
-if [[ ! -x "${KAFKA_HOME}/bin/connect-distributed.sh" || ! -f "${KAFKA_HOME}/libs/kafka_2.13-4.4.0.jar" ]] || ! systemctl is-active --quiet kafka; then
+if ! systemctl is-active --quiet kafka; then
     echo "[오류] 06-kafka.sh 기준의 Kafka 4.4.0이 실행 중이어야 합니다."
     exit 1
 fi
@@ -110,9 +136,6 @@ if [[ -f "${CONNECT_CONFIG}" ]] && grep -Fq "/etc/kafka/plugins/sink-plugins" "$
         HEAP_OPTS="${OLD_HEAP:-${HEAP_OPTS}}"
     fi
 fi
-
-TMP_DIR="$(mktemp -d "${KAFKA_HOME}/plugins/.debezium.XXXXXX")"
-trap 'rm -rf -- "${TMP_DIR}"' EXIT
 
 cat <<EOF > "${TMP_DIR}/connect.properties"
 bootstrap.servers=${BOOTSTRAP_SERVERS}

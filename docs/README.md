@@ -28,5 +28,5 @@
 - 프론트엔드 실행·화면 안내: [frontend/README.md](../frontend/README.md) · OpenDesign 명세서: [frontend/DESIGN.md](../frontend/DESIGN.md)
 - DB 생성·이관 SQL 스크립트: [scripts/db/README.md](../scripts/db/README.md)
 - 인프라 구축·운영 순서 안내: [infra/README.md](../infra/README.md)
-- VM 자동 초기 세팅(`00-common.sh`, `install/`·`configure/01-haproxy.sh` ~ `17-prometheus.sh`, `roles/08-minio-win.ps1`): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
+- VM 자동 초기 세팅(`00-common.sh` ~ `18-grafana.sh`, `08-minio-win.ps1`): [infra/vm-bootstrap/README.md](../infra/vm-bootstrap/README.md)
 - Jenkins 블루-그린 배포 스크립트: [infra/jenkins/README.md](../infra/jenkins/README.md)

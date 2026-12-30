@@ -74,6 +74,15 @@ EOF
     systemctl reload ssh || systemctl restart ssh
 fi
 
+# 4. 기본 LVM 루트 볼륨 미할당 공간 자동 확장 (basevm 10GB -> 전체 디스크 확장, 멱등)
+if [ -b /dev/ubuntu-vg/ubuntu-lv ] && command -v vgs >/dev/null 2>&1; then
+    VG_FREE_BYTES="$(vgs --noheadings --units b --nosuffix -o vg_free ubuntu-vg 2>/dev/null | tr -d ' ' || echo 0)"
+    if [ "${VG_FREE_BYTES:-0}" -gt 0 ] 2>/dev/null; then
+        echo "[4/4] LVM 루트 볼륨 미할당 공간 자동 확장 중..."
+        lvextend -r -l +100%FREE /dev/ubuntu-vg/ubuntu-lv >/dev/null
+    fi
+fi
+
 sync
 
 echo ""

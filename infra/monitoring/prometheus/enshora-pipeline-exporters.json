@@ -1,0 +1,22 @@
+[
+  {
+    "targets": [
+      "192.168.0.180:9308"
+    ],
+    "labels": {
+      "host": "kafka-01",
+      "role": "kafka",
+      "component": "kafka"
+    }
+  },
+  {
+    "targets": [
+      "192.168.0.182:9105"
+    ],
+    "labels": {
+      "host": "master-01",
+      "role": "hadoop-master",
+      "component": "hdfs-yarn-spark"
+    }
+  }
+]

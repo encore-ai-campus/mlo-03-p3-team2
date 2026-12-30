@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS admin_analytics_results (
     refunded_order_count   BIGINT UNSIGNED DEFAULT NULL,
     cancelled_order_count  BIGINT UNSIGNED DEFAULT NULL,
     chat_count          BIGINT UNSIGNED DEFAULT NULL,
+    like_count             BIGINT UNSIGNED DEFAULT NULL,
     gold_updated_at     DATETIME(6)     DEFAULT NULL,
     positive_count      BIGINT UNSIGNED DEFAULT NULL,
     neutral_count       BIGINT UNSIGNED DEFAULT NULL,

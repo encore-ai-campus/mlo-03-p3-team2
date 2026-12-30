@@ -94,3 +94,10 @@ test('양방향 정렬에서 빈 값은 마지막이고 원본은 유지된다',
   assert.deepEqual(sortedRows(rows, 'n', false).map(r => r.n), [0, 3, null, ''])
   assert.equal(rows[0].n, null)
 })
+
+
+test('방송 좋아요는 미집계와 취소 후 0을 구분한다', () => {
+  assert.equal(summarize([{ like_count: null }]).likes, null)
+  assert.equal(summarize([{ like_count: null }, { like_count: 0 }]).likes, 0)
+  assert.equal(summarize([{ like_count: 2 }, { like_count: null }]).likes, 2)
+})

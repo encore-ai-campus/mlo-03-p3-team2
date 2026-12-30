@@ -18,6 +18,8 @@ from pyspark.sql.functions import (
     to_timestamp,
     when,
 )
+from pyspark.sql.functions import max as spark_max
+from pyspark.sql.functions import sum as spark_sum
 from pyspark.sql.types import (
     DateType,
     IntegerType,
@@ -29,6 +31,7 @@ from pyspark.sql.types import (
 )
 from topics import (
     LIVE_BROADCAST_TOPIC,
+    LIVE_LIKE_TOPIC,
     LIVE_STUDIO_SESSION_TOPIC,
     USER_ORDER_ITEM_TOPIC,
     USER_ORDER_TOPIC,
@@ -88,6 +91,35 @@ def latest(events: DataFrame, topic: str) -> DataFrame:
     )
 
 
+def like_counts(events: DataFrame, ended: DataFrame) -> DataFrame:
+    likes = events.where((col("topic") == LIVE_LIKE_TOPIC) & col("value").isNotNull())
+    for key in ("broadcast_id", "user_id"):
+        likes = likes.withColumn(
+            key, coalesce(value(key), value(key, "before")).cast("long")
+        )
+    ordering = Window.partitionBy("broadcast_id", "user_id").orderBy(
+        col("kafka_offset").desc()
+    )
+    return (
+        likes.dropna(subset=["broadcast_id", "user_id"])
+        .join(ended, "broadcast_id")
+        .where(
+            timestamp_millis(
+                get_json_object(col("value"), "$.source.ts_ms").cast("long")
+            )
+            <= col("ended_at")
+        )
+        .withColumn("_rank", row_number().over(ordering))
+        .where(col("_rank") == 1)
+        .groupBy("broadcast_id")
+        .agg(
+            spark_sum(
+                when(get_json_object(col("value"), "$.op") == "d", 0).otherwise(1)
+            ).alias("like_count")
+        )
+    )
+
+
 def compact(
     events: DataFrame,
     topic: str,
@@ -110,6 +142,15 @@ def main() -> None:
     )
     try:
         events = spark.read.schema(CDC_SCHEMA).parquet(CDC_ROOT)
+        ended = (
+            latest(events, LIVE_STUDIO_SESSION_TOPIC)
+            .where(value("stream_status") == "ended")
+            .groupBy(value("broadcast_id").cast("long").alias("broadcast_id"))
+            .agg(spark_max(timestamp_value("ended_at")).alias("ended_at"))
+        )
+        like_counts(events, ended).write.mode("overwrite").parquet(
+            f"{SILVER_ROOT.rstrip('/')}/broadcast_likes"
+        )
         compact(
             events,
             LIVE_BROADCAST_TOPIC,

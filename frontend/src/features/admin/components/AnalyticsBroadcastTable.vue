@@ -20,6 +20,7 @@ const columns = [
   { key: 'amount', label: '결제금액', unit: '원', type: 'sales' },
   { key: 'orders', label: '주문 수', unit: '건', type: 'sales' },
   { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
+  { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
   { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
   { key: 'updated', label: '마지막 집계' },
   { key: 'status', label: '상태' },
@@ -42,6 +43,7 @@ const dateTime = new Intl.DateTimeFormat('ko-KR', {
 })
 function cell(row, { key, unit }) {
   if (props.failedShows && ['start', 'duration', 'status'].includes(key)) return '조회 실패'
+  if (key === 'likes' && row.likes == null) return '미집계'
   if (key === 'duration' && row.duration == null) return '—'
   if (key === 'start') return row.start == null ? '—' : dateTime.format(row.start)
   if (key === 'updated') return row.updated == null ? '수집 전' : formatKst(new Date(row.updated))

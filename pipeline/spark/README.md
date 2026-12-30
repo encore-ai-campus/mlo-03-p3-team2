@@ -10,7 +10,7 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, Jenkins가 주기적으로 실행 상태를 확인하고 없으면 재제출 |
 | `./submit.sh gold-batch` | Bronze CDC를 keyed Silver snapshot으로 갱신하고, 종료 방송의 일별 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | Jenkins 예약 배치로 반복 실행 |
 
-채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, 기존 v1 Admin 소비 경로는 별도로 유지합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
+채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, Admin 실시간 집계는 별도 소비 경로를 사용합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
 
 ## gw-01 설정
 
@@ -61,17 +61,15 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ./submit.sh gold-batch
 ```
 
-`END_GRACE_MINUTES`와 `REPROCESS_DAYS`가 지난 종료 방송만 선택합니다. 최근 재처리 범위 안의 방송은 반복 집계해 늦은 CDC·결제 업데이트를 반영합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
+종료 후 `END_GRACE_MINUTES`가 지나고 송출 중인 세션이 없는 방송을 선택합니다. 채팅은 최근 `REPROCESS_DAYS` 이내 또는 지정 방송만 재처리합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
 
 ## 결과 해석과 현재 한계
 
-- 결제 시각이 남은 주문은 날짜별로 묶고 현재 상태가 `paid`인 품목만 합산합니다. 모두 취소·환불된 날도 품목이 남아 있으면 판매 수량과 금액을 0으로 갱신합니다. `paid_at`이 지워지거나 주문 품목이 삭제되어 집계할 행이 사라지면 기존 매출을 0으로 갱신할 수 없습니다.
 - 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정 후 별도로 논의합니다.
-
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.
-- Live connector 종료 CDC, YARN Silver·Gold, Admin DB(`admin_analytics_results`) 적재 및 Admin 통계 API는 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 대조가 남아 있습니다. 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
-- Gold는 종료 시각 기준 최근 `REPROCESS_DAYS`일 방송을 반복 계산합니다. 그 범위를 넘긴 방송에 뒤늦게 결제 상태가 바뀌면 다음 집계에 반영되지 않을 수 있으므로, 결제 지연 범위를 측정해 재처리 일수를 정하거나 별도 변경 이벤트 재처리 설계를 추가해야 합니다.
+- 테스트 환경의 Live connector 종료 CDC, YARN Silver·Gold, Admin DB upsert는 테스트 방송 한 건으로 확인했습니다. 운영 통계 API는 미인증 요청에 `401`을 반환하며 로그인 후 화면 확인이 남아 있습니다. Jenkins job, 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
+- Silver의 `payment_dates`는 주문 CDC의 변경 전후 결제일을 보존합니다. 보존된 주문과 품목으로 모든 종료 방송의 결제 금액을 재계산하며 마지막 결제가 환불된 날짜도 0으로 정정합니다. 종료일은 결제가 없어도 표시하고 채팅이 없는 날짜에는 기존 채팅 값을 유지합니다. 원본 이력이 유실되거나 품목 연결이 삭제된 경우 재구성이 제한됩니다.
 
 Kafka source dependency는 Spark `spark-sql-kafka-0-10_2.13` package를 받습니다. JDBC는 기본적으로 MariaDB Java client를 `spark-submit --packages`로 받고 YARN driver·executor classpath에 추가합니다. 로컬 jar를 미리 배치했다면 `.env`의 `MARIADB_JDBC_JAR`에 경로를 지정합니다. 이 값은 `spark-submit --jars`로 전달됩니다. 현재 격리 검증 환경에서 사용할 수 있는 캐시 경로는 `/home/hadoop/.ivy2.5.2/jars/org.mariadb.jdbc_mariadb-java-client-3.5.4.jar`입니다.
 

@@ -6,6 +6,7 @@ import hashlib
 import os
 from datetime import UTC, datetime
 
+from knu_lexicon import LexiconTrie
 from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
 from pyspark.sql.functions import (
     coalesce,
@@ -14,7 +15,7 @@ from pyspark.sql.functions import (
     expr,
     floor,
     lit,
-    sum as spark_sum,
+    row_number,
     timestamp_micros,
     timestamp_millis,
     timestamp_seconds,
@@ -22,8 +23,9 @@ from pyspark.sql.functions import (
     to_timestamp,
     udf,
     when,
-    row_number,
 )
+from pyspark.sql.functions import max as spark_max
+from pyspark.sql.functions import sum as spark_sum
 from pyspark.sql.types import (
     DateType,
     IntegerType,
@@ -34,7 +36,6 @@ from pyspark.sql.types import (
     TimestampType,
 )
 
-from knu_lexicon import LexiconTrie
 CHAT_ROOT = os.getenv("HDFS_CHAT_BRONZE_ROOT", "/bronze/enshora/chat")
 SILVER_ROOT = os.getenv("HDFS_SILVER_ROOT", "/silver/enshora")
 ADMIN_JDBC_URL = os.getenv("ADMIN_JDBC_URL", "")
@@ -168,22 +169,33 @@ def read_silver(spark: SparkSession, name: str) -> DataFrame:
 
 def read_ended_broadcasts(
     spark: SparkSession, target_id: int | None = None
-) -> list[int]:
+) -> DataFrame:
     sessions = read_silver(spark, "studio_sessions")
     grace = int(os.environ["END_GRACE_MINUTES"])
     lookback = int(os.environ["REPROCESS_DAYS"])
-    ended = (
-        sessions.where(col("stream_status") == "ended")
-        .where(col("broadcast_id").isNotNull() & col("ended_at").isNotNull())
-        .where(
-            (col("ended_at") <= expr(f"current_timestamp() - INTERVAL {grace} MINUTES"))
-            & (col("ended_at") >= expr(f"current_timestamp() - INTERVAL {lookback} DAYS"))
-        )
-        .dropDuplicates(["broadcast_id"])
-    )
     if target_id is not None:
-        ended = ended.where(col("broadcast_id") == target_id)
-    return [int(row.broadcast_id) for row in ended.select("broadcast_id").collect()]
+        sessions = sessions.where(col("broadcast_id") == target_id)
+    return (
+        sessions.where(col("broadcast_id").isNotNull())
+        .groupBy("broadcast_id")
+        .agg(
+            spark_max(when(col("stream_status") == "ended", col("ended_at"))).alias(
+                "ended_at"
+            ),
+            spark_max(when(col("stream_status") == "publishing", 1).otherwise(0)).alias(
+                "is_live"
+            ),
+        )
+        .where(col("is_live") == 0)
+        .where(
+            col("ended_at") <= expr(f"current_timestamp() - INTERVAL {grace} MINUTES")
+        )
+        .withColumn("metric_date", to_date("ended_at"))
+        .withColumn(
+            "recent",
+            col("ended_at") >= expr(f"current_timestamp() - INTERVAL {lookback} DAYS"),
+        )
+    )
 
 
 def read_broadcast_keys(spark: SparkSession) -> dict[int, str]:
@@ -274,38 +286,39 @@ def chat_metrics(
 
 
 def sales_metrics(
-    orders: DataFrame, items: DataFrame, broadcast_id: int, broadcast_key: str
+    orders: DataFrame, items: DataFrame, payment_dates: DataFrame, ended: DataFrame
 ) -> DataFrame:
-    lines = (
-        items.where(col("source_broadcast_id") == broadcast_id)
-        .join(orders, "order_id", "inner")
-        .where(col("paid_at").isNotNull())
+    linked = items.withColumnRenamed("source_broadcast_id", "broadcast_id").join(
+        ended.select("broadcast_id"), "broadcast_id"
     )
-    unit_price = floor(
-        (
-            col("list_price_snapshot") * (100 - col("discount_rate_snapshot"))
-            + 500
+    lines = linked.join(orders, "order_id").where(
+        (col("status") == "paid") & col("paid_at").isNotNull()
+    )
+    keys = ["broadcast_id", "metric_date"]
+    dates = (
+        linked.join(payment_dates, "order_id")
+        .select(*keys)
+        .union(ended.select(*keys))
+        .distinct()
+    )
+    unit_price = (
+        floor(
+            (col("list_price_snapshot") * (100 - col("discount_rate_snapshot")) + 500)
+            / 1000
         )
-        / 1000
-    ) * 10
-    is_paid = col("status") == "paid"
-    return (
+        * 10
+    )
+    totals = (
         lines.withColumn("metric_date", to_date(col("paid_at")))
-        .groupBy("metric_date")
+        .withColumn("line_amount", unit_price * col("quantity"))
+        .groupBy(*keys)
         .agg(
-            spark_sum(when(is_paid, col("quantity")).otherwise(0))
-            .cast("long")
-            .alias("sold_quantity"),
-            spark_sum(when(is_paid, unit_price * col("quantity")).otherwise(0))
-            .cast("long")
-            .alias("sales_amount"),
+            spark_sum("quantity").cast("long").alias("sold_quantity"),
+            spark_sum("line_amount").cast("long").alias("sales_amount"),
         )
-        .select(
-            "metric_date",
-            lit(broadcast_key).alias("broadcast_key"),
-            "sold_quantity",
-            "sales_amount",
-        )
+    )
+    return dates.join(totals, keys, "full").fillna(
+        {"sold_quantity": 0, "sales_amount": 0}
     )
 
 
@@ -446,7 +459,9 @@ def main() -> None:
     grace = int(os.environ["END_GRACE_MINUTES"])
     lookback = int(os.environ["REPROCESS_DAYS"])
     if grace < 0 or lookback < 1:
-        raise SystemExit("END_GRACE_MINUTES는 0 이상, REPROCESS_DAYS는 1 이상이어야 합니다.")
+        raise SystemExit(
+            "END_GRACE_MINUTES는 0 이상, REPROCESS_DAYS는 1 이상이어야 합니다."
+        )
     if KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0:
         raise SystemExit("KNU 임계값은 positive >= 0, negative <= 0이어야 합니다.")
     spark = (
@@ -455,10 +470,13 @@ def main() -> None:
         .getOrCreate()
     )
     try:
-        broadcast_ids = read_ended_broadcasts(spark, target_id)
+        ended = read_ended_broadcasts(spark, target_id).cache()
+        broadcast_ids = ended.select("broadcast_id", "recent").collect()
         if not broadcast_ids:
             if target_id is not None:
-                raise SystemExit(f"No eligible studio session for broadcast {target_id}.")
+                raise SystemExit(
+                    f"No eligible studio session for broadcast {target_id}."
+                )
             print("유예시간을 지난 미처리 범위의 종료 방송이 없습니다.")
             return
         keys = read_broadcast_keys(spark)
@@ -469,28 +487,50 @@ def main() -> None:
         full_rows = []
         no_sentiment_rows = []
         sales_only_rows = []
-        for broadcast_id in broadcast_ids:
+        all_sales = sales_metrics(
+            orders, items, read_silver(spark, "payment_dates"), ended
+        ).cache()
+        for session in broadcast_ids:
+            broadcast_id = session.broadcast_id
             broadcast_key = keys.get(broadcast_id)
             if not broadcast_key:
                 continue
-            chat = chat_metrics(spark, broadcast_id, broadcast_key, trie)
-            sales = sales_metrics(orders, items, broadcast_id, broadcast_key)
+            chat = None
+            if session.recent or target_id is not None:
+                chat = chat_metrics(spark, broadcast_id, broadcast_key, trie)
+            sales = (
+                all_sales.where(col("broadcast_id") == broadcast_id)
+                .drop("broadcast_id")
+                .withColumn("broadcast_key", lit(broadcast_key))
+            )
             if chat is None:
                 sales_only_rows.extend(sales.collect())
                 continue
-            merged = merge_metrics(chat, sales, model_name, version)
+            # 채팅이 수집되지 않은 날짜는 기존 채팅·감성 값을 유지한다.
+            dates = chat.select("metric_date")
+            sales_only_rows.extend(
+                sales.join(dates, "metric_date", "left_anti").collect()
+            )
+            merged = merge_metrics(
+                chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
+            )
             if trie is None:
                 no_sentiment_rows.extend(merged.collect())
             else:
                 full_rows.extend(merged.collect())
-        if target_id is not None and not (full_rows or no_sentiment_rows or sales_only_rows):
+        if target_id is not None and not (
+            full_rows or no_sentiment_rows or sales_only_rows
+        ):
             raise SystemExit(f"No Gold rows produced for broadcast {target_id}.")
+        if os.getenv("GOLD_PREVIEW") == "1":
+            print(
+                f"Gold 검증 완료: {len(full_rows) + len(no_sentiment_rows) + len(sales_only_rows)}행"
+            )
+            return
         run_at_utc = datetime.now(UTC).replace(tzinfo=None)
         written = 0
         written += jdbc_upsert(spark, full_rows, run_at_utc, "full")
-        written += jdbc_upsert(
-            spark, no_sentiment_rows, run_at_utc, "no_sentiment"
-        )
+        written += jdbc_upsert(spark, no_sentiment_rows, run_at_utc, "no_sentiment")
         written += jdbc_upsert(spark, sales_only_rows, run_at_utc, "sales_only")
         print(f"Gold·감성 결과 {written}건을 Admin DB에 upsert했습니다.")
     finally:

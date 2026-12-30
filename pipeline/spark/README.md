@@ -6,11 +6,13 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 
 | 명령 | 동작 | 운영 방식 |
 | --- | --- | --- |
-| `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
+| `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산·좋아요·방송 상품 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh gold-batch` | 일반 Silver를 갱신하고, 종료 방송의 채팅 Silver·일별 Gold를 HDFS에 저장한 뒤 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
 
-채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, Admin 실시간 집계는 별도 소비 경로를 사용합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
+일반 CDC와 채팅 Bronze는 1분 간격으로 저장합니다. `RAW_TOPICS`에서 토픽을 빼면 기존 체크포인트로는 앱이 실패하고, 다시 넣어도 복구되지 않으므로 토픽을 빼지 않습니다.
+
+채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 좋아요 CDC의 `user_id`와 삭제 이벤트(`op=d`)는 원본 그대로 남깁니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`는 일반 Bronze에 쓰기 전에 계속 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, Admin 실시간 집계는 별도 소비 경로를 사용합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
 
 종료 방송의 채팅은 다음 경로로 처리합니다.
 

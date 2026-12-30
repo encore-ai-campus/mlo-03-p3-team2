@@ -47,9 +47,9 @@
 | `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A`, `L` |
 | `enshora.live.broadcast.v1` | `live` | `broadcast_id` | 2 | `compact` (최신 유지) | `E`, `S`, `A`, `U`, `V` |
 | `enshora.live.studio-session.v1` | `live` | `session_id` | 1 | `compact` (최신 유지) | `S` |
-| `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U` |
+| `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U`, `S` |
 | `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `C`, `A` |
-| `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A` |
+| `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A`, `S` |
 | `enshora.live.watch.v1` | `live` | `watch_id` | 2 | `delete` (7일) | — (Admin 예정) |
 | `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | — |
 | `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | — |

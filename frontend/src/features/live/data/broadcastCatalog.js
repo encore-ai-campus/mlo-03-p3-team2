@@ -118,11 +118,12 @@ export function loadLiveBroadcasts(signal) {
   }, '라이브 목록을 불러오지 못했어요.', signal)
 }
 
-function loadVideos(type, fetchPage, afterId) {
+function loadVideos(type, fetchPage, afterId, { categoryId, signal } = {}) {
   const status = catalogState[type]
   if (status.isLoading || afterId == null) return
   return load(type, async () => {
-    const page = await fetchPage(undefined, { afterId, limit: 10, shuffle: type === 'clip' })
+    const page = await fetchPage(signal, { afterId, limit: 10, shuffle: type === 'clip', categoryId })
+    if (signal?.aborted) return
     const items = page.items.map(normalizeVideo)
     if (afterId === 0) broadcasts[type] = items
     else if (type === 'clip') {
@@ -134,12 +135,21 @@ function loadVideos(type, fetchPage, afterId) {
       }
     } else broadcasts[type].push(...items)
     status.nextAfterId = page.next_after_id
-  }, '영상 목록을 불러오지 못했어요.')
+  }, '영상 목록을 불러오지 못했어요.', signal)
 }
 
-export const loadClips = () => loadVideos('clip', fetchVideoClips, 0)
+let clipController
+let clipOptions
+
+// 카테고리를 바꾸면 진행 중이던 조회를 취소하고 처음부터 다시 불러온다.
+export function loadClips(categoryId) {
+  clipController?.abort()
+  clipController = new AbortController()
+  clipOptions = { categoryId, signal: clipController.signal }
+  return loadVideos('clip', fetchVideoClips, 0, clipOptions)
+}
 export const loadReplays = () => loadVideos('replay', fetchVideoReplays, 0)
-export const loadMoreClips = () => loadVideos('clip', fetchVideoClips, catalogState.clip.nextAfterId)
+export const loadMoreClips = () => loadVideos('clip', fetchVideoClips, catalogState.clip.nextAfterId, clipOptions)
 export const loadMoreReplays = () => loadVideos('replay', fetchVideoReplays, catalogState.replay.nextAfterId)
 
 // 영상에 없는 상품·공지·좋아요는 연결된 방송에서 가져온다.

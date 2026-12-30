@@ -23,9 +23,9 @@
 | --- | --- | --- | :---: | --- | --- |
 | `enshora.live.broadcast.v1` | `broadcasts` (CDC) | `broadcast_id` (`id`) | 2 | `compact` | ES, Spark, Admin, `user`, `video` |
 | `enshora.live.studio-session.v1` | `studio_sessions` (CDC) | `session_id` (`id`) | 1 | `compact` | Spark |
-| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user` |
+| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user`, Spark |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
-| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간 |
+| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간, Spark |
 | `enshora.live.watch.v1` | `broadcast_watches` (CDC) | `watch_id` (`id`) | 2 | `delete` (7일) | Admin 누적 시청 수 *(소비자 구현 예정)* |
 | `enshora.live.viewer.v1` | **라이브 서버 직접 발행 *(계획)*** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | *(미구현 — 추후 Spark/Admin 확장)* |
 

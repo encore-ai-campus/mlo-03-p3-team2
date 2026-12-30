@@ -5,14 +5,17 @@ import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { createProduct, fetchBroadcastList } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { useSession } from '../features/auth/hooks/useSession'
+import { fetchCategories } from '../features/live/api/catalog.js'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import { formatNumber } from '../shared/format.js'
 
 const broadcasts = ref([])
+const categories = ref([])
 const isLoading = ref(true)
 const error = ref('')
 const productKey = ref('')
 const name = ref('')
+const categoryId = ref('')
 const broadcastRouteKey = ref('')
 const listPrice = ref('')
 const discountRate = ref(0)
@@ -44,6 +47,7 @@ async function save() {
   const product = {
     product_key: productKey.value,
     name: name.value,
+    category_id: categoryId.value,
     image_url: imageUrl.value || null,
     list_price: Number(listPrice.value),
     discount_rate: Number(discountRate.value),
@@ -73,6 +77,7 @@ async function save() {
 function startNewProduct() {
   productKey.value = ''
   name.value = ''
+  categoryId.value = ''
   broadcastRouteKey.value = ''
   listPrice.value = ''
   discountRate.value = 0
@@ -86,6 +91,7 @@ function startNewProduct() {
 onMounted(async () => {
   isLoading.value = true
   try {
+    categories.value = (await fetchCategories(controller.signal)).filter(({ code }) => code !== 'all')
     broadcasts.value = await fetchBroadcastList('live', controller.signal)
   } catch (cause) {
     error.value = cause.message
@@ -126,6 +132,12 @@ onMounted(async () => {
               <div class="admin-form-heading"><span>02</span><div><h2 id="admin-product-info-title">상품 기본 정보</h2><p>상품을 구분하고 미리보기에 표시할 정보를 입력합니다.</p></div></div>
               <label class="admin-field"><span>상품 키 <b>필수</b></span><input v-model.trim="productKey" required maxlength="50" placeholder="예: tomato-500g" /></label>
               <label class="admin-field"><span>상품명 <b>필수</b></span><input v-model.trim="name" required maxlength="200" placeholder="상품명을 입력해 주세요" /></label>
+              <label class="admin-field"><span>카테고리 <b>필수</b></span>
+                <select v-model="categoryId" required>
+                  <option value="" disabled>카테고리를 선택해 주세요</option>
+                  <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
+                </select>
+              </label>
               <label class="admin-field"><span>이미지 주소 <b>선택</b></span><input v-model.trim="imageUrl" type="url" maxlength="2048" placeholder="https://…" /></label>
               <label class="admin-field">
                 <span>상품 설명 <b>선택</b></span>

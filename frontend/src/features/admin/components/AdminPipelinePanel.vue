@@ -1,13 +1,20 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { fetchPipelineStatus } from '../api/analytics'
+import { fetchPipelineOverview, fetchPipelineStatus } from '../api/analytics'
+import { dangerMessage, formatKst } from '../data/pipelineOverview'
+import PipelineFlow from './PipelineFlow.vue'
+import StorageCapacity from './StorageCapacity.vue'
 import AdminSavedItems from './AdminSavedItems.vue'
 
 const defaultMonitor = { source: 'hdfs', job_name: '', is_enabled: true }
 const sourceNames = { hdfs: 'HDFS 저장소', yarn: 'YARN 작업 관리', spark: 'Spark 실행 이력' }
 const labels = { ok: '응답 정상', not_configured: '연결 설정 없음', unavailable: '조회 실패' }
-const sources = ref([])
-const sourcesByKey = computed(() => Object.fromEntries(sources.value.map((source) => [source.source, source])))
+const sources = ref(null)
+const sourcesByKey = computed(() => Object.fromEntries((sources.value ?? []).map((source) => [source.source, source])))
+const overview = ref(null)
+const overviewError = ref('')
+const warning = computed(() => dangerMessage(overview.value?.storages ?? []))
+let timer
 const isLoading = ref(false)
 const error = ref('')
 const lifetime = new AbortController()
@@ -18,29 +25,58 @@ function bytes(value) {
   return `${number.format(value / 1024 ** 3)} GiB`
 }
 
-async function loadStatus() {
-  isLoading.value = true
-  error.value = ''
+async function load(fetchData, result, message) {
   try {
-    sources.value = await fetchPipelineStatus(lifetime.signal)
+    const data = await fetchData(lifetime.signal)
+    if (data == null) throw new Error('응답을 읽을 수 없습니다.')
+    result.value = data
+    message.value = ''
   } catch (err) {
-    if (!lifetime.signal.aborted) error.value = err.message
-  } finally {
-    isLoading.value = false
+    if (lifetime.signal.aborted) return
+    message.value = result.value ? '갱신 실패로 이전 값을 표시합니다. ' + err.message : err.message
   }
 }
 
-onMounted(loadStatus)
-onUnmounted(() => lifetime.abort())
+async function refresh() {
+  if (isLoading.value) return
+  isLoading.value = true
+  await Promise.all([
+    load(fetchPipelineOverview, overview, overviewError),
+    load(fetchPipelineStatus, sources, error),
+  ])
+  isLoading.value = false
+}
+
+onMounted(() => {
+  refresh()
+  timer = setInterval(refresh, 60000)
+})
+onUnmounted(() => {
+  clearInterval(timer)
+  lifetime.abort()
+})
 </script>
 
 <template>
+  <p v-if="warning" class="capacity-alert" role="alert">{{ warning }}</p>
+  <section class="ops-panel" aria-labelledby="flow-heading">
+    <div class="ops-panel-heading">
+      <h2 id="flow-heading">데이터 처리 흐름</h2>
+      <button class="ops-button" type="button" :disabled="isLoading" @click="refresh">새로고침</button>
+    </div>
+    <p v-if="isLoading" class="ops-muted" role="status">처리 흐름과 클러스터 상태를 확인하는 중…</p>
+    <p v-if="overviewError" class="ops-error" role="alert">{{ overviewError }}</p>
+    <template v-if="overview">
+      <p class="ops-muted">확인 {{ formatKst(overview.checked_at) }} · 60초마다 자동 갱신</p>
+      <PipelineFlow :overview="overview" />
+    </template>
+  </section>
+  <StorageCapacity v-if="overview" :storages="overview.storages" />
   <section class="ops-panel" aria-labelledby="pipeline-heading">
     <div class="ops-panel-heading">
       <h2 id="pipeline-heading">클러스터 현황</h2>
-      <button class="ops-button" type="button" :disabled="isLoading" @click="loadStatus">새로고침</button>
     </div>
-    <p v-if="isLoading" class="ops-muted" role="status">클러스터 상태를 확인하는 중…</p>
+    <p v-if="sources?.length === 0" class="ops-muted">등록된 클러스터가 없습니다.</p>
     <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
     <div class="ops-source-grid">
       <article v-for="source in sources" :key="source.source" class="ops-source">
@@ -76,3 +112,7 @@ onUnmounted(() => lifetime.abort())
   </section>
   <AdminSavedItems kind="monitors" :defaults="defaultMonitor" :sources="sourcesByKey" />
 </template>
+
+<style scoped>
+.capacity-alert { margin: 0 0 16px; padding: 14px; border-radius: 10px; background: #fff0f0; color: #b41722; font-weight: 700; }
+</style>

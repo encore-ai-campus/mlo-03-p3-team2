@@ -1,0 +1,11 @@
+[Unit]
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=hadoop
+UMask=0077
+TimeoutStartSec=25min
+EnvironmentFile=/etc/enshora-gold/admin.env
+Environment=MARIADB_JDBC_JAR=/home/hadoop/.ivy2.5.2/jars/org.mariadb.jdbc_mariadb-java-client-3.5.4.jar
+ExecStart=/bin/bash -c "source /etc/profile.d/hadoop.sh; source /etc/profile.d/spark.sh; exec /bin/bash /home/hadoop/enshora-timers-01/run_cycle.sh gold-production"

@@ -30,7 +30,7 @@
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 시청자 수 집계 |
 | 실시간 채팅 | Live REST·WebSocket과 관리자 공지 전송·내리기 구현 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현` · 운영 중 | 운영 모니터링 강화 |
-| 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([install](infra/vm-bootstrap/install/10-kafka-sink-plugins.sh) · [configure](infra/vm-bootstrap/configure/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([pipeline/spark/](pipeline/spark/README.md)), Logstash 테스트 설정 | `구현` · 운영 확인 필요 | Jenkins 예약 배치 및 운영 지표 검증 |
+| 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([install](infra/vm-bootstrap/install/10-kafka-sink-plugins.sh) · [configure](infra/vm-bootstrap/configure/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([pipeline/spark/](pipeline/spark/README.md)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)), Logstash 테스트 설정 | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
 | 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + 5개 서비스별 Jenkins 파이프라인 (`backend`·`frontend`·`admin`·`video`·`live`) | `구현` | PR 자동 CI 및 운영 배포 정착 |
 
@@ -96,6 +96,7 @@
 
 - 관리자 사이트는 `/pipeline`과 `/analytics`를 제공한다. 아래 API는 모두 기존 관리자 Bearer 인증을 사용한다.
 - `GET /api/admin/pipeline/status`는 HDFS·YARN·Spark History별 응답 상태와 확인 시각을 반환한다. 서버 환경변수로 읽기 주소를 설정하며 Spark는 최근 최대 20개 애플리케이션의 실행 이력을 제공한다.
+- `GET /api/admin/pipeline/overview`(관리자 인증)는 변경 수집 → 원본 저장 → 정리 → 계산 → 화면 반영 5단계 상태, 최근 집계 5회, 녹화 서버·MinIO 노드별 디스크 사용률(70% 이상 주의, 80% 이상 위험)을 반환한다. 조회에 실패한 항목만 `unavailable`로 표시한다. [작업 계획](docs/changes/037-admin-pipeline-overview/PLAN.md)
 - `/api/admin/pipeline/monitors`와 `/api/admin/analytics/reports`는 목록·상세 조회, 생성(201), 부분 수정, 삭제(204)를 제공한다. 목록은 `after_id`·`limit`으로 페이지를 나눈다.
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재 및 API 조회가 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 수치 대조가 남아 있다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)

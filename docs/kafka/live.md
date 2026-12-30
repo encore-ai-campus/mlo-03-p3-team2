@@ -33,7 +33,7 @@
 > - `studio_sessions`는 기본 PK `id`를 그대로 씁니다. Spark는 `stream_status`가 `publishing`에서 `ended`로 바뀐 이벤트만 방송 종료 신호로 사용합니다.
 > - `broadcast_products`는 `broadcast_id`, `broadcast_likes`는 `broadcast_id,user_id`를 키로 지정합니다.
 
-> `enshora.live.studio-session.v1`은 종료 배치용 계약으로, 테스트 환경에서 Live 커넥터 발행과 Spark YARN 적재까지 검증했습니다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)). 운영 환경 적용 여부는 별도 확인이 필요합니다.
+> `enshora.live.studio-session.v1`은 종료 배치용 계약입니다. 운영 Live 커넥터가 `RUNNING` 상태에서 `studio_sessions`를 발행하고 종료 세션으로 운영 Gold를 집계하는 것을 확인했습니다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)).
 
 ---
 

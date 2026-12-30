@@ -4,7 +4,7 @@
 # 사용법:
 #   sudo bash 13-spark.sh gateway   # gw-01: Spark 클라이언트 + spark-defaults.conf + HDFS spark-jars.zip 업로드
 #   sudo bash 13-spark.sh history   # master-01: Spark History Server (systemd, :18080)
-#   sudo bash 13-spark.sh worker    # worker-01/02: YARN 외부 셔플 서비스 JAR 배치 + yarn-site.xml 반영 + NM 재기동 (:7337)
+#   sudo bash 13-spark.sh worker    # worker-01~03: YARN 외부 셔플 서비스 JAR 배치 + yarn-site.xml 반영 + NM 재기동 (:7337)
 #
 # 주요 환경변수:
 #   SPARK_ROLE            : gateway | history | worker (기본: $1 또는 gateway)

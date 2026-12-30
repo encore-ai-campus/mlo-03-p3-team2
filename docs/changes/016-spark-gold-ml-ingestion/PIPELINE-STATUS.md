@@ -51,14 +51,14 @@ API가 각 서비스 MariaDB에 기록하면 kafka-01의 Debezium Connect가 변
 | 영역 | 현재 상태 | 남은 작업 |
 | --- | --- | --- |
 | Bronze | Raw·Chat 수집, 체크포인트와 자동 점검 등록 확인 | 수집 중단 후 복구 리허설, Kafka lag·실패 알림 |
-| 예약 Gold | gw-01에 매시 0분·30분 운영 적재 서비스 연결. 최근 YARN Silver·Gold 완료 상태는 SUCCEEDED | 서비스 실행 로그와 JDBC 출력 행 수를 대조하고 필요 시 실패 알림을 구성한다. |
-| 운영 Admin DB·화면 | 방송 2번의 채팅 61건은 이전에 운영 화면에서 사용자 확인. 이번 조회에서 db-01의 결과 테이블은 0행 | 현재 0행의 원인을 확인하고 새 종료 방송의 방송 키로 CDC → Gold → DB → 인증 API·화면을 대조한다. YARN 성공만으로 DB 저장을 판단하지 않는다. |
+| 예약 Gold | `gw-01`의 systemd 타이머가 매시 0분·30분에 운영 Gold를 실행한다. 운영 스크립트와 systemd 타이머·서비스는 [pipeline/script/](../../../pipeline/script/README.md)에 있다. | 서비스 실행 로그와 JDBC 출력 행 수를 대조하고 필요 시 실패 알림을 구성한다. |
+| 운영 Admin DB·화면 | 15:02 배치 기준 `enshora_admin.admin_analytics_results` 11행을 확인했다. 방송 키 115는 결제 11개·1,044,900원으로 User 주문 원본과 일치하며 환불 58,500원은 집계에서 제외됐다. 방송 4411의 채팅 505건과 4412의 8건도 Live 원본과 일치한다. | 로그인 후 `/analytics` 화면 수치 확인이 남았다. |
 | KNU·모델 | 보류. 원본 형식 지원 수정은 이번 변경에서 제외했고 운영 모델 학습·승인은 미구현 | 재개 시 사전 이용 조건·대체 모델 비교, 사람 라벨, 고정 평가 데이터, 재학습 및 승인 |
 | 운영 보존·권한 | 채팅 원문과 체크포인트는 HDFS에 유지 | 영상 삭제 연계·원문 TTL 검증, 운영 전용 최소권한 JDBC 계정으로 전환 |
 
 ## Git 확인
 
 - 초기 feat/spark-gold-ml-ingestion은 원격에 있고 PR #219로 main에 병합됐다.
-- 후속 복구 코드(fix/spark-gold-recovery)는 PR #250으로 main에 병합됐다. gw-01에 직접 적용한 systemd 타이머 설정은 아직 저장소에 없으며, gw-01에서 실행 중인 파일과 main의 일치 여부도 확인이 남아 있다.
+- 후속 복구 코드(fix/spark-gold-recovery)는 PR #250으로 main에 병합됐다. 운영 스크립트와 systemd 타이머·서비스는 PR #270으로 [pipeline/script/](../../../pipeline/script/README.md)에 반영됐다. gw-01에서 실행 중인 `submit.sh`·`gold_batch.py`·`knu_lexicon.py`는 main과 일부 다르며, 차이는 같은 문서에 적었다.
 
 참고 경로는 SPEC.md, docs/08-infra-hardware.md, docs/kafka/, pipeline/spark/topics.py, 같은 폴더의 REVIEW.md다.

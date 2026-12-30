@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { fetchPipelineOverview, fetchPipelineStatus } from '../api/analytics'
 import { dangerMessage, formatKst } from '../data/pipelineOverview'
 import PipelineFlow from './PipelineFlow.vue'
+import PipelineHealth from './PipelineHealth.vue'
 import StorageCapacity from './StorageCapacity.vue'
 import AdminSavedItems from './AdminSavedItems.vue'
 
@@ -71,6 +72,7 @@ onUnmounted(() => {
       <PipelineFlow :overview="overview" />
     </template>
   </section>
+  <PipelineHealth v-if="overview?.lags && overview?.hdfs" :lags="overview.lags" :hdfs="overview.hdfs" />
   <StorageCapacity v-if="overview" :storages="overview.storages" />
   <section class="ops-panel" aria-labelledby="pipeline-heading">
     <div class="ops-panel-heading">

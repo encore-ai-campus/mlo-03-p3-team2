@@ -3,6 +3,7 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from http.client import HTTPException
+from math import isfinite
 from typing import Any, Literal
 from urllib.parse import urlencode
 
@@ -17,6 +18,23 @@ TAGS = ("enshora-bronze-raw-v1", "enshora-bronze-chat-v1")
 SILVER = "Enshora Silver compaction"
 GOLD = "Enshora Gold broadcast batch"
 RunStatus = Literal["succeeded", "failed", "running", "not_run"]
+LAG_GROUPS = (
+    ("admin-metrics", "관리자 실시간 통계", "enshora-admin-realtime-v1-metrics-v2"),
+    ("admin-lists", "관리자 목록", "enshora-admin-realtime-v1-lists-v2"),
+    ("search", "상품 검색", "connect-enshora-user-products-es-sink-v2"),
+    ("product-detail", "상품 상세", "connect-enshora-user-products-mongodb-sink-v2"),
+    ("live-products", "라이브 상품 목록", "enshora-live-product-catalog-v2"),
+    ("video-broadcasts", "영상 방송 목록", "enshora-video-broadcast-catalog-v1"),
+)
+LAG_QUERY = (
+    'sum by (consumergroup) (clamp_min(kafka_consumergroup_lag{team="team02"}, 0))'
+)
+HDFS_METRICS = {
+    "missing_blocks": "enshora_hdfs_missing_blocks",
+    "corrupt_blocks": "enshora_hdfs_corrupt_blocks",
+    "under_replicated_blocks": "enshora_hdfs_under_replicated_blocks",
+    "dead_nodes": "enshora_hdfs_dead_datanodes",
+}
 
 
 class Step(BaseModel):
@@ -43,12 +61,29 @@ class Storage(BaseModel):
     used_percent: float | None = None
 
 
+class Lag(BaseModel):
+    key: str
+    label: str
+    status: Literal["ok", "delayed", "unavailable"] = "unavailable"
+    messages: int | None = None
+
+
+class Hdfs(BaseModel):
+    status: Literal["ok", "warning", "danger", "unavailable"] = "unavailable"
+    missing_blocks: int | None = None
+    corrupt_blocks: int | None = None
+    under_replicated_blocks: int | None = None
+    dead_nodes: int | None = None
+
+
 class Overview(BaseModel):
     checked_at: datetime
     steps: list[Step]
     runs: list[Run]
     runs_status: Literal["ok", "unavailable"]
     storages: list[Storage]
+    lags: list[Lag]
+    hdfs: Hdfs
 
 
 def fetch(read: Callable, base: HttpUrl | None, *args: Any) -> Any:
@@ -83,7 +118,7 @@ def connector(base: HttpUrl, service: str) -> bool:
 
 def apps(base: HttpUrl, **params: str | int) -> list[dict]:
     data = pipeline.read_json(base, "/ws/v1/cluster/apps?" + urlencode(params))["apps"]
-    return [] if data is None else data["app"]
+    return [] if data in (None, {}) else data["app"]
 
 
 def timestamp(ms: int) -> datetime:
@@ -182,12 +217,50 @@ def publish(conn: Connection, success: dict | None) -> Step:
     )
 
 
+def prometheus(base: HttpUrl, expression: str) -> list[dict]:
+    query = urlencode({"query": expression})
+    return pipeline.read_json(base, "/api/v1/query?" + query)["data"]["result"]
+
+
+def samples(base: HttpUrl, expression: str, label: str) -> dict[str, float]:
+    values = {}
+    for row in prometheus(base, expression):
+        value = float(row["value"][1])
+        if isfinite(value):
+            values[row["metric"][label]] = value
+    return values
+
+
+def lag_health(current: dict[str, float], minimum: dict[str, float]) -> list[Lag]:
+    lags = []
+    for key, label, group in LAG_GROUPS:
+        lag = Lag(key=key, label=label)
+        if group in current and group in minimum:
+            lag.messages = int(current[group])
+            lag.status = "delayed" if minimum[group] > 0 else "ok"
+        lags.append(lag)
+    return lags
+
+
+def hdfs_health(base: HttpUrl) -> Hdfs:
+    names = "|".join(("enshora_hdfs_up", *HDFS_METRICS.values()))
+    values = samples(base, f'{{team="team02",__name__=~"{names}"}}', "__name__")
+    if values.get("enshora_hdfs_up") != 1:
+        return Hdfs()
+    counts = {field: int(values[metric]) for field, metric in HDFS_METRICS.items()}
+    status = "ok"
+    if counts["missing_blocks"] > 0:
+        status = "danger"
+    elif any(count > 0 for count in counts.values()):
+        status = "warning"
+    return Hdfs(status=status, **counts)
+
+
 def filesystem(base: HttpUrl, field: str) -> int:
     metric = (
         f'node_filesystem_{field}_bytes{{instance="192.168.0.173:9100",mountpoint="/"}}'
     )
-    query = urlencode({"query": f"last_over_time({metric}[5m])"})
-    result = pipeline.read_json(base, "/api/v1/query?" + query)["data"]["result"]
+    result = prometheus(base, f"last_over_time({metric}[5m])")
     return int(float(result[0]["value"][1]))
 
 
@@ -237,6 +310,7 @@ def storage(key: str, label: str, values: tuple[int, int] | None) -> Storage:
 def load(settings: Settings, conn: Connection) -> Overview:
     now = datetime.now(UTC)
     yarn = settings.admin_yarn_url
+    prom = settings.admin_prometheus_url
     urls = {url.host.split(".")[-1]: url for url in settings.admin_minio_urls}
     if not urls:
         urls = {"161": None, "162": None}
@@ -248,9 +322,17 @@ def load(settings: Settings, conn: Connection) -> Overview:
         raw = pool.submit(fetch, bronze, yarn)
         recent = pool.submit(fetch, history, yarn, now)
         disk = [
-            pool.submit(fetch, filesystem, settings.admin_prometheus_url, field)
-            for field in ("avail", "size")
+            pool.submit(fetch, filesystem, prom, field) for field in ("avail", "size")
         ]
+        lag_now = pool.submit(fetch, samples, prom, LAG_QUERY, "consumergroup")
+        lag_min = pool.submit(
+            fetch,
+            samples,
+            prom,
+            f"min_over_time(({LAG_QUERY})[5m:1m])",
+            "consumergroup",
+        )
+        hdfs = pool.submit(fetch, hdfs_health, prom)
         nodes = {
             node: pool.submit(fetch, minio, url, settings.admin_minio_metrics_token)
             for node, url in urls.items()
@@ -282,4 +364,6 @@ def load(settings: Settings, conn: Connection) -> Overview:
         runs=runs,
         runs_status="ok" if result else "unavailable",
         storages=storages,
+        lags=lag_health(lag_now.result() or {}, lag_min.result() or {}),
+        hdfs=hdfs.result() or Hdfs(),
     )

@@ -7,7 +7,7 @@ from starlette.datastructures import State
 
 from live.auth.dependencies import CurrentUser, Member, authenticate, require_admin
 from live.broadcast.repository import broadcast_id
-from live.db import Conn, Database, require_writable
+from live.db import Conn, Cursor, Database, require_writable
 from live.errors import AppError
 
 from . import repository
@@ -54,8 +54,10 @@ def save_notice(db: Database, room_id: int, body: str | None) -> None:
 
 
 @router.get("/chat", response_model=list[Message])
-def recent(route_key: str, conn: Conn) -> list[dict]:
-    return repository.recent(conn, route_key)
+def messages(route_key: str, conn: Conn, after_id: Cursor | None = None) -> list[dict]:
+    if after_id is None:
+        return repository.recent(conn, route_key)
+    return repository.after(conn, route_key, after_id)
 
 
 @router.post("/chat", response_model=Message, dependencies=[Depends(require_writable)])

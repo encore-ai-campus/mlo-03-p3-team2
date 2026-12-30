@@ -4,9 +4,9 @@ set -euo pipefail
 
 JOB="${1:-}"
 case "${JOB}" in
-    bronze-raw|bronze-chat|gold-batch|purge-chat) ;;
+    bronze-raw|bronze-chat|gold-batch) ;;
     *)
-        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch|purge-chat}" >&2
+        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch}" >&2
         exit 2
         ;;
 esac
@@ -19,7 +19,13 @@ MARIADB_JDBC_JAR="${MARIADB_JDBC_JAR:-}"
 KAFKA_BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-192.168.0.180:9092}"
 HDFS_BRONZE_ROOT="${HDFS_BRONZE_ROOT:-/bronze/enshora}"
 HDFS_CHAT_BRONZE_ROOT="${HDFS_CHAT_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/chat}"
-HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
+if [[ "${GOLD_PREVIEW:-0}" == 1 ]]; then
+    HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/test/enshora-gold-preview/silver}"
+    HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/test/enshora-gold-preview/gold/chat-daily}"
+else
+    HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
+    HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/gold/enshora/chat-daily}"
+fi
 HDFS_CHECKPOINT_ROOT="${HDFS_CHECKPOINT_ROOT:-/checkpoints/enshora}"
 
 if [[ ! -x "${SPARK_SUBMIT}" ]]; then
@@ -29,7 +35,10 @@ fi
 
 if [[ "${JOB}" == "bronze-raw" || "${JOB}" == "bronze-chat" ]]; then
     app_tag="enshora-${JOB}-v1"
-    running="$(${YARN_BIN} application -list -appStates SUBMITTED,ACCEPTED,RUNNING -appTags "${app_tag}" 2>/dev/null || true)"
+    exec 9>"${HOME}/.${app_tag}.lock"
+    flock -n 9 || exit 1
+    running="$("${YARN_BIN}" application -list -appStates SUBMITTED,ACCEPTED,RUNNING -appTags "${app_tag}")"
+    grep -q 'Total number of applications' <<<"${running}" || exit 1
     if grep -q 'application_' <<<"${running}"; then
         echo "이미 실행 중인 YARN 작업이 있습니다 (${app_tag})."
         exit 0
@@ -72,21 +81,31 @@ case "${JOB}" in
         app_tag="enshora-${JOB}-v1"
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora ${JOB}" \
+            --conf spark.dynamicAllocation.enabled=false \
+            --num-executors 1 \
             --conf "spark.yarn.tags=${app_tag}" \
             --conf spark.yarn.submit.waitAppCompletion=false \
             "${SCRIPT_DIR}/bronze_stream.py" \
             --mode "${mode}" \
             --bootstrap-servers "${KAFKA_BOOTSTRAP_SERVERS}" \
             --bronze-root "${HDFS_BRONZE_ROOT}" \
+            --chat-root "${HDFS_CHAT_BRONZE_ROOT}" \
             --checkpoint-root "${HDFS_CHECKPOINT_ROOT}" \
             --starting-offsets "${KAFKA_STARTING_OFFSETS:-earliest}"
         ;;
     gold-batch)
+        exec 9>"${HOME}/.enshora-gold-batch.lock"
+        flock -n 9 || { echo "이미 실행 중인 Gold 배치가 있습니다." >&2; exit 1; }
+        common+=(--conf spark.yarn.submit.waitAppCompletion=true)
         if [[ -n "${GOLD_BROADCAST_ID:-}" && ! "${GOLD_BROADCAST_ID}" =~ ^[1-9][0-9]*$ ]]; then
             echo "GOLD_BROADCAST_ID must be a positive integer." >&2
             exit 2
         fi
-        for key in ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH END_GRACE_MINUTES REPROCESS_DAYS; do
+        required=(END_GRACE_MINUTES REPROCESS_DAYS)
+        if [[ "${GOLD_PREVIEW:-0}" != 1 ]]; then
+            required+=(ADMIN_JDBC_URL ADMIN_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH)
+        fi
+        for key in "${required[@]}"; do
             if [[ -z "${!key:-}" ]]; then
                 echo "[오류] ${key} 설정이 필요합니다." >&2
                 exit 1
@@ -99,31 +118,21 @@ case "${JOB}" in
             "${SCRIPT_DIR}/silver_compact.py"
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora Gold broadcast batch" \
-            --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH}" \
-            --conf "spark.yarn.appMasterEnv.ADMIN_JDBC_URL=${ADMIN_JDBC_URL}" \
-            --conf "spark.yarn.appMasterEnv.ADMIN_DB_USER=${ADMIN_DB_USER}" \
+            --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH:-}" \
+            --conf "spark.yarn.appMasterEnv.ADMIN_JDBC_URL=${ADMIN_JDBC_URL:-}" \
+            --conf "spark.yarn.appMasterEnv.ADMIN_DB_USER=${ADMIN_DB_USER:-}" \
             --conf "spark.yarn.appMasterEnv.ADMIN_DB_PASSWORD_ALIAS=${ADMIN_DB_PASSWORD_ALIAS:-enshora.admin.db.password}" \
             --conf "spark.yarn.appMasterEnv.KNU_LEXICON_PATH=${KNU_LEXICON_PATH:-}" \
             --conf "spark.yarn.appMasterEnv.KNU_POSITIVE_THRESHOLD=${KNU_POSITIVE_THRESHOLD:-0}" \
             --conf "spark.yarn.appMasterEnv.KNU_NEGATIVE_THRESHOLD=${KNU_NEGATIVE_THRESHOLD:-0}" \
             --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES}" \
             --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS}" \
+            --conf "spark.yarn.appMasterEnv.GOLD_PREVIEW=${GOLD_PREVIEW:-0}" \
             --conf "spark.yarn.appMasterEnv.GOLD_BROADCAST_ID=${GOLD_BROADCAST_ID:-}" \
             --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_GOLD_ROOT=${HDFS_CHAT_GOLD_ROOT}" \
             "${SCRIPT_DIR}/gold_batch.py"
-        ;;
-    purge-chat)
-        if [[ -z "${CHAT_RAW_TTL_DAYS:-}" ]]; then
-            echo "[오류] CHAT_RAW_TTL_DAYS 설정이 필요합니다." >&2
-            exit 1
-        fi
-        "${SPARK_SUBMIT}" "${common[@]}" \
-            --name "Enshora chat retention cleanup" \
-            --conf "spark.yarn.appMasterEnv.CHAT_RAW_TTL_DAYS=${CHAT_RAW_TTL_DAYS}" \
-            --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
-            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
-            "${SCRIPT_DIR}/purge_chat.py"
         ;;
 esac

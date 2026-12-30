@@ -7,7 +7,6 @@ import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LivePreview from './LivePreview.vue'
 import ProductMini from './ProductMini.vue'
-import ViewersBadge from './ViewersBadge.vue'
 
 const props = defineProps({ item: { type: Object, required: true } }) // live, replay, clip
 const router = useRouter()
@@ -48,7 +47,7 @@ onUnmounted(stopPreview)
       <LivePreview v-if="isPreviewing" :item="item" />
       <template v-if="item.type === 'live'">
         <div class="card__badges">
-          <span class="badge-live">LIVE</span><ViewersBadge :viewers="item.viewers" />
+          <span class="badge-live">LIVE</span>
         </div>
       </template>
       <template v-else>

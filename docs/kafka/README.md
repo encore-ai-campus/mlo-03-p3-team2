@@ -1,6 +1,6 @@
 # Enshora Kafka 토픽·키·파티션·컨슈머 그룹 가이드
 
-> **이 문서의 목적**: `backend/user/` 단일 앱·단일 `enshora` DB를 향후 4개 MSA 서비스(`user`·`live`·`video`·`admin`)로 나누기 전에, **Kafka 토픽 계약을 먼저 고정**해 팀원 모두가 같은 약속으로 개발하기 위한 안내서입니다.
+> **이 문서의 목적**: 4개 MSA 서비스(`user`·`live`·`video`·`admin`)와 데이터 파이프라인 간 **Kafka 토픽·키·파티션·컨슈머 그룹 계약**을 고정해 팀원 모두가 같은 기준으로 개발·운영하기 위한 안내서입니다.
 
 - **브로커 주소**: `192.168.0.180:9092` (`kafka-01`, Kafka 4.4.0 KRaft 단일 노드, `RF=1`)
 - **웹 UI (Kafbat UI)**: `http://192.168.0.180:8080`
@@ -39,12 +39,12 @@
 
 ## 3. 전체 토픽 · 키 · 파티션 · 컨슈머 그룹 요약표 (13개 토픽 / 24파티션)
 
-표는 저장소가 관리하는 목표 계약이다. 현재 클러스터에서 User v1·v2와 Live·Video CDC는 확인됐고, `enshora.live.studio-session.v1`은 아직 Live connector가 발행하지 않는다. 토픽 생성 스크립트 변경은 저장소에만 반영했으며 클러스터에는 실행하지 않았다.
+표는 저장소가 관리하는 계약이다. User v1·v2와 Live·Video CDC가 구성되어 있으며, 운영 Live 커넥터가 `RUNNING` 상태에서 `studio_sessions`를 `enshora.live.studio-session.v1`으로 발행하고 종료 세션으로 운영 Gold를 집계하는 것을 확인했다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)).
 
 | 토픽명 | 소유 서비스 | 메시지 키 | 파티션 | 정리 정책 / 보관 | 구독 컨슈머 그룹 |
 | --- | :---: | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E`, `L` |
-| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A` |
+| `enshora.catalog.product.v1` | `user` (기존) | `product_id` | 2 | `compact` (최신 유지) | `E` |
+| `enshora.catalog.product.v2` | `user` | `product_id` | 2 | `compact` (최신 유지) | `M`, `E`, `A`, `L` |
 | `enshora.live.broadcast.v1` | `live` | `broadcast_id` | 2 | `compact` (최신 유지) | `E`, `S`, `A`, `U`, `V` |
 | `enshora.live.studio-session.v1` | `live` | `session_id` | 1 | `compact` (최신 유지) | `S` |
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U` |
@@ -55,7 +55,7 @@
 | `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | — |
 | `enshora.commerce.order.v2` | `user` | `order_id` | 2 | `delete` (7일) | `S`, `A` |
 | `enshora.commerce.order-item.v2` | `user` | `order_id` | 1 | `delete` (7일) | `S`, `A` |
-| `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S`, `U` |
+| `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S` |
 
 ### 파티션 수를 3 / 2 / 1로 나눈 이유
 - 현재 `kafka-01`은 **단일 브로커(4 vCPU / 4 GB RAM, JVM Heap 1 GB)**입니다. 파티션은 나중에 줄일 수 없고, 키 순서 보장 토픽은 늘리면 키 배치가 바뀌므로 **"과하지 않으면서 컨슈머를 2~3대까지 확장할 수 있는 최소선"**으로 잡았습니다.
@@ -70,11 +70,11 @@
 | :---: | --- | --- |
 | `M` | `enshora-user-products-mongodb-sink-v2` | User v2 상품의 MongoDB 상세 문서 동기화 |
 | `E` | `enshora-es-search-v1` · `enshora-products-es-sink` · `enshora-user-products-es-sink-v2` | Elasticsearch 상품·방송·영상 검색 색인 |
-| `S` | `enshora-spark-bronze-raw-v1` | Spark 일반 CDC Bronze → keyed Silver snapshot |
-| `C` | `enshora-spark-bronze-chat-v1` | Spark 채팅 Bronze (방송별 파티션·독립 checkpoint) |
+| `S` | `enshora-spark-bronze-raw-v1` (`groupIdPrefix`) | Spark 일반 CDC Bronze → keyed Silver snapshot |
+| `C` | `enshora-spark-bronze-chat-v1` (`groupIdPrefix`) | Spark 채팅 Bronze (방송별 파티션·독립 checkpoint) |
 | `A` | `enshora-admin-realtime-v1-metrics-v2` · `enshora-admin-realtime-v1-lists-v2` | 관리자 실시간 대시보드 통계 (5초 이내) |
 | `U` | `enshora-user-broadcast-catalog-v1` | `user` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
-| `L` | `enshora-live-product-catalog-v1` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |
+| `L` | `enshora-live-product-catalog-v2` | `live` DB 로컬 상품 조회본(`product_catalog`) 동기화 |
 | `V` | `enshora-video-broadcast-catalog-v1` | `video` DB 로컬 방송 조회본(`broadcast_catalog`) 동기화 |
 
 ---

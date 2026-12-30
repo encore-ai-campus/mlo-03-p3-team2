@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from sqlite3 import Connection
+from uuid import uuid4
 
 import httpx
 import jwt
@@ -79,13 +80,13 @@ def client() -> Iterator[TestClient]:
 
 
 def test_schema_and_seed(client: TestClient) -> None:
-    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 10
-    assert DDL.count("FOREIGN KEY") == 6
+    assert DDL.count("CREATE TABLE ") == DDL.count("AUTO_INCREMENT PRIMARY KEY") == 11
+    assert DDL.count("FOREIGN KEY") == 7
     assert (
         DDL.count("ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci")
-        == 10
+        == 11
     )
-    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 10
+    assert DDL.count("ON UPDATE CURRENT_TIMESTAMP(6)") == 11
     assert "unit_price_snapshot" not in DDL
     assert "INSERT INTO" not in DDL
     with client.app.state.database.connect() as conn:
@@ -137,7 +138,18 @@ def test_auth_and_catalog(member: TestClient) -> None:
         ).status_code
         == 401
     )
-    assert member.get("/api/categories").json()[1]["code"] == "beauty"
+    assert [category["code"] for category in member.get("/api/categories").json()] == [
+        "produce",
+        "meat",
+        "seafood",
+        "ready-meal",
+        "side-dish",
+        "noodle-sauce",
+        "snack-bakery",
+        "dairy",
+        "drink",
+        "health",
+    ]
     assert member.get("/api/popular-keywords").json()[0]["keyword"] == "수분크림"
 
 
@@ -400,9 +412,27 @@ def test_product_detail(client: TestClient) -> None:
     assert product["price"] == product["sale_price"]
     assert product["broadcast_key"] == "116"
     assert product["broadcast_title"] == "셰프의 식재료 3화 🥚 계란 with 장희은 셰프님"
-    assert [item["id"] for item in product["related_products"]] == [3]
+    assert (product["category_code"], product["category_name"]) == ("meat", "축산물")
+    assert [item["id"] for item in product["related_products"]] == [1, 4]
+    assert {item["broadcast_key"] for item in product["related_products"]} == {"115"}
     assert "channel_id" not in product
     assert "channel_id" not in product["related_products"][0]
+
+
+def test_product_category_filter_keeps_cursor(client: TestClient) -> None:
+    first = client.get("/api/products", params={"category": "meat", "limit": 2})
+    assert first.status_code == 200
+    assert [item["id"] for item in first.json()["items"]] == [1, 2]
+    assert first.json()["next_after_id"] == 2
+    second = client.get(
+        "/api/products", params={"category": "meat", "after_id": 2, "limit": 2}
+    ).json()
+    assert [item["id"] for item in second["items"]] == [4]
+    assert second["next_after_id"] is None
+    assert client.get("/api/products?category=missing").json() == {
+        "items": [],
+        "next_after_id": None,
+    }
 
 
 def test_product_not_found(client: TestClient) -> None:
@@ -469,12 +499,53 @@ def test_product_write_requires_admin(
         "/api/products", json=product_payload(), headers=admin_headers
     )
     assert created.status_code == 201
+    assert created.json()["category_id"] is None
     updated = client.put(
         f"/api/products/{created.json()['id']}",
         json=product_payload(),
         headers=admin_headers,
     )
     assert updated.status_code == 200
+
+
+def test_product_category_write_and_clear(
+    client: TestClient, admin_headers: dict[str, str]
+) -> None:
+    data = product_payload()
+    created = client.post(
+        "/api/products", json=data | {"category_id": 18}, headers=admin_headers
+    )
+    assert created.status_code == 201
+    path = f"/api/products/{created.json()['id']}"
+    detail = client.get(path).json()
+    assert detail["broadcast_key"] is None
+    assert detail["category_code"] == "dairy"
+    assert [item["id"] for item in detail["related_products"]] == [3]
+
+    unchanged = client.put(path, json=data, headers=admin_headers)
+    assert unchanged.status_code == 200
+    assert unchanged.json()["category_id"] == 18
+    invalid = data | {"category_id": 9999}
+    assert (
+        client.post("/api/products", json=invalid, headers=admin_headers).status_code
+        == 422
+    )
+    rejected = client.put(path, json=invalid, headers=admin_headers)
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["code"] == "INVALID_CATEGORY"
+    assert client.get(path).json()["category_id"] == 18
+
+    reassigned = client.put(
+        path, json=data | {"category_id": 12}, headers=admin_headers
+    )
+    assert reassigned.status_code == 200
+    assert reassigned.json()["category_id"] == 12
+    cleared = client.put(path, json=data | {"category_id": None}, headers=admin_headers)
+    assert cleared.status_code == 200
+    assert cleared.json()["category_id"] is None
+    detail = client.get(path).json()
+    assert detail["category_code"] is detail["category_name"] is None
+    assert detail["related_products"] == []
 
 
 @pytest.mark.usefixtures("legacy_product_channel")
@@ -504,7 +575,7 @@ def test_product_update_preserves_broadcast_links(
 
     detail = client.get(path).json()
     assert detail["broadcast_key"] == "116"
-    assert [item["id"] for item in detail["related_products"]] == [3, 1]
+    assert [item["id"] for item in detail["related_products"]] == [1, 4]
     assert all("channel_id" not in item for item in detail["related_products"])
 
 
@@ -593,3 +664,116 @@ def test_checkout_uses_current_user_stock(member: TestClient) -> None:
     assert result.json()["error"]["code"] == "INSUFFICIENT_STOCK"
     assert member.get("/api/orders").json() == []
     assert member.get("/api/cart").json()["items"][0]["quantity"] == 2
+
+
+def test_test_payment_and_refund(member: TestClient) -> None:
+    items_path = "/api/cart/items"
+    payment_path = "/api/orders/test-payments"
+    item = {"product_id": 1, "quantity": 2, "source_broadcast_id": 115}
+    cart = member.post(items_path, json=item).json()
+    payment = {"request_id": str(uuid4()), "total_amount": cart["total_amount"]}
+    assert member.post(payment_path, json=payment).status_code == 404
+    member.app.state.settings.test_payment_enabled = True
+
+    wrong_amount = payment | {"total_amount": payment["total_amount"] + 1}
+    response = member.post(payment_path, json=wrong_amount)
+    assert response.json()["error"]["code"] == "PAYMENT_AMOUNT_CHANGED"
+    assert member.get("/api/cart").json() == cart
+    assert member.get("/api/orders").json() == []
+
+    response = member.post(payment_path, json=payment)
+    assert response.status_code == 201
+    order = response.json()
+    assert order["status"] == "paid"
+    assert order["payment_kind"] == "test"
+    assert order["paid_at"]
+    assert order["cancelled_at"] is order["refunded_at"] is None
+    assert order["items"][0]["quantity"] == 2
+    assert order["items"][0]["source_broadcast_id"] == 115
+    assert member.get("/api/cart").json()["items"] == []
+
+    new_cart = member.post(items_path, json=item).json()
+    assert member.post(payment_path, json=payment).json() == order
+    assert member.post(payment_path, json=wrong_amount).status_code == 409
+    assert member.get("/api/cart").json() == new_cart
+    assert member.get("/api/orders").json() == [order]
+
+    order_path = f"/api/orders/{order['id']}"
+    assert member.post(f"{order_path}/cancellations").status_code == 409
+    refund_path = f"{order_path}/refunds"
+    response = member.post(refund_path)
+    assert response.status_code == 200
+    refund = response.json()
+    assert refund["status"] == "refunded"
+    assert refund["paid_at"] == order["paid_at"]
+    assert refund["refunded_at"]
+    assert member.post(refund_path).json() == refund
+    assert member.post(payment_path, json=payment).json() == refund
+    assert member.get("/api/orders").json() == [refund]
+
+
+def test_test_payment_rolls_back_if_snapshot_fails(member: TestClient) -> None:
+    member.app.state.settings.test_payment_enabled = True
+    cart = member.post("/api/cart/items", json={"product_id": 1, "quantity": 1}).json()
+    with member.app.state.database.connect() as conn:
+        conn.exec_driver_sql("""CREATE TRIGGER fail_payment_snapshot BEFORE INSERT ON order_items
+                                BEGIN SELECT RAISE(ABORT,'snapshot'); END""")
+    response = member.post(
+        "/api/orders/test-payments",
+        json={"request_id": str(uuid4()), "total_amount": cart["total_amount"]},
+    )
+    assert response.status_code == 409
+    assert member.get("/api/cart").json() == cart
+    assert member.get("/api/orders").json() == []
+
+
+def test_cancel_order_and_reject_other_members(member: TestClient) -> None:
+    member.post("/api/cart/items", json={"product_id": 1, "quantity": 1})
+    order = member.post("/api/orders").json()
+    order_path = f"/api/orders/{order['id']}"
+    cancel_path = f"{order_path}/cancellations"
+    refund_path = f"{order_path}/refunds"
+    assert order["status"] == "pending"
+    assert order["paid_at"] is None
+    assert member.post(refund_path).status_code == 409
+
+    other = {"login_id": "other", "password": "test-password"}
+    assert (
+        member.post(
+            "/api/signup", json=other | {"email": "other@example.org"}
+        ).status_code
+        == 201
+    )
+    token = member.post("/api/login", json=other).json()["access_token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    assert member.post(cancel_path, headers=headers).status_code == 404
+    assert member.post(refund_path, headers=headers).status_code == 404
+
+    response = member.post(cancel_path)
+    assert response.status_code == 200
+    cancelled = response.json()
+    assert cancelled["status"] == "cancelled"
+    assert cancelled["cancelled_at"]
+    assert cancelled["paid_at"] is cancelled["refunded_at"] is None
+    assert member.post(cancel_path).json() == cancelled
+    assert member.get("/api/orders").json() == [cancelled]
+
+
+def test_broadcast_product_views(client: TestClient) -> None:
+    path = "/api/product-views"
+    view = {"view_id": str(uuid4()), "product_id": 1, "broadcast_id": 115}
+    assert client.get("/api/products/1").status_code == 200
+    assert client.post(path, json=view | {"broadcast_id": 116}).status_code == 404
+    assert client.post(path, json=view).status_code == 204
+    assert client.post(path, json=view).status_code == 204
+    assert client.post(path, json=view | {"product_id": 4}).status_code == 409
+
+    second_view = view | {"view_id": str(uuid4())}
+    assert client.post(path, json=second_view).status_code == 204
+    with client.app.state.database.connect() as conn, conn.begin():
+        assert conn.exec_driver_sql("SELECT COUNT(*) FROM product_views").scalar() == 2
+        conn.exec_driver_sql(
+            "UPDATE broadcast_catalog SET is_deleted = 1 WHERE id = 115"
+        )
+    assert client.post(path, json=second_view).status_code == 204
+    assert client.post(path, json=view | {"view_id": str(uuid4())}).status_code == 404

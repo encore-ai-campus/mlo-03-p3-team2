@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from user.db import calc_sale_price
@@ -12,6 +14,7 @@ class ProductInput(BaseModel):
     discount_rate: int = Field(default=0, ge=0, le=100)
     stock_qty: int = Field(default=0, ge=0, le=4294967295)
     is_free_shipping: bool = True
+    category_id: int | None = Field(default=None, ge=1, le=2**63 - 1)
 
 
 class Product(ProductInput):
@@ -34,6 +37,8 @@ class SearchProduct(Product):
 
 class ProductDetail(SearchProduct):
     broadcast_title: str | None = None
+    category_code: str | None = None
+    category_name: str | None = None
     related_products: list[SearchProduct] = []
 
 
@@ -44,3 +49,9 @@ class ProductPage(BaseModel):
 
 class SearchPage(ProductPage):
     total_count: int
+
+
+class ProductViewInput(BaseModel):
+    view_id: UUID
+    product_id: int = Field(ge=1, le=2**63 - 1)
+    broadcast_id: int = Field(ge=1, le=2**63 - 1)

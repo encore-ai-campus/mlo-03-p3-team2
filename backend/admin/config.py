@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     admin_database_url: SecretStr | None = None
     admin_hdfs_url: HttpUrl | None = None
     admin_yarn_url: HttpUrl | None = None
+    admin_kafka_connect_url: HttpUrl | None = None
+    admin_prometheus_url: HttpUrl | None = None
+    admin_minio_urls: list[HttpUrl] = Field(default_factory=list)
+    admin_minio_metrics_token: SecretStr | None = None
     admin_spark_history_url: HttpUrl | None = None
     admin_signup_key: SecretStr | None = Field(default=None, min_length=32)
     auth_secret_key: SecretStr | None = Field(

@@ -40,7 +40,6 @@ watch(() => route.query, (query) => {
           <h2 id="product-results-title">
             상품 검색 결과 <span class="search-count">{{ countLabel }}</span>
           </h2>
-          <p>Enshora 상품 DB에서 찾은 결과</p>
         </div>
       </div>
       <ProductGrid :products="products" idle-message="검색어를 입력해 주세요." />

@@ -1,7 +1,7 @@
 # Kafka 가이드 — 회원·상품·주문 서비스 (`backend/user/`)
 
 - **대상 담당자**: 서비스 백엔드 (전희정)
-- **서비스 포트 / 향후 DB**: `user:8000` / `enshora_user`
+- **서비스 포트 / 전용 DB**: `user:8000` / `enshora_user`
 - **전체 요약**: [docs/kafka/README.md](README.md)
 
 ---
@@ -12,7 +12,7 @@
 - **내가 구독(읽기 전용 조회본·검색/상세)**:
   - 방송 목록·검색용 로컬 조회본(`broadcast_catalog`)
   - MongoDB 상품 상세 동기화, Elasticsearch 상품·방송 검색 색인
-- **Kafka에 보내지 않는 테이블**: `users`(비밀번호 해시 포함), `carts`, `cart_items`, `popular_keywords`, `channel_follows`
+- **Kafka에 보내지 않는 테이블**: `users`(비밀번호 해시 포함), `carts`, `cart_items`, `popular_keywords`
 
 ---
 
@@ -23,8 +23,8 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |
 | --- | --- | --- | :---: | --- | --- |
-| `enshora.catalog.product.v1` | 기존 User source `products` | `product_id` (`id`) | 2 | `compact` | 기존 검색·`live` 호환 |
-| `enshora.catalog.product.v2` | MSA User source `products` | `product_id` (`id`) | 2 | `compact` | MSA MongoDB·ES sink, Admin 실시간·목록 |
+| `enshora.catalog.product.v1` | 기존 User source `products` | `product_id` (`id`) | 2 | `compact` | 기존 검색 호환 |
+| `enshora.catalog.product.v2` | MSA User source `products` | `product_id` (`id`) | 2 | `compact` | MSA MongoDB·ES sink, Admin 실시간·목록, `live` 상품 조회본 |
 | `enshora.commerce.order.v1` | 기존 User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order-item.v1` | 기존 User source `order_items` | `order_id` | 1 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order.v2` | MSA User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | Spark Gold, Admin 실시간·목록 |
@@ -46,6 +46,8 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 - `bash infra/kafka/create-topics.sh user-v2`는 `kafka-01`에서 저장소 루트를 기준으로 RF 1의 세 토픽을 생성하는 명령입니다. 적용 후 파티션·보관 정책을 대조합니다.
 - [Debezium 소스](../../backend/user/sync/connector.example.json)는 `enshora_user`의 세 테이블만 읽고 키·스키마·삭제 이벤트를 유지합니다. 전용 테이블 0건과 복제 서버 ID 미사용을 확인한 뒤 `no_data`로 먼저 시작할 수 있습니다. 기존 발행을 비운 뒤 공용 소스의 `table.include.list`에서 `enshora.products`, `enshora.orders`, `enshora.order_items`만 제거합니다.
 - [Elasticsearch Sink](../../backend/user/sync/product-es-sink.example.json)는 새 상품 토픽을 동명 인덱스 `enshora.catalog.product.v2`에 씁니다. 검색 읽기 경로는 새 인덱스에서 상품 생성·수정·삭제 검증을 마친 뒤 전환합니다.
+  - 커넥터 등록 전에 [색인 예시](../../backend/user/sync/product-es-index.example.json)로 `enshora.catalog.product.v2`를 먼저 만듭니다. 이미 만든 색인의 필드 형식은 바꿀 수 없습니다.
+  - Cast는 `is_free_shipping`의 숫자와 참/거짓 값을 `boolean`으로 맞춥니다. `products` 재생성 후에는 Kafka 값 형식과 커넥터 task 상태를 확인합니다.
 - [MongoDB Sink](../../backend/user/sync/product-mongodb-sink.example.json)는 새 상품 토픽만 `enshora.products`에 씁니다. 기존 `enshora-products-mongodb-sink`의 쓰기 중지와 컬렉션 0건을 확인한 뒤 신규 Sink를 등록합니다.
 - 설정 예시의 `<…>` 값은 운영 등록 시 보안 저장소에서 주입합니다. 신규 Sink는 신규 토픽의 첫 이벤트를 쓰기 전에 시작해 파티션 할당을 확인합니다. Admin 주문·주문상품 소비와 Live 상품 소비는 [운영 전환 계획](../changes/007-msa-user-service/PLAN.md)에 따라 전환합니다.
 
@@ -70,7 +72,7 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 ## 4. 코드 작성·수정 시 꼭 챙길 주의사항
 
 1. **MongoDB / ES 동기화는 Kafka Connect Sink 커넥터가 자동 처리합니다**
-   - v1은 기존 Live·검색 호환 경로에 유지하고, v2는 MSA MongoDB·ES sink가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
+   - v1은 기존 검색 호환 경로에 유지하고, v2는 Live 상품 조회본이 구독하며 MSA MongoDB·ES sink가 `ExtractField$Value(field=after)` SMT로 평탄화해 자동 동기화합니다.
    - MongoDB Sink는 `UpdateOneDefaultStrategy`(`$set`) + `delete.on.null.values=true`를 사용하므로, MariaDB에서 가격·재고만 바뀌어도 MongoDB 전용 상세 필드(`detail_html` 등)가 보존되고 삭제 시 자동 제거됩니다.
 2. **결제·주문 금액 검증은 절대 조회본에 의존하지 않기**
    - `order_items`의 `product_name_snapshot`, `list_price_snapshot`, `discount_rate_snapshot`은 **주문 시점의 확정 스냅샷**으로 그대로 저장해야 합니다.

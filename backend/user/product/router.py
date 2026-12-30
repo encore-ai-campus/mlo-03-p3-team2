@@ -1,17 +1,37 @@
-from fastapi import APIRouter, Depends
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
 
 from user.auth.dependencies import require_admin
 from user.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
-from .schemas import Product, ProductDetail, ProductInput, ProductPage, SearchPage
+from .schemas import (
+    Product,
+    ProductDetail,
+    ProductInput,
+    ProductPage,
+    ProductViewInput,
+    SearchPage,
+)
 
 router = APIRouter(prefix="/products", tags=["상품"])
+view_router = APIRouter(tags=["상품"])
+
+
+@view_router.post("/product-views", status_code=204, response_model=None)
+def record_view(view: ProductViewInput, conn: Conn) -> None:
+    repository.record_view(conn, view)
 
 
 @router.get("", response_model=ProductPage)
-def products(conn: Conn, after_id: Cursor = 0, limit: Limit = 20) -> dict:
-    return repository.products(conn, after_id, limit)
+def products(
+    conn: Conn,
+    after_id: Cursor = 0,
+    limit: Limit = 20,
+    category: Annotated[str | None, Query(min_length=1, max_length=30)] = None,
+) -> dict:
+    return repository.products(conn, after_id, limit, category=category)
 
 
 @router.get("/search", response_model=SearchPage)

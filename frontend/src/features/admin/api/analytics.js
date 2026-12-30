@@ -19,6 +19,10 @@ async function requestAdmin(path, { method = 'GET', body, signal } = {}) {
   return data
 }
 
+export function fetchPipelineOverview(signal) {
+  return requestAdmin('/admin/pipeline/overview', { signal })
+}
+
 export function fetchPipelineStatus(signal) {
   return requestAdmin('/admin/pipeline/status', { signal })
 }

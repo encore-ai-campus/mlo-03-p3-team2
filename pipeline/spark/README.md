@@ -6,12 +6,19 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 
 | 명령 | 동작 | 운영 방식 |
 | --- | --- | --- |
-| `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, Jenkins가 주기적으로 실행 상태를 확인하고 없으면 재제출 |
-| `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, Jenkins가 주기적으로 실행 상태를 확인하고 없으면 재제출 |
-| `./submit.sh gold-batch` | Bronze CDC를 keyed Silver snapshot으로 갱신하고, 종료 방송의 일별 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | Jenkins 예약 배치로 반복 실행 |
-| `./submit.sh purge-chat` | 모든 연결 다시보기가 삭제된 방송의 채팅 파티션 삭제 및 TTL 정리 | Jenkins 예약 배치로 반복 실행 |
+| `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
+| `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
+| `./submit.sh gold-batch` | 일반 Silver를 갱신하고, 종료 방송의 채팅 Silver·일별 Gold를 HDFS에 저장한 뒤 판매·채팅·선택적 사전 감성 수를 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
 
-채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, 기존 v1 Admin 소비 경로는 별도로 유지합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
+채팅 경로에는 `message_id`, `broadcast_id`, 본문, 시각과 Kafka offset만 기록합니다. 주문 CDC의 `user_id`와 스튜디오 세션 CDC의 `operator_user_id`도 일반 Bronze에 쓰기 전에 제거합니다. Spark는 현행 `enshora-user-mariadb-source`의 주문 v2 topic만 읽으며, Admin 실시간 집계는 별도 소비 경로를 사용합니다. 일반 CDC 경로는 채팅 토픽을 포함하지 않습니다.
+
+종료 방송의 채팅은 다음 경로로 처리합니다.
+
+1. `/bronze/enshora/chat/broadcast_id=<ID>/ingest_date=<KST 수집일>/`에서 보존된 채팅 CDC를 읽습니다.
+2. `/silver/enshora/chat/broadcast_id=<ID>/`에 메시지 ID별 최신 상태를 씁니다. Silver에는 정리한 본문, 파싱한 발송 시각, 집계·분석 가능 여부를 기록합니다. 삭제 이벤트는 본문 없이 남깁니다. 채팅 Silver 디렉터리는 Hadoop 실행 계정에만 허용합니다.
+3. `HDFS_CHAT_GOLD_ROOT`(기본 `/gold/enshora/chat-daily`)의 `metric_date=<KST 발송일>/broadcast_id=<ID>/`에 채팅 통계와 사전 버전을 씁니다. 완성된 Parquet을 다시 읽은 뒤 기존 판매 집계와 결합하고 Admin DB에 반영합니다.
+
+같은 방송을 다시 처리하면 해당 파티션을 교체합니다. DB 적재가 실패하면 동일한 방송을 재실행할 수 있고 기존 날짜·방송 키를 사용해 upsert합니다. 삭제 이벤트로 해당 날짜의 마지막 채팅이 사라지면 0으로 반영하며, 입력이 없는 경우 기존 집계를 유지합니다. 원복은 이전 배치 버전으로 전환합니다. 채팅 원문 자동 정리는 현재 운영 정책상 보류 상태입니다.
 
 ## gw-01 설정
 
@@ -48,7 +55,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 
 1. 현재 테스트 환경에서는 [Kafka 토픽 스크립트](../../infra/kafka/create-topics.sh)의 `enshora.live.studio-session.v1`과 Live Debezium connector의 `studio_sessions` 캡처·토픽 라우팅을 적용하고 실행을 확인했습니다. 새 환경에서는 topic과 connector 설정을 먼저 적용한 뒤 raw stream을 시작합니다.
 2. HDFS 보존 경로와 JCEKS를 준비하고 `.env`에 필수값을 둡니다.
-3. raw CDC와 채팅 Bronze 앱을 한 번씩 제출합니다. `submit.sh`는 동일 작업 태그의 SUBMITTED/ACCEPTED/RUNNING YARN 앱을 확인하고, 두 앱은 서로 다른 HDFS checkpoint를 씁니다. 제출 명령만으로 감시가 계속되지는 않으므로 Jenkins에 재제출 확인 작업을 등록해야 합니다. 이 저장소 변경에는 Jenkins job 등록이 포함되지 않습니다.
+3. raw CDC와 채팅 Bronze 앱을 한 번씩 제출합니다. `submit.sh`는 동일 작업 태그의 SUBMITTED/ACCEPTED/RUNNING YARN 앱을 확인하고, 두 앱은 서로 다른 HDFS checkpoint를 씁니다. 운영에서는 `gw-01`의 systemd 타이머가 2분마다 두 앱의 상태를 확인해 없으면 재제출합니다. 12:34 YARN 재시작 후 약 2분 만에 Bronze가 다시 실행됐습니다.
 
 ```bash
 ./submit.sh bronze-raw
@@ -56,25 +63,27 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ```
 
 4. KNU 사전 파일은 이용 조건 확인 후 제한된 HDFS 경로에 배치하고 `KNU_LEXICON_PATH`를 채웁니다. 파일을 저장소에 넣지 않습니다. 경로가 비어 있으면 감성 결과 컬럼은 `NULL`입니다.
-5. `END_GRACE_MINUTES`, `REPROCESS_DAYS`, `CHAT_RAW_TTL_DAYS`를 격리 데이터로 정한 뒤 Jenkins 예약 작업에서 `gold-batch`와 `purge-chat`을 실행합니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
+5. `gw-01`의 systemd 타이머가 매시 0분·30분에 운영 Gold를 실행합니다. 운영 스크립트와 systemd 타이머·서비스는 [pipeline/script/](../script/README.md)에 있습니다. `run_cycle.sh`의 `gold-production`은 운영 DB에 저장하고, `gold-preview`는 DB에 저장하지 않습니다. `END_GRACE_MINUTES`와 `REPROCESS_DAYS`의 기본값은 각각 15분과 2일입니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
 
 ```bash
 ./submit.sh gold-batch
-./submit.sh purge-chat
 ```
 
-`END_GRACE_MINUTES`와 `REPROCESS_DAYS`가 지난 종료 방송만 선택합니다. 최근 재처리 범위 안의 방송은 반복 집계해 늦은 CDC·결제 업데이트를 반영합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
+종료 후 `END_GRACE_MINUTES`가 지나고 송출 중인 세션이 없는 방송을 선택합니다. 채팅은 최근 `REPROCESS_DAYS` 이내 또는 지정 방송만 재처리합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
 
 ## 결과 해석과 현재 한계
 
+- 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정 후 별도로 논의합니다.
 - KNU 점수는 `knu_lexicon` 출처의 약한 라벨입니다. 이 구현은 사람 검수 라벨로 학습하는 ML 모델을 만들지 않으며, 사전 기준선과 최종 test 성능을 혼동하면 안 됩니다.
 - KNU 사전 경로가 없으면 신규 행의 감성 컬럼은 `NULL`입니다. 기존 행은 이전 감성 결과를 보존하고 새 매출·채팅 수만 갱신합니다. `chat_count`와 `total_chat_count`는 계속 계산합니다.
-- 방송의 다시보기 자산이 여러 개면 모두 `deleted`된 뒤 방송 채팅 디렉터리를 지웁니다. 해당 방송의 HDFS Gold 결과와 Admin 통계 행은 삭제하지 않습니다.
-- 테스트 환경의 Live connector 종료 CDC, YARN Silver·Gold, Admin DB upsert는 테스트 방송 한 건으로 확인했습니다. 운영 Admin API의 통계 경로는 `404`여서 화면 확인은 남아 있습니다. Jenkins job, 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
-- Gold는 종료 시각 기준 최근 `REPROCESS_DAYS`일 방송을 반복 계산합니다. 그 범위를 넘긴 방송에 뒤늦게 결제 상태가 바뀌면 다음 집계에 반영되지 않을 수 있으므로, 결제 지연 범위를 측정해 재처리 일수를 정하거나 별도 변경 이벤트 재처리 설계를 추가해야 합니다.
+- 운영 Live 커넥터가 발행한 종료 세션으로 Gold를 집계했으며, 15:02 배치 기준 `enshora_admin.admin_analytics_results`에 11행을 확인했습니다. 로그인 후 `/analytics` 화면 수치 확인이 남아 있습니다. 운영 DB 최소 권한, HDFS ACL·JCEKS 적용과 원문 보존 정책은 별도 운영 작업입니다.
+- Silver의 `payment_dates`는 주문 CDC의 변경 전후 결제일을 보존합니다. 보존된 주문과 품목으로 모든 종료 방송의 결제 금액을 재계산하며 마지막 결제가 환불된 날짜도 0으로 정정합니다. 종료일은 결제가 없어도 표시하고 채팅이 없는 날짜에는 기존 채팅 값을 유지합니다. 원본 이력이 유실되거나 품목 연결이 삭제된 경우 재구성이 제한됩니다.
+- 방송 연결이 없는 주문, 종료되지 않은 라이브, 스튜디오 송출 세션이 없는 다시보기의 결제는 Gold 매출에 포함되지 않습니다.
 
 Kafka source dependency는 Spark `spark-sql-kafka-0-10_2.13` package를 받습니다. JDBC는 기본적으로 MariaDB Java client를 `spark-submit --packages`로 받고 YARN driver·executor classpath에 추가합니다. 로컬 jar를 미리 배치했다면 `.env`의 `MARIADB_JDBC_JAR`에 경로를 지정합니다. 이 값은 `spark-submit --jars`로 전달됩니다. 현재 격리 검증 환경에서 사용할 수 있는 캐시 경로는 `/home/hadoop/.ivy2.5.2/jars/org.mariadb.jdbc_mariadb-java-client-3.5.4.jar`입니다.
 
 ## 단일 테스트 방송 실행
+
+DB에 쓰지 않고 HDFS 결과를 검증하려면 `GOLD_PREVIEW=1`, `GOLD_BROADCAST_ID`, `HDFS_SILVER_ROOT`, `HDFS_CHAT_GOLD_ROOT`를 지정해 `gold-batch`를 실행합니다. `.env`를 불러온 경우에도 Silver·Gold 경로를 `/test/` 아래 별도 경로로 명시합니다.
 
 격리된 DB와 HDFS 경로를 설정한 뒤 gw-01에서 GOLD_BROADCAST_ID=123 ./submit.sh gold-batch를 실행합니다. 123은 Live 방송의 숫자 ID로 바꿉니다. Silver는 공통 입력을 갱신하지만 Gold는 지정 방송만 DB에 씁니다. 종료 CDC가 유예시간을 통과하지 않았거나 결과 행이 없으면 실패합니다. 같은 방송을 다시 실행해 행이 중복되지 않는지 확인하고, Admin API 결과와 관리자 통계 화면의 날짜·방송 키·수치를 대조합니다.

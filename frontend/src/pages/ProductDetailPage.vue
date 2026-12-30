@@ -2,7 +2,7 @@
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import AppIcon from '../shared/components/AppIcon.vue'
 import { formatNumber } from '../shared/format'
-import { getProduct } from '../features/live/api/catalog'
+import { getProduct, recordProductView } from '../features/live/api/catalog'
 import { useRoute, useRouter } from 'vue-router'
 import { useShop } from '../features/live/hooks/useShop'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
@@ -20,8 +20,12 @@ const isSoldOut = computed(() => detail.value?.stock_qty <= 0)
 const price = computed(() => detail.value?.sale_price ?? detail.value?.price ?? 0)
 const related = computed(() => detail.value?.related_products ?? [])
 const productDescription = computed(() => detail.value?.description?.trim())
+const sourceBroadcastId = computed(() => {
+  const value = route.query.broadcast_id
+  return typeof value === 'string' && /^[1-9]\d*$/.test(value) ? value : undefined
+})
 
-watch(() => props.id, async (id) => {
+watch([() => props.id, sourceBroadcastId], async ([id, broadcastId]) => {
   controller?.abort()
   quantity.value = 1
   detail.value = null
@@ -39,6 +43,9 @@ watch(() => props.id, async (id) => {
     detail.value = product
     status.value = 'ready'
     document.title = `${detail.value.name} | Enshora 상품`
+    if (broadcastId) {
+      void recordProductView(product.id, broadcastId, signal).catch(() => {})
+    }
   } catch {
     if (!signal.aborted) status.value = 'error'
   }
@@ -53,7 +60,7 @@ function adjustQuantity(delta) {
 async function putInCart() {
   if (!detail.value || isSoldOut.value) return
   const returnTo = route.fullPath
-  const result = await addProductToCart(detail.value.id, quantity.value)
+  const result = await addProductToCart(detail.value.id, quantity.value, sourceBroadcastId.value)
   if (result === 'login' && route.fullPath === returnTo) {
     await router.push({ path: '/login', query: { returnTo } })
   }

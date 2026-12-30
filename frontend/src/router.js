@@ -5,12 +5,15 @@ import { useSession } from './features/auth/hooks/useSession'
 import { BROADCAST_PATHS } from './features/live/data/broadcastPath'
 import { legacySearchQuery } from './shared/query'
 import { isAdminSite } from './shared/site'
+import { restorePosition } from './shared/scrollPosition'
+
+let scrollController = new AbortController()
 
 const DEFAULT_TITLE = isAdminSite ? 'Enshora 관리자' : 'Enshora | 라이브로 만나는 쇼핑'
 
 // 주소의 해시가 가리키는 구역을 고정된 헤더 바로 아래로 스크롤한다.
 function scrollBehavior(to, from, savedPosition) {
-  if (savedPosition) return savedPosition
+  if (savedPosition) return restorePosition(savedPosition, scrollController.signal)
   const isSmooth = to.path === from.path
     && from.matched.length > 0
     && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -53,7 +56,7 @@ const router = createRouter({
         {
           path: 'orders',
           component: () => import('./pages/OrdersPage.vue'),
-          meta: { title: '주문 내역 | Enshora' },
+          meta: { title: '결제내역 | Enshora' },
         },
         {
           path: 'products/:id',
@@ -81,6 +84,8 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
+  scrollController.abort()
+  scrollController = new AbortController()
   if (isAdminSite) {
     if (!to.meta.requiresAdmin) return
     const { user, syncSession } = useSession()

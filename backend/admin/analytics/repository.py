@@ -12,6 +12,22 @@ from admin.errors import AppError
 Table = Literal["admin_pipeline_monitors", "admin_analytics_reports"]
 
 
+def publication(
+    conn: Connection, start: datetime | None, end: datetime | None
+) -> tuple[datetime | None, int]:
+    latest, count = conn.execute(
+        text("""
+            SELECT   MAX(gold_updated_at)
+                   , COUNT(CASE WHEN gold_updated_at BETWEEN :start AND :end THEN 1 END)
+            FROM     admin_analytics_results
+        """),
+        {"start": start, "end": end},
+    ).one()
+    if isinstance(latest, str):
+        latest = datetime.fromisoformat(latest)
+    return latest.replace(tzinfo=UTC) if latest else None, count
+
+
 def list_saved(conn: Connection, table: Table, after_id: int, limit: int) -> dict:
     rows = conn.execute(
         text(f"SELECT * FROM {table} WHERE id > :after_id ORDER BY id LIMIT :take"),

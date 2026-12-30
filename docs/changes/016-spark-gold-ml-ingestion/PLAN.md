@@ -1,6 +1,6 @@
 # Spark Gold 통계와 방송별 채팅 감성 분석 — PLAN
 
-- 위험도 R3 · 담당 파이프라인·Live·Admin · 상태 테스트 방송으로 YARN→Admin DB와 브랜치 API 1차 검증 완료, 운영 API·화면 배포 및 Jenkins 작업 대기
+- 위험도 R3 · 담당 파이프라인·Live·Admin · 상태 운영 Gold DB 저장 확인 · 관리자 화면 수치 확인 대기
 
 ## 1. 목표와 확인된 현재 상태
 
@@ -24,8 +24,7 @@
 - KNU 사전으로 긍정·중립·부정 점수와 사전 버전을 붙이는 기준선을 만든다. 이 결과는 `knu_lexicon` 출처의 약한 라벨로 구분하고 사람이 확인한 정답과 섞지 않는다. 모호한 점수는 미분류로 둔다.
 - KNU만으로 과대평가를 막을 수 없다. KNU 라벨로 학습하고 같은 사전 라벨로 시험하면 사전 규칙을 따라 하는 정도만 측정한다. 최종 성능은 별도 사람이 검수한 test 라벨로 평가한다.
 - 사전 파일은 저장소에 복사하기 전에 라이선스를 확인한다. 현재 GitHub 파일 목록·README에서 명시적 라이선스를 확인하지 못했으므로 반입은 보류한다.
-- 채팅 원문은 HDFS Bronze에 두되 접근 권한을 제한하고 분석에 불필요한 사용자 식별자는 제거한다. Video CDC에서 방송에 연결된 다시보기 자산이 모두 `deleted`가 되면 해당 방송 원문과 텍스트가 든 파생 파일을 삭제한다.
-- 다시보기 자산이 없거나 삭제 CDC가 누락될 때를 막기 위해 `CHAT_RAW_TTL_DAYS` 최대 보존기간도 둔다. 일수는 회의 후 설정한다. 집계 숫자만 유지할지, 검수 라벨도 언제 삭제할지는 데이터 보존 계약에서 함께 정한다.
+- 채팅 원문 보존 기간과 다시보기 삭제 연동은 정책 확정까지 보류한다.
 
 ## 4. 데이터 분리와 후보 모델
 
@@ -37,15 +36,15 @@
 ## 5. Spark 실행과 Gold 의미
 
 - Bronze 연속 적재 앱과 종료 방송 배치는 모두 `gw-01`에서 `spark-submit --master yarn --deploy-mode cluster`로 YARN에 제출한다. 앱 driver를 `gw-01` 데몬으로 상주시켜 인프라 문서의 gateway 역할을 바꾸지 않는다.
-- Jenkins는 제출·상태 확인·실패 재시도·배포를 조정한다. 종료 이벤트마다 무한 실행 Jenkins 작업을 만들지 않고, 예약 실행이 HDFS의 미처리 종료 세션을 묶어 배치하는 형태로 시작한다. 실행 간격과 재시도 한도는 설정으로 남긴다.
+- 당초 Jenkins 예약 실행을 계획했으나 `gw-01`의 systemd 타이머로 변경했다. Bronze 두 앱은 2분마다 상태를 확인해 없으면 재제출하고, Gold는 매시 0분·30분에 실행한다.
 - Gold 유료 매출은 `orders.status='paid'`와 `paid_at`가 있는 주문 품목만 계산하고, KST 기준 `paid_at` 날짜에 귀속하며 배송비는 제외한다. 품목 금액은 주문 시점 `list_price_snapshot`, `discount_rate_snapshot`에 User `calc_sale_price`의 10원 단위 반올림 규칙을 적용한 뒤 수량을 곱한다. 방송별 집계는 `source_broadcast_id`로 귀속한다. 최근 종료 방송만 재처리하므로 결제 상태가 `REPROCESS_DAYS` 밖에서 바뀌면 누락될 수 있다.
 - 결제 전 주문액을 보여줄 경우 `주문 요청 금액`으로 따로 표시하며 매출로 합산하지 않는다. 환불·취소 반영은 결제 흐름 확정 시 정의한다.
 - 날짜별 Gold는 기존 `admin_analytics_results`를 사용한다. 모델별 집계·후보 평가 이력에 필요한 추가 테이블/API는 코드 구현 전 계약과 롤백을 계획한다.
 
 ## 6. 검증·미정 설정·승인
 
-- 2026-12-29 단일 방송 검증에서 실제 CDC 종료 이벤트, Bronze·Silver·Gold YARN 실행, JDBC 멱등 upsert와 브랜치 API DB 조회를 확인했다. production Admin API route는 `404`라 운영 API·UI E2E는 검증하지 못했다. 삭제 CDC, TTL, 재시작 checkpoint, 사람 라벨·모델 검증은 남아 있다.
-- 미정값은 유예시간, 스케줄 간격, `CHAT_RAW_TTL_DAYS`, 약한 라벨 기준, 사람 검수 기준량·표본 방식, 승인 지표 하한, refund 정책이다. 환경 설정·정책 테이블로 바꿀 수 있도록 구현하고 기본값은 회의 합의 전 운영에 적용하지 않는다.
-- 실제 connector 변경은 `studio_sessions` include 및 route 추가다. 원복할 때 두 항목을 빼고 connector 상태를 확인한다. 운영 HDFS ACL·DB 최소 권한, 원문 보존·삭제와 Jenkins 작업은 별도 확정한다.
-- 롤백: Bronze 앱을 중지하고 Jenkins 재제출 작업을 비활성화한다. connector 변경은 `studio_sessions` include 및 route를 제거한다. 분석 결과와 테스트 HDFS 경로는 별도 정리 전까지 유지하며 자동 삭제하지 않는다.
+- 2026-12-29 단일 방송 검증에서 실제 CDC 종료 이벤트, Bronze·Silver·Gold YARN 실행, JDBC 멱등 upsert와 브랜치 API DB 조회를 확인했다. production Admin API route는 `404`라 운영 API·UI E2E는 검증하지 못했다. 재시작 checkpoint, 사람 라벨·모델 검증은 남아 있다.
+- 미정값은 유예시간, 스케줄 간격, 약한 라벨 기준, 사람 검수 기준량·표본 방식, 승인 지표 하한, refund 정책이다. 환경 설정·정책 테이블로 바꿀 수 있도록 구현하고 기본값은 회의 합의 전 운영에 적용하지 않는다.
+- 실제 connector 변경은 `studio_sessions` include 및 route 추가다. 원복할 때 두 항목을 빼고 connector 상태를 확인한다. 운영 HDFS ACL·DB 최소 권한, 원문 보존·삭제는 별도 확정한다.
+- 롤백: Bronze 앱을 중지하고 `gw-01`의 systemd 타이머를 비활성화한다. connector 변경은 `studio_sessions` include 및 route를 제거한다. 분석 결과와 테스트 HDFS 경로는 별도 정리 전까지 유지하며 자동 삭제하지 않는다.
 - 호환성: 기존 `admin_analytics_results` unique key `(metric_date, broadcast_key)`와 Admin 조회 컬럼을 유지한다. Spark는 그 테이블에 필요한 결과만 upsert하고 API 응답 계약·Admin DB 스키마 변경은 추가하지 않는다.

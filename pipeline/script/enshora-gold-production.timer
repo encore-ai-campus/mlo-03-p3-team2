@@ -1,0 +1,6 @@
+[Timer]
+Service=enshora-gold-production.service
+OnCalendar=*-*-* *:0/30:00
+Persistent=true
+[Install]
+WantedBy=timers.target

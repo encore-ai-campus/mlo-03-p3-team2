@@ -1,7 +1,7 @@
 # Kafka 가이드 — 실시간 라이브 서비스 (`backend/live/`)
 
 - **대상 담당자**: 라이브 백엔드 (이세훈)
-- **서비스 포트 / 향후 DB**: `live:8000` (단독 서버 `.164`) / `enshora_live`
+- **서비스 포트 / 전용 DB**: `live:8000` (단독 서버 `mediamtx-01`, `.173`) / `enshora_live`
 - **전체 요약**: [docs/kafka/README.md](README.md)
 
 ---
@@ -23,17 +23,17 @@
 | --- | --- | --- | :---: | --- | --- |
 | `enshora.live.broadcast.v1` | `broadcasts` (CDC) | `broadcast_id` (`id`) | 2 | `compact` | ES, Spark, Admin, `user`, `video` |
 | `enshora.live.studio-session.v1` | `studio_sessions` (CDC) | `session_id` (`id`) | 1 | `compact` | Spark |
-| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | Spark, `user` |
+| `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user` |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
-| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Spark, Admin 실시간 |
-| `enshora.live.viewer.v1` | **라이브 서버 직접 발행** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | Spark, Admin 실시간 |
+| `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간 |
+| `enshora.live.viewer.v1` | **라이브 서버 직접 발행 *(계획)*** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | *(미구현 — 추후 Spark/Admin 확장)* |
 
 > **Debezium `message.key.columns` 설정 포인트**
 > - `broadcasts`, `chat_messages`는 기본 PK `id`를 그대로 씁니다.
 > - `studio_sessions`는 기본 PK `id`를 그대로 씁니다. Spark는 `stream_status`가 `publishing`에서 `ended`로 바뀐 이벤트만 방송 종료 신호로 사용합니다.
 > - `broadcast_products`는 `broadcast_id`, `broadcast_likes`는 `broadcast_id,user_id`를 키로 지정합니다.
 
-> `enshora.live.studio-session.v1`은 종료 배치용 목표 계약입니다. 현재 Live connector의 topic 목록에는 아직 포함되지 않았으며, connector 예시와 토픽 생성 스크립트만 갱신된 상태입니다.
+> `enshora.live.studio-session.v1`은 종료 배치용 계약입니다. 운영 Live 커넥터가 `RUNNING` 상태에서 `studio_sessions`를 발행하고 종료 세션으로 운영 Gold를 집계하는 것을 확인했습니다([016 REVIEW](../changes/016-spark-gold-ml-ingestion/REVIEW.md)).
 
 ---
 
@@ -43,11 +43,10 @@
 
 - **채팅 (`enshora.live.chat.v1`)**: 키를 **`message_id`**로 두어 3개 파티션에 고르게 분산합니다.
   - 시청자 화면의 실시간 채팅 순서는 `live` WebSocket 서버가 보장합니다. Kafka는 분석·대시보드 집계용입니다.
-- **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 연속 탭 순서는 지킵니다.
-- **시청자 수 (`enshora.live.viewer.v1`)**:
-  - 접속/하트비트마다 메시지를 보내지 말고, **1초 주기로 현재 접속자 수 스냅샷**을 발행합니다.
+- **좋아요 (`enshora.live.like.v1`)**: 키를 **`broadcast_id:user_id`**로 두어 같은 방송 안에서도 유저별로 3개 파티션에 분산하되, 한 유저의 등록·취소 순서는 지킵니다.
+- **시청자 수 (`enshora.live.viewer.v1`, 계획)**:
+  - 현재 Live 발행기와 구독자는 미구현 상태이며, 추후 도입 시 접속/하트비트마다 메시지를 보내지 않고 **1초 주기로 현재 접속자 수 스냅샷**을 발행하는 계약을 따릅니다.
   - 예시: `{"broadcast_id": 42, "shard_id": 0, "active_connections": 315, "measured_at": "2026-12-28T10:00:01Z"}`
-  - 지금은 라이브 서버가 1대라 `shard_id: 0`만 쓰면 되고, 나중에 서버가 늘어나면 각 워커가 자기 `shard_id`로 발행합니다.
 
 ---
 
@@ -55,17 +54,19 @@
 
 | 토픽명 | 컨슈머 그룹 ID | 어디에 쓰나 |
 | --- | --- | --- |
-| `enshora.catalog.product.v1` | `enshora-live-product-catalog-v1` | `enshora_live` 내부에 `product_catalog` 로컬 조회본 유지 (방송 화면 상품 카드 표시, 방송-상품 연결 시 상품 존재 확인) |
+| `enshora.catalog.product.v2` | `enshora-live-product-catalog-v2` | `enshora_live` 내부에 `product_catalog` 로컬 조회본 유지 (방송 화면 상품 카드 표시, 방송-상품 연결 시 상품 존재 확인) |
 
 ---
 
 ## 5. 꼭 챙길 주의사항
 
-1. **`broadcast_likes.tap_count`는 누적값입니다**
-   - `001_schema.sql`에서 `(broadcast_id, user_id)`가 UNIQUE이고 좋아요를 누를 때마다 `tap_count`가 `1 → 2 → 3`으로 올라갑니다.
-   - 컨슈머(Admin·Spark)가 `after.tap_count`만 그대로 더하면 실제 3번인데 6번으로 잘못 집계됩니다. Debezium 메시지에 **`before` 이미지가 포함되도록(`binlog_row_image=FULL`)** MariaDB 설정을 유지하고, `op`별로 다음과 같이 처리합니다:
-     - `op="c"` (신규 INSERT, `before`는 `null`): `tap_delta = after.tap_count`
-     - `op="u"` (UPDATE): `tap_delta = after.tap_count - before.tap_count`
+1. **`broadcast_likes`는 계정당 한 행이며, 취소하면 행이 삭제됩니다**
+   - 좋아요 등록은 `op="c"`(`tap_count = 1`), 취소는 같은 트랜잭션의 `op="u"`(`tap_count + 1`)와 `op="d"`로 발행됩니다. 좋아요 수는 남아 있는 행 수입니다.
+   - `tap_count`는 이전 누적 방식의 컬럼입니다. 정리 전의 기존 행에는 2 이상이 남아 있을 수 있습니다.
+   - 컨슈머는 이벤트마다 기존 상태와의 차이만 반영합니다. Debezium 메시지에 **`before` 이미지가 포함되도록(`binlog_row_image=FULL`)** MariaDB 설정을 유지합니다:
+     - `op="c"` (등록, `before`는 `null`): `after.tap_count`를 더함
+     - `op="u"` (취소 직전 또는 기존 누적값 정리): `after.tap_count - before.tap_count`를 반영
+     - `op="d"` (취소, `after`는 `null`): `before.tap_count`를 뺌
      - `op="r"` (초기 스냅샷, `before`는 `null`): 기준선(baseline)으로만 반영하고 실시간 증분으로 중복 합산하지 않음
 2. **스트림 키·인증 토큰은 절대 Kafka에 넣지 않기**
    - MediaMTX 송출 키, JWT, 인증 정보는 DB CDC 대상 컬럼에서 제외합니다.

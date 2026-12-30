@@ -1,0 +1,62 @@
+# 5950X 로컬 클린 벤치마크용 Prometheus 설정 (5초 수집 주기 · 기존 리눅스 VM 네이티브용)
+# 사용법 예 (기존 모니터링 VM):
+#   sudo cp prometheus.local.yml /etc/prometheus/prometheus.yml
+#   sudo systemctl reload prometheus
+#
+# 참고: 로컬 5950X VM 대역이 192.168.0.x와 다르면 아래 targets IP만 로컬 대역으로 치환해서 사용합니다.
+
+global:
+  scrape_interval: 5s
+  evaluation_interval: 5s
+
+scrape_configs:
+  - job_name: "prometheus"
+    static_configs:
+      - targets: ["localhost:9090"]
+
+  # 온라인 핵심 9대 + 무중단 배포 예비 2대 (Node Exporter :9100)
+  - job_name: "enshora-online-nodes"
+    static_configs:
+      - targets: ["192.168.0.161:9100"]
+        labels: {host: "minio-01", role: "minio", group: "online"}
+      - targets: ["192.168.0.164:9100"]
+        labels: {host: "haproxy-01", role: "edge", group: "online"}
+      - targets: ["192.168.0.165:9100"]
+        labels: {host: "nginx-01", role: "frontend", group: "online"}
+      - targets: ["192.168.0.166:9100"]
+        labels: {host: "nginx-02", role: "frontend", group: "blue-green"}
+      - targets: ["192.168.0.167:9100"]
+        labels: {host: "fastapi-01", role: "api", group: "online"}
+      - targets: ["192.168.0.168:9100"]
+        labels: {host: "fastapi-02", role: "api", group: "blue-green"}
+      - targets: ["192.168.0.169:9100"]
+        labels: {host: "db-01", role: "mariadb", group: "online"}
+      - targets: ["192.168.0.170:9100"]
+        labels: {host: "es-01", role: "elasticsearch", group: "online"}
+      - targets: ["192.168.0.172:9100"]
+        labels: {host: "mongo-01", role: "mongodb", group: "online"}
+      - targets: ["192.168.0.173:9100"]
+        labels: {host: "mediamtx-01", role: "live", group: "online"}
+      - targets: ["192.168.0.180:9100"]
+        labels: {host: "kafka-01", role: "kafka", group: "online"}
+
+  # 데이터 레이크 5대 (배치 벤치마크 시 기동)
+  - job_name: "enshora-datalake-nodes"
+    static_configs:
+      - targets: ["192.168.0.181:9100"]
+        labels: {host: "gw-01", role: "hadoop-gateway", group: "datalake"}
+      - targets: ["192.168.0.182:9100"]
+        labels: {host: "master-01", role: "hadoop-master", group: "datalake"}
+      - targets: ["192.168.0.183:9100"]
+        labels: {host: "worker-01", role: "hadoop-worker", group: "datalake"}
+      - targets: ["192.168.0.184:9100"]
+        labels: {host: "worker-02", role: "hadoop-worker", group: "datalake"}
+      - targets: ["192.168.0.185:9100"]
+        labels: {host: "worker-03", role: "hadoop-worker", group: "datalake"}
+
+  # 선택: HAProxy 내장 Prometheus exporter 활성화 시 주석 해제
+  # - job_name: "enshora-haproxy"
+  #   metrics_path: /metrics
+  #   static_configs:
+  #     - targets: ["192.168.0.164:8405"]
+  #       labels: {host: "haproxy-01", role: "edge"}

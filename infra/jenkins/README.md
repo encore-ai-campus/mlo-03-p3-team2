@@ -1,6 +1,6 @@
 # Jenkins 배포 스크립트 안내
 
-> 이 문서는 규범이나 기준 문서가 아니라, 현재 `infra/jenkins/` 아래 3개 파일의 동작을 읽기 쉽게 정리한 참고 메모입니다. 코드와 내용이 다르면 항상 실제 코드가 기준입니다.
+> 이 문서는 규범이나 기준 문서가 아니라, 현재 `infra/jenkins/` 아래 서비스별 파이프라인과 전환 스크립트의 동작을 읽기 쉽게 정리한 참고 메모입니다. 코드와 내용이 다르면 항상 실제 코드가 기준입니다.
 
 ## 파일 구성
 
@@ -56,8 +56,8 @@ infra/jenkins/
 
 - **트리거 라벨**: `jenkins/merge/<PR>/video` 또는 `video`를 포함하는 복합 태그에서 실행합니다.
 - **패키징**: `HEAD:backend/video`만 아카이브해 `/srv/fastapi-video/releases/`에 배포합니다.
-- **환경변수 주입**: Jenkins `Secret file`(`enshora-video-env`)에서 필수 키 5개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`)를 검사합니다.
-- **검증 및 전환**: `enshora-video.service`(포트 `8200`) 재시작 후 `http://127.0.0.1:8200/health`(`service == "video"`, `deployment_color == ${TARGET}`)와 `GET /api/video/clips?limit=1` 통과 시 `bash switch.sh video ${TARGET}`으로 `/etc/haproxy/deploy-maps/video.map`을 전환합니다.
+- **환경변수 주입**: Jenkins `Secret file`(`enshora-video-env`)에서 필수 키 6개(`DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `KAFKA_BOOTSTRAP_SERVERS`)를 검사합니다.
+- **검증 및 전환**: `enshora-video.service`(포트 `8200`) 재시작 후 `http://127.0.0.1:8200/health`(`service == "video"`, `deployment_color == ${TARGET}`)와 `GET /api/video/clips?limit=1` 통과, 이어서 `enshora-video-broadcast-sync.service` 설치·활성화·`is-active` 검증을 통과하면 `bash switch.sh video ${TARGET}`으로 `/etc/haproxy/deploy-maps/video.map`을 전환합니다.
 - **최초 배포**: 활성 `video` 슬롯 응답이 없으면 자동으로 `blue` 슬롯을 대상으로 선택합니다.
 
 ## 4. 관리자 백엔드 (`admin/Jenkinsfile`)
@@ -70,7 +70,7 @@ infra/jenkins/
 
 ## 5. 라이브 백엔드 (`live/Jenkinsfile`)
 
-`mediamtx-01`(`.173`) 한 대에 배포하므로 Blue/Green과 `switch.sh`를 사용하지 않습니다. PR의 `live` 라벨로 실행합니다.
+`mediamtx-01`(`.173`) 한 대에 배포하므로 Blue/Green과 `switch.sh`를 사용하지 않습니다. `backend/live/` 변경 시 자동 부여되는 `live` 라벨(또는 수동 추가한 `live` 라벨)로 실행합니다.
 
 - **배포** — 새 릴리스를 설치하고 API, 상품 동기화, 녹화 업로더 서비스를 재시작합니다. 헬스, 방송 목록, 두 서비스의 실행을 확인하고 실패하면 직전 릴리스로 되돌립니다. MediaMTX는 재시작하지 않습니다.
 - **서버 준비** — Python 3.14, `enshora-live` 시스템 계정, `/srv/fastapi-live/releases`를 만들고 `live/`의 systemd 유닛 3개를 등록·`enable`합니다. 녹화 업로더는 `ffmpeg`, `mediamtx` 계정 소유의 `/var/lib/mediamtx`, `MINIO_ACCESS_KEY`·`MINIO_SECRET_KEY`를 적은 `/etc/enshora-live-recorder.env`가 필요합니다.

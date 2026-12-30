@@ -29,8 +29,8 @@ class Settings(BaseSettings):
     db_password: SecretStr | None = None
 
     kafka_bootstrap_servers: str = "192.168.0.180:9092"
-    kafka_product_topic: str = "enshora.catalog.product.v1"
-    kafka_product_group_id: str = "enshora-live-product-catalog-v1"
+    kafka_product_topic: str = "enshora.catalog.product.v2"
+    kafka_product_group_id: str = "enshora-live-product-catalog-v2"
     user_api_base_url: str = "http://127.0.0.1:8000/api"
     admin_api_base_url: str = "http://127.0.0.1:8100/api/admin"
 

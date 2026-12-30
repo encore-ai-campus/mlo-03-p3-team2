@@ -10,17 +10,15 @@
    - 배포 대상 서버에 전송된 `.env`를 `umask 077`로 `${APP_ROOT}/releases/.../${SERVICE_DIR}/.env`에 배치하고, 노드별 차이 값인 `DEPLOYMENT_COLOR`만 `blue` 또는 `green`으로 덮어씁니다.
    - 배포에 사용한 Jenkins 작업 공간(`.env`, `release.tar`)과 원격 임시 디렉터리의 파일은 종료 시 즉시 삭제합니다.
 2. **서비스 배치 및 트래픽 전환**
-   - 현재 Jenkins 파이프라인은 `user`(`:8000`) 서비스를 FastAPI Blue/Green 슬롯(`.167`/`.168`) 중 비활성 슬롯에 배포한 뒤 [infra/jenkins/switch.sh](../infra/jenkins/switch.sh)로 `/run/haproxy/admin.sock`과 `/etc/haproxy/deploy-maps/backend.map`을 갱신해 트래픽을 전환합니다(구 슬롯 자동 동기화는 수행하지 않음).
-   - 향후 `admin`(`:8100`)·`video`(`:8200`)는 같은 FastAPI 서버에 서비스별 독립 `.venv`(`APP_ROOT`)로 확장하고, `live`(`:8000`)는 HAProxy 서버(`.164`, 실물 `.163`)에 단독 배포해 일반 API 배포 영향을 분리합니다.
+   - 현재 Jenkins 파이프라인은 `user`(`:8000`)·`admin`(`:8100`)·`video`(`:8200`) 서비스를 FastAPI Blue/Green 슬롯(`.167`/`.168`) 중 비활성 슬롯에 서비스별 독립 `.venv`(`APP_ROOT`)로 배포한 뒤 [infra/jenkins/switch.sh](../infra/jenkins/switch.sh)로 `/run/haproxy/admin.sock`과 `/etc/haproxy/deploy-maps/<domain>.map`을 갱신해 트래픽을 전환합니다(구 슬롯 자동 동기화는 수행하지 않음).
+   - `live`(`:8000`)는 `mediamtx-01`(`.173`) 단독 서버에 배포해 일반 API 배포 영향을 분리합니다([infra/jenkins/live/Jenkinsfile](../infra/jenkins/live/Jenkinsfile)).
 
 ## 2. REST API와 라이브(WebSocket/WebRTC)의 차이
 
 | 구분 | 무중단 특성 | 동작 특성 |
 |---|---|---|
 | REST API (상품·인증·조회) | **신규 요청 무중단** | 요청 단위가 짧아 HAProxy `map` 전환 즉시 신규 요청이 새 슬롯으로 이동합니다. |
-| 라이브 시그널링 (WebSocket, `live` 서비스 구현 예정) | **부분 무중단** | 장기 TCP 연결을 유지하므로 프로세스 재시작 시 기존 연결이 끊깁니다. 별도 서버(`:8000`)로 분리해 일반 API 배포와 영향을 격리합니다. |
-
-- 프론트엔드 시그널링 클라이언트(`frontend/src/features/live/api/signaling.js`)는 `onclose`를 호출자에게 전달할 뿐 자동 재연결(backoff + jitter)은 내장하고 있지 않으며, `frontend/src/features/live/hooks/useStudioStream.js`에서 연결 종료를 처리합니다.
+| 라이브 실시간 연결 (MediaMTX WebRTC / Live WebSocket 채팅) | **부분 무중단** | 장기 연결을 유지하므로 프로세스 재시작 시 기존 연결이 끊깁니다. `live` 배포 시 MediaMTX는 재시작하지 않고, `live` API만 별도 서버(`.173:8000`)로 분리해 일반 API 배포와 영향을 격리합니다. |
 
 ## 3. 운영 환경변수 체크리스트 (`enshora-backend-env`)
 
@@ -38,7 +36,7 @@
 1. **운영 원칙 (현재 적용)**
    - **생방송 중 배포 자제**: 불가피하게 배포해야 하면 시청자·송출자 연결이 적은 시점에 진행합니다.
    - **단일 크리덴셜 관리**: 환경변수 변경은 반드시 Jenkins `mlo-02` 폴더의 `enshora-backend-env` 한 곳에서만 수정합니다.
-2. **1단계 개선 (`live` 서비스 구현 시 프론트 자동 재연결)**
-   - `frontend/src/features/live/api/signaling.js` 또는 `useStudioStream.js`에 랜덤 지연(Jitter, 예: 0.5~3초) 기반 WebSocket 자동 재연결을 추가해, 서버 재시작 시 시청자가 새로고침 없이 복구되도록 합니다.
+2. **1단계 개선 (채팅 WebSocket 자동 재연결)**
+   - [frontend/src/features/chat/api/chatSocket.js](../frontend/src/features/chat/api/chatSocket.js)에 랜덤 지연(Jitter, 예: 0.5~3초) 기반 WebSocket 자동 재연결을 보강해, `live` 서버 재시작 시 시청자가 새로고침 없이 채팅을 복구하도록 합니다.
 3. **2단계 개선 (다중 인스턴스 상태 공유)**
    - 향후 `live` 서비스도 다중 인스턴스로 확장할 경우 Redis Pub/Sub 등으로 시그널링·채팅 상태를 공유합니다.

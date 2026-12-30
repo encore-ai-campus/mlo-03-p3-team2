@@ -4,12 +4,13 @@ import { useRouter } from 'vue-router'
 import ChatForm from '../../chat/components/ChatForm.vue'
 import ChatMessages from '../../chat/components/ChatMessages.vue'
 import { useChatMessages } from '../../chat/hooks/useChatMessages'
+import { useReplayChat } from '../../chat/hooks/useReplayChat'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { formatCompact, formatDuration, formatNumber } from '../../../shared/format'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
-import { BROADCAST_PATHS, broadcastPath } from '../data/broadcastPath'
+import { broadcastPath } from '../data/broadcastPath'
 import { playerSound } from '../data/playerSound'
 import { useLikes } from '../hooks/useLikes'
 import { useReplayVideo } from '../hooks/useReplayVideo'
@@ -29,10 +30,6 @@ const BADGES = {
   replay: { label: '다시보기', style: 'badge-gray' },
   clip: { label: '숏클립', style: 'badge-gray' },
 }
-const CHAT_PLACEHOLDERS = {
-  replay: '다시보기에서는 채팅을 할 수 없어요',
-  clip: '숏클립에서는 채팅을 할 수 없어요',
-}
 
 // 방송이 바뀌면 부모가 key로 새로 만들므로 이 컴포넌트가 살아 있는 동안 다른 방송으로 바뀌지 않는다.
 const props = defineProps({ item: { type: Object, required: true } })
@@ -47,12 +44,7 @@ const mainProduct = computed(() => item.products[0])
 const siblings = computed(() => broadcasts[type])
 const index = computed(() => siblings.value.findIndex((entry) => entry.routeId === item.routeId))
 
-const close = () => {
-  const back = window.history.state?.back
-  const isFromPlayer = Object.values(BROADCAST_PATHS).some((path) => back?.startsWith(`${path}/`))
-  if (back && !isFromPlayer) router.back()
-  else router.push(`/#${type}`)
-}
+const emit = defineEmits(['close'])
 
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
@@ -64,7 +56,7 @@ function go(delta) {
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
-// 채팅은 라이브 방송에서만 연결한다.
+// 실시간 채팅은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive
   ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
   : {}
@@ -93,6 +85,9 @@ const media = useTemplateRef('media')
 const { replay, listeners, seek, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
   onEnded: advanceClip,
 })
+const replayMessages = type === 'replay'
+  ? useReplayChat(item.routeId, () => replay.position)
+  : undefined
 
 const badge = computed(() => (
   isLive
@@ -130,7 +125,7 @@ const notice = computed(() => {
   return item.notice ? { label: '공지', text: item.notice } : null
 })
 
-const { likes, hearts, like: addLike, removeHeart } = useLikes(item)
+const { likes, isLiked, hearts, like: addLike, removeHeart } = useLikes(item)
 const likeButton = useTemplateRef('likeButton')
 function like() {
   addLike()
@@ -170,7 +165,7 @@ const { handleWheel, handleTouchStart, handleTouchEnd } = useStageSwipe(go)
 
 function handleEscape() {
   if (isSheetOpen.value) isSheetOpen.value = false
-  else close()
+  else emit('close')
 }
 
 useEventListener(() => document, 'keydown', (event) => {
@@ -205,12 +200,6 @@ useEventListener(() => document, 'keydown', (event) => {
 </script>
 
 <template>
-  <div class="player is-open" role="dialog" aria-modal="true" aria-label="라이브 플레이어">
-    <div class="player__bg" :style="{ '--c1': item.theme[0], '--c2': item.theme[1] }" />
-    <button class="player__close" type="button" aria-label="플레이어 닫기" @click="close">
-      <AppIcon name="close" boxed />
-    </button>
-
     <div class="player__layout">
       <div class="player__nav">
         <button type="button" aria-label="이전 방송" :disabled="index <= 0" @click="go(-1)">
@@ -284,7 +273,7 @@ useEventListener(() => document, 'keydown', (event) => {
           </p>
         </div>
 
-        <ChatMessages :messages="chat?.messages" />
+        <ChatMessages :messages="isLive ? chat.messages : replayMessages" />
         <button
           v-if="replay.isAvailable"
           ref="playbackButton"
@@ -314,12 +303,14 @@ useEventListener(() => document, 'keydown', (event) => {
           <button
             ref="likeButton"
             class="act act--like"
+            :class="{ 'is-liked': isLiked }"
+            :aria-pressed="isLiked"
             type="button"
             aria-label="좋아요"
             @click="like"
           >
             <span class="act__icon"><AppIcon name="heart" boxed /></span>
-            <span>{{ formatCompact(likes) }}</span>
+            <span v-if="likes !== null">{{ likes }}</span>
           </button>
         </div>
         <div class="hearts" aria-hidden="true">
@@ -350,7 +341,8 @@ useEventListener(() => document, 'keydown', (event) => {
             </span>
           </button>
           <ChatForm
-            :placeholder="chat?.status ?? CHAT_PLACEHOLDERS[type]"
+            v-if="isLive"
+            :placeholder="chat?.status"
             :can-send="chat?.canSend"
             :send="sendMessage"
           />
@@ -366,5 +358,4 @@ useEventListener(() => document, 'keydown', (event) => {
         @close="isSheetOpen = false"
       />
     </div>
-  </div>
 </template>

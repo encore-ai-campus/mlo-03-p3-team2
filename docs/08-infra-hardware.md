@@ -105,9 +105,9 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-![Enshora 실배포 시스템 아키텍처](images/system-architecture.svg)
+![Enshora 실배포 시스템 아키텍처](images/system-architecture.png)
 
-> 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 고해상도 이미지: [system-architecture.png](images/system-architecture.png)
+> 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 벡터 원본: [system-architecture.svg](images/system-architecture.svg)
 
 > 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로, `worker-02`와 `worker-03`은 `.8`에서 각각 `.14`·`.31`로 이관했습니다.
 
@@ -116,14 +116,14 @@
 | `.164` | `haproxy-01` | L4/L7 로드밸런서 (HTTP / HTTPS) | `80`, `443` | `.163` | 2 vCPU / 2 GB |
 | `.165` | `nginx-01` | 프론트엔드 · 리버스 프록시 #1 | `80` | `.162` | 2 vCPU / 2 GB |
 | `.166` | `nginx-02` | 프론트엔드 · 리버스 프록시 #2 | `80` | `.161` | 2 vCPU / 2 GB |
-| `.167` | `fastapi-01` | 백엔드 API 서버 #1 (`user`) | `8000` | `.162` | 2 vCPU / 4 GB |
-| `.168` | `fastapi-02` | 백엔드 API 서버 #2 (`user`) | `8000` | `.161` | 2 vCPU / 4 GB |
-| `.169` | `db-01` | 서비스 MariaDB (`enshora`) | `3306` | `.162` | 2 vCPU / 4 GB |
+| `.167` | `fastapi-01` | 백엔드 API 서버 #1 (`user` `:8000`, `admin` `:8100`, `video` `:8200`) | `8000`, `8100`, `8200` | `.162` | 2 vCPU / 4 GB |
+| `.168` | `fastapi-02` | 백엔드 API 서버 #2 (`user` `:8000`, `admin` `:8100`, `video` `:8200`) | `8000`, `8100`, `8200` | `.161` | 2 vCPU / 4 GB |
+| `.169` | `db-01` | 서비스 MariaDB (`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`) | `3306` | `.162` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hive Metastore 백엔드 DB (`metastore`, 공유) | `3306` | `〃` | `〃` |
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `9200` | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트 · 검증용 MariaDB | `3306` | `.8` | 2 vCPU / 8 GB |
 | `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `27017` | `.161` | 1 vCPU / 2 GB |
-| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP (녹화 업로더 배치 예정) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
+| `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP · 녹화 업로더 (`enshora-live-recorder`) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
 | `〃` | `〃` | Live API (`live`) | `8000` | `〃` | `〃` |
 | `〃` | `〃` | MediaMTX WebRTC 미디어 스트림 | `8189/UDP` | `〃` | `〃` |
 | `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |
@@ -135,19 +135,19 @@
 | `〃` | `〃` | Hadoop YARN ResourceManager (Web UI) | `8088` | `〃` | `〃` |
 | `〃` | `〃` | Spark History Server | `18080` | `〃` | `〃` |
 | `〃` | `〃` | Apache ZooKeeper 3.9.7 (Standalone) | `2181` | `〃` | `〃` |
-| `.183` | `worker-01` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 3 GB |
+| `.183` | `worker-01` | Hadoop HDFS DataNode | `9866` | `.8` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.14` | 2 vCPU / 3 GB |
+| `.184` | `worker-02` | Hadoop HDFS DataNode | `9866` | `.14` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
-| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.31` | 2 vCPU / 3 GB |
+| `.185` | `worker-03` | Hadoop HDFS DataNode | `9866` | `.31` | 2 vCPU / 4 GB |
 | `〃` | `〃` | Hadoop YARN NodeManager | `8042` | `〃` | `〃` |
 | `〃` | `〃` | Spark 외부 셔플 서비스 | `7337` | `〃` | `〃` |
 
-- **Live 배치** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)에 따라 `mediamtx-01`(`.173`)에서 Live API와 MediaMTX를 분리 실행합니다. 녹화 업로더는 아직 배치하지 않았습니다.
+- **Live 배치** — [005 Live 서비스](changes/005-msa-live-service/PLAN.md)에 따라 `mediamtx-01`(`.173`)에서 Live API와 MediaMTX를 분리 실행합니다.
 
 - **Windows 호스트 네이티브 서비스 (`.161`, `.162`)**:
-  - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/roles/08-minio-win.ps1))
+  - **MinIO 2노드 분산 클러스터** (`C:\enshora\minio`, API `:9000` / Console `:9001`, 노드당 2볼륨 `data-01`·`data-02` 총 4볼륨 Erasure Coding 구성, 작업 스케줄러 `Enshora-MinIO` 자동 실행, [08-minio-win.ps1](../infra/vm-bootstrap/08-minio-win.ps1))
   - USB 3.0 1 Gbps 전환 후 128 MiB 실측 처리량: PUT 최대 `68.7 MiB/s` (`576 Mbps`), GET 최대 `107.1 MiB/s` (`898 Mbps`) ([실측 기록](evidence/benchmark/2026-12-29-minio-usb3-1gbe-throughput.md)).
   - 두 호스트 모두 `C:\enshora` 및 `C:\Users\Playdata\Documents\Virtual Machines`를 Windows Defender 실시간 검사 예외로 등록해 빌드 및 스토리지·VM 디스크 I/O 지연을 최소화함.

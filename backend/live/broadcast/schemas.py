@@ -72,6 +72,7 @@ class BroadcastDetail(Broadcast):
 
 
 class Likes(BaseModel):
+    is_liked: bool
     like_count: int
 
 

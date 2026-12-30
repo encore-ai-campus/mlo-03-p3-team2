@@ -25,6 +25,7 @@ tar -xzf /tmp/mediamtx.tar.gz -C /opt/mediamtx mediamtx
 rm -f /tmp/mediamtx.tar.gz
 
 id mediamtx >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin mediamtx
+install -d -m 755 -o mediamtx -g mediamtx /var/lib/mediamtx /var/lib/mediamtx/recordings
 
 SRC_DIR=/tmp/vm-bootstrap
 
@@ -40,3 +41,64 @@ sleep 2
 systemctl is-active mediamtx
 /opt/mediamtx/mediamtx --version
 ss -lntup | grep mediamtx
+
+INSTALL_LIVE_API="${INSTALL_LIVE_API:-true}"
+if [ "${INSTALL_LIVE_API}" = true ]; then
+    apt-get update
+    apt-get install -y software-properties-common ffmpeg
+    add-apt-repository -y ppa:deadsnakes/ppa
+    apt-get update
+    apt-get install -y python3.14 python3.14-venv
+
+    id -u enshora-live >/dev/null 2>&1 || useradd --system --no-create-home --shell /usr/sbin/nologin enshora-live
+    install -d -m 755 -o enshora-live -g enshora-live /srv/fastapi-live /srv/fastapi-live/releases
+
+    if [ -n "${MINIO_ACCESS_KEY:-}" ] && [ -n "${MINIO_SECRET_KEY:-}" ]; then
+        install -o root -g root -m 600 /dev/null /etc/enshora-live-recorder.env
+        python3 - <<'PY' > /etc/enshora-live-recorder.env
+import os
+
+for key in ("MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"):
+    value = os.environ[key].replace("\\", "\\\\").replace('"', '\\"')
+    print(f'{key}="{value}"')
+PY
+    else
+        echo "[안내] enshora-live-recorder.service 시작 전에 /etc/enshora-live-recorder.env에 MINIO_ACCESS_KEY와 MINIO_SECRET_KEY를 설정하세요 (root:root, 600)."
+    fi
+
+    write_live_unit() {
+        local name="$1" user="$2" args="$3" options="" restart=always
+        if [ "$name" = enshora-live ]; then
+            restart=on-failure
+        fi
+        if [ "$name" = enshora-live-recorder ]; then
+            options="EnvironmentFile=/etc/enshora-live-recorder.env
+Nice=19"
+        fi
+        cat > "/etc/systemd/system/${name}.service" <<EOF
+[Unit]
+Description=Enshora ${name}
+After=network-online.target
+Wants=network-online.target
+ConditionFileIsExecutable=/srv/fastapi-live/current/.venv/bin/python
+
+[Service]
+User=${user}
+${options}
+WorkingDirectory=/srv/fastapi-live/current
+ExecStart=/srv/fastapi-live/current/.venv/bin/python -m ${args}
+Restart=${restart}
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    }
+
+    write_live_unit enshora-live enshora-live "uvicorn live.main:app --host 0.0.0.0 --port 8000 --workers 1"
+    write_live_unit enshora-live-product-sync enshora-live live.sync.product_catalog
+    write_live_unit enshora-live-recorder mediamtx live.recording.uploader
+
+    systemctl daemon-reload
+    systemctl enable enshora-live.service enshora-live-product-sync.service enshora-live-recorder.service
+fi

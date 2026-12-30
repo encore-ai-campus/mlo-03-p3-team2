@@ -12,6 +12,7 @@
 6. **[06-user-api-integration.md](06-user-api-integration.md)** — 4개 서비스(`user`·`live`·`video`·`admin`) API와 프론트엔드 화면 연동 현황
 7. **[07-user-api-frontend-handoff.md](07-user-api-frontend-handoff.md)** — 주문·카탈로그·상품·장바구니 등 User API 프론트 연동 가이드 (요청·응답 예시와 오류 처리)
 8. **[08-infra-hardware.md](08-infra-hardware.md)** — 온프레미스 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 운용 제약 및 호스트별 VM 배치 현황
+9. **[09-vm-cloud-migration.md](09-vm-cloud-migration.md)** — 운영 VM 16대 Ubuntu 24.04 Cloud-Init 전면 교체 배경, 이미지 벤치마크, 무손실 이관 절차 및 교체 전·후 RAM/디스크/HDFS 이점 정리
 
 ## 하위 폴더
 

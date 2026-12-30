@@ -44,7 +44,8 @@ if [ ! -x /etc/kafka/bin/kafka-server-start.sh ] || [ ! -f "/etc/kafka/libs/kafk
     fi
     mv "${EXTRACTED_DIR}" /etc/kafka
 fi
-mkdir -p /var/lib/kafka
+KAFKA_DATA_DIR="${KAFKA_DATA_DIR:-/var/lib/kafka}"
+mkdir -p "${KAFKA_DATA_DIR}"
 
 # 3. Kafka 서비스 등록
 echo "[3/4] kafka.service 등록..."
@@ -133,7 +134,7 @@ inter.broker.listener.name=PLAINTEXT
 advertised.listeners=PLAINTEXT://${VM_IP}:9092
 controller.listener.names=CONTROLLER
 listener.security.protocol.map=CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-log.dirs=/var/lib/kafka
+log.dirs=${KAFKA_DATA_DIR}
 offsets.topic.replication.factor=1
 transaction.state.log.replication.factor=1
 transaction.state.log.min.isr=1
@@ -141,7 +142,7 @@ share.coordinator.state.topic.replication.factor=1
 share.coordinator.state.topic.min.isr=1
 EOF
 
-if [ ! -f /var/lib/kafka/meta.properties ]; then
+if [ ! -f "${KAFKA_DATA_DIR}/meta.properties" ]; then
     CLUSTER_ID="$(/etc/kafka/bin/kafka-storage.sh random-uuid)"
     /etc/kafka/bin/kafka-storage.sh format --standalone -t "$CLUSTER_ID" -c /etc/kafka/config/server.properties
 fi
@@ -160,6 +161,38 @@ systemctl daemon-reload
 systemctl enable kafka kafbat-ui
 systemctl restart kafka
 systemctl restart kafbat-ui
+
+INSTALL_EXPORTER="${INSTALL_EXPORTER:-true}"
+KAFKA_EXPORTER_VERSION="${KAFKA_EXPORTER_VERSION:-1.8.0}"
+if [ "$INSTALL_EXPORTER" = true ]; then
+    apt-get install -y curl
+    (
+        tmp="$(mktemp -d)"
+        trap 'rm -rf "$tmp"' EXIT
+        archive="kafka_exporter-${KAFKA_EXPORTER_VERSION}.linux-amd64"
+        curl -fsSL --retry 3 "https://github.com/danielqsj/kafka_exporter/releases/download/v${KAFKA_EXPORTER_VERSION}/${archive}.tar.gz" \
+            | tar -xz -C "$tmp" "${archive}/kafka_exporter"
+        install -m 755 "$tmp/${archive}/kafka_exporter" /usr/local/bin/kafka_exporter
+    )
+
+    cat > /etc/systemd/system/kafka-exporter.service <<'EOF'
+[Unit]
+Description=Prometheus kafka exporter
+After=network.target kafka.service
+
+[Service]
+ExecStart=/usr/local/bin/kafka_exporter --kafka.server=127.0.0.1:9092 --web.listen-address=:9308
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    systemctl daemon-reload
+    systemctl enable kafka-exporter.service
+    systemctl restart kafka-exporter.service
+    systemctl is-active --quiet kafka-exporter.service
+fi
 
 echo ""
 echo "Kafka 스택 설정 완료!"

@@ -69,14 +69,20 @@ systemctl enable --now ssh
 
 if [ "${ALLOW_ROOT_SSH:-false}" = "true" ]; then
     echo "  - Jenkins 배포용 root SSH 로그인 허용 설정 (/etc/ssh/sshd_config.d/00-root-login.conf)..."
+    if [ -n "${ROOT_PASSWORD:-}" ]; then
+        printf 'root:%s\n' "${ROOT_PASSWORD}" | chpasswd
+    fi
+    unset ROOT_PASSWORD
+    if [ -f /root/.ssh/authorized_keys ]; then
+        sed -i -E '/^.*command=".*Please login as the user /s/^.*" (ssh-(rsa|ed25519)|ecdsa-sha2-)/\1/' /root/.ssh/authorized_keys
+    fi
     mkdir -p /etc/ssh/sshd_config.d
     cat <<'EOF' > /etc/ssh/sshd_config.d/00-root-login.conf
 PermitRootLogin yes
 PasswordAuthentication yes
 EOF
     chmod 644 /etc/ssh/sshd_config.d/00-root-login.conf
-    sshd -t
-    systemctl reload ssh || systemctl restart ssh
+    sshd -t && systemctl reload ssh || exit 1
 fi
 
 # 4. 메모리 사용량 절감 및 apt 잠금 충돌 방지

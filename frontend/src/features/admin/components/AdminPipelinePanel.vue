@@ -1,27 +1,26 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { fetchPipelineOverview, fetchPipelineStatus } from '../api/analytics'
-import { dangerMessage, formatKst } from '../data/pipelineOverview'
+import { dangerMessage, storageDisplayNames } from '../data/pipelineOverview'
+import { formatDateTime } from '../data/adminTime'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import PipelineFlow from './PipelineFlow.vue'
 import PipelineHealth from './PipelineHealth.vue'
 import StorageCapacity from './StorageCapacity.vue'
-import AdminSavedItems from './AdminSavedItems.vue'
-
-const defaultMonitor = { source: 'hdfs', job_name: '', is_enabled: true }
 const sourceNames = { hdfs: 'HDFS 저장소', yarn: 'YARN 작업 관리', spark: 'Spark 실행 이력' }
 const labels = { ok: '응답 정상', not_configured: '연결 설정 없음', unavailable: '조회 실패' }
 const sources = ref(null)
-const sourcesByKey = computed(() => Object.fromEntries((sources.value ?? []).map((source) => [source.source, source])))
 const overview = ref(null)
 const overviewError = ref('')
-const warning = computed(() => dangerMessage(overview.value?.storages ?? []))
+const storages = computed(() => overview.value?.storages ?? [])
+const displayStorages = computed(() => storageDisplayNames(storages.value))
+const warning = computed(() => dangerMessage(storages.value))
 let timer
-const isLoading = ref(false)
+let pendingRefresh
+const isRefreshing = ref(false)
 const isFirstLoad = ref(true)
 const error = ref('')
 const lifetime = new AbortController()
-const dateTime = new Intl.DateTimeFormat('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium' })
 const number = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 })
 
 function bytes(value) {
@@ -40,15 +39,24 @@ async function load(fetchData, result, message) {
   }
 }
 
-async function refresh() {
-  if (isLoading.value) return
-  isLoading.value = true
-  await Promise.all([
+function refresh() {
+  pendingRefresh ??= Promise.all([
     load(fetchPipelineOverview, overview, overviewError),
     load(fetchPipelineStatus, sources, error),
-  ])
-  isLoading.value = false
-  isFirstLoad.value = false
+  ]).finally(() => {
+    pendingRefresh = null
+    isFirstLoad.value = false
+  })
+  return pendingRefresh
+}
+
+async function refreshManually() {
+  isRefreshing.value = true
+  try {
+    await refresh()
+  } finally {
+    isRefreshing.value = false
+  }
 }
 
 onMounted(() => {
@@ -62,79 +70,125 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <p v-if="warning" class="capacity-alert" role="alert">{{ warning }}</p>
-  <section class="ops-panel" aria-labelledby="flow-heading">
-    <div class="ops-panel-heading">
-      <h2 id="flow-heading">데이터 처리 흐름</h2>
-      <button class="ops-button" type="button" :disabled="isLoading" @click="refresh">{{ isLoading ? '확인 중…' : '새로고침' }}</button>
-    </div>
-    <template v-if="isFirstLoad && !overview">
-      <span class="loading-status" role="status">처리 흐름과 클러스터 상태를 확인하는 중</span>
-      <div class="pipeline-loading pipeline-loading--flow skeleton-box"><LoadingSpinner /></div>
-    </template>
-    <p v-if="overviewError" class="ops-error" role="alert">{{ overviewError }}</p>
-    <template v-if="overview">
-      <p class="ops-muted">확인 {{ formatKst(overview.checked_at) }} · 60초마다 자동 갱신</p>
-      <PipelineFlow :overview="overview" />
-    </template>
-  </section>
-  <template v-if="isFirstLoad && !overview">
-    <div class="ops-panel pipeline-loading pipeline-loading--health skeleton-box" aria-hidden="true" />
-    <div class="ops-panel pipeline-loading pipeline-loading--storage skeleton-box" aria-hidden="true" />
-  </template>
-  <PipelineHealth v-if="overview?.lags && overview?.hdfs" :lags="overview.lags" :hdfs="overview.hdfs" />
-  <StorageCapacity v-if="overview" :storages="overview.storages" />
-  <section class="ops-panel" aria-labelledby="pipeline-heading">
-    <div class="ops-panel-heading">
-      <h2 id="pipeline-heading">클러스터 현황</h2>
-    </div>
-    <p v-if="sources?.length === 0" class="ops-muted">등록된 클러스터가 없습니다.</p>
-    <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
-    <div class="ops-source-grid">
-      <template v-if="isFirstLoad && !sources">
-        <div v-for="n in 3" :key="n" class="pipeline-loading skeleton-box" aria-hidden="true" />
+  <div class="pipeline">
+    <p v-if="warning" class="capacity-alert" role="alert">{{ warning }}</p>
+    <section class="ops-panel" aria-labelledby="flow-heading">
+      <div class="ops-panel-heading">
+        <h2 id="flow-heading">데이터 처리 흐름</h2>
+        <button class="ops-button refresh-button" type="button" :disabled="isRefreshing"
+                :aria-busy="isRefreshing || undefined" @click="refreshManually">
+          <span class="refresh-icon" :class="{ spinning: isRefreshing }" aria-hidden="true"></span>
+          새로고침
+        </button>
+      </div>
+      <template v-if="isFirstLoad && !overview">
+        <span class="loading-status" role="status">처리 흐름과 클러스터 상태를 확인하는 중</span>
+        <div class="pipeline-loading pipeline-loading--flow skeleton-box"><LoadingSpinner /></div>
       </template>
-      <article v-for="source in sources" :key="source.source" class="ops-source">
-        <h3>{{ sourceNames[source.source] }}</h3>
-        <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
-        <p v-if="source.checked_at" class="ops-muted">확인 {{ dateTime.format(new Date(source.checked_at)) }} KST</p>
-        <dl v-if="source.source === 'hdfs' && source.status === 'ok'">
-          <div><dt>활성 DataNode</dt><dd>{{ source.metrics.live_nodes }}</dd></div>
-          <div><dt>전체 용량</dt><dd>{{ bytes(source.metrics.capacity_bytes) }}</dd></div>
-          <div><dt>DFS 사용량</dt><dd>{{ bytes(source.metrics.used_bytes) }}</dd></div>
-          <div><dt>남은 용량</dt><dd>{{ bytes(source.metrics.free_bytes) }}</dd></div>
-        </dl>
-        <dl v-if="source.source === 'yarn' && source.status === 'ok'">
-          <div><dt>활성 노드 / 전체</dt><dd>{{ source.metrics.active_nodes }} / {{ source.metrics.total_nodes }}</dd></div>
-          <div><dt>실행 중</dt><dd>{{ source.metrics.running_apps }}</dd></div>
-          <div><dt>대기</dt><dd>{{ source.metrics.pending_apps }}</dd></div>
-          <div><dt>실패 누계</dt><dd>{{ source.metrics.failed_apps }}</dd></div>
-        </dl>
-        <template v-if="source.source === 'spark' && source.status === 'ok'">
-          <p v-if="!source.applications.length" class="ops-muted">기록된 실행 이력이 없습니다.</p>
-          <details v-else open>
-            <summary>최근 실행 {{ source.applications.length }}건</summary>
-            <ul class="ops-runs">
+      <p v-if="overviewError" class="ops-error" role="alert">{{ overviewError }}</p>
+      <template v-if="overview">
+        <p class="ops-muted">확인 {{ formatDateTime(overview.checked_at) }} · 60초마다 자동 갱신</p>
+        <PipelineFlow :overview="overview" />
+      </template>
+    </section>
+    <template v-if="isFirstLoad && !overview">
+      <div class="ops-panel pipeline-loading pipeline-loading--health skeleton-box" aria-hidden="true" />
+      <div class="ops-panel pipeline-loading pipeline-loading--storage skeleton-box" aria-hidden="true" />
+    </template>
+    <PipelineHealth v-if="overview?.lags && overview?.hdfs" :lags="overview.lags" :hdfs="overview.hdfs" />
+    <StorageCapacity v-if="overview" :storages="displayStorages" />
+    <section class="ops-panel" aria-labelledby="pipeline-heading">
+      <div class="ops-panel-heading">
+        <h2 id="pipeline-heading">클러스터 현황</h2>
+      </div>
+      <p v-if="sources?.length === 0" class="ops-muted">등록된 클러스터가 없습니다.</p>
+      <p v-if="error" class="ops-error" role="alert">{{ error }}</p>
+      <div class="ops-source-grid cluster-grid">
+        <template v-if="isFirstLoad && !sources">
+          <div v-for="n in 3" :key="n" class="pipeline-loading skeleton-box" aria-hidden="true" />
+        </template>
+        <article v-for="source in sources" :key="source.source" class="ops-source"
+                 :class="{ 'spark-source': source.source === 'spark' }">
+          <h3>{{ sourceNames[source.source] }}</h3>
+          <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
+          <p v-if="source.checked_at" class="ops-muted">
+            확인 {{ formatDateTime(source.checked_at) }}<template v-if="source.source === 'spark' && source.status === 'ok' && source.applications.length"> · 최근 실행 {{ source.applications.length }}건</template>
+          </p>
+          <dl v-if="source.source === 'hdfs' && source.status === 'ok'">
+            <div><dt>활성 DataNode</dt><dd>{{ source.metrics.live_nodes }}</dd></div>
+            <div><dt>전체 용량</dt><dd>{{ bytes(source.metrics.capacity_bytes) }}</dd></div>
+            <div><dt>DFS 사용량</dt><dd>{{ bytes(source.metrics.used_bytes) }}</dd></div>
+            <div><dt>남은 용량</dt><dd>{{ bytes(source.metrics.free_bytes) }}</dd></div>
+          </dl>
+          <dl v-if="source.source === 'yarn' && source.status === 'ok'">
+            <div><dt>활성 노드 / 전체</dt><dd>{{ source.metrics.active_nodes }} / {{ source.metrics.total_nodes }}</dd></div>
+            <div><dt>실행 중</dt><dd>{{ source.metrics.running_apps }}</dd></div>
+            <div><dt>대기</dt><dd>{{ source.metrics.pending_apps }}</dd></div>
+            <div><dt>실패 누계</dt><dd>{{ source.metrics.failed_apps }}</dd></div>
+          </dl>
+          <template v-if="source.source === 'spark' && source.status === 'ok'">
+            <p v-if="!source.applications.length" class="ops-muted">기록된 실행 이력이 없습니다.</p>
+            <ul v-else class="ops-runs" tabindex="0" aria-label="최근 Spark 실행 이력">
               <li v-for="app in source.applications" :key="app.application_id">
-                <strong>{{ app.name }}</strong>
-                <span class="ops-muted">{{ dateTime.format(app.started_at_ms) }} · {{ app.is_completed ? '종료 기록 있음' : '완료 기록 없음' }}</span>
+                <strong :title="app.name">{{ app.name }}</strong>
+                <span class="ops-muted">{{ formatDateTime(app.started_at_ms) }} · {{ app.is_completed ? '종료 기록 있음' : '완료 기록 없음' }}</span>
               </li>
             </ul>
-          </details>
-        </template>
-      </article>
-    </div>
-  </section>
-  <AdminSavedItems kind="monitors" :defaults="defaultMonitor" :sources="sourcesByKey" />
+          </template>
+        </article>
+      </div>
+    </section>
+  </div>
 </template>
 
 <style scoped>
+.pipeline :deep(.ops-source) {
+  border-color: var(--line-strong);
+  background: var(--bg-soft);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+}
+.pipeline .cluster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
+.cluster-grid .ops-source { min-height: 238px; }
+.spark-source { contain: size; display: flex; flex-direction: column; }
+.ops-runs {
+  box-sizing: border-box; flex: 0 0 92px; height: 92px; overflow-y: auto;
+  scroll-snap-type: y mandatory; list-style: none; margin: 0; padding: 0 0 8px;
+}
+.ops-runs li {
+  box-sizing: border-box; height: 46px; display: grid; align-content: center;
+  padding: 4px 0; font-size: 13px; border-bottom: 1px solid var(--line); scroll-snap-align: start;
+}
+.ops-runs strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ops-runs .ops-muted { margin: 0; }
+.refresh-button {
+  position: relative; width: 106px; padding: 0 26px; text-align: center;
+  color: var(--success); background: var(--success-bg);
+  border-color: color-mix(in srgb, var(--success) 25%, var(--success-bg));
+}
+.pipeline .refresh-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--success) 10%, var(--success-bg));
+  border-color: var(--success);
+}
+.pipeline .refresh-button:disabled { cursor: wait; }
+.pipeline .refresh-button:focus-visible { outline: 2px solid var(--success); outline-offset: 2px; }
+.refresh-icon {
+  position: absolute; top: calc(50% - 6px); left: 9px;
+  box-sizing: border-box; width: 12px; height: 12px;
+  border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; visibility: hidden;
+}
+.refresh-icon.spinning { visibility: visible; animation: refresh-spin .7s linear infinite; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .refresh-icon.spinning { animation: none; }
+}
 /* 정상 응답일 때의 높이에 맞춰 아래 내용이 밀리지 않게 한다. */
 .pipeline-loading { position: relative; min-height: 238px; border-radius: 10px; }
 .pipeline-loading--flow { min-height: 512px; }
 .pipeline-loading--health { min-height: 404px; }
 .pipeline-loading--storage { min-height: 322px; }
 @media (max-width: 767px) {
+  .pipeline .cluster-grid { grid-template-columns: minmax(0, 1fr); }
+  .spark-source { height: 238px; }
   .pipeline-loading { min-height: 108px; }
   .pipeline-loading--flow { min-height: 1348px; }
   .pipeline-loading--health { min-height: 640px; }

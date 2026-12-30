@@ -5,7 +5,7 @@ import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
 import { fetchBroadcastList } from '../api/console'
 import { fetchRealtimeBroadcasts } from '../api/dashboard'
-import { format } from '../data/analyticsMetrics.js'
+import { format, isEmptyMetric } from '../data/analyticsMetrics.js'
 
 const props = defineProps({ routeKey: { type: String, required: true } })
 const router = useRouter()
@@ -20,6 +20,7 @@ let viewersTimer
 let statsInFlight = false
 let viewersInFlight = false
 const broadcast = computed(() => broadcasts.value?.find(item => item.route_key === props.routeKey))
+const viewerCount = computed(() => viewers.value.get(props.routeKey))
 const metrics = [
   { label: '현재 시청자', key: 'viewers', unit: '명' },
   { label: '채팅', key: 'chat_count', unit: '건' },
@@ -97,10 +98,13 @@ onScopeDispose(() => {
       <article v-for="{ label, key, unit } in metrics" :key="key" class="ops-source">
         <h3>{{ label }}</h3>
         <span v-if="loading" class="skeleton-line skeleton-line--sub" />
-        <strong v-else-if="key === 'viewers'">
-          {{ Number.isFinite(viewers.get(routeKey)) ? format(viewers.get(routeKey), unit) : '—' }}
+        <strong v-else-if="key === 'viewers'" class="metric-value"
+                :class="{ 'is-empty': !Number.isFinite(viewerCount) || isEmptyMetric(viewerCount) }">
+          {{ Number.isFinite(viewerCount) ? format(viewerCount, unit) : '—' }}
         </strong>
-        <strong v-else>{{ format(broadcast[key], unit) }}</strong>
+        <strong v-else class="metric-value" :class="{ 'is-empty': isEmptyMetric(broadcast[key]) }">
+          {{ format(broadcast[key], unit) }}
+        </strong>
       </article>
     </div>
     <p v-else-if="broadcasts !== null" class="ops-muted" role="status">실시간 값이 아직 없습니다.</p>

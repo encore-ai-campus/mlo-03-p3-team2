@@ -34,17 +34,11 @@ defineProps({ mode: { type: String, required: true } })
 .ops-source dl { margin: 12px 0 0; font-size: 13px; }
 .ops-source dl div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; }
 .ops-source dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
-.ops-runs, .ops-saved-list { list-style: none; margin: 0 0 12px; padding: 0; }
-.ops-runs { max-height: 250px; overflow: auto; }
-.ops-runs li { display: grid; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-.ops-saved-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .ops-form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; padding: 16px; margin-bottom: 12px; border-radius: 10px; background: var(--bg-soft); }
 .ops-form label { display: grid; gap: 8px; min-width: 122px; font-size: 13px; font-weight: 650; }
 .ops-form input:not([type="checkbox"]), .ops-form select { height: 36px; min-width: 0; max-width: 100%; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; color: inherit; }
 .ops-form input:not([type="checkbox"]):focus, .ops-form select:focus { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 24%, transparent); }
-.ops-form .ops-check { display: flex; align-items: center; min-height: 36px; }
 .ops-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ops-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 14px; }
 .analytics { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .analytics .ops-form label { max-width: 100%; min-width: 0; }
 .analytics-select { flex: 1 1 180px; grid-template-columns: minmax(0, 1fr); }

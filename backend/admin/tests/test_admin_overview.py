@@ -233,21 +233,24 @@ def test_empty_yarn_apps(client: TestClient, sources: dict) -> None:
 
 def test_recent_runs(client: TestClient, sources: dict) -> None:
     jobs = sources["jobs"]["apps"]["app"]
-    for i in range(6):
+    for i in range(13):
         jobs.append(dict(jobs[0], startedTime=sources["start"] - 10000 - i * 1000))
     jobs[-1].update(
         state="RUNNING", finalStatus="UNDEFINED", startedTime=sources["start"] + 3000
     )
     data = client.get(PATH, headers=sources["headers"]).json()
-    assert len(data["runs"]) == 5
+    assert len(data["runs"]) == 12
     assert data["runs"][0]["silver"] == "running"
     assert [r["gold"] for r in data["runs"]] == [
         "not_run",
         "not_run",
         "succeeded",
-        "not_run",
-        "not_run",
+        *(["not_run"] * 9),
     ]
+    assert (
+        datetime.fromisoformat(data["runs"][-1]["started_at"]).timestamp()
+        == (sources["start"] - 18000) / 1000
+    )
     sources["jobs"] = {}
     data = client.get(PATH, headers=sources["headers"]).json()
     assert data["runs_status"] == "unavailable"

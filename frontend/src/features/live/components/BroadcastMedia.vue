@@ -7,9 +7,12 @@ const props = defineProps({
   item: { type: Object, required: true },
   isPlayer: Boolean,
   coverOnly: Boolean,
+  priority: Boolean,
   size: { type: Number, default: 480 }, // 9:16 썸네일의 요청 너비
 })
 
+const emit = defineEmits(['coverReady'])
+const image = useTemplateRef('image')
 const video = useTemplateRef('video')
 const hasImageError = ref(false)
 const hasVideoError = ref(false)
@@ -28,6 +31,11 @@ const hasVideo = computed(() => (
 const shouldLoop = computed(() => !isReplay.value && !(props.isPlayer && isClip.value))
 // 소리 버튼이 있는 다시보기·숏클립 플레이어에서만 소리를 낸다.
 const isMuted = !(props.isPlayer && (isReplay.value || isClip.value)) || playerSound.isMuted
+
+// 캐시에서 이미 내려받은 표지도 미리보기를 시작할 수 있다.
+watch(image, (element) => {
+  if (element?.complete && element.naturalWidth) emit('coverReady')
+})
 
 watch(cover, () => {
   hasImageError.value = false
@@ -99,12 +107,15 @@ defineExpose({ video })
   >
     <img
       v-if="cover && !hasImageError"
+      ref="image"
       class="media__img"
+      :loading="priority ? 'eager' : 'lazy'"
+      :fetchpriority="priority ? 'high' : undefined"
       :src="cover"
       alt=""
-      loading="lazy"
       decoding="async"
-      @error="hasImageError = true"
+      @load="emit('coverReady')"
+      @error="hasImageError = true; emit('coverReady')"
     />
     <span class="media__blob media__blob--1" />
     <span class="media__blob media__blob--2" />

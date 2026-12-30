@@ -29,10 +29,6 @@ const BADGES = {
   replay: { label: '다시보기', style: 'badge-gray' },
   clip: { label: '숏클립', style: 'badge-gray' },
 }
-const CHAT_PLACEHOLDERS = {
-  replay: '다시보기에서는 채팅을 할 수 없어요',
-  clip: '숏클립에서는 채팅을 할 수 없어요',
-}
 
 // 방송이 바뀌면 부모가 key로 새로 만들므로 이 컴포넌트가 살아 있는 동안 다른 방송으로 바뀌지 않는다.
 const props = defineProps({ item: { type: Object, required: true } })
@@ -352,7 +348,8 @@ useEventListener(() => document, 'keydown', (event) => {
             </span>
           </button>
           <ChatForm
-            :placeholder="chat?.status ?? CHAT_PLACEHOLDERS[type]"
+            v-if="isLive"
+            :placeholder="chat?.status"
             :can-send="chat?.canSend"
             :send="sendMessage"
           />

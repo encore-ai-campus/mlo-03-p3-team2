@@ -1,4 +1,5 @@
 <script setup>
+import { formatDateTime } from '../features/admin/data/adminTime'
 import { computed, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
@@ -41,11 +42,7 @@ const visibleBroadcasts = computed(() => broadcasts.value.filter((item) => {
 
 function dateLabel(value) {
   if (!value) return '시작 전'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '시간 정보 없음'
-  return new Intl.DateTimeFormat('ko-KR', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
+  return value && !Number.isNaN(new Date(value).getTime()) ? formatDateTime(value) : '시간 정보 없음'
 }
 
 async function loadList() {
@@ -250,7 +247,7 @@ async function submitBroadcast() {
 </template>
 
 <style scoped>
-.admin-console { min-height: 100vh; color: var(--text); background: var(--bg-soft); }
+.admin-console { min-height: 100vh; color: var(--text); background: var(--admin-bg); }
 .admin-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-page-head { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
 .admin-eyebrow { margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 800; letter-spacing: .13em; }

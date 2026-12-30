@@ -105,11 +105,13 @@ Both surfaces share the same `Pretendard` font stack, color tokens, linear icon 
 | `--text` | `#111214` | `T` | Headings, body copy, selected chips, primary dark buttons |
 | `--text-2` | `#4e5159` | `T` | Secondary copy, channel names, inactive icons |
 | `--text-muted` | `#6b6f78` | `N` | Captions, timestamps, inactive tabs, placeholders (WCAG AA replacement for small `--text-3` text) |
-| `--text-empty` | `#9ca3af` | `N` | Zero and missing values in admin metric cards |
+| `--text-empty` | `#94a3b8` | `N` | Zero and missing values in admin metric cards |
 | `--text-3` | `#8b8f97` | `T` | Non-text graphics and decorative borders on `#ffffff` (`3.24:1`) only — **do not use for text or on `--bg-soft`** (`2.9999:1`, below `3:1`); use `--text-muted` for form control borders on `--bg-soft` (`N`) |
 | `--line` | `#ebecef` | `T` | Dividers, card borders, scrolled header border |
 | `--bg` | `#ffffff` | `TL` | Default page canvas, cards, panels, drawers |
-| `--bg-soft` | `#f5f6f8` | `T` | Soft section bands, product mini-cards, search input fill, admin workspace canvas |
+| `--bg-soft` | `#f5f6f8` | `T` | Soft section bands, product mini-cards, search input fill |
+| `--admin-bg` | `#f8fafc` | `N` | Admin workspace canvas |
+| `--admin-line` | `#e2e8f0` | `N` | Admin panel and card borders |
 
 ### 2.2 Brand & Live Accents
 

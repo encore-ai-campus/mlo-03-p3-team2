@@ -210,7 +210,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.admin-console { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
+.admin-console { min-height: 100vh; background: var(--admin-bg); color: var(--text); }
 .admin-product-main { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-product-page-head { margin-bottom: 24px; }
 .admin-product-eyebrow { margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 800; letter-spacing: .13em; }

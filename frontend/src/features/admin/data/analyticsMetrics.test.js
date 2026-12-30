@@ -147,3 +147,35 @@ test('양수 카드가 먼저 오고 각 묶음의 순서가 유지된다', () =
   const row = { likes: 1, orders: 3 }
   assert.deepEqual(broadcastStatsCards(row, 7, true, true), broadcastStatsCards(row, 7))
 })
+
+const broadcastSortRows = [
+  { key: 'no-start', status: '집계완료', updated: 5, gross: 100 },
+  { key: 'finished', status: '집계완료', start: 8, updated: 9, gross: 20 },
+  { key: 'live', status: '방송 중', start: 5, updated: null, gross: null },
+  { key: 'pending', status: '집계 전', start: 10, updated: null, gross: 200 },
+  { key: 'older-live', status: '방송 중', start: 4, updated: null, gross: 0 },
+  { key: 'older-finished', status: '집계완료', start: 6, updated: 7, gross: 10 },
+]
+
+test('방송 중인 행은 집계 전에라도 기본 정렬 맨 위에 최신 시작순으로 표시한다', () => {
+  const originalOrder = broadcastSortRows.map(row => row.key)
+  assert.deepEqual(sortedRows(broadcastSortRows).map(row => row.key),
+    ['live', 'older-live', 'finished', 'older-finished', 'pending', 'no-start'])
+  assert.deepEqual(broadcastSortRows.map(row => row.key), originalOrder)
+})
+
+test('양방향 정렬에서 시작 시각 누락과 집계 전 비라이브 행은 최하단에서 같은 기준으로 정렬한다', () => {
+  assert.deepEqual(sortedRows(broadcastSortRows, 'gross', true).map(row => row.key),
+    ['finished', 'older-finished', 'older-live', 'live', 'pending', 'no-start'])
+  assert.deepEqual(sortedRows(broadcastSortRows, 'gross', false).map(row => row.key),
+    ['older-live', 'older-finished', 'finished', 'live', 'no-start', 'pending'])
+})
+
+test('방송 목록 조회 실패로 시작 시각이 모두 없어도 열 정렬을 적용한다', () => {
+  const rows = [
+    { key: 'first', updated: 1, gross: null },
+    { key: 'second', updated: 2, gross: 10 },
+  ]
+  assert.deepEqual(sortedRows(rows), rows)
+  assert.deepEqual(sortedRows(rows, 'gross').map(row => row.key), ['second', 'first'])
+})

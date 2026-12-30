@@ -13,7 +13,6 @@ const statusFilter = ref('all')
 const query = ref('')
 const isLoading = ref(true)
 const error = ref('')
-const notice = ref('')
 const isCreateOpen = ref(false)
 const isLoadingOptions = ref(false)
 const isCreating = ref(false)
@@ -70,10 +69,6 @@ onScopeDispose(() => {
   requestController?.abort()
   optionsController?.abort()
 })
-
-function showStatsGuide() {
-  notice.value = '방송별 통계는 대시보드에서 확인할 수 있습니다.'
-}
 
 async function openCreateForm() {
   isCreateOpen.value = true
@@ -149,10 +144,6 @@ async function submitBroadcast() {
         >새 방송</button>
       </div>
 
-      <p v-if="notice" class="admin-notice" role="status">
-        <span>{{ notice }}</span><button type="button" aria-label="안내 닫기" @click="notice = ''">닫기</button>
-      </p>
-
       <section class="admin-panel" aria-label="방송 목록">
         <div class="admin-list-toolbar">
           <div class="admin-filters" role="group" aria-label="방송 상태">
@@ -214,7 +205,7 @@ async function submitBroadcast() {
                 <td>{{ dateLabel(item.started_at) }}</td>
                 <td class="admin-row-actions">
                   <RouterLink class="admin-btn admin-btn--small" :to="`/broadcasts/${encodeURIComponent(item.route_key)}`">관리</RouterLink>
-                  <button class="admin-btn admin-btn--small" type="button" @click="showStatsGuide">통계</button>
+                  <RouterLink class="admin-btn admin-btn--small" :to="{ path: `/broadcasts/${encodeURIComponent(item.route_key)}`, query: { panel: 'stats' } }">통계</RouterLink>
                 </td>
               </tr>
             </tbody>
@@ -300,8 +291,6 @@ async function submitBroadcast() {
 .admin-table-state--error { color: var(--danger) !important; }
 .admin-inline-action { margin-left: 8px; color: var(--text); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
 .admin-panel-foot { display: flex; justify-content: space-between; gap: 12px; padding: 16px 20px; border-top: 1px solid var(--line); color: var(--text-muted); font-size: 12px; }
-.admin-notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: -4px 0 16px; padding: 12px 16px; border: 1px solid color-mix(in srgb, var(--warning) 25%, transparent); border-radius: 10px; background: var(--warning-bg); color: var(--warning); font-size: 13px; }
-.admin-notice button { color: var(--warning); font-size: 12px; font-weight: 700; text-decoration: underline; }
 .admin-dialog-backdrop { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgb(20 22 27 / 48%); }
 .admin-dialog { width: min(460px, 100%); padding: 24px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: 0 20px 70px rgb(0 0 0 / 18%); }
 .admin-dialog-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 20px; }

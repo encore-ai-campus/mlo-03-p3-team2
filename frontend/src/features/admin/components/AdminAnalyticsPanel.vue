@@ -119,7 +119,7 @@ onUnmounted(() => request?.abort())
         <AnalyticsDailyChart :days="days" />
         <LoadingSpinner v-if="isLoading" />
       </div>
-      <AnalyticsBroadcastTable :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
+      <AnalyticsBroadcastTable :period="applied" :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
     </div>
   </section>
   <AdminSavedItems kind="reports" :defaults="filters" @open-report="openReport" />

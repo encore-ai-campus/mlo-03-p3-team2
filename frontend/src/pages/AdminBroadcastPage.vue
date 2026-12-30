@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, useTemplateRef, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
+import AdminBroadcastStats from '../features/admin/components/AdminBroadcastStats.vue'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, removeBroadcast, saveNotice } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
@@ -16,6 +17,7 @@ loadCategories()
 
 const props = defineProps({ routeKey: { type: String, required: true } })
 const router = useRouter()
+const route = useRoute()
 const detail = ref(null)
 const messages = ref([])
 const broadcasts = ref([])
@@ -23,7 +25,8 @@ const loading = ref(true)
 const listLoading = ref(false)
 const error = ref('')
 const listError = ref('')
-const panel = ref('broadcast')
+const panel = ref(route.query.panel === 'stats' ? 'stats' : 'broadcast')
+watch(() => route.query.panel, value => { panel.value = value === 'stats' ? 'stats' : 'broadcast' })
 const notice = ref('')
 const chatDraft = ref('')
 const chatStatus = ref('')
@@ -120,7 +123,7 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   listError.value = ''
   notice.value = ''
   listLoading.value = false
-  panel.value = 'broadcast'
+  panel.value = route.query.panel === 'stats' ? 'stats' : 'broadcast'
   chatDraft.value = ''
   chatError.value = ''
   detail.value = null
@@ -308,10 +311,12 @@ async function refreshDetail() {
           </aside>
         </section>
 
-        <section v-if="panel === 'stats'" class="admin-card admin-stats-empty">
-          <span class="admin-stats-icon">↗</span><h2>누적 조회 수만 표시합니다.</h2>
-          <p>결제와 채팅 통계는 대시보드에서 확인할 수 있습니다.</p>
-          <div class="admin-single-metric"><span>누적 조회 수</span><strong>{{ detail.view_count.toLocaleString('ko-KR') }}</strong></div>
+        <section v-if="panel === 'stats'" class="admin-card admin-stats">
+          <AdminBroadcastStats
+            :detail="detail"
+            :start-date="typeof route.query.start_date === 'string' ? route.query.start_date : undefined"
+            :end-date="typeof route.query.end_date === 'string' ? route.query.end_date : undefined"
+          />
           <RouterLink class="admin-detail-button admin-stats-link" to="/analytics">대시보드로 이동</RouterLink>
         </section>
       </template>
@@ -419,13 +424,8 @@ async function refreshDetail() {
 .admin-detail-button--wide { width: 100%; margin-top: 12px; }
 a.admin-detail-button--wide { text-decoration: none; }
 .admin-api-note { margin-top: 12px; text-align: center; }
-.admin-stats-empty { max-width: 680px; margin: 28px auto; padding: 20px; text-align: center; }
-.admin-stats-icon { display: grid; width: 48px; height: 48px; margin: 0 auto 16px; place-items: center; border-radius: 14px; background: var(--brand-tint); color: var(--brand-strong); font-size: 23px; }
-.admin-stats-empty h2 { font-size: 19px; }
-.admin-stats-empty > p { max-width: 470px; margin: 8px auto 24px; color: var(--text-muted); font-size: 12px; }
-.admin-single-metric { width: min(360px, 100%); display: flex; justify-content: space-between; margin: auto; padding: 16px 16px; border: 1px solid var(--line); border-radius: 10px; color: var(--text-muted); font-size: 12px; }
+.admin-stats { padding: clamp(16px, 3vw, 24px); min-width: 0; }
 .admin-stats-link { margin-top: 16px; }
-.admin-single-metric strong { color: var(--text); font-variant-numeric: tabular-nums; }
 .admin-detail-state { margin: 48px auto; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--text-muted); text-align: center; }
 .admin-detail-state h1 { color: var(--text); font-size: 20px; }
 .admin-detail-state p { margin: 12px 0 20px; }

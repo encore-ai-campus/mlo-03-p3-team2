@@ -1,9 +1,9 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { format, sortedRows } from '../data/analyticsMetrics.js'
-import { formatKst } from '../data/pipelineOverview.js'
+import { RouterLink } from 'vue-router'
+import { broadcastCell, broadcastColumns, sortedRows } from '../data/analyticsMetrics.js'
 
-const props = defineProps({ rows: Array, metric: String, failedShows: Boolean, isLoading: Boolean })
+const props = defineProps({ rows: Array, metric: String, failedShows: Boolean, isLoading: Boolean, period: { type: Object, required: true } })
 const search = ref('')
 const status = ref('')
 const sort = ref('start')
@@ -11,23 +11,9 @@ const descending = ref(true)
 const limit = ref(20)
 watch([search, status, sort, descending], () => { limit.value = 20 })
 
-const columns = [
-  { key: 'title', label: '라이브쇼핑명' },
-  { key: 'start', label: '시작 시각(KST)' },
-  { key: 'duration', label: '진행 시간', unit: '시간' },
-  { key: 'gross', label: '총결제액', unit: '원', type: 'sales' },
-  { key: 'refund', label: '환불액', unit: '원', type: 'sales' },
-  { key: 'amount', label: '결제금액', unit: '원', type: 'sales' },
-  { key: 'orders', label: '주문 수', unit: '건', type: 'sales' },
-  { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
-  { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
-  { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
-  { key: 'updated', label: '마지막 집계' },
-  { key: 'status', label: '상태' },
-]
 // 다시 조회할 때는 보이던 행 수만큼 자리를 남긴다.
 const skeletonRows = computed(() => Math.max(5, Math.min(filtered.value.length, limit.value)))
-const visible = computed(() => columns.filter(c => !c.type || props.metric === 'all' || props.metric === c.type))
+const visible = computed(() => broadcastColumns.filter(c => !c.type || props.metric === 'all' || props.metric === c.type))
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
   const matches = props.rows.filter(row => row.title.toLowerCase().includes(query) &&
@@ -40,17 +26,6 @@ function order(key) {
   sort.value = key
 }
 
-const dateTime = new Intl.DateTimeFormat('ko-KR', {
-  timeZone: 'Asia/Seoul', dateStyle: 'short', timeStyle: 'medium',
-})
-function cell(row, { key, unit }) {
-  if (props.failedShows && ['start', 'duration', 'status'].includes(key)) return '조회 실패'
-  if (key === 'likes' && row.likes == null) return '미집계'
-  if (key === 'duration' && row.duration == null) return '—'
-  if (key === 'start') return row.start == null ? '—' : dateTime.format(row.start)
-  if (key === 'updated') return row.updated == null ? '수집 전' : formatKst(new Date(row.updated))
-  return format(row[key], unit)
-}
 </script>
 
 <template>
@@ -79,11 +54,25 @@ function cell(row, { key, unit }) {
             <td v-for="col in visible" :key="col.key"><span class="skeleton-line">&nbsp;</span></td>
           </tr>
         </template>
-        <tr v-for="row in isLoading ? [] : filtered.slice(0, limit)" :key="row.key">
-          <td v-for="col in visible" :key="col.key">{{ cell(row, col) }}</td>
+        <tr v-for="row in isLoading ? [] : filtered.slice(0, limit)" :key="row.key" class="broadcast-row">
+          <td v-for="col in visible" :key="col.key">
+            <RouterLink v-if="col.key === 'title'" class="broadcast-link" :to="{
+              path: `/broadcasts/${encodeURIComponent(row.key)}`,
+              query: { panel: 'stats', start_date: period.start_date, end_date: period.end_date },
+            }">{{ broadcastCell(row, col, failedShows) }}</RouterLink>
+            <template v-else>{{ broadcastCell(row, col, failedShows) }}</template>
+          </td>
         </tr>
       </tbody>
     </table>
   </div>
   <button v-if="filtered.length > limit" class="ops-button" @click="limit += 20">20행 더 보기</button>
 </template>
+
+<style scoped>
+.broadcast-row { position: relative; }
+.broadcast-link::after { position: absolute; inset: 0; content: ''; }
+.broadcast-row:hover { background: var(--bg-soft); }
+.broadcast-row:hover .broadcast-link, .broadcast-link:focus-visible { text-decoration: underline; }
+.broadcast-link:focus-visible::after { outline: 2px solid var(--brand-strong); outline-offset: -2px; }
+</style>

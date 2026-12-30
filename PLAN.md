@@ -34,6 +34,7 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
 | [046-user-broadcast-sync-worker](docs/changes/046-user-broadcast-sync-worker/PLAN.md) | User 방송 조회본 워커 배포와 동기화 복구 | R3/R4 | 로컬 구현·운영 DB 보정 완료 · 워커 기동 대기 | 전희정·조경호 |
 | [001-user-product-cart](docs/changes/001-user-product-cart/PLAN.md) | 상품 상세에서 회원 장바구니 담기·조회 연결 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |
 | [002-member-cart-edit](docs/changes/002-member-cart-edit/PLAN.md) | 회원 장바구니 수량 변경·상품 삭제 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |

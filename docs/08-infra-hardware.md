@@ -105,9 +105,9 @@
 
 ## 4. 호스트별 주요 VM 배치 현황 (참고)
 
-![Enshora 실배포 시스템 아키텍처](images/system-architecture.svg)
+![Enshora 실배포 시스템 아키텍처](images/system-architecture.png)
 
-> 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 고해상도 이미지: [system-architecture.png](images/system-architecture.png)
+> 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 벡터 원본: [system-architecture.svg](images/system-architecture.svg)
 
 > 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로, `worker-02`와 `worker-03`은 `.8`에서 각각 `.14`·`.31`로 이관했습니다.
 

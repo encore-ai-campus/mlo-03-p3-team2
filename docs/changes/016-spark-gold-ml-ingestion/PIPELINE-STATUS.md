@@ -59,6 +59,6 @@ API가 각 서비스 MariaDB에 기록하면 kafka-01의 Debezium Connect가 변
 ## Git 확인
 
 - 초기 feat/spark-gold-ml-ingestion은 원격에 있고 PR #219로 main에 병합됐다.
-- fix/spark-gold-recovery는 로컬 작업 브랜치다. 후속 코드 변경은 미커밋이며 원격 브랜치는 조회되지 않았다. gw-01에 직접 적용한 systemd 변경은 서버 설정이다.
+- 후속 복구 코드(fix/spark-gold-recovery)는 PR #250으로 main에 병합됐다. gw-01에 직접 적용한 systemd 타이머 설정은 아직 저장소에 없으며, gw-01에서 실행 중인 파일과 main의 일치 여부도 확인이 남아 있다.
 
 참고 경로는 SPEC.md, docs/08-infra-hardware.md, docs/kafka/, pipeline/spark/topics.py, 같은 폴더의 REVIEW.md다.

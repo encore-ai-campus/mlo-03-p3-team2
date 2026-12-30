@@ -2,7 +2,7 @@
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
-import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, saveNotice } from '../features/admin/api/console.js'
+import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, removeBroadcast, saveNotice } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { connectChat } from '../features/chat/api/chatSocket.js'
 import LivePublisher from '../features/live/components/LivePublisher.vue'
@@ -142,6 +142,16 @@ function refreshBroadcasts() {
   loadBroadcasts()
 }
 
+async function remove() {
+  if (!window.confirm(`'${detail.value.title}' 방송을 제거할까요?\n제거한 방송은 되돌릴 수 없습니다.`)) return
+  try {
+    await removeBroadcast(props.routeKey, readSession()?.access_token)
+    router.push('/')
+  } catch (cause) {
+    notice.value = cause.message
+  }
+}
+
 function showStats() {
   panel.value = 'stats'
   notice.value = '방송 통계 API가 아직 없어 통계를 표시할 수 없습니다.'
@@ -182,6 +192,7 @@ async function refreshDetail() {
             </div>
             <p><template v-if="detail.category">{{ detail.category }} · </template>{{ dateLabel(detail.started_at) }} 시작</p>
           </div>
+          <button v-if="detail.broadcast_type === 'live' && status === '송출 전'" class="admin-detail-button admin-detail-button--danger" type="button" @click="remove">방송 제거</button>
         </div>
 
         <p v-if="notice" class="admin-detail-notice" role="status">{{ notice }}</p>
@@ -314,6 +325,8 @@ async function refreshDetail() {
 .admin-api-note { color: var(--text-muted); font-size: 12px; }
 .admin-detail-button { min-height: 38px; display: inline-flex; align-items: center; justify-content: center; padding: 0 16px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--text-2); font-size: 12px; font-weight: 680; }
 .admin-detail-button:hover:not(:disabled) { border-color: var(--line-strong); background: var(--bg-soft); }
+.admin-detail-button--danger { border-color: var(--danger); color: var(--danger); }
+.admin-detail-button--danger:hover:not(:disabled) { border-color: var(--danger); background: var(--danger-bg); }
 .admin-detail-button:disabled { color: var(--text-muted); background: var(--bg-soft); cursor: not-allowed; }
 .admin-detail-button:focus-visible { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 24%, transparent); }
 .admin-detail-tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }

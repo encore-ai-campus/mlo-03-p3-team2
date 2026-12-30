@@ -1,5 +1,5 @@
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
@@ -36,9 +36,10 @@ def broadcasts(
     featured: bool | None = None,
     limit: Limit = 20,
     offset: Cursor = 0,
+    sort: Literal["views", "latest"] = "views",
 ) -> dict:
     items = repository.broadcasts(
-        conn, broadcast_type, category, featured, limit, offset
+        conn, broadcast_type, category, featured, limit, offset, sort
     )
     for item in items:
         room = request.app.state.rooms.get(item["id"])
@@ -83,6 +84,15 @@ def options(conn: Conn) -> dict:
 @router.get("/{route_key}", response_model=BroadcastDetail)
 def detail(route_key: str, conn: Conn) -> dict:
     return repository.detail(conn, route_key)
+
+
+@router.delete(
+    "/{route_key}",
+    status_code=204,
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+def remove(route_key: str, conn: Conn) -> None:
+    repository.remove(conn, route_key)
 
 
 @router.get("/{route_key}/likes", response_model=Likes)

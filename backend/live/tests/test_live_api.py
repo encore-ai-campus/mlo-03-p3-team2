@@ -38,6 +38,12 @@ def test_broadcasts(client: TestClient) -> None:
     assert client.get(BASE + "/missing").status_code == 404
 
 
+def test_latest_broadcasts(client: TestClient) -> None:
+    items = client.get(BASE, params={"sort": "latest"}).json()["items"]
+    ids = [item["id"] for item in items]
+    assert ids == sorted(ids, reverse=True)
+
+
 def test_search(client: TestClient) -> None:
     url = BASE + "/search"
     params = {"q": "한우", "limit": 1}
@@ -54,6 +60,7 @@ def test_search(client: TestClient) -> None:
 def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
     calls = [
         ("POST", BASE),
+        ("DELETE", BASE + "/101"),
         ("PUT", NOTICE),
         ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
@@ -314,6 +321,29 @@ def test_studio(client: TestClient) -> None:
 def new_broadcast(client: TestClient) -> str:
     payload = {"title": "송출 시험", "category_id": 2}
     return client.post(BASE, json=payload).json()["route_key"]
+
+
+@pytest.mark.usefixtures("admin")
+def test_remove(client: TestClient) -> None:
+    key = new_broadcast(client)
+    room = client.post(f"{STUDIO}/{key}/sessions/start").json()["broadcast_id"]
+    with client.app.state.database.connect() as conn:
+        for sql in (
+            "INSERT INTO broadcast_tags (broadcast_id, tag_name) VALUES (:id, '태그')",
+            "INSERT INTO broadcast_products (broadcast_id, product_id) VALUES (:id, 1)",
+            "INSERT INTO broadcast_likes (broadcast_id, user_id) VALUES (:id, 1)",
+            "INSERT INTO chat_messages (broadcast_id, user_id, body) VALUES (:id, 1, 'a')",
+        ):
+            conn.execute(text(sql), {"id": room})
+    assert client.delete(f"{BASE}/{key}").status_code == 204
+    assert client.get(f"{BASE}/{key}").status_code == 404
+    assert client.delete(f"{BASE}/{key}").status_code == 404
+
+    started = new_broadcast(client)
+    client.post(f"{STUDIO}/{started}/sessions/start")
+    assert online(client, started) == 204
+    assert client.delete(f"{BASE}/{started}").status_code == 409
+    assert client.get(f"{BASE}/{started}").status_code == 200
 
 
 @pytest.mark.usefixtures("admin")

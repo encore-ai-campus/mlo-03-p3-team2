@@ -19,7 +19,13 @@ MARIADB_JDBC_JAR="${MARIADB_JDBC_JAR:-}"
 KAFKA_BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-192.168.0.180:9092}"
 HDFS_BRONZE_ROOT="${HDFS_BRONZE_ROOT:-/bronze/enshora}"
 HDFS_CHAT_BRONZE_ROOT="${HDFS_CHAT_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/chat}"
-HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
+if [[ "${GOLD_PREVIEW:-0}" == 1 ]]; then
+    HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/test/enshora-gold-preview/silver}"
+    HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/test/enshora-gold-preview/gold/chat-daily}"
+else
+    HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/silver/enshora}"
+    HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/gold/enshora/chat-daily}"
+fi
 HDFS_CHECKPOINT_ROOT="${HDFS_CHECKPOINT_ROOT:-/checkpoints/enshora}"
 
 if [[ ! -x "${SPARK_SUBMIT}" ]]; then
@@ -88,6 +94,9 @@ case "${JOB}" in
             --starting-offsets "${KAFKA_STARTING_OFFSETS:-earliest}"
         ;;
     gold-batch)
+        exec 9>"${HOME}/.enshora-gold-batch.lock"
+        flock -n 9 || { echo "이미 실행 중인 Gold 배치가 있습니다." >&2; exit 1; }
+        common+=(--conf spark.yarn.submit.waitAppCompletion=true)
         if [[ -n "${GOLD_BROADCAST_ID:-}" && ! "${GOLD_BROADCAST_ID}" =~ ^[1-9][0-9]*$ ]]; then
             echo "GOLD_BROADCAST_ID must be a positive integer." >&2
             exit 2
@@ -123,6 +132,7 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_BRONZE_ROOT=${HDFS_CHAT_BRONZE_ROOT}" \
+            --conf "spark.yarn.appMasterEnv.HDFS_CHAT_GOLD_ROOT=${HDFS_CHAT_GOLD_ROOT}" \
             "${SCRIPT_DIR}/gold_batch.py"
         ;;
 esac

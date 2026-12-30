@@ -5,22 +5,25 @@ from __future__ import annotations
 import hashlib
 import os
 from datetime import UTC, datetime
+from uuid import uuid4
 
 from knu_lexicon import LexiconTrie
+from py4j.java_gateway import JavaObject
 from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
 from pyspark.sql.functions import (
     coalesce,
     col,
-    count,
     expr,
     floor,
     lit,
+    regexp_replace,
     row_number,
     timestamp_micros,
     timestamp_millis,
     timestamp_seconds,
     to_date,
-    to_timestamp,
+    trim,
+    try_to_timestamp,
     udf,
     when,
 )
@@ -38,6 +41,7 @@ from pyspark.sql.types import (
 
 CHAT_ROOT = os.getenv("HDFS_CHAT_BRONZE_ROOT", "/bronze/enshora/chat")
 SILVER_ROOT = os.getenv("HDFS_SILVER_ROOT", "/silver/enshora")
+CHAT_GOLD_ROOT = os.getenv("HDFS_CHAT_GOLD_ROOT", "/gold/enshora/chat-daily")
 ADMIN_JDBC_URL = os.getenv("ADMIN_JDBC_URL", "")
 ADMIN_DB_USER = os.getenv("ADMIN_DB_USER", "")
 ADMIN_DB_PASSWORD_ALIAS = os.getenv(
@@ -140,7 +144,7 @@ def timestamp_value(raw: Column) -> Column:
         .when(raw.rlike(r"^-?\d{16}$"), timestamp_micros(numeric))
         .when(raw.rlike(r"^-?\d{13}$"), timestamp_millis(numeric))
         .when(raw.rlike(r"^-?\d{10}$"), timestamp_seconds(numeric))
-        .otherwise(to_timestamp(raw))
+        .otherwise(try_to_timestamp(raw))
     )
 
 
@@ -218,25 +222,19 @@ def load_lexicon(spark: SparkSession) -> tuple[LexiconTrie | None, str | None]:
 
 
 def chat_metrics(
-    spark: SparkSession,
-    broadcast_id: int,
+    silver: DataFrame,
     broadcast_key: str,
     trie: LexiconTrie | None,
-) -> DataFrame | None:
-    chat_path = f"{CHAT_ROOT}/broadcast_id={broadcast_id}"
-    chats = read_parquet_or_empty(spark, chat_path, CHAT_SCHEMA, base_path=CHAT_ROOT)
-    if chats.rdd.isEmpty():
-        return None
-    latest = latest_entity_events(
-        chats,
-        col("message_id").cast("string"),
-    ).where(col("operation") != "d")
-    latest = latest.withColumn(
-        "sentiment_date", to_date(timestamp_value(col("sent_at")))
+    model_version: str | None,
+) -> DataFrame:
+    eligible = silver.where("is_aggregation_eligible OR is_deleted").where(
+        col("metric_date").isNotNull()
     )
-    latest = latest.where(col("sentiment_date").isNotNull())
+    chat_count = spark_sum(when(col("is_aggregation_eligible"), 1).otherwise(0)).alias(
+        "chat_count"
+    )
     if trie is not None:
-        lexicon = spark.sparkContext.broadcast(trie)
+        lexicon = silver.sparkSession.sparkContext.broadcast(trie)
 
         @udf(returnType=SENTIMENT_SCHEMA)
         def analyze(body: str | None) -> tuple[int, int, str | None]:
@@ -244,9 +242,17 @@ def chat_metrics(
                 body, KNU_POSITIVE_THRESHOLD, KNU_NEGATIVE_THRESHOLD
             )
 
-        latest = latest.withColumn("sentiment", analyze(col("body")))
-        grouped = latest.groupBy("sentiment_date").agg(
-            count("message_id").cast("long").alias("chat_count"),
+        eligible = eligible.withColumn(
+            "sentiment",
+            analyze(
+                when(
+                    col("is_analysis_eligible"),
+                    regexp_replace(col("body_clean"), r"\[전화번호\]", " "),
+                )
+            ),
+        )
+        grouped = eligible.groupBy("metric_date").agg(
+            chat_count,
             spark_sum(when(col("sentiment.label") == "positive", 1).otherwise(0))
             .cast("long")
             .alias("positive_count"),
@@ -260,11 +266,8 @@ def chat_metrics(
             .cast("long")
             .alias("analyzed_chat_count"),
         )
-        grouped = grouped.withColumn("total_chat_count", col("chat_count"))
     else:
-        grouped = latest.groupBy("sentiment_date").agg(
-            count("message_id").cast("long").alias("chat_count")
-        )
+        grouped = eligible.groupBy("metric_date").agg(chat_count)
         for name in (
             "positive_count",
             "neutral_count",
@@ -272,16 +275,133 @@ def chat_metrics(
             "analyzed_chat_count",
         ):
             grouped = grouped.withColumn(name, lit(None).cast("long"))
-        grouped = grouped.withColumn("total_chat_count", col("chat_count"))
-    return grouped.select(
-        col("sentiment_date").alias("metric_date"),
-        lit(broadcast_key).alias("broadcast_key"),
-        "chat_count",
-        "positive_count",
-        "neutral_count",
-        "negative_count",
-        "analyzed_chat_count",
-        "total_chat_count",
+    return (
+        grouped.withColumn("broadcast_key", lit(broadcast_key))
+        .withColumn("total_chat_count", col("chat_count"))
+        .withColumn(
+            "model_name",
+            lit("knu_lexicon" if trie is not None else None).cast("string"),
+        )
+        .withColumn("model_version", lit(model_version).cast("string"))
+    )
+
+
+def chat_snapshot(chats: DataFrame) -> DataFrame:
+    latest = latest_entity_events(chats, col("message_id").cast("string"))
+    deleted = coalesce(col("operation") == "d", lit(False))
+    known_live = coalesce(col("operation") != "d", lit(False))
+    sent_at = timestamp_value(col("sent_at"))
+    clean = trim(regexp_replace(col("body"), r"^\s+|\s+$", ""))
+    masked = regexp_replace(
+        clean,
+        r"(?<!\d)(?:(?:\+82|0082)[ .-]?(?:\(0\)[ .-]?)?[1-9]\d?|\(0\d{1,2}\)|0\d{1,2})"
+        r"[ .-]?\d{3,4}[ .-]?\d{4}(?!\d)",
+        "[전화번호]",
+    )
+    return latest.select(
+        "message_id",
+        sent_at.alias("sent_at"),
+        to_date(sent_at).alias("metric_date"),
+        "ingest_date",
+        "kafka_partition",
+        "kafka_offset",
+        when(known_live, masked).alias("body_clean"),
+        deleted.alias("is_deleted"),
+        (known_live & sent_at.isNotNull()).alias("is_aggregation_eligible"),
+        (known_live & sent_at.isNotNull() & coalesce(clean != "", lit(False))).alias(
+            "is_analysis_eligible"
+        ),
+        when(deleted, "삭제")
+        .when(~known_live, "CDC 작업 누락")
+        .when(sent_at.isNull(), "발송 시각 오류")
+        .when(clean.isNull() | (clean == ""), "본문 없음")
+        .otherwise("정상")
+        .alias("quality_reason"),
+    )
+
+
+def replace_chat_partition(
+    filesystem: JavaObject, staged: JavaObject, target: JavaObject
+) -> None:
+    """완성된 파티션만 공개하고 이전 실행이 남긴 백업을 복구합니다."""
+    parent = target.getParent()
+    hidden_backup = parent.suffix(f"/._{target.getName()}.previous")
+    if filesystem.exists(hidden_backup):
+        if filesystem.exists(target):
+            filesystem.delete(hidden_backup, True)
+        elif not filesystem.rename(hidden_backup, target):
+            raise RuntimeError(f"채팅 파티션 복구 실패: {target}")
+    filesystem.mkdirs(parent)
+    if filesystem.exists(target) and not filesystem.rename(target, hidden_backup):
+        raise RuntimeError(f"기존 채팅 파티션 이동 실패: {target}")
+    try:
+        if not filesystem.rename(staged, target):
+            raise RuntimeError(f"채팅 파티션 공개 실패: {target}")
+    except Exception:
+        if filesystem.exists(hidden_backup) and not filesystem.exists(target):
+            filesystem.rename(hidden_backup, target)
+        raise
+    if filesystem.exists(hidden_backup):
+        filesystem.delete(hidden_backup, True)
+
+
+def materialize_chat(
+    spark: SparkSession,
+    broadcast_id: int,
+    broadcast_key: str,
+    trie: LexiconTrie | None,
+    model_version: str | None,
+) -> DataFrame | None:
+    partition = f"broadcast_id={broadcast_id}"
+    bronze = read_parquet_or_empty(
+        spark, f"{CHAT_ROOT}/{partition}", CHAT_SCHEMA, base_path=CHAT_ROOT
+    )
+    if bronze.isEmpty():
+        return None
+
+    jvm = spark.sparkContext._jvm
+    conf = spark.sparkContext._jsc.hadoopConfiguration()
+    path = jvm.org.apache.hadoop.fs.Path
+    silver_root = path(f"{SILVER_ROOT.rstrip('/')}/chat")
+    silver_fs = silver_root.getFileSystem(conf)
+    if not silver_fs.exists(silver_root):
+        silver_fs.mkdirs(
+            silver_root, jvm.org.apache.hadoop.fs.permission.FsPermission("700")
+        )
+    silver_path = path(silver_root, partition)
+    silver_stage = path(silver_root, f"._{partition}-{uuid4().hex}")
+    try:
+        chat_snapshot(bronze).write.parquet(str(silver_stage))
+        replace_chat_partition(silver_fs, silver_stage, silver_path)
+    finally:
+        silver_fs.delete(silver_stage, True)
+
+    silver = spark.read.parquet(str(silver_path))
+    for quality in silver.groupBy("quality_reason").count().collect():
+        print(f"채팅 Silver 방송 {broadcast_id} 품질 집계: {quality.asDict()}")
+    metrics = chat_metrics(silver, broadcast_key, trie, model_version)
+
+    gold_root = path(CHAT_GOLD_ROOT)
+    gold_fs = gold_root.getFileSystem(conf)
+    gold_stage = path(gold_root, f"._{partition}-{uuid4().hex}")
+    published = []
+    try:
+        metrics.coalesce(1).write.partitionBy("metric_date").parquet(str(gold_stage))
+        for status in gold_fs.listStatus(gold_stage):
+            staged = status.getPath()
+            if status.isDirectory() and staged.getName().startswith("metric_date="):
+                target = path(path(gold_root, staged.getName()), partition)
+                replace_chat_partition(gold_fs, staged, target)
+                published.append(str(target))
+    finally:
+        gold_fs.delete(gold_stage, True)
+    if not published:
+        return None
+    return (
+        spark.read.option("basePath", str(gold_root))
+        .parquet(*published)
+        .withColumn("metric_date", to_date("metric_date"))
+        .drop("broadcast_id", "model_name", "model_version")
     )
 
 
@@ -497,7 +617,9 @@ def main() -> None:
                 continue
             chat = None
             if session.recent or target_id is not None:
-                chat = chat_metrics(spark, broadcast_id, broadcast_key, trie)
+                chat = materialize_chat(
+                    spark, broadcast_id, broadcast_key, trie, version
+                )
             sales = (
                 all_sales.where(col("broadcast_id") == broadcast_id)
                 .drop("broadcast_id")

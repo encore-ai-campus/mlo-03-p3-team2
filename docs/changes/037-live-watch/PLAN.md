@@ -1,6 +1,6 @@
 # 037 — 라이브 시청 기록·방송 조회 — PLAN
 
-- 위험도: R3 (Live DB 테이블·Kafka 토픽·운영 커넥터 변경) | 담당: 이세훈 | 상태: [로컬 구현·검증 완료 · 운영 반영 대기](REVIEW.md)
+- 위험도: R3 (Live DB 테이블·Kafka 토픽·운영 커넥터 변경) | 담당: 이세훈 | 상태: [운영 배포·실방송 발행 확인 완료](REVIEW.md)
 - 관련: [#245](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/245) | 공유: 이자연(집계·메시지 형식), 조경호(운영 Kafka·커넥터)
 
 ## 1. 목적과 범위

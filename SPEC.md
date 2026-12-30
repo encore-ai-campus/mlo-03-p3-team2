@@ -24,11 +24,11 @@
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 확인 필요 | `enshora_user` 및 소비자 연동 안정화 |
 | 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회본, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 파이프라인·통계 API ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 확인 필요 | `enshora_admin` DB와 Kafka worker 운영 연동 |
 | 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 방송 조회본 워커 ([video/application.py](backend/video/application.py)) | `구현` · 운영 확인 필요 | HAProxy `/api/video/*` 라우팅·워커 상시 운영 |
-| 라이브 API (`live:8000`) | 방송·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video 등록) 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | 누적 시청자 수 집계 및 운영 안정화 |
+| 라이브 API (`live:8000`) | 방송·방송 조회·시청 기록·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video 등록) 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | Admin 누적 시청 수 집계 및 운영 안정화 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 이용자(`/live`·`/shorts`·`/replays`·`/orders`) 및 관리자 호스트(`admin.enshora.kro.kr`) 실 API 연동 코드 반영(목업 제거) | `구현` · 운영 확인 필요 | 운영 환경 전 화면 회귀 검증 완료 |
 | RDB (MariaDB 10.11) | 4개 서비스(`user`·`admin`·`video`·`live`) 전용 스키마 구현 | `구현` · 운영 확인 필요 | DB별 최소 권한 계정과 CDC 소스 운영 정착 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
-| 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 시청자 수 집계 |
+| 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 누적 시청 수 집계(Admin) |
 | 실시간 채팅 | Live REST·WebSocket과 관리자 공지 전송·내리기 구현 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현` · 운영 중 | 운영 모니터링 강화 |
 | 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([pipeline/spark/](pipeline/spark/README.md)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)), Logstash 테스트 설정 | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
 | 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
@@ -77,6 +77,8 @@
 
 - Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
 - `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회합니다. 진행 중인 방송은 `started_at`이 있고 `ended_at`이 없는 방송입니다. 영상이 잠시 끊겨도 값은 바뀌지 않습니다. `viewer_count`는 채팅 연결로 센 현재 시청자 수이며 관리자 화면은 제외합니다.
+- `GET /api/live/broadcasts/history`는 `title`(부분 일치)·`start_date`·`end_date`(시작 시각 기준 KST 날짜, 양 끝 포함)·`limit`(기본 20, 최대 100)·`offset`을 받아 `{total, items}`를 최근 시작 순으로 반환합니다. 시작 전 방송과 상시 반복 라이브는 제외하고, 로그인은 필요 없습니다.
+- `POST /api/live/broadcasts/{route_key}/watches`는 라이브 영상이 처음 재생될 때 `{browser_id}`(UUID)를 받아 시청 1건을 저장하고 `204`를 반환합니다. 진행 중인 방송만 저장하며, 같은 브라우저의 5분 안 재접속과 상시 반복 라이브는 저장하지 않습니다. 기록은 `browser_id`를 뺀 채 `enshora.live.watch.v1`로 발행됩니다. [작업 계획](docs/changes/037-live-watch/PLAN.md)
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
 - `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다.
@@ -122,7 +124,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 관리자 · 대시보드 · 통계 | `admin_accounts`, `admin_realtime_*`, `admin_list_*`, `admin_pipeline_monitors`, `admin_analytics_*` | `enshora_admin` |
 | 카탈로그 · 검색어 | `categories`, `popular_keywords` | `enshora_user` |
 | 상품 | `products`, `product_views` | `enshora_user` (상세·검색은 MongoDB/ES 확장) |
-| 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions` | `enshora_live` |
+| 방송 · 스튜디오 | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `broadcast_watches`, `studio_sessions` | `enshora_live` |
 | 영상 자산 (쇼츠 · 다시보기) | `video_assets` | `enshora_video` |
 | 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |

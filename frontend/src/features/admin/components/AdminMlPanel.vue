@@ -4,11 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
 import { queryText } from '../../../shared/query.js'
 import { changeQuery } from '../../../shared/routeState.js'
-import { fetchAllAnalyticsResults, fetchAllBroadcasts } from '../api/analytics.js'
+import { fetchAllAnalyticsResults } from '../api/analytics.js'
 import { formatDate, formatDateTime } from '../data/adminTime.js'
-import { FEATURE_STATES, MIN_SAMPLE, PERIODS, mlPeriod, mlSummary, mlValue, percent } from '../data/mlFeatures.js'
+import {
+  FEATURE_STATES, PERIODS, TARGET_BROADCASTS, countUsableBroadcasts, mlPeriod, mlSummary, mlValue,
+} from '../data/mlFeatures.js'
 import MlFeatureTable from './MlFeatureTable.vue'
-import MlSentiment from './MlSentiment.vue'
 
 const areas = [
   {
@@ -28,6 +29,13 @@ const areas = [
   },
 ]
 const filters = [{ key: '', title: '전체' }, ...areas]
+const trainingHelp = ['필요한 피처가 모두 채워진 방송 수입니다.', '목표 100개는 화면용 임시 기준입니다.']
+const stateHelp = [
+  '사용 가능: 값이 80% 이상 채워짐',
+  '일부 비어 있음: 채워진 값이 80% 미만',
+  '대부분 0: 채워진 값의 80% 이상이 0',
+  '값 없음: 채워진 값이 없음',
+]
 const route = useRoute()
 const router = useRouter()
 const rawDays = computed(() => route.query.days)
@@ -37,16 +45,30 @@ const period = ref(mlPeriod(days.value))
 const summary = ref(mlSummary([]))
 const loading = ref(true)
 const error = ref(null)
-const failedShows = ref(false)
 const retry = ref(0)
 
 const byFeature = computed(() => Object.fromEntries(summary.value.features.map(feature => [feature.key, feature])))
 const visible = computed(() => summary.value.features.filter(feature => !area.value || feature.area === area.value))
-const selected = computed(() => visible.value.find(feature => feature.key === queryText(route.query.feature)) ?? visible.value[0])
-const warnings = computed(() => ['partial', 'zero', 'missing'].map(state => ({
-  state,
-  names: summary.value.features.filter(feature => feature.state === state).map(feature => feature.name).join(', '),
-})).filter(warning => warning.names))
+const cards = computed(() => {
+  const { sentiment, broadcasts } = summary.value
+  return areas.map(item => {
+    const isChat = item.key === 'chat'
+    const count = isChat ? sentiment.analyzed : countUsableBroadcasts(broadcasts, item.features)
+    const target = isChat ? sentiment.total : TARGET_BROADCASTS
+    const hasProgress = count != null && target != null
+    const ready = count >= TARGET_BROADCASTS && !item.pending.length
+    return {
+      ...item, isChat,
+      badge: isChat ? (count != null ? '추론 중' : '결과 없음') : (ready ? '학습 가능' : '일부 데이터 필요'),
+      tone: isChat ? (count != null ? 'success' : 'neutral') : (ready ? 'success' : 'warning'),
+      progressLabel: isChat ? '분석한 채팅' : '학습에 쓸 수 있는 방송',
+      progressText: hasProgress ? mlValue(count) + ' / ' + mlValue(target, isChat ? '건' : '개') : '—',
+      progressMax: Math.max(1, target ?? 1),
+      progressNow: hasProgress ? Math.max(0, Math.min(count, target)) : null,
+      progressWidth: hasProgress && target > 0 ? Math.max(0, Math.min(count / target, 1)) * 100 : 0,
+    }
+  })
+})
 
 watch(rawDays, () => {
   if (route.path === '/ml' && 'days' in route.query && days.value === 30) {
@@ -63,13 +85,9 @@ watch([days, retry], async ([count], _, onCleanup) => {
   loading.value = true
   error.value = null
   try {
-    const [rows, shows] = await Promise.all([
-      fetchAllAnalyticsResults(period.value, signal),
-      fetchAllBroadcasts(signal).catch(() => null),
-    ])
+    const rows = await fetchAllAnalyticsResults(period.value, signal)
     if (signal.aborted) return
-    failedShows.value = shows === null
-    summary.value = mlSummary(rows, shows ?? [])
+    summary.value = mlSummary(rows)
   } catch (err) {
     if (signal.aborted) return
     error.value = err.message
@@ -77,17 +95,11 @@ watch([days, retry], async ([count], _, onCleanup) => {
   }
   loading.value = false
 }, { immediate: true })
-
-function selectArea(key) {
-  if (key === area.value) return
-  const feature = byFeature.value[queryText(route.query.feature)]
-  changeQuery(router, { area: key, feature: !key || feature?.area === key ? feature?.key : null })
-}
 </script>
 
 <template>
   <div class="ml-panel">
-    <p class="ops-muted">모델 학습에 쓸 데이터의 준비 상태와 채팅 감성분석 결과를 보여줍니다. 종료된 방송만 집계합니다.</p>
+    <p class="ops-muted">모델 준비 상태와 학습에 쓸 피처의 품질을 보여줍니다. 종료된 방송만 집계합니다.</p>
     <div class="ops-actions">
       <button v-for="count in PERIODS" :key="count" type="button" class="ops-button" :aria-pressed="days === count"
               @click="changeQuery(router, { days: count === 30 ? null : String(count) })">최근 {{ count }}일</button>
@@ -100,45 +112,45 @@ function selectArea(key) {
       <button type="button" class="ops-button" @click="retry++">다시 시도</button>
     </div>
     <div v-else class="ml-content" :class="{ 'is-skeleton': loading }" :aria-hidden="loading" :inert="loading">
-      <p v-if="!loading && failedShows" role="status" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시합니다.</p>
       <p v-if="!loading && !summary.rowCount" role="status" class="ops-muted">선택한 기간에 집계된 데이터가 없습니다.</p>
-      <section class="ops-panel" aria-labelledby="ml-data-heading">
-        <div class="ops-panel-heading"><h2 id="ml-data-heading">데이터 현황</h2></div>
-        <div class="analytics-grid ml-card-grid">
-          <article class="ops-source"><h3>집계된 방송</h3><strong class="skeleton-text">{{ mlValue(summary.broadcastCount, '개') }}</strong></article>
-          <article class="ops-source">
-            <h3>데이터 행</h3><strong class="skeleton-text">{{ mlValue(summary.rowCount, '행') }}</strong>
-            <small>방송·날짜별 1행</small>
-          </article>
-          <article class="ops-source">
-            <h3 class="ml-card-title">
-              평균 채움률 <InfoTooltip label="평균 채움률" :lines="['값이 있는 방송 ÷ 집계된 방송', '피처별 채움률의 평균입니다.']" />
-            </h3>
-            <strong class="skeleton-text">{{ mlValue(percent(summary.averageFill), '%') }}</strong>
-          </article>
-          <article class="ops-source"><h3>마지막 집계</h3><strong class="skeleton-text">{{ formatDateTime(summary.updated) }}</strong></article>
-        </div>
-        <div v-if="loading" class="ml-warnings-placeholder skeleton-box"></div>
-        <ul v-else-if="summary.rowCount && (summary.broadcastCount < MIN_SAMPLE || warnings.length)" class="ml-warnings">
-          <li v-if="summary.broadcastCount < MIN_SAMPLE">
-            <b>표본 적음</b> · 방송 {{ mlValue(summary.broadcastCount, '개') }}로는 모델을 학습하기 어렵습니다.
-          </li>
-          <li v-for="warning in warnings" :key="warning.state"><b>{{ FEATURE_STATES[warning.state].label }}</b> · {{ warning.names }}</li>
-        </ul>
-      </section>
 
       <section class="ops-panel" aria-labelledby="ml-areas-heading">
         <div class="ops-panel-heading"><h2 id="ml-areas-heading">AI 활용 영역</h2></div>
         <div class="analytics-grid ml-areas ml-card-grid">
-          <article v-for="item in areas" :key="item.key" class="ops-source">
+          <article v-for="item in cards" :key="item.key" class="ops-source">
             <div class="ml-card-title">
               <h3>{{ item.title }}</h3>
-              <span v-if="item.key === 'chat'" class="ml-badge skeleton-text" :data-tone="summary.sentiment.analyzed != null ? 'success' : 'neutral'">
-                {{ summary.sentiment.analyzed != null ? '운영 중' : '결과 없음' }}
-              </span>
-              <span v-else class="ml-badge" data-tone="info">데이터 준비 중</span>
+              <span class="ml-badge skeleton-text" :data-tone="item.tone">{{ item.badge }}</span>
             </div>
             <p class="ops-muted">{{ item.description }}</p>
+
+            <div class="ml-progress-label">
+              <span>
+                {{ item.progressLabel }}
+                <InfoTooltip v-if="!item.isChat" label="학습에 쓸 수 있는 방송" :lines="trainingHelp" />
+              </span>
+              <span class="skeleton-text">{{ item.progressText }}</span>
+            </div>
+            <div class="ml-progress" :class="{ 'skeleton-text': loading }" :data-chat="item.isChat"
+                 role="progressbar" :aria-label="item.progressLabel" :aria-valuemin="0"
+                 :aria-valuemax="item.progressMax" :aria-valuenow="item.progressNow">
+              <span :style="{ width: (loading ? 0 : item.progressWidth) + '%' }"></span>
+            </div>
+
+            <dl class="ml-model">
+              <div class="ml-model-name">
+                <dt>적용 모델</dt>
+                <dd :title="item.isChat ? summary.sentiment.modelName : undefined">
+                  <span :class="{ 'skeleton-text': item.isChat }">
+                    {{ item.isChat ? summary.sentiment.modelName || '—' : '모델 없음' }}
+                  </span>
+                </dd>
+              </div>
+              <div><dt>버전</dt><dd><span :class="{ 'skeleton-text': item.isChat }">{{ item.isChat ? summary.sentiment.modelVersion?.slice(0, 8) || '—' : '—' }}</span></dd></div>
+              <div><dt>검증 성능 (Macro-F1)</dt><dd>검증 전</dd></div>
+              <div><dt>마지막 추론</dt><dd class="ml-time"><span :class="{ 'skeleton-text': item.isChat }">{{ item.isChat ? formatDateTime(summary.sentiment.modelRun) : '—' }}</span></dd></div>
+            </dl>
+
             <ul class="ml-required">
               <li v-for="key in item.features" :key="key">
                 {{ byFeature[key].name }}
@@ -150,34 +162,34 @@ function selectArea(key) {
             </ul>
           </article>
         </div>
-        <small class="ops-muted">집계 필요: 원본은 있고 계산을 추가해야 합니다.</small>
       </section>
 
       <section class="ops-panel" aria-labelledby="ml-features-heading">
-        <div class="ops-panel-heading"><h2 id="ml-features-heading">피처 목록</h2></div>
+        <div class="ops-panel-heading">
+          <h2 id="ml-features-heading">피처 목록 <InfoTooltip label="피처 상태 안내" :lines="stateHelp" /></h2>
+        </div>
         <div class="ops-actions ml-filters">
           <button v-for="filter in filters" :key="filter.key" type="button" class="ops-button" :aria-pressed="area === filter.key"
-                  @click="selectArea(filter.key)">{{ filter.title }}</button>
+                  @click="changeQuery(router, { area: filter.key })">{{ filter.title }}</button>
         </div>
-        <MlFeatureTable :features="visible" :selected="selected" :loading="loading"
-                        @select="key => changeQuery(router, { feature: key }, { replace: true })" />
+        <MlFeatureTable :features="visible" />
       </section>
 
-      <MlSentiment :key="days" :sentiment="summary.sentiment" :loading="loading" />
-
-      <section class="ops-panel" aria-labelledby="ml-refund-heading">
-        <div class="ops-panel-heading"><h2 id="ml-refund-heading">취소·환불</h2></div>
-        <div class="analytics-grid ml-refund ml-card-grid">
-          <article class="ops-source">
-            <h3>환불률</h3><strong class="skeleton-text">{{ mlValue(summary.refundRate, '%') }}</strong>
-            <p class="ops-muted skeleton-text">환불 {{ mlValue(summary.refunds, '건') }} ÷ 결제 {{ mlValue(summary.orders, '건') }}</p>
-            <small>환불일 기준이라 기간 전에 결제한 주문의 환불도 포함될 수 있습니다.</small>
-          </article>
-          <article class="ops-source">
-            <h3>결제 후 3일 이내 취소·환불</h3><strong>수집 전</strong>
-            <p class="ops-muted">결제 시각과 환불 시각은 저장되고 있습니다. 집계를 추가하면 표시됩니다.</p>
-          </article>
-        </div>
+      <section class="ops-panel" aria-labelledby="ml-dataset-heading">
+        <div class="ops-panel-heading"><h2 id="ml-dataset-heading">학습 데이터셋 적재 요약</h2></div>
+        <dl class="analytics-grid ml-card-grid ml-dataset">
+          <div class="ops-source"><dt>학습 · 검증 · 테스트 분할</dt><dd>분할 전</dd></div>
+          <div class="ops-source"><dt>라벨링 완료</dt><dd>시작 전</dd></div>
+          <div class="ops-source">
+            <dt>후보 데이터</dt>
+            <dd><span class="skeleton-text">{{ mlValue(summary.rowCount, '행') }}</span></dd>
+            <dd><small class="skeleton-text">방송 {{ mlValue(summary.broadcastCount, '개') }}</small></dd>
+          </div>
+          <div class="ops-source">
+            <dt>마지막 집계</dt>
+            <dd class="ml-time"><span class="skeleton-text">{{ formatDateTime(summary.updated) }}</span></dd>
+          </div>
+        </dl>
       </section>
     </div>
   </div>
@@ -190,32 +202,45 @@ function selectArea(key) {
 .ml-panel .ops-button[aria-pressed="true"] { background: var(--brand-tint); color: var(--brand-strong); border-color: var(--brand-strong); }
 .ml-card-grid { margin: 0; }
 .ml-card-grid .ops-source { box-shadow: none; }
-.ml-card-grid strong { display: inline-block; }
-.is-skeleton .ml-card-grid strong.skeleton-text { min-width: 4ch; }
-.ml-card-grid small { display: block; margin-top: 4px; }
-.ml-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
-div.ml-card-title h3 { margin: 0; }
-.ml-warnings { display: grid; gap: 4px; margin: 16px 0 0; padding: 10px 12px; border-radius: 8px; list-style: none; color: var(--warning); background: var(--warning-bg); font-size: 13px; }
-.ml-warnings-placeholder { height: 63px; margin-top: 16px; border-radius: 8px; }
-.ml-areas { grid-template-columns: minmax(0, 1fr); margin-bottom: 12px; }
+.ml-areas { grid-template-columns: minmax(0, 1fr); }
+.ml-card-title, .ml-progress-label { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ml-card-title h3 { margin: 0; }
+.ml-content :deep(.ml-badge) { display: inline-block; padding: 2px 7px; border-radius: 6px; color: var(--text-muted); background: var(--bg-soft); font-size: 12px; font-weight: 650; white-space: nowrap; }
+.ml-content :deep(.ml-badge[data-tone="success"]) { color: var(--success); background: var(--success-bg); }
+.ml-content :deep(.ml-badge[data-tone="warning"]) { color: var(--warning); background: var(--warning-bg); }
+.ml-content.is-skeleton :deep(.skeleton-text) { color: transparent; }
+.ml-card-title .ml-badge { padding: 3px 8px; font-size: 13px; }
+.ml-progress-label { min-height: 2.8em; font-size: 13px; line-height: 1.4; }
+.ml-progress-label > :last-child { white-space: nowrap; }
+.ml-progress { height: 8px; overflow: hidden; border-radius: 6px; background: var(--bg-soft); }
+.ml-progress > span { display: block; height: 100%; background: var(--warning); }
+.ml-progress[data-chat="true"] > span { background: var(--success); }
+.ml-model { display: grid; gap: 6px; margin: 12px 0; font-size: 13px; line-height: 1.4; }
+.ml-model > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.ml-model-name dd { height: 2.8em; }
+.ml-model-name dd span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ml-model dt, .ml-dataset dt { color: var(--text-muted); }
+.ml-model dd, .ml-dataset dd { margin: 0; }
+.ml-time { white-space: nowrap; }
 .ml-required { display: grid; gap: 6px; padding: 0; margin: 12px 0 0; list-style: none; font-size: 13px; }
-.ml-required li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.ml-required li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ml-required .ml-badge { min-width: 78px; text-align: center; }
 .ml-filters { margin-bottom: 12px; }
-.ml-refund { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ml-dataset .ops-source { padding: 10px 12px; font-size: 13px; }
+.ml-dataset dd { margin-top: 4px; text-align: left; font-weight: 650; }
+.ml-dataset small { font-weight: 400; }
+.is-skeleton :is(.ml-progress-label, .ml-dataset, .ml-model > div:not(.ml-model-name)) .skeleton-text {
+  display: inline-block;
+  min-width: min(8ch, 100%);
+}
+
 @media (min-width: 1024px) {
   .ml-areas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ml-dataset { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 767.98px) {
-  .ml-panel :deep(.ops-button) { min-height: 44px; padding-inline: 10px; }
-  .ml-refund { grid-template-columns: minmax(0, 1fr); }
-  .ml-warnings-placeholder { height: 100px; }
+  .ml-panel .ops-button { min-height: 44px; padding-inline: 10px; }
+  .ml-model > .ml-model-name { grid-template-columns: auto minmax(0, 1fr); }
+  .ops-source:not(:first-child) .ml-model-name dd { height: auto; }
 }
-</style>
-
-<style>
-.ml-badge { display: inline-block; padding: 2px 7px; border-radius: 6px; color: var(--text-muted); background: var(--bg-soft); font-size: 12px; font-weight: 650; white-space: nowrap; }
-.ml-badge[data-tone="success"] { color: var(--success); background: var(--success-bg); }
-.ml-badge[data-tone="info"] { color: var(--info); background: var(--info-bg); }
-.ml-badge[data-tone="warning"] { color: var(--warning); background: var(--warning-bg); }
-.is-skeleton .ml-badge.skeleton-text { min-width: 58px; color: transparent; }
 </style>

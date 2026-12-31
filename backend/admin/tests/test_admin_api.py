@@ -78,6 +78,7 @@ def seed_database(database: Database) -> None:
             "003_admin_lists.sql",
             "004_admin_analytics.sql",
             "005_admin_realtime_v2.sql",
+            "010_admin_security.sql",
         )
     )
     with database.connect() as conn:

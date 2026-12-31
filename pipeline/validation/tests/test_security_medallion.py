@@ -1,10 +1,11 @@
 import json
 import os
 import shutil
+from datetime import UTC, date, datetime
 from importlib.util import find_spec
 from pathlib import Path
 from unittest import TestCase, main, skipUnless
-from unittest.mock import patch
+from unittest.mock import MagicMock, call, patch
 
 from topics import RAW_TOPICS, SECURITY_NETWORK_TOPIC
 
@@ -18,6 +19,185 @@ JAVA_BIN = Path(os.getenv("JAVA_HOME", "")) / "bin"
 
 
 class SecurityMedallionTest(TestCase):
+    def test_upsert_sql_matches_table_keys(self) -> None:
+        for _, table, keys, values in security_gold.TABLES:
+            fields = (*values, "gold_updated_at")
+            with self.subTest(table=table):
+                sql = security_gold.upsert_sql(table, keys, fields)
+                insert, updates = sql.split(" ON DUPLICATE KEY UPDATE ")
+                self.assertIn(f"INSERT INTO admin_security_{table} (", insert)
+                self.assertIn(", ".join((*keys, *fields)), insert)
+                self.assertEqual(insert.count("?"), len(keys) + len(fields))
+                self.assertEqual(
+                    updates, ", ".join(f"{field} = VALUES({field})" for field in fields)
+                )
+
+    def test_jdbc_disabled_without_url(self) -> None:
+        with (
+            patch.dict(os.environ, clear=True),
+            patch.object(security_gold, "jdbc_upsert") as upsert,
+        ):
+            security_gold.publish(MagicMock(), datetime.now(UTC))
+        upsert.assert_not_called()
+
+    def test_jdbc_requires_user(self) -> None:
+        with (
+            patch.dict(os.environ, {"ADMIN_JDBC_URL": "jdbc:test"}, clear=True),
+            self.assertRaisesRegex(RuntimeError, "ADMIN_DB_USER"),
+        ):
+            security_gold.publish(MagicMock(), datetime.now(UTC))
+
+    def test_jdbc_commits_once_or_rolls_back(self) -> None:
+        run_at = datetime(2026, 1, 1, 0, 0, 1, 123456, tzinfo=UTC)
+        timestamp = "2026-01-01 00:00:01.123456"
+        with patch.dict(os.environ, {"ADMIN_DB_USER": "test"}, clear=True):
+            for failure in (None, "upsert", "delete"):
+                spark = MagicMock()
+                manager = spark.sparkContext._jvm.java.sql.DriverManager
+                conn = manager.getConnection.return_value
+                results = (
+                    [3, OSError("jdbc:test")] if failure == "upsert" else [3, 2, 1]
+                )
+                with (
+                    patch.object(security_gold, "credential_password"),
+                    patch.object(
+                        security_gold, "write_rows", side_effect=results
+                    ) as write_rows,
+                    patch.object(
+                        security_gold, "delete_stale_rows", return_value=[1, 2, 3]
+                    ) as delete_rows,
+                ):
+                    transaction = MagicMock()
+                    transaction.attach_mock(write_rows, "upsert")
+                    transaction.attach_mock(delete_rows, "delete")
+                    transaction.attach_mock(conn, "conn")
+                    if failure == "delete":
+                        delete_rows.side_effect = OSError("jdbc:test")
+                    if failure:
+                        with self.assertRaisesRegex(OSError, "jdbc:test"):
+                            security_gold.jdbc_upsert(spark, "jdbc:test", run_at)
+                        conn.rollback.assert_called_once()
+                        conn.commit.assert_not_called()
+                    else:
+                        security_gold.jdbc_upsert(spark, "jdbc:test", run_at)
+                        conn.commit.assert_called_once()
+                        conn.rollback.assert_not_called()
+                    if failure == "upsert":
+                        delete_rows.assert_not_called()
+                    else:
+                        end = call.conn.rollback() if failure else call.conn.commit()
+                        self.assertEqual(
+                            transaction.mock_calls,
+                            [
+                                call.conn.setAutoCommit(False),
+                                *(
+                                    call.upsert(conn, spark, spec, timestamp)
+                                    for spec in security_gold.TABLES
+                                ),
+                                call.delete(conn, spark, timestamp),
+                                end,
+                                call.conn.close(),
+                            ],
+                        )
+                conn.setAutoCommit.assert_called_once_with(False)
+                conn.close.assert_called_once()
+
+    def test_delete_stale_rows_binds_snapshot_range(self) -> None:
+        conn, spark = MagicMock(), MagicMock()
+        snapshot = spark.read.parquet.return_value.selectExpr.return_value
+        snapshot.first.return_value = (date(2026, 1, 1), date(2026, 1, 3))
+        statement = conn.prepareStatement.return_value
+        statement.executeUpdate.side_effect = [1, 2, 3]
+        timestamp = "2026-01-04 00:00:00.000000"
+
+        self.assertEqual(
+            security_gold.delete_stale_rows(conn, spark, timestamp), [1, 2, 3]
+        )
+        spark.read.parquet.assert_called_once_with(
+            f"{security_gold.GOLD_PATH}/hourly_summary"
+        )
+        self.assertEqual(
+            conn.prepareStatement.call_args_list,
+            [
+                call(
+                    f"DELETE FROM admin_security_{table} "
+                    "WHERE event_date BETWEEN ? AND ? AND gold_updated_at < ?"
+                )
+                for _, table, _, _ in security_gold.TABLES
+            ],
+        )
+        self.assertEqual(
+            statement.mock_calls,
+            [
+                call.setString(1, "2026-01-01"),
+                call.setString(2, "2026-01-03"),
+                call.setString(3, timestamp),
+                call.executeUpdate(),
+                call.close(),
+            ]
+            * 3,
+        )
+
+    def test_delete_stale_rows_skips_empty_snapshot(self) -> None:
+        conn, spark = MagicMock(), MagicMock()
+        spark.read.parquet.return_value.selectExpr.return_value.first.return_value = (
+            None,
+            None,
+        )
+        self.assertEqual(
+            security_gold.delete_stale_rows(conn, spark, "unused"), [0, 0, 0]
+        )
+        conn.prepareStatement.assert_not_called()
+
+    @skipUnless(
+        find_spec("pyspark") and find_spec("pyspark.core"),
+        "로컬 실행용 PySpark가 설치되지 않았습니다.",
+    )
+    @skipUnless(
+        shutil.which("java") or shutil.which("java", path=str(JAVA_BIN)),
+        "Java를 찾을 수 없습니다.",
+    )
+    def test_regroup_sid_daily(self) -> None:
+        from pyspark.sql import SparkSession
+
+        spark = (
+            SparkSession.builder.master("local[1]")
+            .appName("Enshora Security SID Test")
+            .config("spark.ui.enabled", "false")
+            .config("spark.sql.session.timeZone", "Asia/Seoul")
+            .getOrCreate()
+        )
+        self.addCleanup(spark.stop)
+        rows = spark.createDataFrame(
+            [
+                ("user", None, 2, "2026-01-01 01:00:00", "2026-01-01 02:00:00"),
+                ("user", "z" * 300, 3, "2026-01-01 00:00:00", "2026-01-01 03:00:00"),
+                ("admin", None, 7, "2026-01-01 00:00:00", "2026-01-01 03:00:00"),
+            ],
+            ["target_service", "msg", "alert_count", "first", "last"],
+        ).selectExpr(
+            "DATE '2026-01-01' AS event_date",
+            "1 AS sid",
+            "target_service",
+            "msg",
+            "alert_count",
+            "CAST(first AS TIMESTAMP) AS first_seen_at",
+            "CAST(last AS TIMESTAMP) AS last_seen_at",
+        )
+        admin, user = (
+            security_gold.regroup_sid_daily(rows)
+            .selectExpr(
+                "*",
+                "date_format(first_seen_at, 'HH:mm') AS first",
+                "date_format(last_seen_at, 'HH:mm') AS last",
+            )
+            .orderBy("target_service")
+            .collect()
+        )
+        self.assertEqual((admin.msg, admin.alert_count), ("", 7))
+        self.assertEqual((user.msg, user.alert_count), ("z" * 255, 5))
+        self.assertEqual((user.first, user.last), ("00:00", "03:00"))
+
     def test_gold_defaults(self) -> None:
         self.assertEqual(security_gold.SILVER_PATH, "/silver/enshora/security")
         self.assertEqual(security_gold.GOLD_PATH, "/gold/enshora/security")

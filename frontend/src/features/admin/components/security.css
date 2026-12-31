@@ -1,0 +1,55 @@
+.admin-security { min-height: 100vh; background: var(--admin-bg); }
+.admin-security main { max-width: 1280px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 52px) 56px; }
+.admin-security h1 { margin-bottom: 16px; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.04em; }
+.security { min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.security :focus-visible { outline: 2px solid var(--brand-strong); outline-offset: 2px; }
+.security-tools, .security-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 16px; }
+.security-period, .security-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.security-period { margin-right: auto; border-radius: 10px; background: var(--bg-soft); padding: 4px; }
+.security :is(.security-period, .security-chips) button { padding: 6px 12px; border-radius: 7px; font-size: 13px; font-weight: 650; }
+.security-period [aria-pressed="true"] { background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+.security-chips button { border: 1px solid var(--admin-line); }
+.security-chips [aria-pressed="true"] { background: var(--text); border-color: var(--text); color: #fff; }
+.security-posture { margin-bottom: 16px; }
+.security-posture p { margin: 4px 0; }
+.security-badge { display: inline-block; padding: 3px 9px; background: var(--neutral-bg); color: var(--neutral); border-radius: 16px; font-size: 13px; font-weight: 700; }
+.security-badge:is([data-status="success"], [data-status="healthy"]) { background: var(--success-bg); color: var(--success); }
+.security-badge:is([data-status="warning"], [data-status="degraded"]) { background: var(--warning-bg); color: var(--warning); }
+.security-badge[data-status="danger"] { background: var(--danger-bg); color: var(--danger); }
+.security-badge[data-status="info"] { background: var(--info-bg); color: var(--info); }
+.security .analytics-grid { margin-bottom: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.security .ops-source .security-badge { margin: 4px 4px 0 0; }
+.security .security-card { min-width: 0; margin-bottom: 16px; padding: clamp(16px, 3vw, 24px); background: #fff; border: 1px solid var(--admin-line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+.security-card h2 { margin: 0 0 12px; font-size: 19px; }
+.security-error p { margin: 8px 0; }
+.security-error button { margin-top: 8px; }
+.security-skeleton { height: 95px; }
+.security-skeleton::before { content: ''; display: block; width: 70%; height: 18px; border-radius: 5px; background: var(--bg-soft); box-shadow: 0 28px var(--bg-soft); }
+.security-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.security-charts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 16px; }
+.security-chart { font-size: 12px; color: var(--text-muted); }
+.security-chart svg { display: block; width: 100%; height: auto; margin-top: 8px; fill: var(--text-muted); }
+.security-chart summary { cursor: pointer; }
+.security-service { display: grid; width: 100%; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 3px 10px; padding: 8px; text-align: left; border: 1px solid transparent; border-radius: 8px; font-size: 13px; }
+.security-service progress { width: 100%; align-self: center; accent-color: var(--danger); }
+.security-service progress:last-child { accent-color: var(--info); }
+.security-service strong { grid-column: 1 / -1; }
+.security-service[aria-pressed="true"] { border-color: var(--text); background: var(--bg-soft); }
+.security-filters :is(input, select) { max-width: 100%; padding: 7px 9px; border: 1px solid var(--admin-line); border-radius: 7px; background: #fff; font: inherit; }
+.security-table-wrap { overflow: auto; max-height: 420px; }
+.security-table-wrap thead th { position: sticky; top: 0; z-index: 1; }
+.security-table-wrap th[scope="row"] { background: transparent; color: inherit; font-weight: 600; }
+.security-rule-link { display: block; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.security-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); list-style: none; padding: 0; gap: 10px; }
+.security-steps li { display: flex; align-items: start; flex-direction: column; gap: 6px; padding: 10px; border-radius: 8px; background: var(--bg-soft); font-size: 14px; }
+.security dialog { box-sizing: border-box; width: min(480px, 92vw); max-height: 90vh; overflow: auto; margin: auto; padding: 20px; border: 1px solid var(--admin-line); border-radius: 14px; color: var(--text); background: #fff; overscroll-behavior: contain; }
+.security dialog::backdrop { background: rgb(17 18 20 / 45%); }
+.security dialog dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 16px; margin-bottom: 12px; font-size: 14px; }
+.security dialog dt { color: var(--text-muted); }
+.security dialog dd { margin: 0; }
+.security dialog ul { padding-left: 20px; list-style: disc; font-size: 14px; }
+.security dialog form { text-align: right; margin-top: 16px; }
+@media (max-width: 800px) {
+  .security-charts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .security .analytics-grid, .security-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

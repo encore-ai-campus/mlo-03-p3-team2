@@ -106,6 +106,16 @@ EOF
     echo "  - 프로비저닝된 대시보드: ${DASH_COUNT}개 (/var/lib/grafana/dashboards/team02)"
 fi
 
+if [[ -f /tmp/vm-bootstrap/enshora-down-alerts.yml ]]; then
+    install -d -o grafana -g grafana -m 0755 /etc/grafana/provisioning/alerting
+    ALERT_FILE=/etc/grafana/provisioning/alerting/enshora-down-alerts.yml
+    ESCAPED_UID=$(printf '%s' "${PROMETHEUS_DS_UID}" | sed 's/[\\&|]/\\&/g')
+    sed "s|bg7hzghzaibcwd|${ESCAPED_UID}|g" /tmp/vm-bootstrap/enshora-down-alerts.yml > "${ALERT_FILE}"
+    chown grafana:grafana "${ALERT_FILE}"
+    chmod 0644 "${ALERT_FILE}"
+    echo "  - 프로비저닝된 알림 규칙: ${ALERT_FILE}"
+fi
+
 # 5. systemd 서비스 기동 및 방화벽 설정
 echo "[5/6] grafana-server.service 기동 및 방화벽 설정..."
 systemctl daemon-reload

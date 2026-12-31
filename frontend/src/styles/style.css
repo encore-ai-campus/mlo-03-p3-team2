@@ -43,6 +43,7 @@
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 /* /#live처럼 구역 주소로 바로 들어와도 고정된 헤더에 가리지 않게 한다. */
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: calc(var(--header-h) + 1px); }
+html:has(.search input:focus) { scroll-padding-top: 0; } /* 고정 헤더 안 검색창에 입력할 때 페이지가 위로 밀리지 않게 한다. */
 body {
   font-family: var(--font); font-size: 15px; line-height: 1.45; color: var(--text); background: #fff;
   letter-spacing: -0.01em; -webkit-font-smoothing: antialiased; word-break: keep-all;

@@ -1,0 +1,222 @@
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: Enshora-DOWN-Alerts
+    folder: team02
+    interval: 1m
+    rules:
+      - uid: enshora-down-vm
+        title: "[Enshora] VM 서버 다운"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '1 - up{job="team02", os="linux"}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: 'VM 서버 다운: {{ $labels.host }} ({{ $labels.instance }})'
+          description: 'Linux Node Exporter 응답이 1분 이상 없습니다. 호스트 PC 및 VM 전원 상태를 확인하세요.'
+        labels: { team: team02, severity: critical }
+        isPaused: false
+
+      - uid: enshora-down-exporter
+        title: "[Enshora] 핵심 인프라 서비스 다운"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '1 - up{job="team02", component!=""}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '핵심 인프라 서비스 다운: {{ $labels.component }} ({{ $labels.host }} / {{ $labels.instance }})'
+          description: '인프라 서비스 Exporter가 1분 이상 응답하지 않습니다.'
+        labels: { team: team02, severity: critical }
+        isPaused: false
+
+      - uid: enshora-down-datastore
+        title: "[Enshora] 데이터스토어 장애 (DB·Mongo·ES·Kafka)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '(1 - mysql_up{job="team02"}) or (1 - mongodb_up{job="team02"}) or (elasticsearch_cluster_health_status{job="team02", color="red"}) or (kafka_brokers{job="team02"} == bool 0)'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '데이터스토어 장애: {{ $labels.component }} ({{ $labels.host }} / {{ $labels.instance }})'
+          description: 'MariaDB, MongoDB, Elasticsearch(RED), 또는 Kafka 브로커 장애가 1분 이상 지속되고 있습니다.'
+        labels: { team: team02, severity: critical }
+        isPaused: false
+
+      - uid: enshora-down-live-media
+        title: "[Enshora] 라이브·미디어 서버 다운"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '1 - haproxy_server_status{team="team02", proxy=~"live|media", state="UP"}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '라이브·미디어 서버 다운: {{ $labels.proxy }} ({{ $labels.server }})'
+          description: 'HAProxy 기준 단독 라이브/미디어 백엔드(mediamtx-01)가 1분 이상 DOWN 상태입니다.'
+        labels: { team: team02, severity: critical }
+        isPaused: false
+
+      - uid: enshora-down-web-api-slot
+        title: "[Enshora] 웹·API 슬롯 다운 (2분 지속)"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '1 - haproxy_server_status{team="team02", proxy=~"(backend|admin|video)_(blue|green)|frontend_(blue|green)_only", state="UP"}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 2m
+        annotations:
+          summary: '웹·API 슬롯 다운: {{ $labels.proxy }} ({{ $labels.server }})'
+          description: 'HAProxy 기준 웹/API Blue·Green 슬롯이 2분 이상 DOWN 상태입니다.'
+        labels: { team: team02, severity: critical }
+        isPaused: false
+
+      - uid: enshora-down-web-external
+        title: "[Enshora] 외부 웹 접속 불가"
+        condition: C
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: "bg7hzghzaibcwd"
+            model:
+              datasource: { type: prometheus, uid: "bg7hzghzaibcwd" }
+              expr: '1 - probe_success{job="team02", scope="web_health"}'
+              instant: true
+              range: false
+              refId: A
+          - refId: C
+            relativeTimeRange: { from: 0, to: 0 }
+            datasourceUid: __expr__
+            model:
+              datasource: { type: __expr__, uid: __expr__ }
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+                  operator: { type: and }
+                  query: { params: [C] }
+                  reducer: { type: last, params: [] }
+                  type: query
+              refId: C
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: '외부 웹 접속 불가: {{ $labels.instance }}'
+          description: '외부 HTTPS 헬스체크가 1분 이상 실패하고 있습니다.'
+        labels: { team: team02, severity: critical }
+        isPaused: false

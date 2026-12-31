@@ -1,6 +1,6 @@
 # 패시브 IDS(Snort 3 + Fluent Bit) Kafka 수집 파이프라인 도입 가이드
 
-> 기준일: `2026-12-31` · 대상: `haproxy-01` (`192.168.0.164`) · `kafka-01` (`192.168.0.180`) · 변경 문서: [055-passive-ids-snort-fluentbit/PLAN.md](changes/055-passive-ids-snort-fluentbit/PLAN.md) · [REVIEW.md](changes/055-passive-ids-snort-fluentbit/REVIEW.md)
+> 기준일: `2026-12-31` · 대상: `haproxy-01` (`192.168.0.164`) · `kafka-01` (`192.168.0.180`) · `gw-01` (`192.168.0.181`) · 변경 문서: [055](changes/055-passive-ids-snort-fluentbit/REVIEW.md) · [062](changes/062-security-medallion-pipeline/REVIEW.md) · [065](changes/065-admin-security-tab/REVIEW.md)
 
 `naelonambul/saltation`의 패시브 네트워크 침입탐지(IDS) 수집 구조를 Enshora 온프레미스 VM 표준(Docker 없는 Ubuntu 24.04 네이티브 + systemd)에 맞게 도입하고, 격리 테스트 환경(`WIN-CKH`) 검증을 거쳐 실운영 `haproxy-01` → `kafka-01`까지 적용한 설계·절차·실측 부하를 정리한 문서입니다.
 
@@ -13,30 +13,20 @@
 - **서비스 코드 무침투**: FDS(이상거래 탐지)는 인증 실패·결제 시도 텔레메트리 추가와 도메인별 라벨 설계가 선행되어야 하지만, 패시브 IDS는 기존 `user`·`admin`·`video`·`live` 백엔드 코드와 HAProxy 라우팅을 수정하지 않고 안전하게 도입할 수 있습니다.
 - **단계적 검증 전략**: 1차로 **패시브 탐지(`alert`) + 연결 요약(`conn`) → Kafka 실시간 적재**까지 검증한 뒤, 추론기(ONNX)·Spark 피처 집계·대시보드는 후속 단계로 분리합니다.
 
-### 현재 범위 vs 후속 범위
-- **1차 적용 완료 (`055`)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
-- **2차 적용 완료 (`062`)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
-- **후속 확장 예정**: Admin 담당자 협의 후 `enshora_admin` DB 적재·`gw-01` 주기 타이머 등록, 추후 `ai_ready/` ONNX 추론 워커 및 Grafana 대시보드 연동.
+### 현재 구현 현황 vs 남은 범위
+- **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
+- **2차 적용 완료 (`062`, PR #359)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
+- **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
+- **4차 관제 모니터링 완료 (`065`, `feat/admin-security-tab`)**: `haproxy-01` Fluent Bit 네이티브 Prometheus 익스포터(`:2020/api/v1/metrics/prometheus`) 활성화, 공유 Prometheus(`192.168.0.251:9090`) 타깃 등록(`enshora-security-exporters.json`), 공유 Grafana(`team02` 폴더) **`5. Passive IDS & Security Pipeline`** 대시보드(14개 패널 + SOC/SRE 임계치 가이드선·운영 가이드라인) 실서버 배포 및 화면 검증 완료.
+- **5차 Admin 연동 구현 (`065`, 이슈 #364, 병합·타이머 적용 전)**: `enshora_admin` 집계 테이블 DDL, `security_gold.py` DB 적재, `gw-01` 타이머(`*:10/30:00`), `GET /api/admin/security/overview` API를 구현했습니다. 운영 DB에 테이블을 만들고 한 번 적재해 HDFS와 건수가 같음을 확인했습니다. 타이머 활성화, API·화면 배포와 `ai_ready/` ONNX 추론 워커 연동이 남아 있습니다.
 
 ---
 
 ## 2. 아키텍처 및 주요 설계 결정
 
-```mermaid
-flowchart LR
-    C["외부 HTTPS 클라이언트"] --> H["haproxy-01 (.164) TLS 종단"]
-    H --> U["fastapi-01/02 User :8000"]
-    H --> A["fastapi-01/02 Admin :8100"]
-    H --> V["fastapi-01/02 Video :8200"]
-    H --> L["mediamtx-01 Live :8000"]
+![Enshora 패시브 IDS → 메달리온 → 어드민 보안 관제 전체 흐름](images/enshora-ids-flow.png)
 
-    H -. "ens192 패시브 감시 (afpacket, -z 1)" .-> S["Snort 3 (네이티브 systemd)"]
-    S --> F1["alert_json.txt"]
-    S --> F2["file_connector_extractor_conn.json_transmit"]
-    F1 --> FB["Fluent Bit 5.2 (공식 APT systemd)"]
-    F2 --> FB
-    FB --> K["kafka-01 (.180:9092) enshora.security.network.v1"]
-```
+> 다이어그램 원본(수정용): [enshora-ids-flow.excalidraw](images/enshora-ids-flow.excalidraw) (실선 = 구현·적용 완료, 점선 = `#364` 구현 완료·운영 적용 전)
 
 ### 핵심 설계 결정 3가지
 
@@ -63,6 +53,8 @@ flowchart LR
 | [infra/vm-bootstrap/19-ids-sensor.sh](../infra/vm-bootstrap/19-ids-sensor.sh) | Snort 3 네이티브 설치 + `snort3.service` + Fluent Bit 설치·검증 자동화 스크립트 |
 | [infra/vm-bootstrap/bootstrap-vm.ps1](../infra/vm-bootstrap/bootstrap-vm.ps1) | `-Role "ids-sensor"` 역할 매핑 및 설정 스냅샷 전송 |
 | [infra/kafka/create-topics.sh](../infra/kafka/create-topics.sh) | `security` 인자로 `enshora.security.network.v1` 토픽 생성 |
+| [infra/monitoring/prometheus/enshora-security-exporters.json](../infra/monitoring/prometheus/enshora-security-exporters.json) | 공유 Prometheus(`192.168.0.251`) `team02` 작업용 Fluent Bit `:2020` 메트릭 타깃 |
+| [infra/monitoring/grafana/dashboards/05-passive-ids-security.json](../infra/monitoring/grafana/dashboards/05-passive-ids-security.json) | Grafana `5. Passive IDS & Security Pipeline` 대시보드(14개 패널 + 임계치 가이드선 + 운영 가이드라인) |
 
 ### 패시브 탐지 룰 (`local.rules`)
 
@@ -155,8 +147,8 @@ sudo systemctl daemon-reload
 
 ---
 
-## 7. 후속 확장 방향
+## 7. 현재 진행 및 후속 확장 방향
 
-1. **Admin DB 적재 및 주기 타이머 (협의 후 진행)**: `gold/security_gold.py` 결과를 `enshora_admin`에 적재하고, 운영 `gold-batch`(`0분·30분`)와 겹치지 않는 오프셋(`:05/:20/:35/:50`)으로 `gw-01` systemd 타이머 등록.
+1. **Admin DB 적재 · API 운영 적용 (`#361` · `#364`)**: 코드 구현은 끝났습니다. [065 REVIEW](changes/065-admin-security-tab/REVIEW.md)의 순서대로 DDL과 `gw-01` 1회 적재를 마쳤고, 타이머와 Admin API·화면 적용이 남아 있습니다.
 2. **ONNX 추론 워커 (`ai_ready/`)**: 축적된 Silver/Gold 데이터로 이상 탐지 모델을 학습해 Python `onnxruntime` 워커로 실시간 이상 점수 계산.
-3. **모니터링 및 조회**: 추론 워커 Prometheus `/metrics`를 기존 Grafana에 연결하고, 필요 시 `alert` 이벤트를 기존 `es-01` 또는 Admin 보안 탭으로 연동.
+3. **모니터링 확장**: Grafana 5번 대시보드(`enshora-passive-ids`) 운영 중이며, 추후 ONNX 추론 워커 도입 시 `/metrics`를 동일 대시보드에 추가하고 필요 시 `alert` 이벤트를 기존 `es-01`과 연동.

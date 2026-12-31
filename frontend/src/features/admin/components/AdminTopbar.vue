@@ -25,6 +25,7 @@ async function signOut() {
       <RouterLink to="/pipeline" :class="{ 'is-active': active === 'pipeline' }">데이터 처리</RouterLink>
       <RouterLink to="/analytics" :class="{ 'is-active': active === 'analytics' }">대시보드</RouterLink>
       <RouterLink to="/ml" :class="{ 'is-active': active === 'ml' }">ML</RouterLink>
+      <RouterLink to="/security" :class="{ 'is-active': active === 'security' }">보안</RouterLink>
     </nav>
     <div class="admin-account">
       <span>{{ user?.login_id }}</span>

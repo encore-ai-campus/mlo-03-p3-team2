@@ -238,6 +238,256 @@
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
       },
+      "description": "Spark History Server 기준 전체 파이프라인 잡의 상태 · 마지막 시작 · 소요 시간 · 완료 경과(신선도) 요약 (테스트 잡 제외)",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "noValue": "-"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "잡 이름"
+            },
+            "properties": []
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "0": {
+                        "color": "semi-dark-blue",
+                        "index": 0,
+                        "text": "실행 중"
+                      },
+                      "1": {
+                        "color": "semi-dark-green",
+                        "index": 1,
+                        "text": "완료"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "mode": "basic",
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "custom.width",
+                "value": 110
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "마지막 시작"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "time:MM-DD HH:mm"
+              },
+              {
+                "id": "custom.width",
+                "value": 160
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "최근 소요 시간"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "custom.width",
+                "value": 150
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "완료 경과 (신선도)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "dtdurations"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "semi-dark-green",
+                      "value": null
+                    },
+                    {
+                      "color": "semi-dark-yellow",
+                      "value": 3600
+                    },
+                    {
+                      "color": "semi-dark-red",
+                      "value": 10800
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "id": 5,
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "완료 경과 (신선도)"
+          }
+        ]
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bg7hzghzaibcwd"
+          },
+          "expr": "max by (app_name) (enshora_spark_app_completed{team=\"team02\",app_name!~\".*Test$\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bg7hzghzaibcwd"
+          },
+          "expr": "max by (app_name) (enshora_spark_app_last_start_timestamp_seconds{team=\"team02\",app_name!~\".*Test$\"}) * 1000",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bg7hzghzaibcwd"
+          },
+          "expr": "max by (app_name) (enshora_spark_app_last_duration_seconds{team=\"team02\",app_name!~\".*Test$\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "C"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "bg7hzghzaibcwd"
+          },
+          "expr": "max by (app_name) (enshora_spark_app_last_age_seconds{team=\"team02\",app_name!~\".*Test$\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "",
+          "refId": "D"
+        }
+      ],
+      "title": "Spark 파이프라인 잡 현황 (전체 한눈에 보기)",
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "app_name": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            },
+            "renameByName": {
+              "app_name": "잡 이름",
+              "Value #A": "상태",
+              "Value #B": "마지막 시작",
+              "Value #C": "최근 소요 시간",
+              "Value #D": "완료 경과 (신선도)"
+            }
+          }
+        }
+      ],
+      "type": "table"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "bg7hzghzaibcwd"
+      },
       "fieldConfig": {
         "defaults": {
           "custom": {
@@ -255,7 +505,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 4
+        "y": 13
       },
       "id": 10,
       "options": {
@@ -304,7 +554,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 4
+        "y": 13
       },
       "id": 11,
       "options": {
@@ -399,7 +649,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 12
+        "y": 21
       },
       "id": 20,
       "options": {
@@ -461,7 +711,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 12
+        "y": 21
       },
       "id": 21,
       "options": {
@@ -517,7 +767,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 20
+        "y": 29
       },
       "id": 30,
       "options": {
@@ -617,7 +867,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 20
+        "y": 29
       },
       "id": 31,
       "options": {
@@ -653,7 +903,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 27
+        "y": 36
       },
       "id": 40,
       "panels": [],
@@ -688,7 +938,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 28
+        "y": 37
       },
       "id": 41,
       "options": {
@@ -785,7 +1035,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 28
+        "y": 37
       },
       "id": 42,
       "options": {
@@ -851,5 +1101,5 @@
   "timezone": "browser",
   "title": "2. Data & MLOps Pipeline",
   "uid": "enshora-data-pipeline",
-  "version": 8
+  "version": 10
 }

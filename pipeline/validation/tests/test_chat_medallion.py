@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase, main
 from unittest.mock import Mock, patch
 
+import chat_silver
 import gold_batch
 from kc_electra import InferenceTimeout, KcElectra
 from pyspark.sql import SparkSession
@@ -62,11 +63,17 @@ for line in sys.stdin:
         try:
             with TemporaryDirectory() as directory:
                 root = Path(directory).as_uri()
-                with patch.multiple(
-                    gold_batch,
-                    CHAT_ROOT=f"{root}/bronze",
-                    SILVER_ROOT=f"{root}/silver",
-                    CHAT_GOLD_ROOT=f"{root}/gold",
+                with (
+                    patch.multiple(
+                        chat_silver,
+                        CHAT_ROOT=f"{root}/bronze",
+                        SILVER_ROOT=f"{root}/silver",
+                    ),
+                    patch.multiple(
+                        gold_batch,
+                        SILVER_ROOT=f"{root}/silver",
+                        CHAT_GOLD_ROOT=f"{root}/gold",
+                    ),
                 ):
                     self.check_reprocessing(spark)
                     self.check_model_scoring(spark)
@@ -231,10 +238,10 @@ for line in sys.stdin:
     @staticmethod
     def write_bronze(spark: SparkSession, rows: list[tuple]) -> None:
         (
-            spark.createDataFrame(rows, gold_batch.CHAT_SCHEMA)
+            spark.createDataFrame(rows, chat_silver.CHAT_SCHEMA)
             .write.mode("append")
             .partitionBy("broadcast_id", "ingest_date")
-            .parquet(gold_batch.CHAT_ROOT)
+            .parquet(chat_silver.CHAT_ROOT)
         )
 
 

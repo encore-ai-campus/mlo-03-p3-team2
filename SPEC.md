@@ -108,7 +108,7 @@
 - 종료 방송의 누적 시청은 시청 시작일(KST)의 `watch_count`로 반환한다. 수집 범위를 확인할 수 없는 날짜는 `null`이며, 현재 접속 중인 시청자 수와 분리한다.
 - 종료 방송의 상품 조회는 다시보기에서 발생한 조회를 포함해 조회일(KST)의 `product_view_count`로 반환한다. 수집 범위를 확인할 수 없는 날짜는 `null`로 반환한다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재 및 API 조회가 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 수치 대조가 남아 있다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)
-- `pipeline/bronze/`에 Bronze 스트리밍, `pipeline/silver/`에 keyed Silver snapshot, `pipeline/spark/gold_batch.py`에 채팅 Silver·종료 방송 Gold·KNU 기준선 배치가 구현되어 있다. `gold_batch.py`는 나눠서 `silver/`·`common/`·`gold/`로 옮길 예정이다([055](docs/changes/055-spark-folder-move/PLAN.md)). Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 Gold 적재는 실제 클러스터에서 확인했다. KNU 파일 운영 배치·사람 검수 라벨 학습·최종 모델 평가는 별도 논의([#242](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/242)) 대상이며, 온라인 감성 모델 서빙은 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
+- `pipeline/bronze/`에 Bronze 스트리밍, `pipeline/silver/`에 keyed Silver snapshot과 채팅 Silver(`chat_silver.py`), `pipeline/gold/gold_batch.py`에 종료 방송 Gold·KNU 기준선 배치가 구현되어 있다([066](docs/changes/066-gold-batch-split/PLAN.md)). Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 Gold 적재는 실제 클러스터에서 확인했다. KNU 파일 운영 배치·사람 검수 라벨 학습·최종 모델 평가는 별도 논의([#242](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/242)) 대상이며, 온라인 감성 모델 서빙은 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
@@ -170,7 +170,7 @@ Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 �
 - **데이터 파이프라인**: [pipeline/README.md](pipeline/README.md)
   - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v2`(User MSA, 기존 검색 호환용 `v1` 병행) → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) 구성 ([docs/kafka/user.md](docs/kafka/user.md))
   - 관리자 실시간 projection worker 코드와 systemd/Jenkins 설정은 [docs/kafka/admin.md](docs/kafka/admin.md)에 정리했습니다. 운영 소비·5초 목표 검증은 대기 중입니다.
-  - Hadoop · Spark: [pipeline/](pipeline/README.md)의 단계별 폴더에 Bronze·Silver·Gold 잡을 구현했다. 실행 방법은 [Spark 잡 안내](pipeline/spark/README.md)에 있다. YARN 실행과 Admin DB(`admin_analytics_results`) 적재, Admin 통계 API가 `main`에 병합·배포되어 있으며 관리자 화면 수치 대조가 남아 있다.
+  - Hadoop · Spark: [pipeline/](pipeline/README.md)의 단계별 폴더에 Bronze·Silver·Gold 잡을 구현했다. 실행 방법은 [Spark 잡 안내](pipeline/script/README.md)에 있다. YARN 실행과 Admin DB(`admin_analytics_results`) 적재, Admin 통계 API가 `main`에 병합·배포되어 있으며 관리자 화면 수치 대조가 남아 있다.
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)
   - 라이브 송출: P2P 8명(송출 CPU 99.6%, 11 FPS) → MediaMTX 20명(CPU 23.1%, 30 FPS)
   - 상품 검색(20만 건, 동시 50): MariaDB 158.3 RPS (P95 650ms) → Elasticsearch 792.4 RPS (P95 97ms)

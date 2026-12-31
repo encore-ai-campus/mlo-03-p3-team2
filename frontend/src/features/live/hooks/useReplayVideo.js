@@ -1,9 +1,11 @@
 import { reactive, watch } from 'vue'
-import { playerSound } from '../data/playerSound'
+import { recordReplayView } from '../api/videoAssets.js'
+import { playerSound } from '../data/playerSound.js'
 
 // 영상이 있는 다시보기·숏클립의 진행바와 버튼을 <video> 상태에 맞춘다.
 export function useReplayVideo(item, getVideo, { onEnded } = {}) {
   const isSupported = item.type === 'replay' || item.type === 'clip'
+  let isViewRecorded = false
   const replay = reactive({
     isAvailable: isSupported && Boolean(item.video),
     hasError: false,
@@ -35,6 +37,14 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
       position: video.currentTime,
       duration: video.duration || item.sec,
     })
+  }
+
+  async function handlePlaying() {
+    sync()
+    if (item.type !== 'replay' || isViewRecorded) return
+    isViewRecorded = true
+    const views = await recordReplayView(item.routeId)
+    if (views !== null) item.views = views
   }
 
   function handleEnded() {
@@ -69,11 +79,12 @@ export function useReplayVideo(item, getVideo, { onEnded } = {}) {
 
   const syncEvents = [
     'loadedmetadata', 'timeupdate', 'seeking', 'play', 'pause', 'volumechange',
-    'waiting', 'canplay', 'playing',
+    'waiting', 'canplay',
   ]
   const listeners = isSupported
     ? {
         ...Object.fromEntries(syncEvents.map((name) => [name, sync])),
+        playing: handlePlaying,
         ended: handleEnded,
         error: handleError,
       }

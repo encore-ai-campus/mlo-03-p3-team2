@@ -1,0 +1,4 @@
+alert http any any -> any [8000,8100,8200] (msg:"ENSHORA_TEST_PROBE"; http_raw_uri; content:"/snort-test"; sid:1000001; rev:1;)
+alert http any any -> any [8000,8100,8200] (msg:"ENSHORA_PATH_TRAVERSAL_PROBE"; http_raw_uri; content:"../"; sid:1000002; rev:1;)
+alert http any any -> any [8000,8100,8200] (msg:"ENSHORA_SQLI_UNION_URI_PROBE"; http_uri; content:"UNION SELECT",nocase; sid:1000003; rev:1;)
+alert http any any -> any [8000,8100,8200] (msg:"ENSHORA_SQLI_UNION_BODY_PROBE"; http_client_body; content:"UNION SELECT",nocase; sid:1000004; rev:1;)

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 인자 없이 실행하면 v1 토픽 11개를, user-v2를 지정하면 User v2 토픽 4개를 생성
+# 인자에 따라 기본 v1 토픽 11개, user-v2 토픽 4개 또는 security 토픽 1개를 생성
 # 실행 위치: kafka-01 VM (192.168.0.180) 또는 kafka-topics.sh가 설치된 호스트
 # 선택 환경변수:
 #   BOOTSTRAP_SERVERS (기본: 192.168.0.180:9092)
@@ -54,9 +54,13 @@ case "${1:-}" in
         create_delete_topic "enshora.catalog.product-view.v2" 1 604800000
         exit 0
         ;;
+    security)
+        create_delete_topic "enshora.security.network.v1" 2 604800000
+        exit 0
+        ;;
     '') ;;
     *)
-        echo "사용법: $0 [user-v2]" >&2
+        echo "사용법: $0 [user-v2|security]" >&2
         exit 2
         ;;
 esac

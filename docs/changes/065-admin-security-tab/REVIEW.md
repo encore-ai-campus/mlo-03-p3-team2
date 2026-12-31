@@ -1,7 +1,7 @@
 # 065-admin-security-tab — 구현 결과
 
 - 위험도 R3 · 관련 이슈 #364 · 검증일 2026-12-31 · [계획](PLAN.md)
-- 상태: **구현·임시 환경 검증 완료, 운영 적용 전**
+- 상태: **구현·검증 완료, 운영 DB 적재 1회 성공, 병합·타이머 적용 전**
 
 ## 1. 구현 내용
 - **DB**: `010_admin_security.sql`에 시간별·규칙별·외부 IP별 집계 테이블 3개를 추가했다.
@@ -12,8 +12,8 @@
 - **관제 설정(조경호)**: Fluent Bit 지표를 Prometheus 대상에 등록하고 Grafana `5. Passive IDS & Security Pipeline` 대시보드를 추가했다. 운영 서버에 반영하고 화면을 확인했다고 기록되어 있다.
 
 ## 2. 검증 결과
-- **백엔드**: `ruff format --check`·`ruff check` 통과, `admin/tests` 69개 통과
-- **프론트엔드**: 테스트 153개 통과, 빌드 통과
+- **백엔드**: `ruff format --check`·`ruff check` 통과, `admin/tests` 70개 통과
+- **프론트엔드**: 테스트 155개 통과, 빌드 통과
 - **파이프라인**: `ruff`·`bash -n` 통과, `gw-01`의 Spark 4.1.4에서 테스트 13개 모두 통과
 - **MariaDB 10.11.14**: `gw-01`의 임시 DB에서 확인하고 정리했다. 운영 DB·HDFS·YARN은 사용하지 않았다.
   - DDL을 두 번 적용해도 오류가 없었다.
@@ -21,21 +21,22 @@
   - 저장이나 삭제 중 실패하면 세 테이블이 모두 이전 상태로 돌아갔다.
   - API의 오늘·7일·30일·90일 합계가 적재한 값과 같았다.
 - **브라우저**: 임시 SQLite의 예시 집계로 1280px·375px에서 기간 전환, 서비스 필터, 상세 모달, 오류 화면을 확인했다. 수집 상태 4단계는 실제 Prometheus를 읽기 전용으로 조회해 확인했다. Spark Gold는 타이머 적용 전이라 `확인 필요`로 표시됐다.
+- **운영 1회 실행(2026-12-31 17:41 KST)**: `enshora_admin`에 테이블 3개를 만들고 `gw-01`에서 보안 Bronze·Silver·Gold를 한 번 실행했다. 85초 걸렸고 세 단계 모두 성공했다. HDFS와 DB의 건수·합계가 같았다(시간별 72행, 규칙별 4행, 외부 IP 14행, 경보 4건, 연결 148,210건).
 - **검토 중 수정**: DDL의 `UNSIGNEDNOT NULL` 오타는 SQLite 테스트를 통과했지만 MariaDB에서는 실패하므로 고쳤다. DB 적재 오류의 원인을 숨기던 예외 처리도 제거했다.
 - **재검토 중 수정**: 재집계에서 사라진 행이 DB에 남는 문제, 수집 상태를 모를 때 API가 `normal`을 반환하는 문제, 401·403 뒤에도 이전 집계가 보이는 문제를 고쳤다. Grafana 2번의 `Gold 데이터 신선도`에서는 보안 Gold를 제외했다. 보안 작업이 돌면 방송 Gold의 지연이 가려지기 때문이다.
 
 ## 3. 확인하지 못한 것
-- 운영 `enshora_admin`의 DDL 적용과 Gold 접속 계정 권한
-- YARN에서 Gold 제출과 운영 DB 적재, 타이머 실행
+- 타이머로 반복 실행했을 때의 동작
+- 운영 데이터의 한글 `msg`(현재 규칙 메시지에 한글이 없음)
 - 수정한 Grafana 2번 대시보드의 운영 반영
 - 실제 집계 데이터로 표시한 운영 화면
 
 ## 4. 운영 적용 순서
 PR을 병합하면 Admin API와 프론트엔드가 자동 배포되므로 1번은 **병합 전에** 끝낸다.
 
-1. `enshora_admin`에 `010_admin_security.sql`을 적용하고 Gold 접속 계정에 세 테이블의 `SELECT`·`INSERT`·`UPDATE`·`DELETE` 권한이 있는지 확인한다.
-2. `gw-01`에 `security_gold.py`, `submit_security.sh`와 유닛 2개를 옮긴다.
-3. `sudo systemctl start enshora-security-gold.service`로 한 번 실행해 세 테이블의 건수를 확인한 뒤 타이머를 켠다.
+1. **완료** — `enshora_admin`에 `010_admin_security.sql`을 적용하고 Gold 접속 계정에 세 테이블의 `SELECT`·`INSERT`·`UPDATE`·`DELETE` 권한이 있는지 확인한다.
+2. **완료** — `gw-01`에 `security_gold.py`, `submit_security.sh`와 유닛 2개를 옮긴다.
+3. `sudo systemctl start enshora-security-gold.service`로 한 번 실행해 세 테이블의 건수를 확인했다(**완료**). 타이머는 아직 켜지 않았다. 켜기 전에는 집계가 1시간 뒤부터 지연으로 표시된다.
 4. PR 병합으로 배포된 `/security` 화면을 확인한다.
 
-문제가 생기면 타이머를 끄고 이전 API·화면으로 되돌린다. 테이블 삭제는 별도 승인을 받는다.
+배치 전 파일과 HDFS 보안 Silver·Gold는 `gw-01`의 `/home/hadoop/enshora-timers-01/backup-security-20261231T083932Z/`에 있다. 문제가 생기면 타이머를 끄고 이전 API·화면으로 되돌린다. 테이블 삭제는 별도 승인을 받는다.

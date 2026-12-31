@@ -17,7 +17,3 @@ defineProps({ product: { type: Object, required: true } })
     </div>
   </div>
 </template>
-
-<style scoped>
-.pmini__price :deep(.price em) { font-size: 0.8em; }
-</style>

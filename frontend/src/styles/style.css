@@ -84,7 +84,6 @@ svg { display: block; width: 100%; height: 100%; }
   12% { transform: translate(0, -24px) scale(1); opacity: 1; }
   100% { transform: translate(var(--x), -280px) rotate(var(--r)) scale(1.1); opacity: 0; }
 }
-@keyframes flash { 0% { box-shadow: inset 0 0 0 0 rgba(255, 46, 99, 0); } 30% { box-shadow: inset 0 0 0 3px rgba(255, 46, 99, .6); } 100% { box-shadow: inset 0 0 0 0 rgba(255, 46, 99, 0); } }
 
 /* =========================================================
  * Header
@@ -553,7 +552,6 @@ svg { display: block; width: 100%; height: 100%; }
   display: flex; flex-direction: column; flex-shrink: 0; width: 380px; height: min(calc(100vh - 48px), 860px); height: min(calc(100dvh - 48px), 860px);
   border-radius: 22px; overflow: hidden; background: #fff; color: var(--text);
 }
-.panel.is-flash { animation: flash .8s ease; }
 .panel__handle { display: none; }
 .panel__tabs { display: flex; padding: 0 8px; border-bottom: 1px solid var(--line); }
 .panel__tabs button { position: relative; flex: 1; height: 54px; font-size: 15px; font-weight: 700; color: var(--text-muted); }
@@ -627,11 +625,31 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
 /* =========================================================
  * Responsive
  * ========================================================= */
+/* 화면 배율에 따라 폭이 767.2px처럼 소수가 되므로 경계를 .98px까지 잡는다. */
 @media (max-width: 1200px) {
   .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .grid--clip { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .deals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .db-product-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 768px) {
+  .product-pill { display: none; }
+  .stage__chat, .stage__actions { bottom: 80px; }
+  .hearts { bottom: 110px; }
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .player__layout { gap: 16px; padding: 16px; }
+  .panel { width: 320px; }
+  /* 좁은 패널에서도 할인율과 판매가가 한 줄에 나오도록 버튼을 아래로 내린다. */
+  .pitem { flex-wrap: wrap; }
+  .pitem .btn-buy { width: 100%; }
+  .player__layout :is(.stage, .panel) {
+    /* 432px은 패널, 이동 버튼, 여백의 폭이다. 닫기 버튼 자리는 옆(56px씩)이나 위(70px) 중 넉넉한 쪽에 둔다. */
+    height: min((100vw - 432px) * 16 / 9, 100vh - 32px, max(100vh - 140px, (100vw - 544px) * 16 / 9));
+    height: min((100vw - 432px) * 16 / 9, 100dvh - 32px, max(100dvh - 140px, (100vw - 544px) * 16 / 9));
+  }
 }
 
 @media (min-width: 1024px) {
@@ -644,7 +662,7 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
   body.player-open.cart-open .panel { flex-shrink: 1; min-width: 0; }
 }
 
-@media (max-width: 1023px) {
+@media (max-width: 1023.98px) {
   .container { padding: 0 24px; }
   .header__inner { gap: 16px; }
   .gnb a { padding: 8px 8px; font-size: 15px; }
@@ -656,17 +674,6 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
   .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .grid--clip { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 
-  /* 플레이어: 상품 패널을 바텀시트로 */
-  .panel {
-    position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; width: auto; height: 68vh; height: 68dvh; border-radius: 22px 22px 0 0;
-    transform: translateY(105%); transition: transform .35s var(--ease);
-  }
-  .panel.is-open { transform: none; }
-  .panel__handle { display: block; width: 100%; height: 22px; position: relative; flex-shrink: 0; }
-  .panel__handle::before { content: ''; position: absolute; left: 50%; top: 10px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #d9dbe0; }
-  .sheet-dim { display: block; position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, .4); opacity: 0; pointer-events: none; transition: opacity .3s; }
-  .panel.is-open ~ .sheet-dim, .sheet-dim.is-open { opacity: 1; pointer-events: auto; }
-
   body.player-open .drawer__panel {
     top: auto; left: 0; width: 100%; height: 60vh; height: 60dvh;
     border-radius: 22px 22px 0 0; overflow: hidden; transform: translateY(100%);
@@ -674,7 +681,7 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
   body.player-open .drawer.is-open .drawer__panel { transform: none; }
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767.98px) {
   :root { --header-h: 56px; }
   html { scroll-padding-top: calc(var(--header-h) + 45px); } /* 메뉴 줄 44px 포함 */
   body { font-size: 14px; }
@@ -727,6 +734,16 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
   .stage__top { padding: 14px 64px 14px 14px; padding-top: max(14px, env(safe-area-inset-top)); }
   .player__close { top: max(14px, env(safe-area-inset-top)); right: 12px; width: 40px; height: 40px; background: rgba(0, 0, 0, .3); }
   .stage__bottom { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+
+  .panel {
+    position: fixed; z-index: 7; left: 0; right: 0; bottom: 0; width: auto; height: 68vh; height: 68dvh; border-radius: 22px 22px 0 0;
+    transform: translateY(105%); transition: transform .35s var(--ease);
+  }
+  .panel.is-open { transform: none; }
+  .panel__handle { display: block; width: 100%; height: 22px; position: relative; flex-shrink: 0; }
+  .panel__handle::before { content: ''; position: absolute; left: 50%; top: 10px; width: 40px; height: 4px; margin-left: -20px; border-radius: 2px; background: #d9dbe0; }
+  .sheet-dim { display: block; position: fixed; inset: 0; z-index: 6; background: rgba(0, 0, 0, .4); opacity: 0; pointer-events: none; transition: opacity .3s; }
+  .panel.is-open ~ .sheet-dim, .sheet-dim.is-open { opacity: 1; pointer-events: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

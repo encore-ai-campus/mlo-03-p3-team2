@@ -28,7 +28,7 @@ import ProductPrice from './ProductPrice.vue'
 import ProductThumb from './ProductThumb.vue'
 import StageProgress from './StageProgress.vue'
 
-const DESKTOP_QUERY = '(min-width: 1024px)'
+const DESKTOP_QUERY = '(min-width: 768px)'
 const TOUCH_QUERY = '(hover: none)'
 const SEEK_SECONDS = 10
 const BADGES = {
@@ -150,7 +150,6 @@ function handleDoubleClick({ target }) {
   if (!target.closest('button, input, form, .stage__chat')) like()
 }
 
-const panel = useTemplateRef('panel')
 const tab = computed({
   get: () => queryText(route.query.tab) === 'notice' ? 'notice' : 'products',
   set: (value) => {
@@ -163,10 +162,7 @@ function closeSheet() {
 }
 
 function togglePanel() {
-  if (window.matchMedia(DESKTOP_QUERY).matches) {
-    tab.value = 'products'
-    panel.value.flash()
-  } else if (isSheetOpen.value) closeSheet()
+  if (isSheetOpen.value) closeSheet()
   else changeQuery(router, { sheet: '1', tab: null }, { overlay: true })
 }
 let shouldCloseSheet = false
@@ -372,7 +368,7 @@ useEventListener(() => document, 'keydown', (event) => {
               </span>
             </span>
             <span class="product-pill__more">
-              {{ item.products.length > 1 ? `상품 ${item.products.length}개` : '구매하기' }}
+              상품 {{ item.products.length }}개
               <AppIcon name="chevR" />
             </span>
           </button>
@@ -387,7 +383,6 @@ useEventListener(() => document, 'keydown', (event) => {
 
       <div class="sheet-dim" :class="{ 'is-open': isSheetOpen }" @click="closeSheet" />
       <BroadcastPanel
-        ref="panel"
         v-model:tab="tab"
         :item="item"
         :is-open="isSheetOpen"

@@ -6,3 +6,4 @@
 /infra/security/fluent-bit/*.conf text eol=lf
 /infra/haproxy/** text eol=lf
 /infra/nginx/** text eol=lf
+/pipeline/script/*.sh text eol=lf

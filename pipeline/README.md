@@ -34,6 +34,7 @@ pipeline/
 
 - **상품 CDC → MongoDB / Elasticsearch 동기화**: Kafka Connect(`kafka-01:8083`)의 Debezium MariaDB Source(`3.8.0.Final`) + MongoDB Sink(`3.2.0`) + Confluent ES Sink(`16.0.1`)로 통합 운영합니다([10-kafka-sink-plugins.sh](../infra/vm-bootstrap/10-kafka-sink-plugins.sh)).
 - [spark/](spark/README.md): YARN cluster mode로 실행하는 Bronze 스트리밍, 종료 방송 Gold 배치입니다. 채팅 원문 삭제와 감성사전 적용은 보류 중입니다. KNU 사전은 외부 파일 경로로 읽고 저장소에는 넣지 않습니다.
+- **패시브 IDS 보안 메달리온 (`bronze/security_bronze.py` · `silver/security_silver.py` · `gold/security_gold.py`)**: `enshora.security.network.v1` 토픽을 `trigger(availableNow=True)` 증분 스트리밍과 배치로 `/bronze`·`/silver`·`/gold/enshora/security`에 적재합니다(`script/submit_security.sh {bronze|silver|gold|all}`, 상세: [062 계획](../docs/changes/062-security-medallion-pipeline/PLAN.md)).
 - [script/](script/README.md) — gw-01 Spark 타이머 운영 안내
 
 ## Spark 임시 구현 범위

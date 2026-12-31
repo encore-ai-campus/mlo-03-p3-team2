@@ -10,7 +10,8 @@ Ubuntu 24.04 Standard Cloud Image(`ubuntu-24.04-server-cloudimg-amd64.ova` / `no
 
 ```text
 infra/vm-bootstrap/
-├── deploy-cluster.ps1          # [원커맨드] 빈 VMware 호스트에서 inventory.json 기준 다중 VM 자동 임포트·구축·헬스체크
+├── deploy-cluster.ps1          # [원커맨드] 클러스터 계획·서브넷/DNS 해석·Phase 병렬 스케줄링
+├── invoke-vm-job.ps1           # [내부 워커] 단일 VM 구축 전담 (OVA 임포트·역할 체인·시크릿·헬스체크)
 ├── inventory.json              # 운영 16대 VM 선언형 인벤토리(IP·호스트·CPU/RAM·역할 체인·헬스체크 정의)
 ├── bootstrap-vm.ps1            # Windows 호스트 실행용 단일 VM 스크립트 (Cloud-Init 기본, -SkipCommon 지원)
 ├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)
@@ -66,7 +67,17 @@ infra/vm-bootstrap/
     -SecretsDir "D:\enshora-secrets" `
     -MaxParallel 2
 
-# 3) 격리 NAT 대역(예: WIN-CKH VMnet8, GW 192.168.0.2)에서 일부 VM 클린 검증
+# 3) 다른 서브넷·DNS 환경(예: 10.20.30.0/24)으로 전체 16대 이식 구축
+.\infra\vm-bootstrap\deploy-cluster.ps1 `
+    -BaseOvaPath "D:\vm-cloud-migration\noble-standard.ova" `
+    -VmRootDir "D:\VMware\enshora-new" `
+    -Subnet "10.20.30.0/24" `
+    -DnsServers "168.126.63.1,8.8.8.8" `
+    -EnvFile "$env:USERPROFILE\.env" `
+    -SecretsDir "D:\enshora-secrets" `
+    -MaxParallel 3
+
+# 4) 격리 NAT 대역(예: WIN-CKH VMnet8, GW 192.168.0.2)에서 일부 VM 클린 검증
 .\infra\vm-bootstrap\deploy-cluster.ps1 `
     -BaseOvaPath "D:\vm-cloud-migration\noble-standard.ova" `
     -VmRootDir "D:\vm-orchestrator-test\vms" `
@@ -78,6 +89,7 @@ infra/vm-bootstrap/
     -MaxParallel 3
 ```
 
+- `-Subnet` / `-PrefixLength` / `-DnsServers`: 서브넷(`10.20.30.0/24` 또는 `10.20.30`)을 지정하면 16대 VM IP(끝자리 옥텟 유지), 게이트웨이(Bridged `.1` / NAT `.2` 자동 추론), 교차 VM 변수(`DB_IP`·`KAFKA_IP`·`MASTER_IP`·`HADOOP_HOSTS`), `haproxy.cfg` 백엔드 IP까지 일괄 리매핑되며, 지정한 DNS 서버가 Cloud-Init과 `00-common.sh` netplan에 함께 주입됩니다.
 - `-NoBridged`: OVA 기본 NIC가 `bridged`여도 임포트 직후 자동으로 `nat`으로 전환합니다.
 - `-IpMap`: 테스트 시 운영 IP 대신 임시 IP를 부여하며, `inventory.json`의 `${VM_IP}` 토큰이 자동으로 치환되어 Kafka/Kafbat UI 등에 임시 IP가 정확히 반영됩니다.
 - `-SecretsDir`: `authorized_keys`(또는 계정별 `authorized_keys.root`·`authorized_keys.test`·`authorized_keys.hadoop` — Hadoop 5대 `/home/hadoop/.ssh/authorized_keys`에도 팀 공개키 자동 병합), `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.

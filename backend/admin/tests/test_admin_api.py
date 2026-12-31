@@ -117,7 +117,8 @@ def sqlite_schema(schema: str) -> str:
 
 
 @pytest.fixture
-def client(tmp_path: Path) -> Iterator[TestClient]:
+def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.delenv("ADMIN_AUTH_TOKEN_EXPIRE_MINUTES", raising=False)
     app = create_app(
         Settings(
             _env_file=None,
@@ -331,6 +332,16 @@ def test_signup_key_and_duplicate(client: TestClient) -> None:
         "/api/admin/signup", json=ACCOUNT, headers={"X-Admin-Signup-Key": SIGNUP_KEY}
     )
     assert duplicate.status_code == 409
+
+
+def test_login_expires_in_eight_hours_by_default(client: TestClient) -> None:
+    signup(client)
+    response = client.post(
+        "/api/admin",
+        json={"login_id": ACCOUNT["login_id"], "password": ACCOUNT["password"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["expires_in"] == 28800
 
 
 def test_login_and_revocation(client: TestClient) -> None:

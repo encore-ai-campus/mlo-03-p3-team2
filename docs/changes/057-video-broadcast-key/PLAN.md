@@ -1,6 +1,6 @@
 # Video 응답 필드 `broadcast_route_key` → `broadcast_key` 변경 — PLAN
 
-- 위험도: R2 | 담당: 조경호 | 상태: 승인 · 1단계 진행 중 | 이슈: #328 | 공유: 프론트엔드(이자연), 라이브(이세훈)
+- 위험도: R2 | 담당: 조경호 | 상태: 완료 ([REVIEW](REVIEW.md)) | 이슈: #328 | 공유: 프론트엔드(이자연), 라이브(이세훈)
 
 ## 1. 목적과 범위
 - 목적: 상품 API·관리자 집계와 동일하게 Video API의 연결 방송 키 응답 필드명을 `broadcast_route_key`에서 `broadcast_key`로 통일한다.

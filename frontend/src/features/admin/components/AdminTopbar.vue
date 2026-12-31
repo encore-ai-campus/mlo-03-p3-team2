@@ -24,6 +24,7 @@ function signOut() {
       <RouterLink to="/products" :class="{ 'is-active': active === 'products' }">상품 등록</RouterLink>
       <RouterLink to="/pipeline" :class="{ 'is-active': active === 'pipeline' }">데이터 처리</RouterLink>
       <RouterLink to="/analytics" :class="{ 'is-active': active === 'analytics' }">대시보드</RouterLink>
+      <RouterLink to="/ml" :class="{ 'is-active': active === 'ml' }">ML</RouterLink>
       <RouterLink to="/security" :class="{ 'is-active': active === 'security' }">보안</RouterLink>
     </nav>
     <div class="admin-account">

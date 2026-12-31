@@ -83,7 +83,7 @@ mlo-03-p3-team2/
 │       ├── pages/
 │       └── shared/
 ├── infra/            # 인프라 구성·배포 (infra/README.md부터 읽기: VM 부트스트랩·HAProxy·Nginx·MediaMTX·Jenkins)
-├── pipeline/         # 데이터 파이프라인 워커·잡 (pipeline/README.md부터 읽기: Spark Bronze/Silver/Gold, Logstash 테스트)
+├── pipeline/         # 데이터 파이프라인 워커·잡 (pipeline/README.md부터 읽기: Spark Bronze/Silver/Gold)
 ├── scripts/          # 운영·데이터 수집 스크립트 (crawlers/, db/, shorts/)
 ├── docs/             # 번호순 프로젝트 문서, 변경별 SDLC(changes/), Kafka 가이드(kafka/), 증거물(evidence/)
 ├── meetings/         # 데일리 회의록

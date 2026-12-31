@@ -15,7 +15,6 @@ pipeline/
 ├── gold/            # Silver → 방송·날짜별 집계 → Gold, Admin DB
 ├── ai_ready/        # Gold → 모델 학습용 데이터 (보류)
 ├── validation/      # 단계별 결과 검증과 회귀 테스트
-├── logstash/        # Kafka → stdout 테스트용 Logstash 설정 (Kafka Connect ES Sink로 대체)
 ├── script/          # Spark 제출 스크립트와 gw-01 예약 실행 파일
 └── spark/           # 아직 나누지 않은 gold_batch.py와 Spark 잡 안내 (감성 분석은 보류)
 ```
@@ -34,7 +33,6 @@ pipeline/
 ## 현재 구성 요소
 
 - **상품 CDC → MongoDB / Elasticsearch 동기화**: Kafka Connect(`kafka-01:8083`)의 Debezium MariaDB Source(`3.8.0.Final`) + MongoDB Sink(`3.2.0`) + Confluent ES Sink(`16.0.1`)로 통합 운영합니다([10-kafka-sink-plugins.sh](../infra/vm-bootstrap/10-kafka-sink-plugins.sh)).
-- **[logstash/](logstash/pipeline.conf)**: 과거 테스트용 Logstash 파이프라인 설정입니다.
 - [spark/](spark/README.md): YARN cluster mode로 실행하는 Bronze 스트리밍, 종료 방송 Gold 배치입니다. 채팅 원문 삭제와 감성사전 적용은 보류 중입니다. KNU 사전은 외부 파일 경로로 읽고 저장소에는 넣지 않습니다.
 - [script/](script/README.md) — gw-01 Spark 타이머 운영 안내
 

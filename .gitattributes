@@ -2,4 +2,3 @@
 /infra/vm-bootstrap/**/*.sh text eol=lf
 /infra/haproxy/** text eol=lf
 /infra/nginx/** text eol=lf
-/pipeline/logstash/** text eol=lf

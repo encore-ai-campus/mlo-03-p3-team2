@@ -13,6 +13,9 @@
   - 기존 어드민 디자인 토큰(`--admin-bg`, `#fff`, `--admin-line`, `Pretendard`, `tabular-nums`, 시맨틱 배지) 및 외부 차트 라이브러리 없는 인라인 `ResizeObserver` SVG 차트 적용
   - 5단 관제 레이아웃: 태세 요약·기간 세그먼트(`24시간|7일|30일`), KPI 4카드, 시간대별 추이·서비스별 분포, SID 경보 테이블·네이티브 `<dialog>` 상세 모달(로컬 룰 4종 기본 메타데이터 포함), 외부 유입 IP 테이블(바이트 단위 포맷)·4단계 파이프라인 상태 띠
   - 로딩 · 정상 0건 · API 미연동(404/인증/네트워크 오류) 상태 분리
+- **문서·관제 인프라 반영**:
+  - `docs/10-passive-ids-pipeline.md` + `docs/images/enshora-ids-flow.{png,excalidraw}` 최신 흐름도 반영
+  - `haproxy-01` Fluent Bit `:2020/api/v1/metrics/prometheus` 활성화, 공유 Prometheus 타깃(`infra/monitoring/prometheus/enshora-security-exporters.json`) 등록, 공유 Grafana `6. Passive IDS & Security Pipeline`(`06-passive-ids-security.json`, 14개 패널 + 임계치 가이드선 + SOC/SRE 가이드라인) 실서버 배포 및 화면 검증 완료
 
 ## 2. 검증 결과
 - `frontend/` `npm run test`: **136 passed, 0 failed** (`security.test.js`, `AdminSecurityPanel.test.js` 포함)

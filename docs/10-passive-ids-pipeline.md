@@ -17,7 +17,8 @@
 - **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
 - **2차 적용 완료 (`062`, PR #359)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
 - **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 7번째 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트(`136 passed`) 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
-- **남은 연동 (`#361` · `#364`)**: `enshora_admin` DDL(`010_admin_security.sql`), `security_gold.py` JDBC 업서트 + `gw-01` 30분 오프셋 타이머(`*:10/30:00`), `backend/admin/security/` API 연결, 추후 `ai_ready/` ONNX 추론 워커 및 Grafana 대시보드 연동.
+- **4차 관제 모니터링 완료 (`065`, `feat/admin-security-tab`)**: `haproxy-01` Fluent Bit 네이티브 Prometheus 익스포터(`:2020/api/v1/metrics/prometheus`) 활성화, 공유 Prometheus(`192.168.0.251:9090`) 타깃 등록(`enshora-security-exporters.json`), 공유 Grafana(`team02` 폴더) **`6. Passive IDS & Security Pipeline`** 대시보드(14개 패널 + SOC/SRE 임계치 가이드선·운영 가이드라인) 실서버 배포 및 화면 검증 완료.
+- **남은 연동 (`#361` · `#364`)**: `enshora_admin` DDL(`010_admin_security.sql`), `security_gold.py` JDBC 업서트 + `gw-01` 30분 오프셋 타이머(`*:10/30:00`), `backend/admin/security/` API 연결, 추후 `ai_ready/` ONNX 추론 워커 연동.
 
 ---
 
@@ -52,6 +53,8 @@
 | [infra/vm-bootstrap/19-ids-sensor.sh](../infra/vm-bootstrap/19-ids-sensor.sh) | Snort 3 네이티브 설치 + `snort3.service` + Fluent Bit 설치·검증 자동화 스크립트 |
 | [infra/vm-bootstrap/bootstrap-vm.ps1](../infra/vm-bootstrap/bootstrap-vm.ps1) | `-Role "ids-sensor"` 역할 매핑 및 설정 스냅샷 전송 |
 | [infra/kafka/create-topics.sh](../infra/kafka/create-topics.sh) | `security` 인자로 `enshora.security.network.v1` 토픽 생성 |
+| [infra/monitoring/prometheus/enshora-security-exporters.json](../infra/monitoring/prometheus/enshora-security-exporters.json) | 공유 Prometheus(`192.168.0.251`) `team02` 작업용 Fluent Bit `:2020` 메트릭 타깃 |
+| [infra/monitoring/grafana/dashboards/06-passive-ids-security.json](../infra/monitoring/grafana/dashboards/06-passive-ids-security.json) | Grafana `6. Passive IDS & Security Pipeline` 대시보드(14개 패널 + 임계치 가이드선 + 운영 가이드라인) |
 
 ### 패시브 탐지 룰 (`local.rules`)
 
@@ -148,4 +151,4 @@ sudo systemctl daemon-reload
 
 1. **Admin DB 싱크 · API 연결 (`#361` · `#364`, 대기)**: `backend/admin/sql/010_admin_security.sql` 3개 테이블 추가, `pipeline/gold/security_gold.py` JDBC 업서트(`enshora-gold` CredentialProvider 재사용), `gw-01` 독립 30분 오프셋 타이머(`enshora-security-gold.timer`, `*:10/30:00`), `backend/admin/security/` `GET /api/admin/security/overview` 구현 시 이미 완성된 프론트엔드 `/security` 탭에 실데이터가 바로 연결됩니다.
 2. **ONNX 추론 워커 (`ai_ready/`)**: 축적된 Silver/Gold 데이터로 이상 탐지 모델을 학습해 Python `onnxruntime` 워커로 실시간 이상 점수 계산.
-3. **모니터링 및 조회**: 추론 워커 Prometheus `/metrics`를 기존 Grafana에 연결하고, 필요 시 `alert` 이벤트를 기존 `es-01`과 연동.
+3. **모니터링 확장**: Grafana 6번 대시보드(`enshora-passive-ids`) 운영 중이며, 추후 ONNX 추론 워커 도입 시 `/metrics`를 동일 대시보드에 추가하고 필요 시 `alert` 이벤트를 기존 `es-01`과 연동.

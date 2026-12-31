@@ -1,10 +1,10 @@
 ﻿<#
 .SYNOPSIS
-    VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus, grafana, ids-sensor)을 자동으로 설치하고 설정합니다.
+    Ubuntu 24.04 Standard Cloud Image를 Cloud-Init(guestinfo)으로 초기화하고
+    공통 설정과 선택한 역할을 적용합니다. -SkipCommon은 초기화된 VM에 역할만 추가합니다.
 
 .EXAMPLE
-    # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
+    # 1) Cloud-Init 초기화 및 공통 설정 (IP + 호스트명 + SSH)
     $env:VM_PASSWORD = "<비밀번호>"
     .\infra\vm-bootstrap\bootstrap-vm.ps1 `
         -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\test\test.vmx" `
@@ -21,6 +21,15 @@
         -VmHostname "fastapi-01" `
         -Role "fastapi" `
         -SwitchToBridged
+
+.EXAMPLE
+    # 3) 초기화된 VM에 역할 추가 (기존 Node Exporter 유지)
+    $env:VM_PASSWORD = "<비밀번호>"
+    .\infra\vm-bootstrap\bootstrap-vm.ps1 `
+        -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\fastapi-01\fastapi-01.vmx" `
+        -Ip "192.168.0.167" `
+        -VmHostname "fastapi-01" `
+        -Role "nginx" -SkipCommon -SkipNodeExporter
 #>
 
 [CmdletBinding()]
@@ -57,8 +66,6 @@ param(
 
     [hashtable]$RoleEnv = @{},
 
-    [switch]$CloudInit,
-
     [switch]$SkipCommon
 )
 
@@ -82,10 +89,8 @@ foreach ($k in $RoleEnv.Keys) {
 if (-not (Test-Path -LiteralPath $VmxPath)) {
     throw "VMX 파일을 찾을 수 없습니다: $VmxPath"
 }
-if ($CloudInit) {
-    # vmrun list의 절대 경로와 비교
-    $VmxPath = (Resolve-Path -LiteralPath $VmxPath).Path
-}
+# vmrun list의 절대 경로와 비교
+$VmxPath = (Resolve-Path -LiteralPath $VmxPath).Path
 
 if ([string]::IsNullOrEmpty($GuestPassword)) {
     $sec = Read-Host "게스트 리눅스 계정($GuestUser) 비밀번호 입력" -AsSecureString
@@ -130,18 +135,9 @@ function Test-VmRunning([string]$Path) {
     return ($running -contains $Path)
 }
 
-# 1. 필요 시 VMware 네트워크(Bridged) 및 CPU/RAM 스펙 반영
-$vmxText = Get-Content -LiteralPath $VmxPath -Raw -Encoding UTF8
-$isBridged = $vmxText -match 'ethernet0\.connectionType\s*=\s*"bridged"'
-$curCpu = if ($vmxText -match 'numvcpus\s*=\s*"(\d+)"') { [int]$Matches[1] } else { 1 }
-$curRam = if ($vmxText -match 'memsize\s*=\s*"(\d+)"') { [int]$Matches[1] } else { 0 }
-
-$needBridge = $SwitchToBridged -and -not $isBridged
-$needCpu = ($Cpu -gt 0) -and ($curCpu -ne $Cpu)
-$needRam = ($RamMB -gt 0) -and ($curRam -ne $RamMB)
-
-if ($needBridge -or $needCpu -or $needRam -or $CloudInit) {
-    Write-Host "[1/4] VMX 설정을 반영합니다 (Bridged=$needBridge, Cpu=$Cpu, RamMB=$RamMB)..." -ForegroundColor Cyan
+# 1. 최초 부팅에 필요한 VMX 설정과 Cloud-Init 데이터 반영
+if (-not $SkipCommon) {
+    Write-Host "[1/4] VMX 설정을 반영합니다 (Bridged=$SwitchToBridged, Cpu=$Cpu, RamMB=$RamMB)..." -ForegroundColor Cyan
     if (Test-VmRunning $VmxPath) {
         Write-Host "  - VM 정상 종료(soft) 중..."
         & $vmrun stop $VmxPath soft | Out-Null
@@ -158,30 +154,29 @@ if ($needBridge -or $needCpu -or $needRam -or $CloudInit) {
     Copy-Item -LiteralPath $VmxPath -Destination "${VmxPath}.bak" -Force
     $vmxText = Get-Content -LiteralPath $VmxPath -Raw -Encoding UTF8
 
-    if ($needBridge) {
+    if ($SwitchToBridged) {
         if ($vmxText -match 'ethernet0\.connectionType\s*=') {
             $vmxText = $vmxText -replace 'ethernet0\.connectionType\s*=\s*"[^"]*"', 'ethernet0.connectionType = "bridged"'
         } else {
             $vmxText += "`r`nethernet0.connectionType = `"bridged`"`r`n"
         }
     }
-    if ($needCpu) {
+    if ($Cpu -gt 0) {
         if ($vmxText -match 'numvcpus\s*=') {
             $vmxText = $vmxText -replace 'numvcpus\s*=\s*"[^"]*"', "numvcpus = `"$Cpu`""
         } else {
             $vmxText += "`r`nnumvcpus = `"$Cpu`"`r`n"
         }
     }
-    if ($needRam) {
+    if ($RamMB -gt 0) {
         if ($vmxText -match 'memsize\s*=') {
             $vmxText = $vmxText -replace 'memsize\s*=\s*"[^"]*"', "memsize = `"$RamMB`""
         } else {
             $vmxText += "`r`nmemsize = `"$RamMB`"`r`n"
         }
     }
-    if ($CloudInit) {
-        # Ubuntu Cloud 이미지 최초 부팅용 VMware guestinfo 설정
-        $metaData = @"
+    # Ubuntu Cloud 이미지 최초 부팅용 VMware guestinfo 설정
+    $metaData = @"
 instance-id: "$VmHostname"
 local-hostname: "$VmHostname"
 network:
@@ -198,8 +193,8 @@ network:
       nameservers:
         addresses: [8.8.8.8, 1.1.1.1]
 "@
-        $yamlPassword = $GuestPassword.Replace("'", "''")
-        $userData = @"
+    $yamlPassword = $GuestPassword.Replace("'", "''")
+    $userData = @"
 #cloud-config
 users:
   - name: '$($GuestUser.Replace("'", "''"))'
@@ -212,10 +207,10 @@ ssh_pwauth: true
 chpasswd: { expire: false }
 package_update: false
 "@
-        $meta64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($metaData.Replace("`r", "")))
-        $user64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($userData.Replace("`r", "")))
-        $vmxText = $vmxText -replace '(?m)^[ \t]*(?:guestinfo\.(?:metadata|userdata)[^=\r\n]*|msg\.autoAnswer[ \t]*)=.*(?:\n|$)', ''
-        $vmxText = $vmxText.TrimEnd("`r", "`n") + @"
+    $meta64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($metaData.Replace("`r", "")))
+    $user64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($userData.Replace("`r", "")))
+    $vmxText = $vmxText -replace '(?m)^[ \t]*(?:guestinfo\.(?:metadata|userdata)[^=\r\n]*|msg\.autoAnswer[ \t]*)=.*(?:\n|$)', ''
+    $vmxText = $vmxText.TrimEnd("`r", "`n") + @"
 
 guestinfo.metadata.encoding = "base64"
 guestinfo.metadata = "$meta64"
@@ -224,27 +219,21 @@ guestinfo.userdata = "$user64"
 msg.autoAnswer = "TRUE"
 
 "@
-    }
-    [System.IO.File]::WriteAllText((Resolve-Path -LiteralPath $VmxPath).Path, $vmxText, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::WriteAllText($VmxPath, $vmxText, [System.Text.UTF8Encoding]::new($false))
+}
 
+if (-not $SkipCommon -or -not (Test-VmRunning $VmxPath)) {
     Write-Host "  - VM 부팅 중..."
-    & $vmrun start $VmxPath nogui | Out-Null
+    Invoke-Vmrun @("start", $VmxPath, "nogui") | Out-Null
     Write-Host "  - VMware Tools 준비 대기 중..."
-    & $vmrun getGuestIPAddress $VmxPath -wait | Out-Null
-} elseif (-not (Test-VmRunning $VmxPath)) {
-    Write-Host "[1/4] 꺼져 있는 VM을 부팅합니다..." -ForegroundColor Cyan
-    & $vmrun start $VmxPath nogui | Out-Null
-    & $vmrun getGuestIPAddress $VmxPath -wait | Out-Null
+    Invoke-Vmrun @("getGuestIPAddress", $VmxPath, "-wait") | Out-Null
 } else {
-    Write-Host "[1/4] VM 실행 상태 확인 완료 (Bridged=$isBridged)" -ForegroundColor Cyan
-    if (-not $isBridged) {
-        Write-Warning "현재 VM 네트워크가 Bridged가 아닙니다. LAN 통신이 필요하면 -SwitchToBridged 옵션을 추가하세요."
-    }
+    Write-Host "[1/4] VM 실행 상태 확인 완료" -ForegroundColor Cyan
 }
 
 $escapedGuestPw = $GuestPassword.Replace("'", "'""'""'")
 
-if ($CloudInit) {
+if (-not $SkipCommon) {
     Write-Host "  - cloud-init 완료 대기 중..."
     # VMware Tools 실행 직후에는 게스트 계정 생성이 끝나지 않을 수 있음
     for ($attempt = 1; $attempt -le 5; $attempt++) {
@@ -260,7 +249,7 @@ if ($CloudInit) {
 
 # 2. 게스트에 공통 스크립트 복사 및 실행
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "mkdir -p /tmp/vm-bootstrap") | Out-Null
-if ($CloudInit -or -not $SkipCommon) {
+if (-not $SkipCommon) {
     Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..." -ForegroundColor Cyan
     Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
@@ -367,7 +356,7 @@ if ($Role -ne "none") {
     }
 
     $roleFiles = @($roleMap[$Role])
-    if (-not $SkipNodeExporter -and $Role -notin @("node-exporter", "prometheus", "grafana", "ids-sensor")) {
+    if (-not $SkipNodeExporter -and $Role -ne "node-exporter") {
         $roleFiles += $roleMap["node-exporter"]
     }
     foreach ($roleFile in $roleFiles) {

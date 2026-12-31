@@ -2,7 +2,6 @@
   "defaults": {
     "gateway": "192.168.0.1",
     "guest_user": "test",
-    "cloud_init": true,
     "switch_to_bridged": true
   },
   "vms": [

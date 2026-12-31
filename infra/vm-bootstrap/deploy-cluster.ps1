@@ -107,7 +107,7 @@ $plan = foreach ($vm in $selected) {
     }
 }
 if ($DryRun) {
-    Write-Output "VMs=$($selected.Count) Gateway=$gateway Bridged=$bridge CloudInit=$($defaults.cloud_init) Health=$(!$SkipHealthCheck)"
+    Write-Output "VMs=$($selected.Count) Gateway=$gateway Bridged=$bridge Mode=CloudInit Health=$(!$SkipHealthCheck)"
     $plan | Format-Table -AutoSize | Out-String -Width 300
     return
 }
@@ -132,7 +132,6 @@ $config = @{
     Ovf = Find-Tool 'ovftool.exe'
     Run = Find-Tool 'vmrun.exe'
     User = $defaults.guest_user
-    Cloud = $defaults.cloud_init
     Bridge = $bridge
     Gateway = $gateway
     SkipExisting = [bool]$SkipExisting
@@ -291,7 +290,6 @@ mv -f "$tmp" known_hosts
                 SkipNodeExporter = ($i -gt 0 -or $vm.skip_node_exporter)
             }
             if (!$i) {
-                $params.CloudInit = $cfg.Cloud
                 $params.SwitchToBridged = $cfg.Bridge
                 $params.Cpu = $vm.cpu
                 $params.RamMB = $vm.ram_mb

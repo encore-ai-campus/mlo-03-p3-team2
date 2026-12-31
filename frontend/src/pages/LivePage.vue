@@ -102,13 +102,11 @@ useEventListener(() => window, 'keydown', (event) => {
           <h2 v-if="preview" class="stage__title">{{ preview.title }}</h2>
           <div v-else class="stage__title"><span class="skeleton-line skeleton-line--title" /></div>
         </div>
-        <template v-if="isLiveLoading">
-          <ChatMessages is-loading />
-          <div class="stage__bottom" aria-hidden="true">
-            <div class="product-pill skeleton-box" />
-            <div class="chat-form skeleton-box" />
-          </div>
-        </template>
+        <div v-if="isLiveLoading" class="stage__bottom" aria-hidden="true">
+          <div class="stage__feed"><ChatMessages is-loading /></div>
+          <div class="product-pill skeleton-box" />
+          <div class="chat-form skeleton-box" />
+        </div>
       </section>
       <PanelSkeleton />
     </div>

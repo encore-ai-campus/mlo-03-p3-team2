@@ -101,7 +101,7 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ./submit.sh bronze-chat
 ```
 
-4. KNU 사전 파일은 이용 조건 확인 후 제한된 HDFS 경로에 배치하고 `KNU_LEXICON_PATH`를 채웁니다. 파일을 저장소에 넣지 않습니다. 경로가 비어 있으면 감성 결과 컬럼은 `NULL`입니다.
+4. 기본 `GOLD_SENTIMENT_MODE=legacy`는 기존 KNU 사전 설정을 사용합니다. KNU 사전 파일은 이용 조건 확인 후 제한된 HDFS 경로에 배치하고 `KNU_LEXICON_PATH`를 채웁니다. 경로가 비어 있으면 감성 결과 컬럼은 `NULL`입니다.
 5. `gw-01`의 systemd 타이머가 매시 0분·30분에 운영 Gold를 실행합니다. 운영 스크립트와 systemd 타이머·서비스는 [pipeline/script/](../script/README.md)에 있습니다. `run_cycle.sh`의 `gold-production`은 운영 DB에 저장하고, `gold-preview`는 DB에 저장하지 않습니다. `END_GRACE_MINUTES`와 `REPROCESS_DAYS`의 기본값은 각각 15분과 2일입니다. 배치가 같은 방송을 다시 처리해도 Admin DB unique key `(metric_date, broadcast_key)`에 upsert합니다.
 
 ```bash
@@ -132,6 +132,15 @@ PYTHONPATH=common:silver:gold:spark spark-submit --master 'local[2]' validation/
 - 방송 연결이 없는 주문, 종료되지 않은 라이브, 스튜디오 송출 세션이 없는 다시보기의 결제는 Gold 매출에 포함되지 않습니다.
 
 Kafka source dependency는 Spark `spark-sql-kafka-0-10_2.13` package를 받습니다. JDBC는 기본적으로 MariaDB Java client를 `spark-submit --packages`로 받고 YARN driver·executor classpath에 추가합니다. 로컬 jar를 미리 배치했다면 `.env`의 `MARIADB_JDBC_JAR`에 경로를 지정합니다. 이 값은 `spark-submit --jars`로 전달됩니다. 현재 격리 검증 환경에서 사용할 수 있는 캐시 경로는 `/home/hadoop/.ivy2.5.2/jars/org.mariadb.jdbc_mariadb-java-client-3.5.4.jar`입니다.
+
+## KcELECTRA 감성분석
+
+- [고정 모델 리비전](https://huggingface.co/aetin/kcELECTRA-interview-sentiment-3class/tree/30cc7a0eea98b65690e7e03a8d09b97fe46cc640)의 모델·토크나이저를 내려받습니다. 이용 조건과 가중치 SHA-256은 배치 코드 및 [검증 기록](../../docs/changes/047-chat-kcelectra-gold/REVIEW.md)과 대조합니다.
+- YARN 워커와 호환되는 Linux CPU 환경을 준비합니다. 검증에 사용한 의존성은 PyTorch CPU 2.5.1과 Transformers 4.49.0입니다. `runtime/bin/python`을 실행하면 이 환경이 로드되도록 구성하고, 같은 아카이브 루트의 `model/`에 `model.safetensors`, 모델 설정, 토크나이저 파일을 넣습니다.
+- 아카이브는 `tar -czf kcelectra.tar.gz -C <준비-디렉터리> runtime model`로 만듭니다. 버전별 제한된 HDFS 경로에 올리고, `KCELECTRA_HDFS_ARCHIVE=hdfs:///.../kcelectra.tar.gz`, `GOLD_SENTIMENT_MODE=kcelectra`로 지정합니다. 런타임과 모델 파일은 제한된 HDFS에 보관합니다.
+- Gold 드라이버는 모델을 오프라인으로 로드하고, CPU 스레드 1개와 최대 128토큰으로 추론합니다. `KCELECTRA_BATCH_SIZE` 기본값은 16입니다. KcELECTRA 모드의 드라이버 JVM 힙은 512 MiB이고 `KCELECTRA_DRIVER_OVERHEAD_MIB` 기본값은 1,536 MiB로, 총 2,048 MiB를 요청합니다.
+- 첫 추론 요청은 120초, 이후 요청은 60초 안에 응답해야 합니다. 시간 초과가 난 방송은 `no_sentiment`로 적재합니다. 기존 채팅 Gold와 Admin DB의 감성 값은 보존하고 채팅 건수와 기타 지표를 갱신합니다. 다음 방송은 추론 프로세스를 새로 시작합니다.
+- 추론에 실패하면 해당 방송의 채팅 Gold 파티션 교체와 이번 통합 Gold 공개·DB 적재를 중단합니다. 기존 모드로 복원할 때는 `GOLD_SENTIMENT_MODE=legacy`를 사용합니다.
 
 ## 단일 테스트 방송 실행
 

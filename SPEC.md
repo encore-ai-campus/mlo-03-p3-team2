@@ -23,7 +23,7 @@
 | --- | --- | :---: | --- |
 | 이용자 핵심 API (`user:8000`) | 회원·카탈로그·상품·장바구니·주문 API와 방송 조회본 ([application.py](backend/user/application.py)) | `구현` · 운영 확인 필요 | `enshora_user` 및 소비자 연동 안정화 |
 | 관리자 API (`admin:8100`) | 독립 관리자 인증·목록 조회본, User v2 상품·주문과 Live v1 반응의 Kafka 대시보드 투영, 파이프라인·통계 API ([admin/main.py](backend/admin/main.py), [admin/realtime/](backend/admin/realtime/)) | `구현` · 운영 확인 필요 | `enshora_admin` DB와 Kafka worker 운영 연동 |
-| 영상 API (`video:8200`) | `enshora_video` 독립 DB + 6개 API(`/api/video/clips`, `/replays`, `/assets`) + Kafka 방송 조회본 워커 ([video/application.py](backend/video/application.py)) | `구현` · 운영 확인 필요 | HAProxy `/api/video/*` 라우팅·워커 상시 운영 |
+| 영상 API (`video:8200`) | `enshora_video` 독립 DB + 7개 API(`/api/video/clips`, `/replays`, `/replays/{route_key}/views`, `/assets`) + Kafka 방송 조회본 워커 ([video/application.py](backend/video/application.py)) | `구현` · 운영 확인 필요 | HAProxy `/api/video/*` 라우팅·워커 상시 운영 |
 | 라이브 API (`live:8000`) | 방송·방송 조회·시청 기록·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video 등록) 독립 API, 전용 DB·CDC 실서버 검증 ([live/application.py](backend/live/application.py)) | `구현` · 운영 중 | Admin 누적 시청 수 집계 및 운영 안정화 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 이용자(`/live`·`/shorts`·`/replays`·`/orders`) 및 관리자 호스트(`admin.enshora.kro.kr`) 실 API 연동 코드 반영(목업 제거) | `구현` · 운영 확인 필요 | 운영 환경 전 화면 회귀 검증 완료 |
 | RDB (MariaDB 10.11) | 4개 서비스(`user`·`admin`·`video`·`live`) 전용 스키마 구현 | `구현` · 운영 확인 필요 | DB별 최소 권한 계정과 CDC 소스 운영 정착 |
@@ -42,7 +42,7 @@
 | --- | :---: | --- | --- | --- |
 | `backend/user/` | `8000` | `fastapi-01` / `fastapi-02` (Blue/Green) | 전용 DB·핵심 API 구현, 운영 전환 대기 | 회원 인증, 카탈로그, 상품 조회·검색, 장바구니·주문 |
 | `backend/admin/` | `8100` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | E1 API·배포 설정 구현, 운영 반영 대기 | 관리자 인증·권한, 상품·방송 관리, 대시보드 집계 |
-| `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 6개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
+| `backend/video/` | `8200` | `fastapi-01` / `fastapi-02` (독립 `.venv`) | `enshora_video` 독립 DB + 7개 API · Kafka CDC E2E 완료 | 숏클립·다시보기 메타데이터 및 재생 목록 |
 | `backend/live/` | `8000` | `mediamtx-01`(`.173`) | 운영 중 · 쓰기 전환 완료 ([010](docs/changes/010-live-write-cutover/REVIEW.md)), 스튜디오 세션·MediaMTX 연동 완료 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)) | 방송 상태·MediaMTX 연동, 채팅 |
 
 - [HAProxy 설정](infra/haproxy/haproxy.cfg)은 `/api/admin`과 그 하위 경로를 관리자 슬롯으로, `/api/video`와 그 하위 경로를 영상 슬롯으로 보냅니다. `/api/live/*`와 기존 방송·스튜디오 조회 경로는 Live로 전달합니다. 기존 좋아요·채팅·스튜디오 쓰기 경로에는 410을 반환하고, 나머지 공개 API는 이용자 슬롯으로 전달합니다. 내부 크롤러 포트 `8443`은 User·Live 내부 경로만 전달합니다. 운영에 관리자 경로를 활성화하려면 `admin.map`과 배포 슬롯을 준비해야 합니다. [관리자 배포 절차](infra/jenkins/README.md)
@@ -157,7 +157,7 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 
 Admin 상품·방송 목록 응답과 새로 갱신하는 조회본에서 `channel_id`를 제거했습니다. 목록 워커는 해당 필드의 값 유무와 관계없이 CDC 이벤트를 처리합니다. 조회본 갱신과 `admin_list_offsets` 체크포인트를 같은 트랜잭션에 기록한 후 Kafka 오프셋을 커밋합니다.
 
-Video의 쇼츠·다시보기 목록은 카테고리·검색어로 필터링합니다. Video 자산 응답에서 `channel_id`와 `channel_name`을 제거했습니다. 쇼츠 메타데이터 병합은 `channel_name` 없이 실행할 수 있습니다. 응답 키 이름 규칙으로 `route_key`는 영상 자신의 주소 키를, `broadcast_key`는 연결된 방송(`broadcasts`, 라이브·다시보기·클립 공통)의 `route_key`를 뜻합니다. 연결 방송이 없거나 삭제·미존재이면 `broadcast_key`는 `null`입니다([데이터 표준 용어](docs/12-data-standard-terms.md#방송-키와-영상-키)).
+Video의 쇼츠·다시보기 목록은 카테고리·검색어로 필터링합니다. `POST /api/video/replays/{route_key}/views`는 비로그인으로 호출할 수 있으며, 공개된 다시보기의 `view_count`를 1 증가시키고 `{"view_count": <int>}`를 반환합니다(미존재·비공개·숏클립 키는 `404 NOT_FOUND`). 프론트엔드는 다시보기 첫 `playing` 시 1회 호출해 화면 조회수를 갱신합니다([063](docs/changes/063-replay-view-count/PLAN.md)). Video 자산 응답에서 `channel_id`와 `channel_name`을 제거했습니다. 쇼츠 메타데이터 병합은 `channel_name` 없이 실행할 수 있습니다. 응답 키 이름 규칙으로 `route_key`는 영상 자신의 주소 키를, `broadcast_key`는 연결된 방송(`broadcasts`, 라이브·다시보기·클립 공통)의 `route_key`를 뜻합니다. 연결 방송이 없거나 삭제·미존재이면 `broadcast_key`는 `null`입니다([데이터 표준 용어](docs/12-data-standard-terms.md#방송-키와-영상-키)).
 
 Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 사용하지 않습니다. 신규 Live 상품 조회본과 Video 방송 조회본은 채널 컬럼 없이 생성하며, 조회본 커밋 후 Kafka 오프셋을 커밋합니다.
 

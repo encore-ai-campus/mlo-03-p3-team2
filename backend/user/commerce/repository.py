@@ -8,6 +8,9 @@ from user.errors import AppError
 
 from .schemas import AddItem, Cart, CartItem, TestPaymentInput
 
+SHIPPING_FEE = 3_000
+FREE_SHIPPING_MIN_SUBTOTAL = 30_000
+
 
 def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
     sql = """
@@ -19,6 +22,7 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
                , p.list_price
                , p.discount_rate
                , p.stock_qty
+               , p.is_free_shipping
         FROM     carts c
         JOIN     cart_items i
         ON       i.cart_id = c.id
@@ -30,15 +34,27 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
     if lock:
         sql += " FOR UPDATE"
     items = []
+    has_paid_shipping = False
     for row in conn.execute(text(sql), {"user": user_id}).mappings():
         if lock and row["quantity"] > row["stock_qty"]:
             raise AppError(409, "INSUFFICIENT_STOCK", "상품 재고가 부족합니다.")
         price = calc_sale_price(row["list_price"], row["discount_rate"])
+        has_paid_shipping = has_paid_shipping or not row["is_free_shipping"]
         items.append(
             CartItem(**row, sale_price=price, line_total=price * row["quantity"])
         )
     subtotal = sum(item.line_total for item in items)
-    return Cart(items=items, subtotal=subtotal, total_amount=subtotal)
+    shipping_fee = (
+        SHIPPING_FEE
+        if has_paid_shipping and subtotal < FREE_SHIPPING_MIN_SUBTOTAL
+        else 0
+    )
+    return Cart(
+        items=items,
+        subtotal=subtotal,
+        shipping_fee=shipping_fee,
+        total_amount=subtotal + shipping_fee,
+    )
 
 
 def add(conn: Connection, user_id: int, item: AddItem) -> Cart:

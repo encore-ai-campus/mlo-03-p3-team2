@@ -35,7 +35,7 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [065-admin-security-tab](docs/changes/065-admin-security-tab/PLAN.md) | 관리자 보안 탭(`/security`) UI 통합 및 기존 Gold 파이프라인 싱크 (#364) | R3 | [운영 DB 적재 1회 확인 · 타이머·배포 전](docs/changes/065-admin-security-tab/REVIEW.md) | 이자연 · 조경호 |
-| [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [구현·로컬 확인 완료 · 배포 전](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |
+| [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [운영 배포 완료 · 실제 송출 확인 대기](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |
 | [066-gold-batch-split](docs/changes/066-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/066-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
 | [067-admin-ml-tab](docs/changes/067-admin-ml-tab/PLAN.md) | 관리자 ML 탭에 피처 데이터 준비 상태와 채팅 감성 결과 표시 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/067-admin-ml-tab/REVIEW.md) | 이자연 |
 | [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |

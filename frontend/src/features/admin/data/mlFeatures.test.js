@@ -122,13 +122,18 @@ test('최근 모델의 이름과 버전이 같은 감성만 합산한다', () =>
     daily('b', 10, 1, 29),
     daily('c', 0, 0, 29),
     daily('d', 999, 0, 0, { analyzed_chat_count: null }),
-  ])
+  ], [{ route_key: 'a', title: '방송 A' }, { route_key: 'b', title: '' }])
   const { sentiment } = data
   assert.equal(sentiment.modelName, 'model')
   assert.equal(sentiment.modelVersion, 'new')
   assert.equal(sentiment.modelRun, Date.parse('2026-12-30T00:00:00.123Z'))
   assert.equal(sentiment.analyzed, 99)
   assert.equal(sentiment.total, 198)
+  assert.deepEqual(sentiment.byBroadcast.map(({ key, title, analyzed, smallSample }) =>
+    [key, title, analyzed, smallSample]), [
+    ['b', 'b', 40, false], ['a', '방송 A', 30, false], ['c', 'c', 29, true],
+  ])
+  assert.deepEqual(sentiment.byBroadcast[2].rates, [0, 0, 100])
   assert.equal(feature(data, 'negativeRate').min, 10 / 30 * 100)
   assert.equal(feature(data, 'negativeRate').max, 100)
   assert.ok(Math.abs(feature(data, 'positiveRate').missingRate - 2 / 5) < 1e-10)
@@ -141,6 +146,9 @@ test('분석 결과 0건과 미분석 상태를 구분한다', () => {
   }])
   assert.equal(data.sentiment.analyzed, 0)
   assert.equal(data.sentiment.total, 0)
+  assert.deepEqual(data.sentiment.byBroadcast, [
+    { key: 'a', title: 'a', analyzed: 0, rates: [null, null, null], smallSample: true },
+  ])
   assert.equal(feature(data, 'positiveRate').avg, null)
 })
 
@@ -151,6 +159,7 @@ test('빈 배열에서 집계된 방송과 행은 0, 미측정 지표는 null이
   assert.equal(data.updated, null)
   assert.equal(data.sentiment.analyzed, null)
   assert.equal(data.sentiment.total, null)
+  assert.deepEqual(data.sentiment.byBroadcast, [])
   assert.deepEqual(data.broadcasts, [])
   assert.equal(data.features.length, 12)
   assert.ok(data.features.every(item => item.missingRate === null && item.std === null && item.state === 'missing'))

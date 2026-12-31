@@ -2,6 +2,7 @@ import { format, kstDate, sum, timestamp } from './analyticsMetrics.js'
 
 export const TARGET_BROADCASTS = 100
 export const PERIODS = [7, 30, 90]
+const MIN_SAMPLE = 30
 
 export const FEATURE_STATES = {
   ready: { label: '사용 가능', tone: 'success' },
@@ -65,8 +66,7 @@ function latestRow(rows, field) {
   return latest
 }
 
-function broadcastFeatures(rows, sentimentRows) {
-  const analyzed = sum(sentimentRows, 'analyzed_chat_count')
+function broadcastFeatures(rows, rates) {
   const watches = sum(rows, 'watch_count')
   const productViews = sum(rows, 'product_view_count')
   const likes = sum(rows, 'like_count')
@@ -74,8 +74,8 @@ function broadcastFeatures(rows, sentimentRows) {
   const average = ratio(sum(rows, 'gross_sales_amount'), orders)
   return {
     chats: sum(rows, 'chat_count'),
-    positiveRate: percent(ratio(sum(sentimentRows, 'positive_count'), analyzed)),
-    negativeRate: percent(ratio(sum(sentimentRows, 'negative_count'), analyzed)),
+    positiveRate: rates[0],
+    negativeRate: rates[2],
     watches, productViews, likes, orders,
     viewRate: percent(ratio(productViews, watches)),
     conversion: percent(ratio(orders, watches)),
@@ -106,7 +106,8 @@ export function countUsableBroadcasts(broadcasts, keys) {
   return broadcasts.filter(show => keys.every(key => show[key] != null)).length
 }
 
-export function mlSummary(rows) {
+export function mlSummary(rows, shows = []) {
+  const titles = new Map(shows.map(show => [show.route_key, show.title]))
   const latest = latestRow(rows, 'model_run_at')
   const groups = new Map()
   const sentimentRows = []
@@ -120,7 +121,18 @@ export function mlSummary(rows) {
     sentimentRows.push(row)
   }
 
-  const broadcasts = Array.from(groups.values(), group => broadcastFeatures(group.rows, group.sentiment))
+  const byBroadcast = []
+  const broadcasts = Array.from(groups, ([key, group]) => {
+    const analyzed = sum(group.sentiment, 'analyzed_chat_count')
+    const rates = ['positive_count', 'neutral_count', 'negative_count']
+      .map(field => percent(ratio(sum(group.sentiment, field), analyzed)))
+    if (analyzed != null) {
+      byBroadcast.push({ key, title: titles.get(key) || key, analyzed, rates, smallSample: analyzed < MIN_SAMPLE })
+    }
+    return broadcastFeatures(group.rows, rates)
+  })
+  byBroadcast.sort((a, b) => Number(a.smallSample) - Number(b.smallSample)
+    || (b.rates[2] ?? -Infinity) - (a.rates[2] ?? -Infinity) || a.key.localeCompare(b.key))
   return {
     broadcastCount: broadcasts.length,
     rowCount: rows.length,
@@ -128,6 +140,7 @@ export function mlSummary(rows) {
     broadcasts,
     features: FEATURES.map(feature => ({ ...feature, ...featureStats(broadcasts, feature.key) })),
     sentiment: {
+      byBroadcast,
       analyzed: sum(sentimentRows, 'analyzed_chat_count'),
       total: sum(sentimentRows, 'total_chat_count'),
       modelName: latest?.model_name,

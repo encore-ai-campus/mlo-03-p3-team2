@@ -1,5 +1,6 @@
 from sqlalchemy import Connection, text
 
+from live.db import Database
 from live.errors import AppError
 
 from .schemas import SessionUpdate
@@ -104,6 +105,20 @@ def publish(conn: Connection, route_key: str) -> None:
         """),
         {"room": room["id"]},
     )
+
+
+def update_peak_viewer_connections(db: Database, room_id: int, count: int) -> None:
+    with db.connect() as conn:
+        conn.execute(
+            text("""
+                UPDATE   studio_sessions
+                SET      peak_viewer_connections = :count
+                WHERE    broadcast_id            = :room
+                AND      stream_status           = 'publishing'
+                AND      peak_viewer_connections < :count
+            """),
+            {"room": room_id, "count": count},
+        )
 
 
 def update(conn: Connection, session_id: int, changes: SessionUpdate) -> dict:

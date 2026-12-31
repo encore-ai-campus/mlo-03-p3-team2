@@ -1,5 +1,6 @@
+import asyncio
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -7,6 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from starlette.websockets import WebSocketDisconnect
+
+from live.chat.router import Room
 
 BASE = "/api/live/broadcasts"
 STUDIO = "/api/live/studio"
@@ -338,6 +341,47 @@ def online(client: TestClient, route_key: str, host: str = "127.0.0.1") -> int:
     return media.post(
         "/api/internal/media/online", params={"route_key": route_key}
     ).status_code
+
+
+@pytest.mark.usefixtures("admin")
+def test_viewer_count_records_peak_only_while_publishing(client: TestClient) -> None:
+    started = client.post(STUDIO + "/101/sessions/start")
+    assert started.status_code == 201
+    session_id = started.json()["id"]
+    db = client.app.state.database
+    with db.connect() as conn:
+        room_id = conn.execute(
+            text("SELECT broadcast_id FROM studio_sessions WHERE id = :id"),
+            {"id": session_id},
+        ).scalar_one()
+
+    def peak() -> int:
+        with db.connect() as conn:
+            return conn.execute(
+                text(
+                    "SELECT peak_viewer_connections FROM studio_sessions WHERE id = :id"
+                ),
+                {"id": session_id},
+            ).scalar_one()
+
+    room = Room()
+    listener = MagicMock(send_json=AsyncMock())
+    first_viewer, second_viewer = MagicMock(), MagicMock()
+    room.clients.add(listener)
+    room.viewers.add(first_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    assert peak() == 0
+
+    assert online(client, "101") == 204
+    room.viewers.add(second_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    listener.send_json.assert_awaited_with({"type": "viewers", "count": 2})
+    assert peak() == 2
+
+    room.viewers.remove(second_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    listener.send_json.assert_awaited_with({"type": "viewers", "count": 1})
+    assert peak() == 2
 
 
 @pytest.mark.usefixtures("admin")

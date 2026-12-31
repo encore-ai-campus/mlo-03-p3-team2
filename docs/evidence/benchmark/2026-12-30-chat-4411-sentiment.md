@@ -147,3 +147,9 @@ Codex가 두 방식의 예측을 확인하기 전에 직접 붙인 임시 라벨
 - HDFS 격리 경로 `/test/enshora-sentiment-4411-eval/`
 - 비교 집계 `comparison.jsonl`, 반복 측정 `knu.bench.jsonl`·`kcelectra.bench.jsonl`
 - YARN Silver 미리보기 `application_1798601648182_0032`, Gold 미리보기 `application_1798601648182_0033`, CPU 비교 `application_1798601648182_0036`
+
+## 후속 검증 · 다중 방송 Gold 부하
+
+운영 YARN에서 종료 방송 5개의 채팅 1,184건을 KcELECTRA로 분류했다. Gold 드라이버 메모리 요청량 1,536 MiB와 2,048 MiB에서 Silver → Gold 전체 배치는 각각 258.93초와 256.25초였고, 분류 결과와 기존 채팅·주문·매출·좋아요 집계가 일치했다.
+
+1,536 MiB 실행에서 드라이버와 하위 프로세스의 최대 표본 RSS는 1,589.9 MiB였다. 2,048 MiB 실행에서는 1,564.0 MiB였으므로, 운영 반영은 **Gold 드라이버 요청량 2,048 MiB**로 진행할 예정이다. 테스트 당시 운영 타이머는 이미 비활성이어서 예약에 따른 새 Bronze 앱 배정의 영향은 확인하지 못했다. [다중 방송 YARN 부하 테스트 상세 결과](2026-12-31-chat-kcelectra-load.md)

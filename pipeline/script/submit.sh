@@ -52,6 +52,9 @@ temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "${temp_dir}"' EXIT
 mkdir -p "${temp_dir}/spark_helpers"
 cp "${PIPELINE_DIR}/common/topics.py" "${PIPELINE_DIR}/gold/knu_lexicon.py" "${temp_dir}/spark_helpers/"
+if [[ "${JOB}" == gold-batch ]]; then
+    cp "${PIPELINE_DIR}/gold/kc_electra.py" "${temp_dir}/spark_helpers/"
+fi
 (cd "${temp_dir}/spark_helpers" && zip -q -r "${temp_dir}/spark_helpers.zip" .)
 
 packages="org.apache.spark:spark-sql-kafka-0-10_2.13:${SPARK_VERSION}"
@@ -130,7 +133,35 @@ case "${JOB}" in
                 exit 1
             fi
         done
+        gold_args=()
         if [[ -z "${GOLD_REPLAY_RUN_ID:-}" ]]; then
+            case "${GOLD_SENTIMENT_MODE:-legacy}" in
+                legacy) ;;
+                kcelectra)
+                    if [[ ! "${KCELECTRA_HDFS_ARCHIVE:-}" =~ ^hdfs://[^[:space:],\#]+\.tar\.gz$ ]]; then
+                        echo "KCELECTRA_HDFS_ARCHIVE에는 HDFS tar.gz URI가 필요합니다." >&2
+                        exit 2
+                    fi
+                    if [[ ! "${KCELECTRA_BATCH_SIZE:-16}" =~ ^[1-9][0-9]*$ ]]; then
+                        echo "KCELECTRA_BATCH_SIZE는 양수여야 합니다." >&2
+                        exit 2
+                    fi
+                    driver_overhead="${KCELECTRA_DRIVER_OVERHEAD_MIB:-1536}"
+                    if [[ ! "${driver_overhead}" =~ ^[1-9][0-9]*$ ]]; then
+                        echo "KCELECTRA_DRIVER_OVERHEAD_MIB는 양수여야 합니다." >&2
+                        exit 2
+                    fi
+                    gold_args+=(
+                        --archives "${KCELECTRA_HDFS_ARCHIVE}#enshora-kcelectra"
+                        --driver-memory 512m
+                        --conf "spark.driver.memoryOverhead=${driver_overhead}"
+                    )
+                    ;;
+                *)
+                    echo "GOLD_SENTIMENT_MODE는 legacy 또는 kcelectra여야 합니다." >&2
+                    exit 2
+                    ;;
+            esac
             "${SPARK_SUBMIT}" "${common[@]}" \
                 --name "Enshora Silver compaction" \
                 --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
@@ -139,6 +170,7 @@ case "${JOB}" in
                 "${PIPELINE_DIR}/silver/silver_compact.py"
         fi
         "${SPARK_SUBMIT}" "${common[@]}" \
+            "${gold_args[@]}" \
             --name "Enshora Gold broadcast batch" \
             --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH:-}" \
             --conf "spark.yarn.appMasterEnv.ADMIN_JDBC_URL=${ADMIN_JDBC_URL:-}" \
@@ -147,6 +179,8 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.KNU_LEXICON_PATH=${KNU_LEXICON_PATH:-}" \
             --conf "spark.yarn.appMasterEnv.KNU_POSITIVE_THRESHOLD=${KNU_POSITIVE_THRESHOLD:-0}" \
             --conf "spark.yarn.appMasterEnv.KNU_NEGATIVE_THRESHOLD=${KNU_NEGATIVE_THRESHOLD:-0}" \
+            --conf "spark.yarn.appMasterEnv.GOLD_SENTIMENT_MODE=${GOLD_SENTIMENT_MODE:-legacy}" \
+            --conf "spark.yarn.appMasterEnv.KCELECTRA_BATCH_SIZE=${KCELECTRA_BATCH_SIZE:-16}" \
             --conf "spark.yarn.appMasterEnv.END_GRACE_MINUTES=${END_GRACE_MINUTES:-}" \
             --conf "spark.yarn.appMasterEnv.REPROCESS_DAYS=${REPROCESS_DAYS:-}" \
             --conf "spark.yarn.appMasterEnv.GOLD_PREVIEW=${GOLD_PREVIEW:-0}" \

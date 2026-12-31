@@ -20,7 +20,7 @@
     {
       "id": 1,
       "type": "stat",
-      "title": "IDS 센서 (Fluent Bit)",
+      "title": "IDS 센서",
       "description": "haproxy-01 Fluent Bit Prometheus exporter 생존 상태",
       "datasource": {
         "type": "prometheus",
@@ -96,8 +96,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "경보 수집률 (alert/분)",
-      "description": "Snort 3 alert_json.txt → Fluent Bit 분당 탐지 경보 수",
+      "title": "경보 (alert/분)",
+      "description": "Snort 3 alert_json.txt → Fluent Bit 분당 탐지 경보 수 (주의 ≥1, 위험 ≥10)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -161,7 +161,7 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "연결 수집률 (conn/초)",
+      "title": "연결 (conn/초)",
       "description": "Snort 3 extractor_conn → Fluent Bit 초당 연결 요약 수",
       "datasource": {
         "type": "prometheus",
@@ -218,7 +218,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "전송 오류 · 유실 (1h)",
+      "title": "전송 오류 (1h)",
       "description": "최근 1시간 Fluent Bit → Kafka 전송 오류 및 유실 레코드 합계",
       "datasource": {
         "type": "prometheus",
@@ -279,8 +279,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Security Gold 신선도",
-      "description": "최근 Enshora Security Gold 배치 완료 이후 경과 시간",
+      "title": "Gold 신선도",
+      "description": "최근 Enshora Security Gold 배치 완료 이후 경과 시간 (주의 ≥1h, 위험 ≥2h)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -294,7 +294,7 @@
       "fieldConfig": {
         "defaults": {
           "decimals": 0,
-          "unit": "s",
+          "unit": "dtdurations",
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -344,8 +344,8 @@
     {
       "id": 6,
       "type": "stat",
-      "title": "haproxy-01 디스크 여유",
-      "description": "/var/log/snort 보관을 포함한 haproxy-01 루트 디스크 여유율",
+      "title": "디스크 여유",
+      "description": "/var/log/snort 보관을 포함한 haproxy-01 루트 디스크 여유율 (주의 <25%, 위험 <15%)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -410,7 +410,7 @@
       "id": 7,
       "type": "timeseries",
       "title": "Snort → Fluent Bit 수집률 (alert vs conn)",
-      "description": "Snort 3 패시브 탐지 경보(alert) 및 연결 요약(conn) 분당 유입 추이",
+      "description": "경보(빨강) · 연결(파랑) 분당 유입 추이 — 경보 ≥10건/분 빨강 가이드선",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -431,14 +431,61 @@
             "lineWidth": 2,
             "fillOpacity": 12,
             "showPoints": "auto",
-            "spanNulls": false
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "semi-dark-red",
+                "value": 10
+              }
+            ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "alert (건/분)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "conn (건/분)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -503,7 +550,7 @@
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -531,7 +578,7 @@
       "id": 9,
       "type": "timeseries",
       "title": "Fluent Bit → Kafka 전송량 · 오류 · 재시도",
-      "description": "Kafka 출력 처리량과 재시도/오류/유실 백프레셔 관제",
+      "description": "전송 성공(초록) vs 재시도(노랑)·오류/유실(빨강)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -555,11 +602,72 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "전송 성공"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "재시도"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FADE2A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "오류"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "유실"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF780A"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -578,7 +686,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "sum(rate(fluentbit_output_proc_records_total{job=\"team02\",component=\"ids-fluent-bit\"}[5m]))",
-          "legendFormat": "전송 성공 (rec/s)",
+          "legendFormat": "전송 성공",
           "refId": "A"
         },
         {
@@ -587,7 +695,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "sum(rate(fluentbit_output_retries_total{job=\"team02\",component=\"ids-fluent-bit\"}[5m]))",
-          "legendFormat": "재시도 (rec/s)",
+          "legendFormat": "재시도",
           "refId": "B"
         },
         {
@@ -596,7 +704,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "sum(rate(fluentbit_output_errors_total{job=\"team02\",component=\"ids-fluent-bit\"}[5m]))",
-          "legendFormat": "오류 (rec/s)",
+          "legendFormat": "오류",
           "refId": "C"
         },
         {
@@ -605,7 +713,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "sum(rate(fluentbit_output_dropped_records_total{job=\"team02\",component=\"ids-fluent-bit\"}[5m]))",
-          "legendFormat": "유실 (rec/s)",
+          "legendFormat": "유실",
           "refId": "D"
         }
       ]
@@ -613,8 +721,8 @@
     {
       "id": 10,
       "type": "bargauge",
-      "title": "보안 메달리온 배치 경과 시간 (Bronze / Silver / Gold)",
-      "description": "gw-01 Spark 보안 메달리온 단계별 최근 실행 이후 경과 시간",
+      "title": "보안 메달리온 배치 경과 시간 (0~2h 기준)",
+      "description": "gw-01 Spark 보안 메달리온 단계별 경과 시간 (1h 주의, 2h 위험)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -627,8 +735,9 @@
       },
       "fieldConfig": {
         "defaults": {
-          "unit": "s",
-          "decimals": 0,
+          "unit": "dtdurations",
+          "min": 0,
+          "max": 7200,
           "thresholds": {
             "mode": "absolute",
             "steps": [
@@ -678,7 +787,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "HAProxy HTTP 4xx / 5xx 응답률 (탐지 상관관계)",
-      "description": "엣지 HTTP 오류 급증과 Snort 경보 스파이크 교차 확인",
+      "description": "엣지 HTTP 오류 급증과 Snort 경보 교차 확인 (주의 ≥1 req/s, 위험 ≥5 req/s)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -699,14 +808,65 @@
             "lineWidth": 2,
             "fillOpacity": 12,
             "showPoints": "auto",
-            "spanNulls": false
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "semi-dark-yellow",
+                "value": 1
+              },
+              {
+                "color": "semi-dark-red",
+                "value": 5
+              }
+            ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTP 4xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FADE2A"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "HTTP 5xx"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -725,7 +885,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "sum by (code) (rate(haproxy_frontend_http_responses_total{host=\"haproxy-01\",code=~\"4xx|5xx\"}[5m]))",
-          "legendFormat": "HTTP {{code}} (req/s)",
+          "legendFormat": "HTTP {{code}}",
           "refId": "A"
         }
       ]
@@ -734,7 +894,7 @@
       "id": 12,
       "type": "timeseries",
       "title": "haproxy-01 NIC ens192 패킷/초 & 드롭률",
-      "description": "패시브 afpacket 감시 대상 NIC의 수신·송신 패킷률 및 패킷 드롭 여부",
+      "description": "패시브 afpacket 감시 대상 NIC 패킷률 및 RX 드롭(빨강, 0 유지 목표)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -758,11 +918,57 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RX pkt/s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "TX pkt/s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "RX drop/s"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -807,8 +1013,8 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "haproxy-01 CPU & 메모리 사용률 (USE)",
-      "description": "패시브 IDS 센서 호스트의 주 서비스 간섭 여부 감시",
+      "title": "haproxy-01 CPU & 메모리 사용률 (USE · 70% / 85% 가이드선)",
+      "description": "패시브 IDS 센서 호스트의 주 서비스 간섭 여부 감시 (주의 70%, 위험 85%)",
       "datasource": {
         "type": "prometheus",
         "uid": "bg7hzghzaibcwd"
@@ -829,14 +1035,66 @@
             "lineWidth": 2,
             "fillOpacity": 12,
             "showPoints": "auto",
-            "spanNulls": false
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "max": 100,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "semi-dark-yellow",
+                "value": 70
+              },
+              {
+                "color": "semi-dark-red",
+                "value": 85
+              }
+            ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU (%)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "메모리 (%)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5794F2"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -855,7 +1113,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "100 - (avg(rate(node_cpu_seconds_total{host=\"haproxy-01\",mode=\"idle\"}[5m])) * 100)",
-          "legendFormat": "CPU 사용률 (%)",
+          "legendFormat": "CPU (%)",
           "refId": "A"
         },
         {
@@ -864,7 +1122,7 @@
             "uid": "bg7hzghzaibcwd"
           },
           "expr": "100 * (1 - node_memory_MemAvailable_bytes{host=\"haproxy-01\"} / node_memory_MemTotal_bytes{host=\"haproxy-01\"})",
-          "legendFormat": "메모리 사용률 (%)",
+          "legendFormat": "메모리 (%)",
           "refId": "B"
         }
       ]
@@ -897,11 +1155,42 @@
             "spanNulls": false
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "사용량"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "여유 공간"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          }
+        ]
       },
       "options": {
         "legend": {
-          "displayMode": "table",
+          "displayMode": "list",
           "placement": "bottom",
           "calcs": [
             "lastNotNull",
@@ -933,6 +1222,26 @@
           "refId": "B"
         }
       ]
+    },
+    {
+      "id": 15,
+      "type": "text",
+      "title": "SOC / SRE 운영 판단 가이드라인 (패시브 IDS 기준)",
+      "gridPos": {
+        "x": 0,
+        "y": 36,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "code": {
+          "language": "plaintext",
+          "showLineNumbers": false,
+          "showMiniMap": false
+        },
+        "content": "| 지표 | 정상 | 주의 (노랑 점선) | 위험 (빨강 점선) | 즉시 점검 조치 |\n| --- | --- | --- | --- | --- |\n| **IDS 센서** | `UP` | — | `DOWN` | `haproxy-01`: `systemctl status snort3 fluent-bit` |\n| **경보 (alert/분)** | `0` | `≥ 1건/분` | `≥ 10건/분` | HAProxy 4xx/5xx 교차 확인 + 어드민 `/security` SID·IP 점검 (패시브·차단 없음) |\n| **전송 오류 · 유실** | `0` | — | `≥ 1건 (1h)` | `kafka-01:9092` 및 `enshora.security.network.v1` 상태 점검 |\n| **Gold 신선도** | `< 1h` | `≥ 1h (3600s)` | `≥ 2h (7200s)` | `gw-01` 보안 메달리온 타이머(`*:10/30:00`) 및 YARN 여유 메모리 확인 |\n| **호스트 자원 (USE)** | CPU/RAM `< 70%`, 디스크 여유 `≥ 25%` | `≥ 70%` / 여유 `< 25%` | `≥ 85%` / 여유 `< 15%` | `haproxy-01` `/var/log/snort` 정리 (`systemctl restart snort3`) |",
+        "mode": "markdown"
+      }
     }
   ],
   "refresh": "30s",
@@ -953,5 +1262,5 @@
   "timezone": "Asia/Seoul",
   "title": "6. Passive IDS & Security Pipeline",
   "uid": "enshora-passive-ids",
-  "version": 1
+  "version": 2
 }

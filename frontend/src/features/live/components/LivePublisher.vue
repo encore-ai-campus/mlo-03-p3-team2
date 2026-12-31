@@ -1,7 +1,9 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { readSession } from '../../auth/data/session.js'
 import { endSession, startSession } from '../api/studio.js'
+import { isSending as sharedIsSending } from '../hooks/useSending.js'
 import { publishStream } from '../webrtc/whipPublisher.js'
 
 const props = defineProps({
@@ -35,6 +37,8 @@ let startId = 0
 
 const hasStarted = ref(Boolean(props.startedAt))
 const isSending = computed(() => ['connecting', 'live', 'reconnecting', 'waiting'].includes(state.value))
+watch(isSending, (sending) => { sharedIsSending.value = sending }, { immediate: true, flush: 'sync' })
+
 const canStart = computed(() => ['ready', 'occupied'].includes(state.value))
 const startLabel = computed(() => {
   if (state.value === 'occupied') return '다시 시도'
@@ -158,6 +162,17 @@ function confirmLeave(event) {
   if (isSending.value) event.preventDefault()
 }
 
+function confirmNavigation() {
+  if (isSending.value) {
+    return window.confirm('이 화면을 벗어나면 송출이 끊깁니다.\n방송은 종료되지 않습니다. 이동할까요?')
+  }
+}
+
+onBeforeRouteLeave(confirmNavigation)
+onBeforeRouteUpdate((to, from) => {
+  if (to.path !== from.path) return confirmNavigation()
+})
+
 function handlePageHide() {
   if (state.value !== 'ended') disconnect()
 }
@@ -188,6 +203,7 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', confirmLeave)
   window.removeEventListener('pagehide', handlePageHide)
   closeCamera()
+  sharedIsSending.value = false
 })
 </script>
 

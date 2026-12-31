@@ -6,9 +6,9 @@ defineProps({ active: { type: String, default: 'live' } })
 const router = useRouter()
 const { user, logout } = useSession()
 
-function signOut() {
-  logout()
-  router.replace('/login')
+async function signOut() {
+  const failure = await router.replace('/login')
+  if (!failure) logout()
 }
 </script>
 

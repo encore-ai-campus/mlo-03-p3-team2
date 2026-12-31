@@ -29,7 +29,7 @@ class Settings(BaseSettings):
         default=None, min_length=32, validation_alias="ADMIN_AUTH_SECRET_KEY"
     )
     auth_token_expire_minutes: int = Field(
-        default=30, ge=1, le=1440, validation_alias="ADMIN_AUTH_TOKEN_EXPIRE_MINUTES"
+        default=480, ge=1, le=1440, validation_alias="ADMIN_AUTH_TOKEN_EXPIRE_MINUTES"
     )
     auth_token_issuer: ClassVar[str] = "enshora-admin-api"
     auth_token_audience: ClassVar[str] = "enshora-admin-web"

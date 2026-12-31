@@ -2,7 +2,7 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { readSession } from '../../auth/data/session'
-import { useSession } from '../../auth/hooks/useSession'
+import { expireSession } from '../../auth/hooks/useAdminSession'
 import { fetchBroadcastList } from '../api/console'
 import { fetchRealtimeBroadcasts } from '../api/dashboard'
 import { format, isEmptyMetric } from '../data/analyticsMetrics.js'
@@ -10,7 +10,6 @@ import { format, isEmptyMetric } from '../data/analyticsMetrics.js'
 const props = defineProps({ routeKey: { type: String, required: true }, ended: Boolean, pending: Boolean, late: Boolean })
 const emit = defineEmits(['ended'])
 const router = useRouter()
-const { logout } = useSession()
 const broadcast = ref(null)
 const isEmpty = ref(false)
 const viewers = ref(new Map())
@@ -34,8 +33,7 @@ const metrics = [
 const visibleMetrics = computed(() => props.ended ? metrics.slice(1) : metrics)
 
 function requireLogin() {
-  logout()
-  router.replace({ name: 'admin-login' })
+  return expireSession(router)
 }
 
 async function loadStats() {
@@ -47,7 +45,10 @@ async function loadStats() {
   try {
     const { ok, status, data } = await fetchRealtimeBroadcasts(session.access_token, controller.signal, props.routeKey)
     if (controller.signal.aborted) return
-    if (status === 401 || status === 403) return requireLogin()
+    if (status === 401 || status === 403) {
+      if (session.access_token === readSession()?.access_token) return requireLogin()
+      return
+    }
     if (!ok || !Array.isArray(data?.items)) throw new Error()
     const item = data.items.find(item => item.route_key === props.routeKey)
     isEmpty.value = !item

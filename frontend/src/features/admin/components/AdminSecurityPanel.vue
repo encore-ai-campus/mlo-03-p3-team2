@@ -50,7 +50,10 @@ async function load(period = days.value) {
       if (!data.services.some(row => row.target_service === serviceFilter.value)) serviceFilter.value = ''
     }
   } catch (cause) {
-    if (request === current) error.value = cause
+    if (request === current) {
+      if (cause.status === 401 || cause.status === 403) overview.value = null
+      error.value = cause
+    }
   } finally {
     if (request === current) loading.value = false
   }

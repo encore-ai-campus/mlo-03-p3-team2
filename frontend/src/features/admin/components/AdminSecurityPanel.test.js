@@ -205,6 +205,18 @@ test('60초 갱신 오류는 같은 기간 값을 유지하고 기간 변경은 
   assert.doesNotMatch(content(root), /최다 피격 서비스/)
 })
 
+for (const status of [401, 403]) {
+  test(`새로고침이 ${status}이면 이전 보안 집계를 비운다`, async t => {
+    const { root, fetch } = await mount(t, async () => Response.json(empty))
+    assert.match(content(root), /최다 피격 서비스/)
+    fetch.mock.mockImplementationOnce(async () => new Response('', { status }))
+    click(button(root, '새로고침'))
+    await setImmediate()
+    assert.match(content(root), /관리자 계정으로 다시 로그인해 주세요/)
+    assert.doesNotMatch(content(root), /최다 피격 서비스|마지막 집계/)
+  })
+}
+
 test('수집 띠는 API 내용을 표시하고 KPI는 Snort와 Spark Gold를 사용한다', async t => {
   const { root } = await mount(t, async () => Response.json({
     ...empty,

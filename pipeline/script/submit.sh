@@ -53,7 +53,8 @@ trap 'rm -rf -- "${temp_dir}"' EXIT
 mkdir -p "${temp_dir}/spark_helpers"
 cp "${PIPELINE_DIR}/common/topics.py" "${PIPELINE_DIR}/gold/knu_lexicon.py" "${temp_dir}/spark_helpers/"
 if [[ "${JOB}" == gold-batch ]]; then
-    cp "${PIPELINE_DIR}/gold/kc_electra.py" "${temp_dir}/spark_helpers/"
+    cp "${PIPELINE_DIR}/gold/kc_electra.py" \
+        "${PIPELINE_DIR}/common/hdfs.py" "${PIPELINE_DIR}/silver/chat_silver.py" "${temp_dir}/spark_helpers/"
 fi
 (cd "${temp_dir}/spark_helpers" && zip -q -r "${temp_dir}/spark_helpers.zip" .)
 
@@ -191,6 +192,6 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_GOLD_ROOT=${HDFS_CHAT_GOLD_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_ANALYTICS_GOLD_ROOT=${HDFS_ANALYTICS_GOLD_ROOT}" \
             --conf "spark.yarn.appMasterEnv.GOLD_REPLAY_RUN_ID=${GOLD_REPLAY_RUN_ID:-}" \
-            "${PIPELINE_DIR}/spark/gold_batch.py"
+            "${PIPELINE_DIR}/gold/gold_batch.py"
         ;;
 esac

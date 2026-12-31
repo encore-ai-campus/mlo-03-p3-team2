@@ -7,7 +7,7 @@
 - [Gold 타이머](../../../pipeline/script/enshora-gold-production.timer)는 매시 0분·30분에 [서비스](../../../pipeline/script/enshora-gold-production.service)를 호출한다. 실행 경로는 `/home/hadoop/enshora-timers-01/script/run_cycle.sh gold-production`이고 제한 시간은 25분이다. gw-01에서도 이 경로를 사용한다는 [별도 운영 반영 기록](../061-gw01-watch-rollout/REVIEW.md)이 있다.
 - [run_cycle.sh](../../../pipeline/script/run_cycle.sh)는 Gold 중복 실행을 막고 Bronze 앱과 체크포인트를 확인한다. 기본 종료 유예 15분, 채팅 재처리 2일로 [submit.sh](../../../pipeline/script/submit.sh)의 `gold-batch`를 호출한다.
 - YARN에서 `silver_compact.py` 후 `gold_batch.py`가 실행된다. Gold는 종료 방송의 채팅 Bronze를 `/silver/enshora/chat/broadcast_id=<id>`로 정제하고, 일별·방송별 채팅 집계를 `/gold/enshora/chat-daily`에 공개한다.
-- [gold_batch.py](../../../pipeline/spark/gold_batch.py)는 채팅·주문·좋아요를 `/gold/enshora/analytics-daily`의 실행별 Parquet으로 공개한 뒤, 공개본을 다시 읽어 `enshora_admin.admin_analytics_results`에 `(metric_date, broadcast_key)` 키로 upsert한다. 경로는 저장소 기본값이다.
+- [gold_batch.py](../../../pipeline/gold/gold_batch.py)는 채팅·주문·좋아요를 `/gold/enshora/analytics-daily`의 실행별 Parquet으로 공개한 뒤, 공개본을 다시 읽어 `enshora_admin.admin_analytics_results`에 `(metric_date, broadcast_key)` 키로 upsert한다. 경로는 저장소 기본값이다.
 - 변경 범위는 종료 방송 Gold의 감성 분류다. Kafka `enshora.live.chat.v1`, Bronze 수집, Silver·Gold 스키마와 경로, DB 테이블, API, 프론트, 예약 주기와 재처리 범위를 유지한다.
 
 ## 2. 적용 설계

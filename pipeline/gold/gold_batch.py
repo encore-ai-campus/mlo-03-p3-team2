@@ -12,10 +12,12 @@ from datetime import UTC, date, datetime
 from itertools import islice
 from uuid import uuid4
 
+from chat_silver import materialize_chat_silver
+from hdfs import chat_partition_backup, hdfs_exists, replace_chat_partition
 from kc_electra import LABELS, MODEL_NAME, MODEL_REVISION, InferenceTimeout, KcElectra
 from knu_lexicon import LexiconTrie
 from py4j.java_gateway import JavaObject
-from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
+from pyspark.sql import DataFrame, Row, SparkSession
 from pyspark.sql.functions import (
     coalesce,
     col,
@@ -24,13 +26,8 @@ from pyspark.sql.functions import (
     floor,
     lit,
     regexp_replace,
-    row_number,
-    timestamp_micros,
-    timestamp_millis,
-    timestamp_seconds,
     to_date,
     trim,
-    try_to_timestamp,
     udf,
     when,
 )
@@ -38,18 +35,15 @@ from pyspark.sql.functions import max as spark_max
 from pyspark.sql.functions import sum as spark_sum
 from pyspark.sql.types import (
     DateType,
-    IntegerType,
     LongType,
     StringType,
     StructField,
     StructType,
     TimestampNTZType,
-    TimestampType,
 )
 
 logger = logging.getLogger(__name__)
 
-CHAT_ROOT = os.getenv("HDFS_CHAT_BRONZE_ROOT", "/bronze/enshora/chat")
 SILVER_ROOT = os.getenv("HDFS_SILVER_ROOT", "/silver/enshora")
 CHAT_GOLD_ROOT = os.getenv("HDFS_CHAT_GOLD_ROOT", "/gold/enshora/chat-daily")
 ANALYTICS_GOLD_ROOT = os.getenv(
@@ -67,20 +61,6 @@ KNU_LEXICON_PATH = os.getenv("KNU_LEXICON_PATH", "").strip()
 KNU_POSITIVE_THRESHOLD = int(os.getenv("KNU_POSITIVE_THRESHOLD", "0"))
 KNU_NEGATIVE_THRESHOLD = int(os.getenv("KNU_NEGATIVE_THRESHOLD", "0"))
 
-CHAT_SCHEMA = StructType(
-    [
-        StructField("message_id", LongType()),
-        StructField("broadcast_id", LongType()),
-        StructField("operation", StringType()),
-        StructField("body", StringType()),
-        StructField("sent_at", StringType()),
-        StructField("kafka_partition", IntegerType()),
-        StructField("kafka_offset", LongType()),
-        StructField("kafka_timestamp", TimestampType()),
-        StructField("ingested_at", TimestampType()),
-        StructField("ingest_date", DateType()),
-    ]
-)
 SENTIMENT_SCHEMA = StructType(
     [
         StructField("score", LongType()),
@@ -168,54 +148,6 @@ UPSERT_SALES_ONLY_SQL = upsert_sql(
     *SALES_COLUMNS, *NULL_PRESERVED_COLUMNS, "gold_updated_at"
 )
 UPSERT_WATCH_ONLY_SQL = upsert_sql(*ACTIVITY_COLUMNS, "gold_updated_at")
-
-
-def hdfs_exists(spark: SparkSession, path: str) -> bool:
-    jvm = spark.sparkContext._jvm
-    jpath = jvm.org.apache.hadoop.fs.Path(path)
-    filesystem = jpath.getFileSystem(spark.sparkContext._jsc.hadoopConfiguration())
-    return filesystem.exists(jpath)
-
-
-def read_parquet_or_empty(
-    spark: SparkSession,
-    path: str,
-    schema: StructType,
-    base_path: str | None = None,
-) -> DataFrame:
-    if not hdfs_exists(spark, path):
-        return spark.createDataFrame([], schema)
-    reader = spark.read.schema(schema)
-    if base_path:
-        reader = reader.option("basePath", base_path)
-    return reader.parquet(path)
-
-
-def timestamp_value(raw: Column) -> Column:
-    numeric = raw.cast("long")
-    return (
-        when(raw.isNull() | (raw == ""), lit(None).cast("timestamp"))
-        .when(raw.rlike(r"^-?\d{16}$"), timestamp_micros(numeric))
-        .when(raw.rlike(r"^-?\d{13}$"), timestamp_millis(numeric))
-        .when(raw.rlike(r"^-?\d{10}$"), timestamp_seconds(numeric))
-        .otherwise(try_to_timestamp(raw))
-    )
-
-
-def latest_entity_events(events: DataFrame, entity_id: Column) -> DataFrame:
-    identified = events.withColumn("entity_id", entity_id).where(
-        col("entity_id").isNotNull()
-    )
-    if "value" in identified.columns:
-        identified = identified.where(col("value").isNotNull())
-    ordered = Window.partitionBy("entity_id").orderBy(
-        col("kafka_partition").desc(), col("kafka_offset").desc()
-    )
-    return (
-        identified.withColumn("_rank", row_number().over(ordered))
-        .where(col("_rank") == 1)
-        .drop("_rank")
-    )
 
 
 def read_silver(spark: SparkSession, name: str) -> DataFrame:
@@ -369,69 +301,6 @@ def chat_metrics(
     )
 
 
-def chat_snapshot(chats: DataFrame) -> DataFrame:
-    latest = latest_entity_events(chats, col("message_id").cast("string"))
-    deleted = coalesce(col("operation") == "d", lit(False))
-    known_live = coalesce(col("operation") != "d", lit(False))
-    sent_at = timestamp_value(col("sent_at"))
-    clean = trim(regexp_replace(col("body"), r"^\s+|\s+$", ""))
-    masked = regexp_replace(
-        clean,
-        r"(?<!\d)(?:(?:\+82|0082)[ .-]?(?:\(0\)[ .-]?)?[1-9]\d?|\(0\d{1,2}\)|0\d{1,2})"
-        r"[ .-]?\d{3,4}[ .-]?\d{4}(?!\d)",
-        "[전화번호]",
-    )
-    return latest.select(
-        "message_id",
-        sent_at.alias("sent_at"),
-        to_date(sent_at).alias("metric_date"),
-        "ingest_date",
-        "kafka_partition",
-        "kafka_offset",
-        when(known_live, masked).alias("body_clean"),
-        deleted.alias("is_deleted"),
-        (known_live & sent_at.isNotNull()).alias("is_aggregation_eligible"),
-        (known_live & sent_at.isNotNull() & coalesce(clean != "", lit(False))).alias(
-            "is_analysis_eligible"
-        ),
-        when(deleted, "삭제")
-        .when(~known_live, "CDC 작업 누락")
-        .when(sent_at.isNull(), "발송 시각 오류")
-        .when(clean.isNull() | (clean == ""), "본문 없음")
-        .otherwise("정상")
-        .alias("quality_reason"),
-    )
-
-
-def chat_partition_backup(target: JavaObject) -> JavaObject:
-    return target.getParent().suffix(f"/._{target.getName()}.previous")
-
-
-def replace_chat_partition(
-    filesystem: JavaObject, staged: JavaObject, target: JavaObject
-) -> None:
-    """완성된 파티션만 공개하고 이전 실행이 남긴 백업을 복구합니다."""
-    parent = target.getParent()
-    hidden_backup = chat_partition_backup(target)
-    if filesystem.exists(hidden_backup):
-        if filesystem.exists(target):
-            filesystem.delete(hidden_backup, True)
-        elif not filesystem.rename(hidden_backup, target):
-            raise RuntimeError(f"채팅 파티션 복구 실패: {target}")
-    filesystem.mkdirs(parent)
-    if filesystem.exists(target) and not filesystem.rename(target, hidden_backup):
-        raise RuntimeError(f"기존 채팅 파티션 이동 실패: {target}")
-    try:
-        if not filesystem.rename(staged, target):
-            raise RuntimeError(f"채팅 파티션 공개 실패: {target}")
-    except Exception:
-        if filesystem.exists(hidden_backup) and not filesystem.exists(target):
-            filesystem.rename(hidden_backup, target)
-        raise
-    if filesystem.exists(hidden_backup):
-        filesystem.delete(hidden_backup, True)
-
-
 def preserve_chat_sentiment(
     spark: SparkSession, filesystem: JavaObject, target: JavaObject, staged: JavaObject
 ) -> JavaObject:
@@ -460,33 +329,10 @@ def materialize_chat(
     model_version: str | None,
     classifier: KcElectra | None = None,
 ) -> tuple[DataFrame | None, bool]:
-    partition = f"broadcast_id={broadcast_id}"
-    bronze = read_parquet_or_empty(
-        spark, f"{CHAT_ROOT}/{partition}", CHAT_SCHEMA, base_path=CHAT_ROOT
-    )
-    if bronze.isEmpty():
+    silver = materialize_chat_silver(spark, broadcast_id)
+    if silver is None:
         return None, False
 
-    jvm = spark.sparkContext._jvm
-    conf = spark.sparkContext._jsc.hadoopConfiguration()
-    path = jvm.org.apache.hadoop.fs.Path
-    silver_root = path(f"{SILVER_ROOT.rstrip('/')}/chat")
-    silver_fs = silver_root.getFileSystem(conf)
-    if not silver_fs.exists(silver_root):
-        silver_fs.mkdirs(
-            silver_root, jvm.org.apache.hadoop.fs.permission.FsPermission("700")
-        )
-    silver_path = path(silver_root, partition)
-    silver_stage = path(silver_root, f"._{partition}-{uuid4().hex}")
-    try:
-        chat_snapshot(bronze).write.parquet(str(silver_stage))
-        replace_chat_partition(silver_fs, silver_stage, silver_path)
-    finally:
-        silver_fs.delete(silver_stage, True)
-
-    silver = spark.read.parquet(str(silver_path))
-    for quality in silver.groupBy("quality_reason").count().collect():
-        print(f"채팅 Silver 방송 {broadcast_id} 품질 집계: {quality.asDict()}")
     timed_out = False
     try:
         metrics = chat_metrics(silver, broadcast_key, trie, model_version, classifier)
@@ -495,6 +341,10 @@ def materialize_chat(
         timed_out = True
         metrics = chat_metrics(silver, broadcast_key, None, None)
 
+    partition = f"broadcast_id={broadcast_id}"
+    jvm = spark.sparkContext._jvm
+    conf = spark.sparkContext._jsc.hadoopConfiguration()
+    path = jvm.org.apache.hadoop.fs.Path
     gold_root = path(CHAT_GOLD_ROOT)
     gold_fs = gold_root.getFileSystem(conf)
     gold_stage = path(gold_root, f"._{partition}-{uuid4().hex}")

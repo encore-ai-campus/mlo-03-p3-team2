@@ -1,6 +1,8 @@
 # 12. 데이터 표준 용어
 
 > 기준일: `2026-12-31` · META#에 등록할 용어의 이름·뜻·데이터 형식 기준입니다. 도입 계획은 [11-dataware-meta-sharp.md](11-dataware-meta-sharp.md), 변경 기록은 [057 PLAN](changes/057-data-standard-terms/PLAN.md)에 있습니다.
+>
+> 전체 단어·용어·동의어·공통코드와 컬럼 연결은 [표준 엑셀 초안](data-standard/standard-word-list.xlsx)에서 찾습니다. 엑셀과 이 문서가 다르면 이 문서를 따릅니다.
 
 ## 1. 이름 규칙
 
@@ -33,10 +35,10 @@
 | --- | --- | --- | --- |
 | 동시 시청자 수 | `viewer_count` | 지금 라이브를 보고 있는 접속 수 | 저장하지 않는 실시간 값 |
 | 최대 동시 시청자 수 | `peak_viewer_connections` | 송출 중 동시 시청자 수의 최댓값 | 057 배포 이후 방송부터 기록 |
-| 누적 시청 수 | `watch_count` | 라이브 시청 시작 횟수. 5분 안 재접속은 제외, 이후 재방문은 포함 | 원본 `broadcast_watches`, 집계는 PR #309 |
-| 상품 조회수 | `product_view_count` | 방송에서 상품 상세를 연 횟수. `view_id` 중복 제외 | 원본 `product_views`, 집계는 PR #309 |
-| 조회수 | `view_count` | 영상이 재생된 총 횟수 | 초기 데이터 값만 있고 증가 기능 없음. 실적 분석에 쓰지 않음 |
-| 전환율 | `conversion_rate` | 결제 주문 수 ÷ 누적 시청 수 × 100 | 누적 시청 수 집계 후 화면에서 계산 |
+| 누적 시청 수 | `watch_count` | 라이브 시청 시작 횟수. 5분 안 재접속은 제외, 이후 재방문은 포함 | 원본 `broadcast_watches`, 일별 집계와 관리자 화면에 사용 |
+| 상품 조회수 | `product_view_count` | 방송에서 상품 상세를 연 횟수. `view_id` 중복 제외 | 원본 `product_views`, 일별 집계와 관리자 화면에 사용 |
+| 조회수 | `view_count` | 영상이 재생된 총 횟수 | 다시보기만 재생할 때 증가([063 PLAN](changes/063-replay-view-count/PLAN.md)). 라이브·숏클립은 초기 값만 있음. 관리자 화면에 표시하지만 전환율 계산에는 쓰지 않음 |
+| 전환율 | `conversion_rate` | 결제 주문 수 ÷ 누적 시청 수 × 100 | 아직 계산하지 않음. 관리자 화면에 산식 안내만 있음 |
 | 좋아요 수 | `like_count` | 좋아요를 누른 회원 수 | 사용 중 |
 | 채팅 수 | `chat_count` | 삭제되지 않은 채팅 수 | 사용 중 |
 

@@ -725,26 +725,63 @@
       },
       "fieldConfig": {
         "defaults": {
-          "decimals": 1,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "상태"
+            },
+            "properties": [
               {
-                "color": "semi-dark-blue",
-                "value": null
+                "id": "mappings",
+                "value": [
+                  {
+                    "options": {
+                      "0": {
+                        "color": "semi-dark-red",
+                        "text": "FAILED"
+                      },
+                      "1": {
+                        "color": "text",
+                        "text": "RUNNING"
+                      }
+                    },
+                    "type": "value"
+                  }
+                ]
               },
               {
-                "color": "semi-dark-yellow",
-                "value": 300
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
               },
               {
-                "color": "semi-dark-red",
-                "value": 600
+                "id": "custom.width",
+                "value": 100
               }
             ]
           },
-          "unit": "s"
-        }
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "유형"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 80
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,
@@ -752,31 +789,54 @@
         "x": 12,
         "y": 21
       },
-      "id": 21,
+      "id": 42,
       "options": {
-        "displayMode": "basic",
-        "orientation": "horizontal",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "showUnfilled": true,
-        "text": {
-          "titleSize": 14,
-          "valueSize": 18
-        }
+        "cellHeight": "sm",
+        "showHeader": true,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "상태"
+          }
+        ]
       },
       "targets": [
         {
-          "expr": "sort_desc(enshora_spark_app_last_duration_seconds{team=\"team02\"})",
+          "expr": "enshora_kafka_connect_connector_up{team=\"team02\"}",
+          "format": "table",
           "instant": true,
-          "legendFormat": "{{app_name}}",
           "refId": "A"
         }
       ],
-      "title": "Spark · 최근 잡 소요 시간 (History Server)",
-      "type": "bargauge"
+      "title": "Kafka Connect 커넥터 상태",
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "__name__": true,
+              "component": true,
+              "host": true,
+              "instance": true,
+              "job": true,
+              "role": true,
+              "team": true
+            },
+            "indexByName": {
+              "Value": 2,
+              "connector": 0,
+              "type": 1
+            },
+            "renameByName": {
+              "Value": "상태",
+              "connector": "커넥터",
+              "type": "유형"
+            }
+          }
+        }
+      ],
+      "type": "table"
     },
     {
       "datasource": {
@@ -935,195 +995,6 @@
       ],
       "title": "HDFS · 스토리지 용량 (사용 / 잔여)",
       "type": "timeseries"
-    },
-    {
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 36
-      },
-      "id": 40,
-      "panels": [],
-      "title": "상세 분석 · 배치 신선도 전체 · Kafka Connect 커넥터 · YARN 앱",
-      "type": "row"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "bg7hzghzaibcwd"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "#222936",
-                "value": null
-              },
-              {
-                "color": "semi-dark-yellow",
-                "value": 3600
-              }
-            ]
-          },
-          "unit": "s"
-        }
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 37
-      },
-      "id": 41,
-      "options": {
-        "colorMode": "background_solid",
-        "graphMode": "none",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ]
-        },
-        "text": {
-          "titleSize": 13,
-          "valueSize": 26
-        },
-        "textMode": "value_and_name"
-      },
-      "targets": [
-        {
-          "expr": "enshora_spark_app_last_age_seconds{team=\"team02\"}",
-          "instant": true,
-          "legendFormat": "{{app_name}}",
-          "refId": "A"
-        }
-      ],
-      "title": "Spark 앱별 마지막 완료 경과 시간 (Freshness)",
-      "type": "stat"
-    },
-    {
-      "datasource": {
-        "type": "prometheus",
-        "uid": "bg7hzghzaibcwd"
-      },
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "left",
-            "cellOptions": {
-              "type": "auto"
-            }
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "상태"
-            },
-            "properties": [
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "options": {
-                      "0": {
-                        "color": "semi-dark-red",
-                        "text": "FAILED"
-                      },
-                      "1": {
-                        "color": "text",
-                        "text": "RUNNING"
-                      }
-                    },
-                    "type": "value"
-                  }
-                ]
-              },
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-text"
-                }
-              },
-              {
-                "id": "custom.width",
-                "value": 100
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "유형"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 80
-              }
-            ]
-          }
-        ]
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 37
-      },
-      "id": 42,
-      "options": {
-        "cellHeight": "sm",
-        "showHeader": true,
-        "sortBy": [
-          {
-            "desc": false,
-            "displayName": "상태"
-          }
-        ]
-      },
-      "targets": [
-        {
-          "expr": "enshora_kafka_connect_connector_up{team=\"team02\"}",
-          "format": "table",
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "title": "Kafka Connect 커넥터 상태",
-      "transformations": [
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "component": true,
-              "host": true,
-              "instance": true,
-              "job": true,
-              "role": true,
-              "team": true
-            },
-            "indexByName": {
-              "Value": 2,
-              "connector": 0,
-              "type": 1
-            },
-            "renameByName": {
-              "Value": "상태",
-              "connector": "커넥터",
-              "type": "유형"
-            }
-          }
-        }
-      ],
-      "type": "table"
     }
   ],
   "refresh": "30s",
@@ -1140,5 +1011,5 @@
   "timezone": "browser",
   "title": "2. Data & MLOps Pipeline",
   "uid": "enshora-data-pipeline",
-  "version": 11
+  "version": 12
 }

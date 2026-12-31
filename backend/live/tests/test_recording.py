@@ -13,6 +13,7 @@ from live.recording import uploader
 def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     """종료된 2분짜리 방송. 각 테스트에서 필요한 값만 바꾼다."""
     fake = MagicMock(ended_at="2026-12-29T09:00:00Z", duration=120.4, status=201)
+    fake.is_recording_enabled = True
     fake.folder = tmp_path / "media" / "abc"
     fake.folder.mkdir(parents=True)
     fake.names = [
@@ -32,6 +33,7 @@ def recording(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
     def get(url: str, params: dict | None = None) -> httpx.Response:
         body, status = {"id": 7, "title": "방송", "ended_at": fake.ended_at}, 200
+        body["is_recording_enabled"] = fake.is_recording_enabled
         if params is not None:
             assert url.endswith("/broadcasts/abc/chat")
             # 두 개씩 나눠 받아 이어서 조회하는지 확인한다.
@@ -95,6 +97,13 @@ def test_waits_until_recording_is_idle(recording: MagicMock) -> None:
     recording.process()
     recording.uploaded.assert_not_called()
     assert recording.folder.exists()
+
+
+def test_discards_broadcast_without_recording(recording: MagicMock) -> None:
+    recording.is_recording_enabled = False
+    recording.process()
+    recording.uploaded.assert_not_called()
+    assert not recording.folder.exists()
 
 
 def test_discards_short_broadcast(recording: MagicMock) -> None:

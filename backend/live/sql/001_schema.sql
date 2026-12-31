@@ -17,6 +17,7 @@ CREATE TABLE broadcasts (
     view_count             INT UNSIGNED    NOT NULL DEFAULT 0,
     started_at             DATETIME(6)     DEFAULT NULL,
     ended_at               DATETIME(6)     DEFAULT NULL,
+    is_recording_enabled   BOOLEAN         NOT NULL DEFAULT TRUE,
     created_at             DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at             DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_broadcasts_route_key (route_key),

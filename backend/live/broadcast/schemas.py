@@ -37,6 +37,7 @@ class BroadcastCreate(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     category_id: int = Field(gt=0)
     thumbnail_url: str | None = Field(default=None, min_length=1, max_length=2048)
+    is_recording_enabled: bool = True
 
 
 BroadcastType = Literal["live", "clip", "replay"]
@@ -73,6 +74,7 @@ class BroadcastList(BaseModel):
 
 
 class BroadcastDetail(Broadcast):
+    is_recording_enabled: bool
     products: list[Product]
     like_count: int
 

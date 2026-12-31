@@ -358,12 +358,14 @@ def create(conn: Connection, payload: BroadcastCreate) -> dict:
                                   , broadcast_type
                                   , title
                                   , thumbnail_url
+                                  , is_recording_enabled
                                    )
             VALUES      (:route_key
                        , :category_id
                        , 'live'
                        , :title
                        , :thumbnail_url
+                       , :is_recording_enabled
                         )
         """),
         payload.model_dump() | {"route_key": route_key},

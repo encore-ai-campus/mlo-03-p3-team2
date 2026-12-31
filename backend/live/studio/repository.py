@@ -32,6 +32,7 @@ def lock_broadcast(conn: Connection, route_key: str) -> dict:
         SELECT   id
                , started_at
                , ended_at
+               , is_recording_enabled
         FROM     broadcasts
         WHERE    route_key      = :key
         AND      broadcast_type = 'live'
@@ -77,10 +78,12 @@ def start(conn: Connection, route_key: str) -> dict:
             """),
             {"room": room["id"]},
         ).lastrowid
-    return session(conn, session_id)
+    return session(conn, session_id) | {
+        "is_recording_enabled": room["is_recording_enabled"]
+    }
 
 
-def publish(conn: Connection, route_key: str) -> None:
+def publish(conn: Connection, route_key: str) -> dict:
     room = lock_broadcast(conn, route_key)
     session_id = open_session_id(conn, room["id"])
     if session_id is None:
@@ -105,6 +108,7 @@ def publish(conn: Connection, route_key: str) -> None:
         """),
         {"room": room["id"]},
     )
+    return room
 
 
 def update_peak_viewer_connections(db: Database, room_id: int, count: int) -> None:

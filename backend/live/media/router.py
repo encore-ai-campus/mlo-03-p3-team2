@@ -1,10 +1,10 @@
-from typing import Annotated
+from fastapi import APIRouter, Depends, Request
 
-from fastapi import APIRouter, Depends, Query, Request
-
-from live.db import Conn, require_writable
+from live.db import require_writable
 from live.errors import AppError
 from live.studio import repository
+
+from .recording import disable_recording
 
 
 def require_local(request: Request) -> None:
@@ -21,7 +21,11 @@ router = APIRouter(
 
 
 @router.post("/online", status_code=204)
-def online(
-    route_key: Annotated[str, Query(min_length=1, max_length=50)], conn: Conn
-) -> None:
-    repository.publish(conn, route_key)
+def online(route_key: str, request: Request) -> None:
+    # MediaMTX는 경로 전체(media/{route_key})를 보낸다.
+    route_key = route_key.removeprefix("media/")
+    # 녹화를 끄지 못해도 방송 시작은 저장한다. MediaMTX가 알림을 다시 보낸다.
+    with request.app.state.database.connect() as conn:
+        room = repository.publish(conn, route_key)
+    if not room["is_recording_enabled"]:
+        disable_recording(request.app.state.media_api, route_key)

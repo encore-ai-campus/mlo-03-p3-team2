@@ -16,7 +16,7 @@
 ### 현재 구현 현황 vs 남은 범위
 - **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
 - **2차 적용 완료 (`062`, PR #359)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
-- **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 7번째 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트(`136 passed`) 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
+- **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
 - **4차 관제 모니터링 완료 (`065`, `feat/admin-security-tab`)**: `haproxy-01` Fluent Bit 네이티브 Prometheus 익스포터(`:2020/api/v1/metrics/prometheus`) 활성화, 공유 Prometheus(`192.168.0.251:9090`) 타깃 등록(`enshora-security-exporters.json`), 공유 Grafana(`team02` 폴더) **`5. Passive IDS & Security Pipeline`** 대시보드(14개 패널 + SOC/SRE 임계치 가이드선·운영 가이드라인) 실서버 배포 및 화면 검증 완료.
 - **5차 Admin 연동 구현 (`065`, 이슈 #364, 운영 적용 전)**: `enshora_admin` 집계 테이블 DDL, `security_gold.py` DB 적재, `gw-01` 타이머(`*:10/30:00`), `GET /api/admin/security/overview` API를 구현했습니다. 운영 적용과 `ai_ready/` ONNX 추론 워커 연동이 남아 있습니다.
 

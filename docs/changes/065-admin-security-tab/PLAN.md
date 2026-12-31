@@ -17,9 +17,9 @@
   - 기존 `/etc/enshora-gold/admin.env` · Hadoop CredentialProvider(`enshora.admin.db.password`) · `MARIADB_JDBC_JAR` 재사용, `ADMIN_JDBC_URL` 설정 시에만 트랜잭션 배치 `ON DUPLICATE KEY UPDATE` 실행.
   - `gw-01` 타이머(권장): `enshora-security-gold.timer`(`OnCalendar=*-*-* *:10/30:00`)로 기존 `gold-production`(`:00`·`:30`) 종료 직후 독립 실행해 YARN(`9,216 MB`) 충돌 및 장애 전파 차단.
 - **Admin API (`backend/admin/security/`)**:
-  - `GET /api/admin/security/overview?start_date=&end_date=` (`CurrentAdmin` 인증): 3개 테이블 집계 + 최신 `gold_updated_at` + YARN(`enshora-security-*`)·Prometheus(`haproxy-01`) 실시간 상태 반환(`overview.py` 패턴 준수).
+  - `GET /api/admin/security/overview?start_date=&end_date=` (`CurrentAdmin` 인증): 3개 테이블 집계 + 최신 `gold_updated_at` + Prometheus 기준 수집 4단계 상태 반환(`overview.py` 패턴 준수).
 - **관리자 UI (`frontend/`)**:
-  - `AdminTopbar.vue` 7번째 탭 `보안` + `router.js` `/security` 라우트(`requiresAdmin: true`).
+  - `AdminTopbar.vue`의 `ML` 다음 탭 `보안` + `router.js` `/security` 라우트(`requiresAdmin: true`).
   - 기존 토큰(`--admin-bg`, `#fff`, `Pretendard`, `tabular-nums`, 외부 차트 라이브러리 미사용) + `k-style-ui-ux`(핵심 1문장, 브랜드 색 남용 금지, 1색 1뜻 배지, 가짜 차단 버튼 금지) 적용.
   - 5단 구조: ① 보안 태세 헤더·기간 세그먼트(`오늘|7일|30일`) ② 핵심 KPI 4카드 ③ 시간대별 SVG 추이·서비스별 분포 ④ SID 경보 테이블·상세 모달 ⑤ 외부 유입 IP 감시·4단계 수집 상태 띠 (로딩·정상 0건·수집 전·오류 상태 분리).
 
@@ -27,6 +27,7 @@
 - **기간**: `sid_daily`·`inbound_clients`가 날짜 단위라 최근 24시간을 정확히 자를 수 없다. `24시간` 대신 KST `오늘`로 표시한다. API 조회 기간은 최대 90일이다.
 - **SID 중복**: Gold `sid_daily`는 `msg`까지 묶지만 DB 키에는 `msg`가 없다. 적재 전에 `(event_date, sid, target_service)`로 다시 합산한다.
 - **시각**: 최초·최근 탐지 시각은 UTC로 저장하고 화면에서 KST로 표시한다. 세 테이블은 한 트랜잭션에서 같은 `gold_updated_at`으로 저장한다.
+- **사라진 집계 정리**: HDFS Gold는 매번 전체를 덮어쓴다. DB에도 옛 행이 남지 않도록 같은 트랜잭션에서 이번에 갱신되지 않은 행을 지운다. 이번 집계에 포함된 날짜 범위 안에서만 지우고, 그보다 오래된 날짜는 보존한다.
 - **접근 포트 수**: 날짜별 고유 포트 수는 더할 수 없으므로 기간 내 하루 최댓값을 쓴다.
 - **심각도·규칙 번호**: Gold에는 심각도·`gid`·`rev`가 없다. `local.rules` 4종만 화면 데이터 파일에 정의하고, 목록에 없는 SID는 `주의`와 `등록되지 않은 규칙`으로 표시한다.
 - **센서 상태**: `up`은 Fluent Bit 응답만 알려주므로 Snort는 최근 10분간 읽은 연결 기록 수로 판단한다. Kafka도 누적 오프셋 대신 최근 10분 증가량을 쓴다.

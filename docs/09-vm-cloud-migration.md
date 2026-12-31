@@ -134,7 +134,7 @@
 
 ## 8. 사후 전수 점검(레거시 OVA 1:1 대조) 및 보정 내역 (`2026-12-31`)
 
-교체 완료 후 `mongo-01`·`nginx-01`은 레거시 OVA에서 누락 데이터·SSH 키를 직접 복원하고, 나머지 14대 레거시 OVA도 네트워크가 차단된 임시 VM(`hostonly`, NIC 비연결)으로 1대씩 격리 부팅해 운영 Cloud-Init VM과 계정·SSH 키·DB·설정·시스템드 유닛·크론잡을 1:1 대조했습니다. 이어서 팀원 SSH 접속 및 Kafbat UI 실사용 점검까지 포함해 발견된 이관 누락·권한·설정 드리프트 5건을 모두 복구했습니다.
+교체 완료 후 `mongo-01`·`nginx-01`은 레거시 OVA에서 누락 데이터·SSH 키를 직접 복원하고, 나머지 14대 레거시 OVA도 네트워크가 차단된 임시 VM(`hostonly`, NIC 비연결)으로 1대씩 격리 부팅해 운영 Cloud-Init VM과 계정·SSH 키·DB·설정·시스템드 유닛·크론잡을 1:1 대조했습니다. 이어서 팀원 SSH 접속 및 Kafbat UI 실사용 점검까지 포함해 발견된 이관 누락·권한·설정 드리프트 6건을 모두 복구했습니다.
 
 | 대상 VM / 호스트 | 발견 내용 | 조치 및 검증 결과 |
 |---|---|---|
@@ -143,6 +143,12 @@
 | **`master-01`, `worker-01~03` (`.182`~`.185`)** | 이관 과정에서 `/home/hadoop` 디렉터리 소유권·권한이 `root:root (755)`로 변경되어 `hadoop` 계정의 홈 디렉터리 쓰기 불가 | 4대 모두 `chown hadoop:hadoop /home/hadoop && chmod 750 /home/hadoop`으로 원본 권한 복구(`/home/hadoop/.ssh` `700` 유지, `core-site.xml`의 `hadoop.http.staticuser.user = hadoop` 5대 전체 반영 확인) |
 | **`kafka-01` (`.180`, Kafbat UI)** | `/etc/kafbat/config.yml`의 `bootstrap-servers`에 사전 빌드 시점 임시 IP(`192.168.0.231:9092`)가 남아 있어 Kafbat UI(`:8080`)에서 Kafka 클러스터가 `OFFLINE`으로 표시됨 | `192.168.0.180:9092`로 수정(`/etc/kafbat/config.yml.bak` 백업) 후 `kafbat-ui.service` 재시작 → `http://192.168.0.180:8080/api/clusters` **`ONLINE`**(`brokerCount: 1`, `topicCount: 31`, `onlinePartitionCount: 121`, `controller: KRAFT`) 확인 (`/opt/kafka/config`·`/etc/systemd/system` 내 `.231` 잔존 없음) |
 | **SSH `known_hosts` (팀 PC 7대 · `.251` · Hadoop)** | Cloud-Init VM 교체로 각 VM의 `/etc/ssh/ssh_host_*` 키가 신규 발급되어, 기존 레거시 VM 공통 호스트 키가 남아 있던 클라이언트·서버에서 `gw-01`(`.181`)·`fastapi-01/02`(`.167`/`.168`) 등 SSH 접속 시 호스트 키 불일치 오류 발생 (1차 정리 시 `.14`·`.20`에서는 이전 `ssh-keygen -R` 백그라운드 루프가 파일 락을 유지해 덮어쓰기 미반영) | 물리 PC 7대(`.8`, `.14`, `.20`, `.21`, `.161`, `.162`, `.163`, 원본 `known_hosts.bak` 백업)와 공유 인프라 서버(`.251` `/home/team02/.ssh/known_hosts`)에서 16대 VM 구 키 일괄 제거(`.14`·`.20`는 잔존 `ssh-keygen -R` 부모 루프 종료 후 `.14` 86줄·`.20` 88줄 제거 및 6대 원격 PC 전체 `remaining_stale=0` 재검증, `.14 → .167`/`.168` 새 ED25519 호스트 키 정상 등록 확인), `gw-01`·`master-01`의 `/home/hadoop/.ssh/known_hosts`를 현재 Hadoop 5대 새 호스트 키로 갱신(`master-01 → master-01, worker-01~03` 무비밀번호 SSH 정상 확인) |
+| **개인 노트북 4대 SSH 키 상호 등록 (전체 VM 16대 · 노트북 7대)** | 특정 AI 모델·에이전트가 보안 정책상 `~/.env` 파일 읽기를 거부해 비밀번호 기반 SSH 접속에 실패하고, 팀원별 기본 키(`~/.ssh/id_ed25519`)가 없거나 각 VM·타인 노트북에 등록되지 않아 접속 불편 발생 | 개인 노트북 4대(`.8`·`.14`·`.20`·`.21`)에 기본 ED25519 키(`~/.ssh/id_ed25519`) 확보(`.20` 기존 유지, `.8`/`.14`/`.21` 신규 생성) 후 전체 VM 16대(`/home/test/.ssh/authorized_keys` 및 Hadoop 5대 `/home/hadoop/.ssh/authorized_keys`)와 원격 Windows 노트북 6대(`.14`, `.20`, `.21`, `.161`, `.162`, `.163`의 `C:\ProgramData\ssh\administrators_authorized_keys` + `~/.ssh/authorized_keys`, `SYSTEM`·`Administrators` 전용 ACL 적용)에 4명 공개키 일괄 등록(`.8` `administrators_authorized_keys`는 관리자 PowerShell에서 반영), `.8` → 10개 타겟 무비밀번호 SSH `10/10` 통과 확인 |
+
+- **향후 VM 교체 · 신규 구축 시 SSH 키 표준 절차 (`.env` 미의존)**:
+  - 특정 AI 모델·에이전트가 `~/.env` 조회를 거부하는 환경에서도 비밀번호나 `-i` 옵션 없이 즉시 SSH 접속할 수 있도록, 신규·교체 VM 및 물리 노트북 구축 시 **팀원 개인 노트북 4대(`.8`, `.14`, `.20`, `.21`)의 기본 공개키(`~/.ssh/id_ed25519.pub`)를 모두 등록**하는 것을 표준 절차로 유지합니다.
+  - **Linux VM**: `/home/test/.ssh/authorized_keys`(Hadoop 노드는 `/home/hadoop/.ssh/authorized_keys` 포함)에 4명 공개키 등록 후 권한 `700`/`600` 설정.
+  - **Windows 물리 노트북**: `Administrators` 그룹 계정은 `C:\ProgramData\ssh\administrators_authorized_keys`를 사용하므로 해당 파일(및 `~/.ssh/authorized_keys`)에 4명 공개키를 등록하고 `icacls C:\ProgramData\ssh\administrators_authorized_keys /inheritance:r /grant "*S-1-5-18:(F)" /grant "*S-1-5-32-544:(F)"`로 ACL을 고정합니다.
 
 - **배포 · 실서비스 · 모니터링 최종 검증**:
   - **Jenkins 무중단 배포**: `frontend` `#501`(`blue → green`, `16s`)·`#502`(`green → blue`, `16s`) 왕복 배포 `SUCCESS`, `https://enshora.kro.kr/` 실화면 및 `/api/health`·`/api/products`·`/api/live/health`·`/api/video/health` `HTTP 200` 확인 (`admin #270`, `live #257`, `backend #481`도 교체 이후 `SUCCESS` 완료)

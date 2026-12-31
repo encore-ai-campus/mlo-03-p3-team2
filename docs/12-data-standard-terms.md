@@ -55,11 +55,11 @@
 | 이름 | 쓰는 경우 | 현재 쓰는 곳 |
 | --- | --- | --- |
 | `route_key` | 자기 자신의 주소 키 | 방송 `broadcasts`, 영상 `video_assets`, 방송 복사본 `broadcast_catalog`(원본과 같은 이름 유지) |
-| `broadcast_key` | 다른 데이터에서 방송을 가리킬 때 | User 상품 API, Admin 집계, Live 검색 결과·크롤러 조회 조건 |
+| `broadcast_key` | 다른 데이터에서 방송을 가리킬 때 | User 상품 API, Video 응답 API, Admin 집계, Live 검색 결과·크롤러 조회 조건 |
 
 - 영상의 `route_key`는 방송 키가 아닙니다. 한 방송에 영상이 여러 개일 수 있습니다.
 - Live 검색 결과의 `broadcast_key`는 `broadcast_title`과 짝을 이루는 이름이므로 유지합니다.
-- Video 응답의 `broadcast_route_key`는 표준에서 쓰지 않는 이름입니다. 담당자가 `broadcast_key`로 바꿀 예정입니다.
+- Video 응답 API도 연결 방송 키로 `broadcast_key`를 반환합니다([057 PLAN](changes/057-video-broadcast-key/PLAN.md)).
 
 ## 5. 데이터 형식과 남은 차이
 

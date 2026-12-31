@@ -69,12 +69,7 @@ svg { display: block; width: 100%; height: 100%; }
 /* ---------- keyframes ---------- */
 @keyframes blink { 50% { opacity: .25; } }
 @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(255, 46, 77, .55); } 70% { box-shadow: 0 0 0 8px rgba(255, 46, 77, 0); } 100% { box-shadow: 0 0 0 0 rgba(255, 46, 77, 0); } }
-@keyframes bob { 0%, 100% { transform: translate(-50%, -50%) rotate(-5deg) scale(1); } 50% { transform: translate(-50%, -57%) rotate(5deg) scale(1.06); } }
-@keyframes sway { 0%, 100% { transform: translateX(-50%) rotate(-1.5deg); } 50% { transform: translateX(-50%) rotate(1.5deg) translateY(2%); } }
-@keyframes blobA { to { transform: translate(45%, 35%) scale(1.25); } }
-@keyframes blobB { to { transform: translate(-40%, -45%) scale(.85); } }
 @keyframes kenburns { from { transform: scale(1.02); } to { transform: scale(1.16) translate(-2%, -1.5%); } }
-@keyframes shine { 0% { transform: translateX(-70%); } 55%, 100% { transform: translateX(70%); } }
 @keyframes timer { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @keyframes chatIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -155,32 +150,18 @@ svg { display: block; width: 100%; height: 100%; }
 .btn-login:hover { border-color: #cfd2d8; }
 
 /* =========================================================
- * Media (방송 화면 – 영상이 없으면 테마색 + 이모지 애니메이션)
+ * Media (방송 화면 – 표지가 없으면 상품과 같은 회색 기본 화면)
  * ========================================================= */
 .media {
   position: absolute; inset: 0; z-index: 0; overflow: hidden; container-type: size;
-  background: linear-gradient(160deg, var(--c1), var(--c2));
+  background: #f1f3f5;
 }
 .media--video { width: 100%; height: 100%; object-fit: cover; background: #111; }
-.media__blob { position: absolute; border-radius: 50%; filter: blur(22px); }
-.media__blob--1 { width: 75%; height: 45%; left: -18%; top: 6%; background: color-mix(in srgb, var(--c1) 50%, #fff); opacity: .8; animation: blobA 7s ease-in-out infinite alternate; }
-.media__blob--2 { width: 85%; height: 50%; right: -28%; bottom: 8%; background: color-mix(in srgb, var(--c2) 70%, #000 10%); opacity: .55; animation: blobB 9s ease-in-out infinite alternate; }
-.media__host {
-  position: absolute; left: 50%; bottom: -2%; width: 86%; transform: translateX(-50%); transform-origin: 50% 100%;
-  color: color-mix(in srgb, var(--c2) 55%, #000 30%); opacity: .38; animation: sway 4.5s ease-in-out infinite;
-}
-.media__host svg { width: 100%; height: auto; }
-.media__emoji {
-  position: absolute; left: 50%; top: 52%; font-size: 72px; font-size: 40cqw; line-height: 1;
-  transform: translate(-50%, -50%); filter: drop-shadow(0 12px 22px rgba(0, 0, 0, .22)); animation: bob 3.2s ease-in-out infinite;
-}
 .media__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transform-origin: 60% 40%; animation: kenburns 18s ease-in-out infinite alternate; }
-.media--photo:not(.is-fallback) > :not(.media__img) { display: none; }
-.media__shine { position: absolute; inset: -40%; background: linear-gradient(115deg, transparent 42%, rgba(255, 255, 255, .32) 50%, transparent 58%); animation: shine 5s ease-in-out infinite; }
-.media :is(.media__img, .media__blob, .media__host, .media__emoji, .media__shine) { animation-play-state: paused; }
-.media.is-playing :is(.media__img, .media__blob, .media__host, .media__emoji, .media__shine),
-.card:hover .media :is(.media__img, .media__blob, .media__host, .media__emoji, .media__shine),
-.hcard.is-active .media :is(.media__img, .media__blob, .media__host, .media__emoji, .media__shine) { animation-play-state: running; }
+.media__img { animation-play-state: paused; }
+.media.is-playing .media__img,
+.card:hover .media__img,
+.hcard.is-active .media__img { animation-play-state: running; }
 .card:hover .media__img { animation-duration: 9s; }
 
 /* =========================================================
@@ -371,6 +352,9 @@ svg { display: block; width: 100%; height: 100%; }
   transition: transform .75s var(--ease), opacity .6s, filter .75s;
 }
 .hcard::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(0, 0, 0, .3), transparent 25%, transparent 75%, rgba(0, 0, 0, .25)); pointer-events: none; }
+/* 기본 화면에는 사진 위 글자용 그늘을 깔지 않는다. */
+:is(.card__thumb, .hcard):has(.product-fallback)::after { display: none; }
+.card__thumb:has(.product-fallback) :is(.card__dur, .card__views) { color: var(--text-muted); text-shadow: none; }
 .hcard__top { position: absolute; z-index: 2; top: 14px; right: 14px; display: flex; justify-content: flex-end; gap: 4px; }
 .hcard.is-active .hcard__top { left: 14px; right: auto; }
 .hcard__play {

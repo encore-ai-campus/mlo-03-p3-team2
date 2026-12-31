@@ -111,6 +111,18 @@ def publish(conn: Connection, route_key: str) -> dict:
     return room
 
 
+def save_thumbnail(conn: Connection, route_key: str) -> None:
+    conn.execute(
+        text("""
+            UPDATE   broadcasts
+            SET      thumbnail_url  = :url
+            WHERE    route_key      = :route_key
+            AND      thumbnail_url IS NULL
+        """),
+        {"route_key": route_key, "url": f"/media/replays/{route_key}.jpg"},
+    )
+
+
 def update_peak_viewer_connections(db: Database, room_id: int, count: int) -> None:
     with db.connect() as conn:
         conn.execute(

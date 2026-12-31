@@ -85,6 +85,53 @@ def test_registers_ended_broadcast(recording: MagicMock, status: int) -> None:
     assert not recording.folder.exists()
 
 
+@pytest.mark.parametrize(
+    ("thumbnail_url", "ended_at", "uploads", "saves"),
+    [
+        (None, None, 1, 1),
+        ("/media/replays/abc.jpg", None, 1, 0),
+        ("https://example.com/cover.jpg", None, 0, 0),
+        (None, "2026-12-29T09:00:00Z", 0, 0),
+    ],
+)
+def test_captures_thumbnail(
+    monkeypatch: pytest.MonkeyPatch,
+    thumbnail_url: str | None,
+    ended_at: str | None,
+    uploads: int,
+    saves: int,
+) -> None:
+    http, storage = MagicMock(), MagicMock()
+    paths = [
+        {"name": "media/off", "ready": False},
+        {"name": "media/abc", "ready": True},
+    ]
+    broadcast = {"thumbnail_url": thumbnail_url, "ended_at": ended_at}
+    http.get.return_value.raise_for_status.return_value.json.side_effect = [
+        {"items": paths},
+        broadcast,
+    ]
+    monkeypatch.setattr(uploader, "httpx", http)
+    monkeypatch.setattr(uploader, "capture_frame", lambda url: b"jpg")
+    settings = uploader.Settings(minio_access_key="", minio_secret_key="")
+    uploader.capture_all(settings, storage)
+    assert storage.put_object.call_count == uploads
+    assert http.post.call_count == saves
+    if uploads:
+        assert storage.put_object.call_args.args[1] == "replays/abc.jpg"
+
+
+def test_capture_failure_does_not_stop_others(monkeypatch: pytest.MonkeyPatch) -> None:
+    http, capture = MagicMock(), MagicMock(side_effect=[OSError, None])
+    http.get.return_value.raise_for_status.return_value.json.return_value = {
+        "items": [{"name": name, "ready": True} for name in ("media/a", "media/b")]
+    }
+    monkeypatch.setattr(uploader, "httpx", http)
+    monkeypatch.setattr(uploader, "capture_thumbnail", capture)
+    uploader.capture_all(MagicMock(), MagicMock())
+    assert capture.call_count == 2
+
+
 def test_waits_until_broadcast_ends(recording: MagicMock) -> None:
     recording.ended_at = None
     recording.process()

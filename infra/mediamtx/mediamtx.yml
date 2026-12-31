@@ -13,7 +13,11 @@ metricsAddress: 127.0.0.1:9998
 api: true
 apiAddress: 127.0.0.1:9997
 
-rtsp: false
+# 업로더가 썸네일을 찍을 때만 서버 안에서 쓴다.
+rtsp: true
+rtspAddress: 127.0.0.1:8554
+rtspTransports: [tcp]
+
 rtmp: false
 hls: false
 srt: false

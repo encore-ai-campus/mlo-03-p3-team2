@@ -376,6 +376,43 @@ def online(client: TestClient, route_key: str, host: str = "127.0.0.1") -> int:
 
 
 @pytest.mark.usefixtures("admin")
+def test_search_hides_ended_broadcast_without_recording(client: TestClient) -> None:
+    keys = {}
+    for is_enabled in (True, False):
+        payload = {"title": "녹화 선택", "category_id": 2}
+        payload["is_recording_enabled"] = is_enabled
+        keys[is_enabled] = client.post(BASE, json=payload).json()["route_key"]
+
+    def found() -> set[str]:
+        result = client.get(BASE + "/search", params={"q": "녹화 선택"}).json()
+        assert result["total_count"] == len(result["items"])
+        return {item["route_key"] for item in result["items"]}
+
+    assert found() == set(keys.values())
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text(
+                "UPDATE broadcasts SET ended_at = CURRENT_TIMESTAMP WHERE title = :title"
+            ),
+            {"title": "녹화 선택"},
+        )
+    assert found() == {keys[True]}
+
+
+@pytest.mark.usefixtures("admin")
+def test_saves_captured_thumbnail_only_when_empty(client: TestClient) -> None:
+    media = TestClient(client.app, client=("127.0.0.1", 50000))
+    cover = "https://example.com/cover.jpg"
+    for thumbnail_url in (None, cover):
+        payload = {"title": "방송", "category_id": 2, "thumbnail_url": thumbnail_url}
+        key = client.post(BASE, json=payload).json()["route_key"]
+        url = "/api/internal/media/thumbnail"
+        assert media.post(url, params={"route_key": key}).status_code == 204
+        saved = client.get(f"{BASE}/{key}").json()["thumbnail_url"]
+        assert saved == (thumbnail_url or f"/media/replays/{key}.jpg")
+
+
+@pytest.mark.usefixtures("admin")
 def test_viewer_count_records_peak_only_while_publishing(client: TestClient) -> None:
     started = client.post(STUDIO + "/101/sessions/start")
     assert started.status_code == 201

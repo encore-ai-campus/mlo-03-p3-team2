@@ -3,6 +3,7 @@ import json
 import logging
 import shutil
 import subprocess
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,7 @@ logger = logging.getLogger(__name__)
 POLL_SECONDS = 30
 IDLE_SECONDS = 60
 MIN_REPLAY_SECONDS = 60
+CAPTURE_TIMEOUT_SECONDS = 20
 CHAT_ATTEMPTS = 5
 CHAT_RETRY_SECONDS = 10
 BUCKET = "enshora-media"
@@ -24,6 +26,9 @@ BUCKET = "enshora-media"
 class Settings(BaseSettings):
     recordings_dir: Path = Path("/var/lib/mediamtx/recordings/media")
     live_api_url: str = "http://127.0.0.1:8000/api/live"
+    media_hook_url: str = "http://127.0.0.1:8000/api/internal/media"
+    media_api_url: str = "http://127.0.0.1:9997/v3"
+    rtsp_url: str = "rtsp://127.0.0.1:8554"
     video_api_url: str = "https://enshora.kro.kr/api/video"
     minio_endpoint: str = "192.168.0.161:9000"
     minio_access_key: str
@@ -63,9 +68,11 @@ def merge(clips: list[tuple[Path, float]], video: Path, thumbnail: Path) -> floa
     source = ["-f", "concat", "-safe", "0", "-i", str(playlist)]
     encoding = ["-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart"]
     subprocess.run([*ffmpeg, *source, *encoding, str(video)], check=True)
-    frame = ["-ss", "1", "-i", str(video), "-frames:v", "1", str(thumbnail)]
-    subprocess.run([*ffmpeg, *frame], check=True)
-    return probe_duration(video)
+    duration = probe_duration(video)
+    # 시작과 끝의 어색한 장면을 피해 가운데 화면을 쓴다.
+    middle = ["-ss", str(duration / 2), "-i", str(video)]
+    subprocess.run([*ffmpeg, *middle, "-frames:v", "1", str(thumbnail)], check=True)
+    return duration
 
 
 def chat_offset(sent_at: float, parts: list[tuple[float, float]]) -> float | None:
@@ -180,6 +187,62 @@ def process(folder: Path, settings: Settings, storage: Minio) -> None:
     logger.info("녹화 처리 완료: %s (%.0f초)", key, duration)
 
 
+def capture_frame(url: str) -> bytes:
+    # 키프레임이 아닌 화면부터 받으면 그림이 깨질 수 있다.
+    source = ["-skip_frame", "nokey", "-rtsp_transport", "tcp", "-i", url]
+    output = ["-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", *source, *output],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        timeout=CAPTURE_TIMEOUT_SECONDS,
+        check=True,
+    ).stdout
+
+
+def capture_thumbnail(path: str, settings: Settings, storage: Minio) -> None:
+    """송출 화면을 썸네일로 저장한다. 직접 넣은 썸네일은 바꾸지 않는다."""
+    key = path.removeprefix("media/")
+    response = httpx.get(f"{settings.live_api_url}/broadcasts/{key}")
+    broadcast = response.raise_for_status().json()
+    current = broadcast["thumbnail_url"]
+    if broadcast["ended_at"] or current not in (None, f"/media/replays/{key}.jpg"):
+        return
+    image = capture_frame(f"{settings.rtsp_url}/{path}")
+    # 다시보기 썸네일과 이름이 같아 종료 후에는 다시보기 썸네일로 바뀐다.
+    storage.put_object(
+        BUCKET,
+        f"replays/{key}.jpg",
+        io.BytesIO(image),
+        len(image),
+        content_type="image/jpeg",
+        metadata={"Cache-Control": "no-cache"},
+    )
+    if current is None:
+        url = f"{settings.media_hook_url}/thumbnail"
+        httpx.post(url, params={"route_key": key}).raise_for_status()
+
+
+def capture_all(settings: Settings, storage: Minio) -> None:
+    response = httpx.get(f"{settings.media_api_url}/paths/list")
+    for path in response.raise_for_status().json()["items"]:
+        if not path["ready"]:
+            continue
+        try:
+            capture_thumbnail(path["name"], settings, storage)
+        except Exception:
+            logger.exception("썸네일 저장 실패, 다시 시도합니다: %s", path["name"])
+
+
+def run_captures(settings: Settings, storage: Minio) -> None:
+    while True:
+        try:
+            capture_all(settings, storage)
+        except Exception:
+            logger.exception("송출 목록 조회 실패")
+        time.sleep(POLL_SECONDS)
+
+
 def run() -> None:
     settings = Settings()
     storage = Minio(
@@ -189,6 +252,8 @@ def run() -> None:
         secure=False,
         region="us-east-1",
     )
+    # 긴 방송을 합치는 동안에도 썸네일을 갱신한다.
+    threading.Thread(target=run_captures, args=(settings, storage), daemon=True).start()
     while True:
         for folder in settings.recordings_dir.glob("*"):
             try:

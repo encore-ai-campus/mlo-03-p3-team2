@@ -25,6 +25,9 @@
 - `enshora-bronze.timer`는 2분마다 앱이 없으면 재제출하고, `enshora-gold-production.timer`는 매시 00·30분에 약 2~3분간 배치를 실행한다.
 - YARN 태그는 `enshora-bronze-raw-v1`, `enshora-bronze-chat-v1`이다. raw 체크포인트는 `/checkpoints/enshora/bronze-raw-v1`을 이어 쓴다.
 
+- 2026-12-31 12:15 KST에 운영 폴더와 분리한 gw-01 시험 폴더에서 새 폴더 구조와 #309가 병합된 main 코드로 Silver·Gold 미리보기를 실행했다. 결과 7행의 기존 17개 항목은 12:02 운영 Gold와 모두 같았고, 시청·상품 조회는 수집 전이라 NULL이었다.
+- 결과는 HDFS `/test/enshora-watch-059-preview`에만 썼으며 운영 DB·Silver·체크포인트는 바꾸지 않았다. 서버 배치 후 미리보기는 3번 절차대로 실행한다.
+
 1. 이세훈과 시간을 맞춘다. 방송이 없고 00·30분 배치가 끝난 직후 시작한다. 미리보기는 운영 배치와 같은 잠금을 쓰므로 다음 00·30분 전에 끝낸다.
 2. 서버 파일과 서비스 파일을 백업한다. 옛 평면 파일 옆에 `common`, `bronze`, `silver`, `gold`, `spark`, `script`를 배치해 해시를 대조하고 셸 파일 두 개를 `bash -n`으로 검사한다.
 3. 새 구조로 `gold-preview`를 한 번 실행해 AC-01을 확인한다. 두 미리보기 모두 운영 DB에 쓰지 않고, 결과는 `/test/enshora-gold-jenkins-preview/gold/analytics-daily/preview-*`에서 읽는다. 이때 시청·상품 조회는 아직 NULL이다.

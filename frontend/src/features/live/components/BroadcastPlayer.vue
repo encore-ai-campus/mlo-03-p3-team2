@@ -302,62 +302,52 @@ useEventListener(() => document, 'keydown', (event) => {
           </p>
         </div>
 
-        <ChatMessages
-          :messages="isLive ? chat.messages : replayMessages"
-          :is-loading="isLive && chat.isLoading"
-        />
-        <button
-          v-if="replay.isAvailable"
-          ref="playbackButton"
-          class="stage__playback"
-          type="button"
-          :aria-label="replay.isPaused ? '재생' : '일시정지'"
-          @click="togglePlayback"
-        >
-          <AppIcon :name="replay.isPaused ? 'play' : 'pause'" />
-        </button>
-
-        <div class="stage__actions">
-          <button class="act" type="button" aria-label="공유하기" @click="share">
-            <span class="act__icon"><AppIcon name="share" boxed /></span>
-          </button>
-          <button
-            v-if="hasAudioButton"
-            class="act"
-            type="button"
-            :aria-label="isMuted ? '소리 켜기' : '소리 끄기'"
-            @click="toggleAudio"
-          >
-            <span class="act__icon">
-              <AppIcon :name="isMuted ? 'volumeOff' : 'volumeOn'" boxed />
-            </span>
-          </button>
-          <button
-            ref="likeButton"
-            class="act act--like"
-            :class="{ 'is-liked': isLiked }"
-            :aria-pressed="isLiked"
-            type="button"
-            aria-label="좋아요"
-            @click="like"
-          >
-            <span class="act__icon"><AppIcon name="heart" boxed /></span>
-            <span v-if="likes !== null">{{ likes }}</span>
-          </button>
-        </div>
-        <div class="hearts" aria-hidden="true">
-          <span
-            v-for="heart in hearts"
-            :key="heart.id"
-            class="heart-fly"
-            :class="{ 'is-mine': heart.isMine }"
-            :style="heart.style"
-            @animationend="removeHeart(heart.id)"
-          >{{ heart.emoji }}</span>
-        </div>
-
         <div class="stage__bottom">
-          <button v-if="mainProduct" class="product-pill" type="button" @click="togglePanel">
+          <div class="stage__feed">
+            <ChatMessages
+              :messages="isLive ? chat.messages : replayMessages"
+              :is-loading="isLive && chat.isLoading"
+            />
+            <div class="stage__actions">
+              <button class="act" type="button" aria-label="공유하기" @click="share">
+                <span class="act__icon"><AppIcon name="share" boxed /></span>
+              </button>
+              <button
+                v-if="hasAudioButton"
+                class="act"
+                type="button"
+                :aria-label="isMuted ? '소리 켜기' : '소리 끄기'"
+                @click="toggleAudio"
+              >
+                <span class="act__icon">
+                  <AppIcon :name="isMuted ? 'volumeOff' : 'volumeOn'" boxed />
+                </span>
+              </button>
+              <button
+                ref="likeButton"
+                class="act act--like"
+                :class="{ 'is-liked': isLiked }"
+                :aria-pressed="isLiked"
+                type="button"
+                aria-label="좋아요"
+                @click="like"
+              >
+                <span class="act__icon"><AppIcon name="heart" boxed /></span>
+                <span v-if="likes !== null">{{ likes }}</span>
+              </button>
+              <div class="hearts" aria-hidden="true">
+                <span
+                  v-for="heart in hearts"
+                  :key="heart.id"
+                  class="heart-fly"
+                  :class="{ 'is-mine': heart.isMine }"
+                  :style="heart.style"
+                  @animationend="removeHeart(heart.id)"
+                >{{ heart.emoji }}</span>
+              </div>
+            </div>
+          </div>
+          <button v-if="item.products.length > 0" class="product-pill" type="button" @click="togglePanel">
             <span class="product-pill__thumb">
               <ProductThumb :product="mainProduct" :size="120" />
             </span>
@@ -379,6 +369,16 @@ useEventListener(() => document, 'keydown', (event) => {
             :send="sendMessage"
           />
         </div>
+        <button
+          v-if="replay.isAvailable"
+          ref="playbackButton"
+          class="stage__playback"
+          type="button"
+          :aria-label="replay.isPaused ? '재생' : '일시정지'"
+          @click="togglePlayback"
+        >
+          <AppIcon :name="replay.isPaused ? 'play' : 'pause'" />
+        </button>
       </section>
 
       <div class="sheet-dim" :class="{ 'is-open': isSheetOpen }" @click="closeSheet" />

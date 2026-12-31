@@ -1,0 +1,52 @@
+.admin-security { min-height: 100vh; background: var(--admin-bg); }
+.admin-security main { max-width: 1280px; margin: 0 auto; padding: 32px clamp(16px, 4vw, 52px) 56px; }
+.admin-security h1 { margin-bottom: 16px; font-size: clamp(24px, 4vw, 32px); letter-spacing: -.04em; }
+.security { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.security :focus-visible { outline-color: var(--brand-strong); }
+.security > [role="status"] { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.security > [role="status"] .security-badge { flex: none; }
+.security-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+.security-period { display: flex; margin-right: auto; border: 1px solid var(--admin-line); border-radius: 24px; background: #fff; padding: 3px; }
+.security-period button { padding: 7px 14px; border-radius: 20px; font-size: 13px; font-weight: 650; }
+.security-period [aria-pressed="true"], .security .ops-primary { background: var(--text); border-color: var(--text); color: #fff; }
+.security-badge { display: inline-block; padding: 4px 10px; background: var(--neutral-bg); color: var(--neutral); border-radius: 16px; font-size: 13px; font-weight: 700; }
+.security-badge[data-status="healthy"] { background: var(--success-bg); color: var(--success); }
+.security-badge[data-status="degraded"] { background: var(--warning-bg); color: var(--warning); }
+.security-badge[data-status="alert"] { background: var(--danger-bg); color: var(--danger); }
+.security-card, .security dialog { min-width: 0; background: #fff; padding: clamp(16px, 3vw, 24px); border: 1px solid var(--admin-line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }
+.security-card { margin-bottom: 20px; }
+.security-card h2 { margin-bottom: 16px; font-size: 19px; }
+.security-charts { display: grid; grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr); gap: 16px; }
+.security-chart { font-size: 12px; color: var(--text-muted); }
+.security-chart svg { height: auto; fill: var(--text-muted); }
+.security-chart span { margin-right: 8px; font-weight: 700; color: var(--danger); }
+.security-chart span + span { color: var(--info); }
+.security-service { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; min-height: 50px; font-size: 14px; }
+.security-service progress { width: 100%; height: 12px; accent-color: var(--danger); }
+.security-table-wrap { container-type: inline-size; overflow: auto; max-height: 420px; }
+.security-table-wrap thead th { position: sticky; top: 0; background: #fff; z-index: 1; }
+.security-table-wrap tbody :is(th, td) { white-space: normal; }
+.security-table-wrap th[scope="row"] { background: transparent; color: inherit; text-align: left; font-weight: 600; }
+@container (width < 600px) {
+  .security-table-wrap thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .security-table-wrap :is(table, tbody, tr) { display: block; }
+  .security-table-wrap tr { padding: 12px 0; border-top: 1px solid var(--admin-line); }
+  .security-table-wrap .ops-table tbody :is(th, td) { display: flex; align-items: center; justify-content: space-between; text-align: right; gap: 12px; border: 0; padding: 5px 0; }
+  .security-table-wrap tbody :is(th, td)::before { content: var(--label); flex: none; color: var(--text-muted); }
+}
+.security-steps { display: grid; grid-template-columns: repeat(4, 1fr); list-style: none; gap: 32px; }
+.security-steps li { position: relative; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 14px; }
+.security-steps li + li::before { content: '→'; position: absolute; left: -24px; color: var(--text-muted); }
+.security-steps p { width: 100%; margin: 0; }
+.security dialog { width: min(460px, 92vw); margin: auto; color: var(--text); }
+.security dialog:modal { overscroll-behavior: contain; }
+.security dialog::backdrop { background: rgb(17 18 20 / 45%); overflow: hidden; overscroll-behavior: contain; }
+.security dialog h1 { font-size: 21px; }
+.security dialog dl { display: grid; grid-template-columns: auto 1fr; gap: 12px 24px; padding: 16px 0; border-block: 1px solid var(--admin-line); font-size: 14px; }
+.security dialog dt { color: var(--text-muted); }
+.security dialog form { text-align: right; margin-top: 20px; }
+@media (max-width: 800px) {
+  .security-charts, .security-steps { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .security-steps { gap: 32px; }
+  .security-steps li + li::before { content: '↓'; top: -26px; left: 0; }
+}

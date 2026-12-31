@@ -1,23 +1,31 @@
-# 065-admin-security-tab 리뷰 (프론트엔드 1차 구현)
+# 065-admin-security-tab — 구현 결과
 
-- **브랜치**: `feat/admin-security-tab`
-- **관련 이슈**: #364
-- **완료 범위**: 프론트엔드 관리자 `보안`(`/security`) 탭 및 단위 테스트
-- **미구현(후속 담당 연동)**: `backend/admin/sql/010_admin_security.sql`, `pipeline/gold/security_gold.py` JDBC 싱크, `backend/admin/security/` API (`GET /api/admin/security/overview`)
+- 위험도 R3 · 관련 이슈 #364 · 검증일 2026-12-31 · [계획](PLAN.md)
+- 상태: **구현·로컬 검증 완료, 운영 적용 전**
 
-## 1. 구현 요약
-- `frontend/src/router.js`: `/security` 라우트(`requiresAdmin: true`, `title: '보안 관제 | Enshora'`) 추가
-- `frontend/src/features/admin/components/AdminTopbar.vue`: 7번째 `보안` 탭 추가
-- `frontend/src/features/admin/api/security.js`: `fetchAdminSecurityOverview({ startDate, endDate })` 추가(API 오류 시 데모 목업으로 덮지 않고 상태 코드 포함 에러 전파)
-- `frontend/src/pages/AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue` · `security.css`:
-  - 기존 어드민 디자인 토큰(`--admin-bg`, `#fff`, `--admin-line`, `Pretendard`, `tabular-nums`, 시맨틱 배지) 및 외부 차트 라이브러리 없는 인라인 `ResizeObserver` SVG 차트 적용
-  - 5단 관제 레이아웃: 태세 요약·기간 세그먼트(`24시간|7일|30일`), KPI 4카드, 시간대별 추이·서비스별 분포, SID 경보 테이블·네이티브 `<dialog>` 상세 모달(로컬 룰 4종 기본 메타데이터 포함), 외부 유입 IP 테이블(바이트 단위 포맷)·4단계 파이프라인 상태 띠
-  - 로딩 · 정상 0건 · API 미연동(404/인증/네트워크 오류) 상태 분리
+## 1. 구현 내용
+- **DB**: `010_admin_security.sql`에 시간별·규칙별·외부 IP별 집계 테이블 3개를 추가했다.
+- **Gold 적재**: `security_gold.py`가 HDFS 저장을 마친 뒤 세 테이블을 한 트랜잭션으로 저장한다. `ADMIN_JDBC_URL`이 없으면 기존처럼 HDFS에만 저장한다.
+- **예약 실행**: `enshora-security-gold.{service,timer}`를 추가했다(매시 10분·40분).
+- **API**: `GET /api/admin/security/overview`가 기간 집계와 센서·Kafka·Spark 상태를 반환한다. 상태 조회에 실패하면 해당 항목만 `조회 실패`가 된다.
+- **화면**: 먼저 올라온 `/security` 화면(`1f3c223`)에 60초 자동 갱신, 심각도·필터·검색·정렬, 전체 서비스, 집계 지연·수집 전 상태를 더했다. 경보와 연결 트래픽은 단위가 달라 전환해서 보여준다.
 
 ## 2. 검증 결과
-- `frontend/` `npm run test`: **136 passed, 0 failed** (`security.test.js`, `AdminSecurityPanel.test.js` 포함)
-- `frontend/` `npm run build`: **통과** (`AdminSecurityPage` 청크 11.97 kB / gzip 5.26 kB, 768ms)
-- 브라우저 점검: 1280px·375px 환경에서 모의 API 응답 기준 레이아웃·모달·기간 전환 동작 확인(2차 CSS 미세 보완 후 모바일 뷰포트 재촬영은 백엔드 연동 시 통합 확인 예정)
+- **백엔드**: `ruff format --check`·`ruff check` 통과, `admin/tests` 63개 통과
+- **프론트엔드**: 테스트 143개 통과, 빌드 통과
+- **파이프라인**: `ruff`·`bash -n` 통과, 테스트 7개 통과·4개 건너뜀(로컬에 PySpark·Java 없음)
+- **브라우저**: 임시 SQLite의 예시 집계로 1280px·375px에서 기간 전환, 서비스 필터, 상세 모달, 오류 화면을 확인했다. 센서·Kafka·Spark 상태는 실서버를 읽기 전용으로 조회해 표시되는 것을 확인했다.
+- **검토 중 수정**: DDL의 `UNSIGNEDNOT NULL` 오타는 SQLite 테스트를 통과했지만 MariaDB에서는 실패하므로 고쳤다. DB 적재 오류의 원인을 숨기던 예외 처리도 제거했다.
 
-## 3. 남은 작업 (어드민·파이프라인 담당자 확인)
-- `backend/admin/security/`에서 `GET /api/admin/security/overview?start_date=&end_date=` 응답을 `AdminSecurityPanel.vue` 계약에 맞춰 연결하면 `/security` 화면에 실데이터가 자동 반영됩니다.
+## 3. 확인하지 못한 것
+- MariaDB에서 DDL 실행과 API 조회
+- `gw-01`에서 Spark 변환 테스트 4개, JDBC 적재, 타이머 실행
+- 실제 집계 데이터로 표시한 운영 화면
+
+## 4. 운영 적용 순서
+1. `enshora_admin`에 `010_admin_security.sql`을 적용하고 Gold 접속 계정의 쓰기 권한을 확인한다.
+2. `gw-01`에 `security_gold.py`, `submit_security.sh`와 유닛 2개를 옮기고 Spark 테스트를 실행한다.
+3. `sudo systemctl start enshora-security-gold.service`로 한 번 실행해 세 테이블의 건수를 확인한 뒤 타이머를 켠다.
+4. Admin API, 프론트엔드 순서로 배포하고 `/security`를 확인한다.
+
+문제가 생기면 타이머를 끄고 이전 API·화면으로 되돌린다. 테이블 삭제는 별도 승인을 받는다.

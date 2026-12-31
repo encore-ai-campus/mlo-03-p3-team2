@@ -21,13 +21,25 @@
 - **관리자 UI (`frontend/`)**:
   - `AdminTopbar.vue` 7번째 탭 `보안` + `router.js` `/security` 라우트(`requiresAdmin: true`).
   - 기존 토큰(`--admin-bg`, `#fff`, `Pretendard`, `tabular-nums`, 외부 차트 라이브러리 미사용) + `k-style-ui-ux`(핵심 1문장, 브랜드 색 남용 금지, 1색 1뜻 배지, 가짜 차단 버튼 금지) 적용.
-  - 5단 구조: ① 보안 태세 헤더·기간 세그먼트(`24시간|7일|30일`) ② 핵심 KPI 4카드 ③ 시간대별 SVG 추이·서비스별 분포 ④ SID 경보 테이블·상세 모달 ⑤ 외부 유입 IP 감시·4단계 수집 상태 띠 (로딩·정상 0건·수집 전·오류 상태 분리).
+  - 5단 구조: ① 보안 태세 헤더·기간 세그먼트(`오늘|7일|30일`) ② 핵심 KPI 4카드 ③ 시간대별 SVG 추이·서비스별 분포 ④ SID 경보 테이블·상세 모달 ⑤ 외부 유입 IP 감시·4단계 수집 상태 띠 (로딩·정상 0건·수집 전·오류 상태 분리).
 
-## 3. 데이터 호환성 및 롤백 절차
+## 3. 구현 결정 (2026-12-31 코드·실데이터 확인 후)
+- **기간**: `sid_daily`·`inbound_clients`가 날짜 단위라 최근 24시간을 정확히 자를 수 없다. `24시간` 대신 KST `오늘`로 표시한다. API 조회 기간은 최대 90일이다.
+- **SID 중복**: Gold `sid_daily`는 `msg`까지 묶지만 DB 키에는 `msg`가 없다. 적재 전에 `(event_date, sid, target_service)`로 다시 합산한다.
+- **시각**: 최초·최근 탐지 시각은 UTC로 저장하고 화면에서 KST로 표시한다. 세 테이블은 한 트랜잭션에서 같은 `gold_updated_at`으로 저장한다.
+- **접근 포트 수**: 날짜별 고유 포트 수는 더할 수 없으므로 기간 내 하루 최댓값을 쓴다.
+- **심각도·규칙 번호**: Gold에는 심각도·`gid`·`rev`가 없다. `local.rules` 4종만 화면 데이터 파일에 정의하고, 목록에 없는 SID는 `주의`와 `등록되지 않은 규칙`으로 표시한다.
+- **센서 상태**: 서버 응답(`up`)만으로는 Snort 동작을 알 수 없어, 보안 토픽의 최근 10분 메시지 증가량을 함께 확인한다.
+- **정상 판정**: 경보 0건이어도 집계가 1시간 넘게 멈췄거나 조회 기간에 집계가 없으면 `정상`으로 표시하지 않는다.
+- **선반영 UI 재사용**: `1f3c223`의 `/security` 화면을 유지하고 응답 필드 이름(`summary`·`hourly`·`services`·`sids`·`inbound_clients`·`pipeline_status`)을 API 계약으로 쓴다. 60초 자동 갱신, 심각도, 필터·정렬, 전체 서비스, 집계 지연·수집 전 상태를 보완한다.
+- **IP별 경보 수 제외**: Gold `inbound_clients`에 경보 수가 없어 이슈의 `접근 포트 수`로 바꾼다. 수집 단계는 구분해 측정할 수 있는 센서 → Kafka → Bronze·Silver → Gold로 표시한다.
+- **적용 순서**: DDL → 파이프라인·타이머 → Admin API → 프론트엔드. 운영 적용은 이 브랜치 구현과 별도로 승인받는다.
+
+## 4. 데이터 호환성 및 롤백 절차
 - **호환성**: 기존 `admin_analytics_results`·`run_cycle.sh`·`submit.sh`를 수정하지 않는 순수 추가 구조이며, `ADMIN_JDBC_URL` 미설정 시 HDFS 단독 모드를 유지한다.
 - **롤백**: `enshora-security-gold.timer` 중지 → `admin_security_{hourly,sid_daily,inbound_clients}` 3개 테이블 `DROP TABLE` → 브랜치/PR 되돌리기.
 
-## 4. 검증 계획
+## 5. 검증 계획
 - 백엔드: `ruff format --check` / `ruff check` (`user admin video live`), `pytest admin/tests -q`
 - 프론트엔드: `npm run test`, `npm run build`, 브라우저에서 `/security` 및 기존 관리자 탭 통합 확인
 - 파이프라인: `bash -n pipeline/script/submit_security.sh`, `test_security_medallion.py` 실행

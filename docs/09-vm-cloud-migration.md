@@ -147,6 +147,7 @@
 - **배포 · 실서비스 · 모니터링 최종 검증**:
   - **Jenkins 무중단 배포**: `frontend` `#501`(`blue → green`, `16s`)·`#502`(`green → blue`, `16s`) 왕복 배포 `SUCCESS`, `https://enshora.kro.kr/` 실화면 및 `/api/health`·`/api/products`·`/api/live/health`·`/api/video/health` `HTTP 200` 확인 (`admin #270`, `live #257`, `backend #481`도 교체 이후 `SUCCESS` 완료)
   - **데이터 파이프라인 · 모니터링**: Kafka Connect 활성 커넥터 **7/7 `RUNNING`**, `enshora-connect-alert.timer` 정상, Prometheus(`192.168.0.251:9090`) 우리 팀(`team02`) 타겟 **100% UP**
+  - **사전 빌드 임시 IP 잔존 전수 검증**: 운영 VM 16대 전체(`/etc`, `/opt/*`, `/var/www`, `/home`, `/root`, `/srv`) 및 Git 저장소(`origin/main`)에서 빌드 임시 IP(`192.168.0.230`·`192.168.0.231` 및 확장 대역 `192.168.0.230~249`) 전수 검색 결과 **0건(16/16 클린)** 확인
 
 ---
 

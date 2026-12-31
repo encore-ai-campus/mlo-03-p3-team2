@@ -42,7 +42,7 @@
 | [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·로컬 검증 완료 · `gold_batch.py` 분리와 서버 반영 대기](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
 | [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [운영 배포 완료](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
 | [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [화면 배포 완료 · User·Live 재배포 대기](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
-| [061-gw01-watch-rollout](docs/changes/061-gw01-watch-rollout/PLAN.md) | gw-01 운영 Spark 폴더 이동과 누적 시청·상품 조회 집계 반영 | R3 | 계획 작성 · 승인 대기 | 이자연 |
+| [061-gw01-watch-rollout](docs/changes/061-gw01-watch-rollout/PLAN.md) | gw-01 운영 Spark 폴더 이동과 누적 시청·상품 조회 집계 반영 | R3 | [운영 반영 완료 · 관리자 화면 확인 대기](docs/changes/061-gw01-watch-rollout/REVIEW.md) | 이자연 |
 | [054-admin-dashboard-tidy](docs/changes/054-admin-dashboard-tidy/PLAN.md) | 관리자 좋아요 카드, 조회 기준 안내, 최근 집계 실행 표 정리 | R2 | [운영 배포 완료](docs/changes/054-admin-dashboard-tidy/REVIEW.md) | 이자연 |
 | [053-admin-kpi-tooltips](docs/changes/053-admin-kpi-tooltips/PLAN.md) | 관리자 KPI 비교 기간과 지표·조회 기준 툴팁 | R2 | [운영 배포 완료](docs/changes/053-admin-kpi-tooltips/REVIEW.md) | 이자연 |
 | [052-admin-pipeline-align](docs/changes/052-admin-pipeline-align/PLAN.md) | 관리자 데이터 처리 카드 정렬과 최근 집계 실행 표시 개선 | R2 | [운영 배포 완료](docs/changes/052-admin-pipeline-align/REVIEW.md) | 이자연 |

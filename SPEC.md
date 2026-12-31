@@ -30,7 +30,7 @@
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
 | 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 누적 시청 수 집계(Admin) |
 | 실시간 채팅 | Live REST·WebSocket과 관리자 공지 전송·내리기 구현 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현` · 운영 중 | 운영 모니터링 강화 |
-| 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([pipeline/spark/](pipeline/spark/README.md)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)), Logstash 테스트 설정 | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
+| 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([단계별 폴더](pipeline/README.md#단계별-폴더)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)), Logstash 테스트 설정 | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
 | 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + 5개 서비스별 Jenkins 파이프라인 (`backend`·`frontend`·`admin`·`video`·`live`) | `구현` | PR 자동 CI 및 운영 배포 정착 |
 
@@ -104,7 +104,7 @@
 - `GET /api/admin/analytics/results`는 KST 날짜 범위(`start_date`·`end_date`, 양끝 포함), 선택적 `broadcast_key`와 페이지 조건으로 Admin DB의 일별 집계·감성 분석 결과를 읽는다. 항목별 수집 전 값은 `null`, 집계 완료 후 0건은 `0`으로 표시한다. 결제일 기준 총결제액(`gross_sales_amount`)과 결제 주문 수(`paid_order_count`), 환불일 기준 환불액(`refund_amount`)과 환불 주문 수(`refunded_order_count`), 결제 전 취소일 기준 취소 주문 수(`cancelled_order_count`)를 반환한다.
 - 종료 방송의 좋아요는 Bronze CDC에서 종료 시각까지 계정별 최신 상태를 계산해 종료일(KST) 행의 `like_count`로 저장한다. `GET /api/admin/analytics/results`는 미집계 값을 `null`로 응답한다. 운영 적용은 별도다.
 - [관리자 통계 DDL](backend/admin/sql/004_admin_analytics.sql)은 관리자 설정과 일별 통계 조회본 테이블을 추가한다. 종료 CDC → Bronze·Silver → YARN Gold → Admin DB 적재 및 API 조회가 `main`에 병합·배포되어 있으며, 관리자 로그인 후 실제 운영 화면 수치 대조가 남아 있다. [계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/REVIEW.md)
-- `pipeline/spark/`에 Bronze 스트리밍, keyed Silver snapshot, 종료 방송 Gold·KNU 기준선 배치가 구현되어 있다. Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 Gold 적재는 실제 클러스터에서 확인했다. KNU 파일 운영 배치·사람 검수 라벨 학습·최종 모델 평가는 별도 논의([#242](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/242)) 대상이며, 온라인 감성 모델 서빙은 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
+- `pipeline/bronze/`에 Bronze 스트리밍, `pipeline/silver/`에 keyed Silver snapshot, `pipeline/spark/gold_batch.py`에 채팅 Silver·종료 방송 Gold·KNU 기준선 배치가 구현되어 있다. `gold_batch.py`는 나눠서 `silver/`·`common/`·`gold/`로 옮길 예정이다([055](docs/changes/055-spark-folder-move/PLAN.md)). Spark는 실제 User MSA 주문·주문품목 v2 topic을 구독하며, Admin 실시간 집계·목록도 상품·주문·주문품목 v2를 읽는다. Live `studio_sessions` CDC와 Gold 적재는 실제 클러스터에서 확인했다. KNU 파일 운영 배치·사람 검수 라벨 학습·최종 모델 평가는 별도 논의([#242](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/242)) 대상이며, 온라인 감성 모델 서빙은 포함하지 않는다. [016 구현 계획 및 검증](docs/changes/016-spark-gold-ml-ingestion/PLAN.md)
 
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
@@ -165,7 +165,7 @@ Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 �
   - Kafka Connect (`kafka-01:8083`): Debezium MariaDB `3.8.0.Final` → `enshora.catalog.product.v2`(User MSA, 기존 검색 호환용 `v1` 병행) → MongoDB Sink `3.2.0`(`$set` 부분 업데이트·삭제) + Confluent ES Sink `16.0.1`(HTTPS ES 9.6 색인·삭제) 구성 ([docs/kafka/user.md](docs/kafka/user.md))
   - 관리자 실시간 projection worker 코드와 systemd/Jenkins 설정은 [docs/kafka/admin.md](docs/kafka/admin.md)에 정리했습니다. 운영 소비·5초 목표 검증은 대기 중입니다.
   - `pipeline/logstash/`: Kafka → stdout 테스트 설정(향후 제거 예정)
-  - Hadoop · Spark: [pipeline/spark/](pipeline/spark/README.md)에 Bronze·Silver·Gold 잡을 구현했다. YARN 실행과 Admin DB(`admin_analytics_results`) 적재, Admin 통계 API가 `main`에 병합·배포되어 있으며 관리자 화면 수치 대조가 남아 있다.
+  - Hadoop · Spark: [pipeline/](pipeline/README.md)의 단계별 폴더에 Bronze·Silver·Gold 잡을 구현했다. 실행 방법은 [Spark 잡 안내](pipeline/spark/README.md)에 있다. YARN 실행과 Admin DB(`admin_analytics_results`) 적재, Admin 통계 API가 `main`에 병합·배포되어 있으며 관리자 화면 수치 대조가 남아 있다.
 - **성능 벤치마크 기준(참고치)**: [docs/05-load-tests.md](docs/05-load-tests.md)
   - 라이브 송출: P2P 8명(송출 CPU 99.6%, 11 FPS) → MediaMTX 20명(CPU 23.1%, 30 FPS)
   - 상품 검색(20만 건, 동시 50): MariaDB 158.3 RPS (P95 650ms) → Elasticsearch 792.4 RPS (P95 97ms)

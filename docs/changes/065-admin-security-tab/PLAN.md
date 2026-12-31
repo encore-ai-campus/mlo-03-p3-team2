@@ -1,0 +1,33 @@
+# 065-admin-security-tab — 관리자 보안 탭(`/security`) 통합 및 기존 Gold 파이프라인 싱크 계획
+
+- **위험도**: R3 (`enshora_admin` DB 테이블 추가, Spark Gold JDBC 적재, `gw-01` 주기 타이머, Admin API·UI 신설)
+- **관련 이슈·PR**: #322(패시브 IDS 수집), #359(보안 메달리온 파이프라인), #361(Admin DB·타이머 협의), #364(통합 구현 요청)
+- **담당·협업**: 어드민·프론트(`@naturedevworks`) 주도 통합 / 파이프라인(`@hun117`) · 인프라(`@naelonambul`) 협업
+
+## 1. 목적 및 범위
+- 패시브 IDS 보안 Gold(`hourly_summary`, `sid_daily`, `inbound_clients`)를 기존 방송·매출 Gold(`gold_batch.py`, `admin_analytics_results`, 30분 주기)와 동일한 패턴으로 `enshora_admin` DB에 싱크한다.
+- 관리자 콘솔(`admin.enshora.kro.kr`) 상단에 **`보안`**(`/security`) 탭을 추가해 침입탐지 업계 표준(SOC/IDS) × `k-style-ui-ux` 원칙으로 직관적인 관제 화면을 통합한다.
+
+## 2. 데이터 · API · UI 계약
+- **Admin DB (`backend/admin/sql/010_admin_security.sql`)**: 순수 추가 DDL (KST `event_date` `DATE`, UTC `gold_updated_at DATETIME(6)`, `created_at`/`updated_at`, MariaDB 10.11 + SQLite 테스트 호환)
+  - `admin_security_hourly` (`UNIQUE (event_date, hour_kst, target_service)`)
+  - `admin_security_sid_daily` (`UNIQUE (event_date, sid, target_service)`)
+  - `admin_security_inbound_clients` (`UNIQUE (event_date, orig_h)`)
+- **Gold JDBC 싱크 (`pipeline/gold/security_gold.py`, `pipeline/script/submit_security.sh`)**:
+  - 기존 `/etc/enshora-gold/admin.env` · Hadoop CredentialProvider(`enshora.admin.db.password`) · `MARIADB_JDBC_JAR` 재사용, `ADMIN_JDBC_URL` 설정 시에만 트랜잭션 배치 `ON DUPLICATE KEY UPDATE` 실행.
+  - `gw-01` 타이머(권장): `enshora-security-gold.timer`(`OnCalendar=*-*-* *:10/30:00`)로 기존 `gold-production`(`:00`·`:30`) 종료 직후 독립 실행해 YARN(`9,216 MB`) 충돌 및 장애 전파 차단.
+- **Admin API (`backend/admin/security/`)**:
+  - `GET /api/admin/security/overview?start_date=&end_date=` (`CurrentAdmin` 인증): 3개 테이블 집계 + 최신 `gold_updated_at` + YARN(`enshora-security-*`)·Prometheus(`haproxy-01`) 실시간 상태 반환(`overview.py` 패턴 준수).
+- **관리자 UI (`frontend/`)**:
+  - `AdminTopbar.vue` 7번째 탭 `보안` + `router.js` `/security` 라우트(`requiresAdmin: true`).
+  - 기존 토큰(`--admin-bg`, `#fff`, `Pretendard`, `tabular-nums`, 외부 차트 라이브러리 미사용) + `k-style-ui-ux`(핵심 1문장, 브랜드 색 남용 금지, 1색 1뜻 배지, 가짜 차단 버튼 금지) 적용.
+  - 5단 구조: ① 보안 태세 헤더·기간 세그먼트(`24시간|7일|30일`) ② 핵심 KPI 4카드 ③ 시간대별 SVG 추이·서비스별 분포 ④ SID 경보 테이블·상세 모달 ⑤ 외부 유입 IP 감시·4단계 수집 상태 띠 (로딩·정상 0건·수집 전·오류 상태 분리).
+
+## 3. 데이터 호환성 및 롤백 절차
+- **호환성**: 기존 `admin_analytics_results`·`run_cycle.sh`·`submit.sh`를 수정하지 않는 순수 추가 구조이며, `ADMIN_JDBC_URL` 미설정 시 HDFS 단독 모드를 유지한다.
+- **롤백**: `enshora-security-gold.timer` 중지 → `admin_security_{hourly,sid_daily,inbound_clients}` 3개 테이블 `DROP TABLE` → 브랜치/PR 되돌리기.
+
+## 4. 검증 계획
+- 백엔드: `ruff format --check` / `ruff check` (`user admin video live`), `pytest admin/tests -q`
+- 프론트엔드: `npm run test`, `npm run build`, 브라우저에서 `/security` 및 기존 관리자 탭 통합 확인
+- 파이프라인: `bash -n pipeline/script/submit_security.sh`, `test_security_medallion.py` 실행

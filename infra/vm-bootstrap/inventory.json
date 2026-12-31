@@ -1,0 +1,452 @@
+{
+  "defaults": {
+    "gateway": "192.168.0.1",
+    "guest_user": "test",
+    "cloud_init": true,
+    "switch_to_bridged": true
+  },
+  "vms": [
+    {
+      "name": "haproxy-01",
+      "host": ".163",
+      "ip": "192.168.0.164",
+      "cpu": 2,
+      "ram_mb": 2048,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "haproxy",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "haproxy"],
+        "ports": [22, 9100, 80, 443],
+        "commands": ["haproxy -c -f /etc/haproxy/haproxy.cfg"]
+      }
+    },
+    {
+      "name": "nginx-01",
+      "host": ".162",
+      "ip": "192.168.0.165",
+      "cpu": 2,
+      "ram_mb": 2048,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "nginx",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "nginx"],
+        "ports": [22, 9100, 80]
+      }
+    },
+    {
+      "name": "nginx-02",
+      "host": ".161",
+      "ip": "192.168.0.166",
+      "cpu": 2,
+      "ram_mb": 2048,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "nginx",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "nginx"],
+        "ports": [22, 9100, 80]
+      }
+    },
+    {
+      "name": "fastapi-01",
+      "host": ".162",
+      "ip": "192.168.0.167",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "fastapi",
+          "env": {
+            "FASTAPI_MODE": "multi"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter"],
+        "ports": [22, 9100]
+      }
+    },
+    {
+      "name": "fastapi-02",
+      "host": ".161",
+      "ip": "192.168.0.168",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "fastapi",
+          "env": {
+            "FASTAPI_MODE": "multi"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter"],
+        "ports": [22, 9100]
+      }
+    },
+    {
+      "name": "db-01",
+      "host": ".162",
+      "ip": "192.168.0.169",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "db",
+          "env": {
+            "DB_USER": "team",
+            "DB_PASSWORD": "${DB_PW}",
+            "DB_NAME": "enshora"
+          }
+        },
+        {
+          "role": "debezium",
+          "env": {
+            "DEBEZIUM_MODE": "db",
+            "DEBEZIUM_KAFKA_IP": "${KAFKA_IP}",
+            "DEBEZIUM_DB_PASSWORD": "${DEBEZIUM_DB_PASSWORD}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "mariadb", "mysqld-exporter"],
+        "ports": [22, 9100, 3306, 9104],
+        "commands": ["curl -sf http://127.0.0.1:9104/metrics | grep -Eq '^mysql_up 1'"]
+      }
+    },
+    {
+      "name": "es-01",
+      "host": ".161",
+      "ip": "192.168.0.170",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "es",
+          "env": {
+            "ES_PASSWORD": "${ES_PW}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "elasticsearch", "elasticsearch-exporter"],
+        "ports": [22, 9100, 9200, 9114]
+      }
+    },
+    {
+      "name": "testdb-01",
+      "host": ".8",
+      "ip": "192.168.0.171",
+      "cpu": 2,
+      "ram_mb": 8192,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "db",
+          "env": {
+            "DB_USER": "team",
+            "DB_PASSWORD": "${DB_PW}",
+            "DB_NAME": "enshora"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "mariadb", "mysqld-exporter"],
+        "ports": [22, 9100, 3306, 9104]
+      }
+    },
+    {
+      "name": "mongo-01",
+      "host": ".161",
+      "ip": "192.168.0.172",
+      "cpu": 1,
+      "ram_mb": 2048,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "mongo",
+          "env": {
+            "MONGO_USER": "team",
+            "MONGO_PASSWORD": "${MONGO_PW}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "mongod", "mongodb-exporter"],
+        "ports": [22, 9100, 27017, 9216],
+        "commands": ["curl -sf http://127.0.0.1:9216/metrics | grep -Eq '^mongodb_up(\\{[^}]*\\})? 1'"]
+      }
+    },
+    {
+      "name": "mediamtx-01",
+      "host": ".20",
+      "ip": "192.168.0.173",
+      "cpu": 1,
+      "ram_mb": 4096,
+      "phase": 2,
+      "allow_root_ssh": true,
+      "skip_node_exporter": false,
+      "env": {},
+      "roles": [
+        {
+          "role": "mediamtx",
+          "env": {
+            "MINIO_ACCESS_KEY": "${MINIO_ID}",
+            "MINIO_SECRET_KEY": "${MINIO_PW}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "mediamtx"],
+        "ports": [22, 9100, 8889]
+      }
+    },
+    {
+      "name": "kafka-01",
+      "host": ".163",
+      "ip": "192.168.0.180",
+      "cpu": 4,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "VM_IP": "${VM_IP}"
+      },
+      "roles": [
+        {
+          "role": "kafka",
+          "env": {}
+        },
+        {
+          "role": "debezium",
+          "env": {
+            "DEBEZIUM_MODE": "connect",
+            "KAFKA_BOOTSTRAP_SERVERS": "${VM_IP}:9092",
+            "KAFKA_CONNECT_ADVERTISED_HOST": "${VM_IP}"
+          }
+        },
+        {
+          "role": "kafka-sink",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "kafka", "kafbat-ui", "kafka-connect", "kafka-exporter"],
+        "ports": [22, 9100, 9092, 8080, 8083, 9308],
+        "commands": ["curl -sf http://127.0.0.1:8080/api/clusters | grep -q '\"ONLINE\"'"]
+      }
+    },
+    {
+      "name": "gw-01",
+      "host": ".20",
+      "ip": "192.168.0.181",
+      "cpu": 2,
+      "ram_mb": 2048,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "HADOOP_MASTER_HOST": "master-01",
+        "HADOOP_MASTER_IP": "${MASTER_IP}",
+        "HADOOP_HOSTS": "${HADOOP_HOSTS}"
+      },
+      "roles": [
+        {
+          "role": "hadoop-gateway",
+          "env": {}
+        },
+        {
+          "role": "spark-gateway",
+          "env": {}
+        },
+        {
+          "role": "hive-metastore",
+          "env": {
+            "HIVE_DB_HOST": "${DB_IP}",
+            "HIVE_DB_PASSWORD": "${HIVE_DB_PASSWORD}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "hive-metastore"],
+        "ports": [22, 9100, 9083]
+      }
+    },
+    {
+      "name": "master-01",
+      "host": ".20",
+      "ip": "192.168.0.182",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "HADOOP_MASTER_HOST": "master-01",
+        "HADOOP_MASTER_IP": "${MASTER_IP}",
+        "HADOOP_HOSTS": "${HADOOP_HOSTS}"
+      },
+      "roles": [
+        {
+          "role": "hadoop-master",
+          "env": {
+            "HADOOP_WORKERS": "worker-01,worker-02,worker-03"
+          }
+        },
+        {
+          "role": "zookeeper",
+          "env": {}
+        },
+        {
+          "role": "spark-history",
+          "env": {}
+        },
+        {
+          "role": "hive-metastore",
+          "env": {
+            "HIVE_DB_HOST": "${DB_IP}",
+            "HIVE_DB_PASSWORD": "${HIVE_DB_PASSWORD}"
+          }
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter", "zookeeper", "spark-history", "hive-metastore"],
+        "ports": [22, 9100, 9000, 9870, 8088, 2181, 18080, 9083]
+      }
+    },
+    {
+      "name": "worker-01",
+      "host": ".8",
+      "ip": "192.168.0.183",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "HADOOP_MASTER_HOST": "master-01",
+        "HADOOP_MASTER_IP": "${MASTER_IP}",
+        "HADOOP_HOSTS": "${HADOOP_HOSTS}"
+      },
+      "roles": [
+        {
+          "role": "hadoop-worker",
+          "env": {}
+        },
+        {
+          "role": "spark-worker",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter"],
+        "ports": [22, 9100, 9866, 8042, 7337]
+      }
+    },
+    {
+      "name": "worker-02",
+      "host": ".14",
+      "ip": "192.168.0.184",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "HADOOP_MASTER_HOST": "master-01",
+        "HADOOP_MASTER_IP": "${MASTER_IP}",
+        "HADOOP_HOSTS": "${HADOOP_HOSTS}"
+      },
+      "roles": [
+        {
+          "role": "hadoop-worker",
+          "env": {}
+        },
+        {
+          "role": "spark-worker",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter"],
+        "ports": [22, 9100, 9866, 8042, 7337]
+      }
+    },
+    {
+      "name": "worker-03",
+      "host": ".31",
+      "ip": "192.168.0.185",
+      "cpu": 2,
+      "ram_mb": 4096,
+      "phase": 1,
+      "allow_root_ssh": false,
+      "skip_node_exporter": false,
+      "env": {
+        "HADOOP_MASTER_HOST": "master-01",
+        "HADOOP_MASTER_IP": "${MASTER_IP}",
+        "HADOOP_HOSTS": "${HADOOP_HOSTS}"
+      },
+      "roles": [
+        {
+          "role": "hadoop-worker",
+          "env": {}
+        },
+        {
+          "role": "spark-worker",
+          "env": {}
+        }
+      ],
+      "health_checks": {
+        "systemd": ["ssh", "prometheus-node-exporter"],
+        "ports": [22, 9100, 9866, 8042, 7337]
+      }
+    }
+  ]
+}

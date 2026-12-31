@@ -211,6 +211,7 @@ fi
 if ! id -u hadoop >/dev/null 2>&1; then
     useradd -m -s /bin/bash hadoop
 fi
+chown hadoop:hadoop /home/hadoop && chmod 750 /home/hadoop
 
 # 2. Hadoop 다운로드 및 설치 (/opt/hadoop)
 echo "[2/7] Apache Hadoop ${HADOOP_VERSION} 설치 확인..."

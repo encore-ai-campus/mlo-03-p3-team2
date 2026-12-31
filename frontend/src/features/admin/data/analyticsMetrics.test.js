@@ -151,12 +151,14 @@ test('집계 카드는 기본 순서를 유지하고 선택 시 양수 지표만
     'likes', 'duration', 'orders', 'views', 'chats', 'status', 'amount', 'quantity', 'gross', 'refund', 'start', 'updated',
   ])
   const cards = broadcastStatsCards(row, 0)
+  assert.equal(cards.find(card => card.key === 'orders').label, '결제 주문 수')
   assert.equal(cards.find(card => card.key === 'views').empty, true)
   assert.equal(cards.find(card => card.key === 'amount').empty, false)
 })
 
-test('집계 결과가 없어도 누적 조회 수를 표시한다', () => {
+test('집계 결과가 없어도 조회수를 표시한다', () => {
   const [card] = broadcastStatsCards(null, 12)
+  assert.equal(card.label, '조회수')
   assert.equal(card.value, '12회')
   assert.equal(card.empty, false)
 })

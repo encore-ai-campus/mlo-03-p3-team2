@@ -12,12 +12,12 @@
 
 | 서비스 | 논리 DB | 원본 테이블 | 로컬 조회본 / 보조 테이블 | 기준 DDL 경로 |
 | --- | --- | --- | --- | --- |
-| **User** (`:8000`) | `enshora_user` | `users`, `categories`, `popular_keywords`, `products`, `carts`, `cart_items`, `orders`, `order_items` (8개) | `broadcast_catalog`, `broadcast_product_catalog` (2개) | [backend/user/sql/003_user_schema.sql](../backend/user/sql/003_user_schema.sql) |
-| **Live** (`:8000`, `.173`) | `enshora_live` | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `studio_sessions`, `chat_messages` (6개) | `category_catalog`, `product_catalog`, `chat_authors`, `channel_catalog`(호환용) (4개) | [backend/live/sql/001_schema.sql](../backend/live/sql/001_schema.sql) |
+| **User** (`:8000`) | `enshora_user` | `users`, `categories`, `popular_keywords`, `products`, `carts`, `cart_items`, `orders`, `order_items`, `product_views` (9개) | `broadcast_catalog`, `broadcast_product_catalog` (2개) | [backend/user/sql/003_user_schema.sql](../backend/user/sql/003_user_schema.sql) |
+| **Live** (`:8000`, `.173`) | `enshora_live` | `broadcasts`, `broadcast_tags`, `broadcast_products`, `broadcast_likes`, `broadcast_watches`, `studio_sessions`, `chat_messages` (7개) | `category_catalog`, `product_catalog`, `chat_authors` (3개) | [backend/live/sql/001_schema.sql](../backend/live/sql/001_schema.sql) |
 | **Video** (`:8200`) | `enshora_video` | `video_assets` (1개) | `broadcast_catalog` (1개) | [backend/video/sql/001_schema.sql](../backend/video/sql/001_schema.sql) |
-| **Admin** (`:8100`) | `enshora_admin` | `admin_accounts`, `admin_pipeline_monitors`, `admin_analytics_reports` | `admin_realtime_*`, `admin_list_*`, `admin_analytics_results` (Kafka 투영·Spark 집계) | [backend/admin/sql/](../backend/admin/sql/) (`001`~`005`) |
+| **Admin** (`:8100`) | `enshora_admin` | `admin_accounts`, `admin_pipeline_monitors`, `admin_analytics_reports` | `admin_realtime_*`, `admin_list_*`, `admin_analytics_results` (Kafka 투영·Spark 집계) | [backend/admin/sql/](../backend/admin/sql/) (`001`~`007`) |
 
-> **채널 테이블 제거**: `018-remove-channel-and-follows`에서 채널·팔로우 기능을 제거했습니다. 신규 `enshora_user`에는 `channels`·`channel_follows`·`products.channel_id`를 생성하지 않으며, `enshora_live`의 `channel_id`·`channel_catalog`는 기존 데이터 호환을 위한 NULL 허용 잔여 구조로만 유지합니다.
+> **채널 테이블 제거**: `enshora_user`에는 `channels`·`channel_follows`·`products.channel_id`가 없고, `enshora_live`에도 `channel_id`·`channel_catalog`가 없습니다. 채널 구조는 옛 공용 `enshora` DB에만 남아 있습니다.
 
 ---
 

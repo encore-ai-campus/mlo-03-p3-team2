@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
@@ -9,11 +10,13 @@ from live.auth.dependencies import CurrentUser, Member, authenticate, require_ad
 from live.broadcast.repository import broadcast_id
 from live.db import Conn, Cursor, Database, require_writable
 from live.errors import AppError
+from live.studio.repository import update_peak_viewer_connections
 
 from . import repository
 from .schemas import Join, Message, MessageInput
 
 router = APIRouter(tags=["채팅"], prefix="/broadcasts/{route_key}")
+logger = logging.getLogger(__name__)
 
 
 class Room:
@@ -37,14 +40,21 @@ class Room:
             await run_in_threadpool(save_notice, db, room_id, body)
             await self.send_all({"type": "notice", "body": body})
 
-    async def send_viewer_count(self) -> None:
+    async def send_viewer_count(self, db: Database, room_id: int) -> None:
         # 1초 동안 들어오고 나간 시청자를 모아 한 번만 보낸다.
         if self.is_count_pending:
             return
         self.is_count_pending = True
         await asyncio.sleep(1)
         self.is_count_pending = False
-        await self.send_all({"type": "viewers", "count": len(self.viewers)})
+        count = len(self.viewers)
+        await self.send_all({"type": "viewers", "count": count})
+        if count == 0 or db.settings.db_read_only:
+            return
+        try:
+            await run_in_threadpool(update_peak_viewer_connections, db, room_id, count)
+        except Exception:
+            logger.exception("최대 동시 시청자 수 기록 실패 (방송 ID: %s)", room_id)
 
     async def send_all(self, event: dict) -> None:
         for client in self.clients.copy():
@@ -141,7 +151,7 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
         room.clients.add(websocket)
         if join.is_viewer:
             room.viewers.add(websocket)
-        asyncio.create_task(room.send_viewer_count())
+        asyncio.create_task(room.send_viewer_count(db, room_id))
         try:
             while True:
                 raw = await websocket.receive_text()
@@ -154,7 +164,7 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
         finally:
             room.clients.discard(websocket)
             room.viewers.discard(websocket)
-            asyncio.create_task(room.send_viewer_count())
+            asyncio.create_task(room.send_viewer_count(db, room_id))
             if not room.clients and state.rooms.get(room_id) is room:
                 state.rooms.pop(room_id, None)
     except WebSocketDisconnect:

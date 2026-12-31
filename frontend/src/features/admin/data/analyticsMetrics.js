@@ -184,7 +184,7 @@ export const broadcastColumns = [
   { key: 'gross', label: '총결제액', unit: '원', type: 'sales' },
   { key: 'refund', label: '환불액', unit: '원', type: 'sales' },
   { key: 'amount', label: '결제금액', unit: '원', type: 'sales' },
-  { key: 'orders', label: '주문 수', unit: '건', type: 'sales' },
+  { key: 'orders', label: '결제 주문 수', unit: '건', type: 'sales' },
   { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
   { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
   { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
@@ -198,7 +198,7 @@ const statsKeys = [
   'gross', 'refund', 'start', 'updated',
 ]
 const statsColumns = statsKeys.map(key => key === 'views'
-  ? { key, label: '누적 조회 수', unit: '회' }
+  ? { key, label: '조회수', unit: '회' }
   : broadcastColumns.find(column => column.key === key))
 
 export function positiveCardsFirst(cards, isPositive) {

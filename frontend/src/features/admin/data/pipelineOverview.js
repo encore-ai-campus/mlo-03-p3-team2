@@ -6,7 +6,7 @@ export const stages = {
   silver: { title: '데이터 정리', tool: 'Spark Silver', cycle: '30분마다', time: '마지막 성공',
     description: '중복을 없애고 최신 상태만 남깁니다' },
   gold: { title: '통계 계산', tool: 'Spark Gold', cycle: '30분마다', time: '마지막 성공',
-    description: '종료된 방송의 매출과 채팅 수를 계산합니다' },
+    description: '종료된 방송의 결제금액과 채팅 수를 계산합니다' },
   publish: { title: '화면 반영', tool: 'Admin DB', cycle: '계산 직후', time: '마지막 갱신',
     description: '계산 결과를 통계 화면에 저장합니다' },
 }

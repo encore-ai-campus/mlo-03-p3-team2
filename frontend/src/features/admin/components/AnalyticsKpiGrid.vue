@@ -16,7 +16,7 @@ const cards = [
 ]
 const coreCards = [
   { title: '방송 건수', key: 'count', unit: '건' },
-  { title: '상품 조회 수' },
+  { title: '상품 조회수' },
   { title: '누적 시청 수' },
   { title: '전환율' },
 ]
@@ -27,7 +27,7 @@ const visible = computed(() => {
 })
 
 const comparisonLabel = computed(() => previousPeriodLabel(props.period))
-const pendingHelp = ['방송별 시청·상품 조회 이벤트 집계 연동 후 자동으로 표시됩니다.']
+const pendingHelp = ['방송별 누적 시청 수·상품 조회수 집계 연동 후 자동으로 표시됩니다.']
 
 function titleHelp(card) {
   if (card.key === 'amount') return ['산식: 총결제액 − 환불액', '종료된 방송 기준으로 집계됩니다.']
@@ -35,7 +35,7 @@ function titleHelp(card) {
     '산식: 결제 주문 수 ÷ 누적 시청 수 × 100',
     '예: 시청 1,000건 중 주문 30건 → 3.0% (시청 집계 연동 후 표시)',
   ]
-  if (!card.key && ['누적 시청 수', '상품 조회 수'].includes(card.title)) return pendingHelp
+  if (!card.key && ['누적 시청 수', '상품 조회수'].includes(card.title)) return pendingHelp
   return null
 }
 

@@ -17,7 +17,7 @@ let requestInFlight = false
 const number = new Intl.NumberFormat('ko-KR')
 const fields = {
   product_count: '상품', broadcast_count: '방송', chat_count: '채팅', like_count: '좋아요',
-  order_count: '전체 주문', paid_order_count: '결제 완료 주문', paid_order_amount: '결제 완료 매출',
+  order_count: '전체 주문', paid_order_count: '결제 주문 수', paid_order_amount: '결제금액(환불 제외)',
 }
 
 function requireLogin() {

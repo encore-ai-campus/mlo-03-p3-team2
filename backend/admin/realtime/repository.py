@@ -166,7 +166,8 @@ def dashboard(conn: Connection) -> dict[str, int | None]:
                     "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "
                     "WHERE is_deleted = 0) AS order_count, "
                     "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "
-                    "WHERE is_deleted = 0 AND status = 'paid') AS paid_order_count, "
+                    "WHERE is_deleted = 0 AND status IN ('paid', 'refunded')) "
+                    "AS paid_order_count, "
                     "(SELECT COALESCE(SUM(total_amount), 0) "
                     "FROM admin_realtime_orders_v2 "
                     "WHERE is_deleted = 0 AND status = 'paid') AS paid_order_amount, "
@@ -244,13 +245,15 @@ def broadcast_stats(
         """,
         """
         SELECT   broadcast_id
-               , COUNT(DISTINCT order_id)             AS paid_order_count
-               , SUM(quantity)                        AS sold_quantity
-               , SUM((x - x % 1000) / 100 * quantity) AS sales_amount
+               , COUNT(DISTINCT order_id) AS paid_order_count
+               , SUM(CASE WHEN status = 'paid' THEN quantity ELSE 0 END) AS sold_quantity
+               , SUM(CASE WHEN status = 'paid' THEN (x - x % 1000) / 100 * quantity
+                          ELSE 0 END) AS sales_amount
         FROM     (
             SELECT   i.source_broadcast_id AS broadcast_id
                    , i.order_id
                    , i.quantity
+                   , o.status
                    , CAST(i.list_price_snapshot AS DECIMAL(30, 0))
                      * (100 - i.discount_rate_snapshot) + 500 AS x
             FROM     admin_realtime_order_items_v2 i
@@ -258,7 +261,7 @@ def broadcast_stats(
             ON       o.order_id      = i.order_id
             WHERE    o.is_deleted    = 0
             AND      i.is_deleted    = 0
-            AND      o.status        = 'paid'
+            AND      o.status        IN ('paid', 'refunded')
             AND      i.source_broadcast_id IN :broadcast_ids
         ) paid_items
         GROUP BY broadcast_id
@@ -666,9 +669,11 @@ def _adjust_order_metrics(
     old_active = bool(old) and not old["is_deleted"]
     new_active = bool(new) and not new["is_deleted"]
     order_delta = int(new_active) - int(old_active)
+    old_counted = old_active and old["status"] in ("paid", "refunded")
+    new_counted = new_active and new["status"] in ("paid", "refunded")
+    paid_delta = int(new_counted) - int(old_counted)
     old_paid = old_active and old["status"] == "paid"
     new_paid = new_active and new["status"] == "paid"
-    paid_delta = int(new_paid) - int(old_paid)
     amount_delta = (int(new["total_amount"]) if new_paid else 0) - (
         int(old["total_amount"]) if old_paid else 0
     )

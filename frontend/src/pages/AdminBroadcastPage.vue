@@ -267,7 +267,7 @@ async function refreshDetail() {
               <div v-else-if="detail.broadcast_type === 'live' && detail.ended_at" class="admin-video-empty admin-video-empty--portrait"><span>✓</span><strong>방송이 종료되었습니다.</strong><p>종료한 방송은 다시 송출할 수 없습니다. 새 방송을 만들어 주세요.</p></div>
               <div v-else class="admin-video-empty" :class="{ 'admin-video-empty--portrait': detail.broadcast_type === 'replay' }"><span>▶</span><strong>{{ detail.broadcast_type === 'replay' ? '다시보기 영상이 없습니다.' : '등록된 영상이 없습니다.' }}</strong><p>방송의 video_url이 등록되면 여기에서 재생할 수 있습니다.</p></div>
               <p v-if="detail.broadcast_type === 'live' && !detail.ended_at" class="admin-preview-note">송출과 시청은 같은 네트워크에서만 지원됩니다.</p>
-              <div class="admin-preview-foot"><span>시청 누적 {{ detail.view_count.toLocaleString('ko-KR') }}회</span><span>{{ dateLabel(detail.started_at) }} 시작</span></div>
+              <div class="admin-preview-foot"><span>조회수 {{ detail.view_count.toLocaleString('ko-KR') }}회</span><span>{{ dateLabel(detail.started_at) }} 시작</span></div>
             </section>
 
             <section v-if="detail.broadcast_type === 'live'" class="admin-card admin-chat-card">

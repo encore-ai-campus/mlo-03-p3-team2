@@ -24,12 +24,12 @@ let viewersInFlight = false
 let hasEmittedEnd = false
 const viewerCount = computed(() => viewers.value.get(props.routeKey))
 const metrics = [
-  { label: '현재 시청자', key: 'viewers', unit: '명' },
-  { label: '채팅', key: 'chat_count', unit: '건' },
-  { label: '좋아요', key: 'like_count', unit: '명' },
-  { label: '결제 주문', key: 'paid_order_count', unit: '건' },
-  { label: '판매 수량', key: 'sold_quantity', unit: '개' },
-  { label: '결제 금액', key: 'sales_amount', unit: '원' },
+  { label: '동시 시청자 수', key: 'viewers', unit: '명' },
+  { label: '채팅 수', key: 'chat_count', unit: '건' },
+  { label: '좋아요 수', key: 'like_count', unit: '개' },
+  { label: '결제 주문 수', key: 'paid_order_count', unit: '건' },
+  { label: '결제 상품 수', key: 'sold_quantity', unit: '개' },
+  { label: '결제금액', key: 'sales_amount', unit: '원' },
 ]
 const visibleMetrics = computed(() => props.ended ? metrics.slice(1) : metrics)
 
@@ -100,8 +100,10 @@ onScopeDispose(() => {
     <h2 id="live-stats-title">
       {{ ended ? '종료 시점 통계' : '실시간 통계' }}{{ ended && !pending ? ' · 집계 전' : '' }}
     </h2>
-    <p v-if="ended" class="ops-muted">환불과 늦게 들어온 주문에 따라 집계 값과 다를 수 있습니다.</p>
-    <p v-else class="ops-muted">방송 시작부터 지금까지 · 5초마다 갱신 · 테스트 결제 포함 · 환불 제외</p>
+    <p class="ops-muted">
+      {{ ended ? '환불과 늦게 들어온 주문에 따라 집계 값과 다를 수 있습니다.' : '방송 시작부터 지금까지 · 5초마다 갱신' }}
+      · 테스트 결제 포함 · 결제 주문 수는 환불 포함, 결제금액·결제 상품 수는 환불 제외
+    </p>
     <p v-if="late" class="ops-muted" role="status">집계가 늦어지고 있습니다.</p>
     <p v-if="error && !broadcast && !loading" class="ops-error" role="alert">
       {{ error }} <button class="ops-button" type="button" @click="loadStats">다시 시도</button>

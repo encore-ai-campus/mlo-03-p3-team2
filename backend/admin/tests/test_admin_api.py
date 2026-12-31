@@ -476,16 +476,35 @@ def test_realtime_paid_order_status_is_applied_once(client: TestClient) -> None:
     assert after_paid["paid_order_count"] == initial["paid_order_count"] + 1
     assert after_paid["paid_order_amount"] == initial["paid_order_amount"] + 12500
 
-    cancelled = {
+    refunded = {
         "op": "u",
         "before": paid["after"],
         "after": paid["after"]
-        | {"status": "cancelled", "updated_at": "2026-12-28T10:00:02"},
+        | {"status": "refunded", "updated_at": "2026-12-28T10:00:02"},
     }
-    apply_realtime(client, "enshora.commerce.order.v1", 33, cancelled)
+    apply_realtime(client, "enshora.commerce.order.v1", 33, refunded)
+    after_refund = realtime_metrics(client)
+    assert after_refund["paid_order_count"] == after_paid["paid_order_count"]
+    assert after_refund["paid_order_amount"] == initial["paid_order_amount"]
+
+    second_order = pending["after"] | {"id": 900002}
+    apply_realtime(
+        client, "enshora.commerce.order.v1", 34, {"op": "c", "after": second_order}
+    )
+    apply_realtime(
+        client,
+        "enshora.commerce.order.v1",
+        35,
+        {
+            "op": "u",
+            "before": second_order,
+            "after": second_order
+            | {"status": "cancelled", "updated_at": "2026-12-28T10:00:03"},
+        },
+    )
     after_cancel = realtime_metrics(client)
-    assert after_cancel["order_count"] == initial["order_count"] + 1
-    assert after_cancel["paid_order_count"] == initial["paid_order_count"]
+    assert after_cancel["order_count"] == initial["order_count"] + 2
+    assert after_cancel["paid_order_count"] == after_paid["paid_order_count"]
     assert after_cancel["paid_order_amount"] == initial["paid_order_amount"]
 
 
@@ -843,6 +862,9 @@ def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
             2: {"paid_order_count": 1, "sold_quantity": 2},
         }
     )
+    after_paid = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_paid["paid_order_count"] == 1
+    assert after_paid["paid_order_amount"] == 9999
 
     for topic, offset, event in (
         (chat_topic, 3, {"op": "d", "before": chat}),
@@ -857,10 +879,29 @@ def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
                 "source": order_source,
             },
         ),
+        (
+            order_topic,
+            6,
+            {
+                "op": "u",
+                "before": paid | {"id": 2, "status": "pending"},
+                "after": paid | {"id": 2, "status": "cancelled"},
+                "source": order_source,
+            },
+        ),
     ):
         assert apply_realtime(client, topic, offset, event)
         assert not apply_realtime(client, topic, offset, event)
-    expect_stats({1: {"chat_count": 1, "like_count": 1}})
+    expect_stats(
+        {
+            1: {"chat_count": 1, "like_count": 1, "paid_order_count": 1},
+            2: {"paid_order_count": 1},
+        }
+    )
+    after_refund = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_refund["order_count"] == 2
+    assert after_refund["paid_order_count"] == after_paid["paid_order_count"]
+    assert after_refund["paid_order_amount"] == 0
 
 
 def test_aggregate_worker_uses_user_v2_and_keeps_live_v1_topics() -> None:

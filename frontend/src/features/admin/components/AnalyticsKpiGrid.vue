@@ -16,8 +16,8 @@ const cards = [
 ]
 const coreCards = [
   { title: '방송 건수', key: 'count', unit: '건' },
-  { title: '상품 조회수' },
-  { title: '누적 시청 수' },
+  { title: '상품 조회수', key: 'productViews', unit: '회' },
+  { title: '누적 시청 수', key: 'watches', unit: '회' },
   { title: '전환율' },
 ]
 const visible = computed(() => {
@@ -27,15 +27,13 @@ const visible = computed(() => {
 })
 
 const comparisonLabel = computed(() => previousPeriodLabel(props.period))
-const pendingHelp = ['방송별 누적 시청 수·상품 조회수 집계 연동 후 자동으로 표시됩니다.']
 
 function titleHelp(card) {
   if (card.key === 'amount') return ['산식: 총결제액 − 환불액', '종료된 방송 기준으로 집계됩니다.']
   if (card.title === '전환율') return [
     '산식: 결제 주문 수 ÷ 누적 시청 수 × 100',
-    '예: 시청 1,000건 중 주문 30건 → 3.0% (시청 집계 연동 후 표시)',
+    '예: 시청 1,000건 중 주문 30건 → 3.0% (전환율 집계 연동 후 표시)',
   ]
-  if (!card.key && ['누적 시청 수', '상품 조회수'].includes(card.title)) return pendingHelp
   return null
 }
 
@@ -66,6 +64,7 @@ function delta(key) {
         <p class="ops-muted skeleton-text">
           {{ comparisonLabel }} <b>{{ delta(card.key) }}</b>
         </p>
+        <small v-if="card.key === 'watches'">시청을 시작한 횟수</small>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>

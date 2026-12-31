@@ -51,6 +51,12 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 4. 통합 결과는 `HDFS_ANALYTICS_GOLD_ROOT`(기본 `/gold/enshora/analytics-daily`)의 `<실행 ID>/metric_date=<KST 집계일>/`에 Parquet으로 공개합니다. 주문만 있는 날도 포함합니다. 좋아요는 방송 종료일 행에 기록하고, 채팅 수집 여부와 감성 실행 여부에 따라 적재 모드를 기록합니다.
 5. 공개된 통합 Gold를 읽어 `(metric_date, broadcast_key)`로 upsert하며, 모든 모드가 성공하면 실행 경로에 `_DB_COMMITTED`를 남깁니다. 일부 모드만 성공했더라도 다음 배치는 같은 실행 ID와 집계 시각으로 다시 적재합니다.
 
+누적 시청은 `enshora.live.watch.v1`의 생성 CDC를 Bronze에서 읽습니다. Silver에서 시청 ID 기준으로 중복을 제거하고, `WATCH_EXCLUDED_IDS`에 지정한 시험 기록을 제외합니다. 종료 방송은 시청 시작일(KST)별로 집계하며, 시청 기록만 있는 날도 Gold에 포함합니다. Admin DB는 `008_admin_analytics_watches.sql`을 먼저 적용해야 합니다. 수집 범위가 증명되지 않은 빈 날짜는 NULL로 두고, 재적재 시 기존 시청 수를 유지합니다.
+
+상품 조회는 `enshora.catalog.product-view.v2`의 생성 CDC를 읽고 Silver `product_views`에서 `view_id` 중복을 제거합니다. 종료 방송의 다시보기 조회까지 조회일(KST)별로 집계하며, 클립과 상시 반복 라이브는 제외합니다. 과거 기록은 백필하지 않습니다. 시청·상품 조회만 있는 날은 기존 `watch_only` 모드로 적재하며, 새 집계가 NULL인 열은 기존 값을 유지합니다. Admin API와 Spark 배포 전에 `009_admin_analytics_product_views.sql`을 적용합니다.
+
+운영 Bronze에 시청 토픽을 추가하기 전에는 기존 체크포인트를 복제한 격리 경로에서 새 파티션과 기존 오프셋을 확인합니다. 토픽을 추가한 운영 체크포인트에서 해당 토픽을 제거하지 않습니다. API·화면·Gold를 롤백할 때 Bronze 수집 버전은 유지합니다. 이전 Gold 집계로 복구할 때는 미적재된 새 스키마 공개본을 보존하고 처리 순서를 정합니다.
+
 같은 방송을 다시 처리하면 채팅 Gold의 해당 파티션을 교체합니다. 삭제 이벤트로 마지막 채팅이 사라지면 0으로 반영하며, 채팅 입력이 없는 날에는 DB의 기존 채팅·감성 값을 보존합니다. 미적재 통합 Gold는 완료 마커가 생길 때까지 보존합니다. 원복은 이전 배치 버전으로 전환합니다. 채팅 원문 자동 정리는 현재 운영 정책상 보류 상태입니다.
 
 ## gw-01 설정

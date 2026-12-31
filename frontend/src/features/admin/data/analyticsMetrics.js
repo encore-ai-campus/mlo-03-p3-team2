@@ -94,6 +94,8 @@ export function summarize(rows) {
     quantity: sum(rows, 'sold_quantity'),
     chats: sum(rows, 'chat_count'),
     likes: sum(rows, 'like_count'),
+    watches: sum(rows, 'watch_count'),
+    productViews: sum(rows, 'product_view_count'),
     updated,
   }
 }
@@ -187,6 +189,8 @@ export const broadcastColumns = [
   { key: 'orders', label: '결제 주문 수', unit: '건', type: 'sales' },
   { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
   { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
+  { key: 'watches', label: '누적 시청 수', unit: '회', type: 'all' },
+  { key: 'productViews', label: '상품 조회수', unit: '회', type: 'sales' },
   { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
   { key: 'updated', label: '마지막 집계' },
   { key: 'status', label: '상태' },
@@ -196,6 +200,7 @@ const statsKeys = [
   'chats', 'likes', 'duration', 'status',
   'amount', 'orders', 'quantity', 'views',
   'gross', 'refund', 'start', 'updated',
+  'watches', 'productViews',
 ]
 const statsColumns = statsKeys.map(key => key === 'views'
   ? { key, label: '조회수', unit: '회' }

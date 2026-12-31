@@ -91,6 +91,8 @@ SALES_COLUMNS = (
     "refunded_order_count",
     "cancelled_order_count",
 )
+ACTIVITY_COLUMNS = ("watch_count", "product_view_count")
+NULL_PRESERVED_COLUMNS = ("like_count", *ACTIVITY_COLUMNS)
 CHAT_COUNT_COLUMNS = (
     "chat_count",
     "total_chat_count",
@@ -105,7 +107,7 @@ GOLD_SCHEMA = StructType(
         StructField("broadcast_key", StringType(), False),
         *(
             StructField(name, LongType())
-            for name in (*SALES_COLUMNS, "like_count", *CHAT_COUNT_COLUMNS)
+            for name in (*SALES_COLUMNS, *NULL_PRESERVED_COLUMNS, *CHAT_COUNT_COLUMNS)
         ),
         StructField("model_name", StringType()),
         StructField("model_version", StringType()),
@@ -113,18 +115,18 @@ GOLD_SCHEMA = StructType(
         StructField("gold_updated_at", TimestampNTZType(), False),
     ]
 )
-LOAD_MODES = ("full", "no_sentiment", "sales_only")
+LOAD_MODES = ("full", "no_sentiment", "sales_only", "watch_only")
 RUN_ID_PATTERN = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{32}")
 COMMITTED_MARKER = "_DB_COMMITTED"
 
 
-def upsert_sql(*extra_columns: str) -> str:
-    updated = (*SALES_COLUMNS, "like_count", *extra_columns)
+def upsert_sql(*updated: str) -> str:
     columns = ("metric_date", "broadcast_key", *updated)
-    updates = ",\n     ".join(f"{name} = VALUES({name})" for name in updated)
-    updates = updates.replace(
-        "like_count = VALUES(like_count)",
-        "like_count = COALESCE(VALUES(like_count), like_count)",
+    updates = ",\n     ".join(
+        f"{name} = COALESCE(VALUES({name}), {name})"
+        if name in NULL_PRESERVED_COLUMNS
+        else f"{name} = VALUES({name})"
+        for name in updated
     )
     return f"""
 INSERT INTO admin_analytics_results ({", ".join(columns)})
@@ -135,6 +137,8 @@ ON DUPLICATE KEY UPDATE
 
 
 UPSERT_SQL = upsert_sql(
+    *SALES_COLUMNS,
+    *NULL_PRESERVED_COLUMNS,
     "chat_count",
     "gold_updated_at",
     "positive_count",
@@ -147,9 +151,16 @@ UPSERT_SQL = upsert_sql(
     "model_run_at",
 )
 UPSERT_NO_SENTIMENT_SQL = upsert_sql(
-    "chat_count", "gold_updated_at", "total_chat_count"
+    *SALES_COLUMNS,
+    *NULL_PRESERVED_COLUMNS,
+    "chat_count",
+    "gold_updated_at",
+    "total_chat_count",
 )
-UPSERT_SALES_ONLY_SQL = upsert_sql("gold_updated_at")
+UPSERT_SALES_ONLY_SQL = upsert_sql(
+    *SALES_COLUMNS, *NULL_PRESERVED_COLUMNS, "gold_updated_at"
+)
+UPSERT_WATCH_ONLY_SQL = upsert_sql(*ACTIVITY_COLUMNS, "gold_updated_at")
 
 
 def hdfs_exists(spark: SparkSession, path: str) -> bool:
@@ -571,6 +582,7 @@ def jdbc_upsert(
         "full": UPSERT_SQL,
         "no_sentiment": UPSERT_NO_SENTIMENT_SQL,
         "sales_only": UPSERT_SALES_ONLY_SQL,
+        "watch_only": UPSERT_WATCH_ONLY_SQL,
     }
     if mode not in statements:
         raise ValueError(f"지원하지 않는 upsert 모드입니다: {mode}")
@@ -582,15 +594,19 @@ def jdbc_upsert(
     )
     connection.setAutoCommit(False)
     statement = connection.prepareStatement(statements[mode])
+    columns = (
+        ACTIVITY_COLUMNS
+        if mode == "watch_only"
+        else (*SALES_COLUMNS, *NULL_PRESERVED_COLUMNS)
+    )
+    if mode in ("full", "no_sentiment"):
+        columns = (*columns, "chat_count")
     written = 0
     try:
         for row in rows:
             statement.setDate(1, jvm.java.sql.Date.valueOf(str(row.metric_date)))
             statement.setString(2, row.broadcast_key)
-            values = [getattr(row, name) for name in SALES_COLUMNS]
-            values.append(row.like_count)
-            if mode != "sales_only":
-                values.append(row.chat_count)
+            values = [getattr(row, name) for name in columns]
             for index, value in enumerate(values, start=3):
                 if value is None:
                     statement.setNull(index, jvm.java.sql.Types.BIGINT)
@@ -685,6 +701,10 @@ def read_gold(spark: SparkSession, published: JavaObject) -> DataFrame:
     frame = spark.read.parquet(str(published)).withColumn(
         "metric_date", to_date("metric_date")
     )
+    # 이전 배치에서 공개했으나 아직 DB 적재를 마치지 않은 실행도 읽습니다.
+    for name in ACTIVITY_COLUMNS:
+        if name not in frame.columns:
+            frame = frame.withColumn(name, lit(None).cast("long"))
     if dict(frame.dtypes) != {
         field.name: field.dataType.simpleString() for field in GOLD_SCHEMA
     }:
@@ -762,6 +782,28 @@ def main() -> None:
         spark.stop()
 
 
+def daily_watches(watches: DataFrame, ended: DataFrame) -> DataFrame:
+    return (
+        watches.join(ended.select("broadcast_id", "ended_at"), "broadcast_id")
+        .where(col("watched_at") <= col("ended_at"))
+        .withColumn("metric_date", to_date("watched_at"))
+        .groupBy("broadcast_id", "metric_date")
+        .count()
+        .withColumnRenamed("count", "watch_count")
+    )
+
+
+def daily_product_views(views: DataFrame, ended: DataFrame) -> DataFrame:
+    # 방송 종료 이후 다시보기에서 발생한 상품 조회도 집계한다.
+    return (
+        views.join(ended.select("broadcast_id"), "broadcast_id")
+        .withColumn("metric_date", to_date("viewed_at"))
+        .groupBy("broadcast_id", "metric_date")
+        .count()
+        .withColumnRenamed("count", "product_view_count")
+    )
+
+
 def run_batch(spark: SparkSession, preview: bool) -> None:
     target = os.environ.get("GOLD_BROADCAST_ID", "")
     target_id = int(target) if target else None
@@ -797,6 +839,16 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
         row.broadcast_id: row.like_count
         for row in read_silver(spark, "broadcast_likes").collect()
     }
+    activity = (
+        daily_watches(read_silver(spark, "broadcast_watches"), ended)
+        .join(
+            daily_product_views(read_silver(spark, "product_views"), ended),
+            ["broadcast_id", "metric_date"],
+            "full_outer",
+        )
+        .cache()
+    )
+    watch_only_rows = []
     for session in broadcast_ids:
         broadcast_id = session.broadcast_id
         broadcast_key = keys.get(broadcast_id)
@@ -810,6 +862,18 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
             .drop("broadcast_id")
             .withColumn("broadcast_key", lit(broadcast_key))
         )
+        daily_activity = activity.where(col("broadcast_id") == broadcast_id).drop(
+            "broadcast_id"
+        )
+        known_dates = sales.select("metric_date")
+        if chat is not None:
+            known_dates = known_dates.union(chat.select("metric_date"))
+        watch_only_rows.extend(
+            daily_activity.join(known_dates, "metric_date", "left_anti")
+            .withColumn("broadcast_key", lit(broadcast_key))
+            .collect()
+        )
+        sales = sales.join(daily_activity, "metric_date", "left")
         count_on_end_date = when(
             col("metric_date") == lit(session.metric_date),
             lit(likes.get(broadcast_id)),
@@ -826,9 +890,14 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
             .withColumn("like_count", count_on_end_date)
             .collect()
         )
-        merged = merge_metrics(
-            chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
-        ).withColumn("like_count", count_on_end_date)
+        merged = (
+            merge_metrics(
+                chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
+            )
+            .drop(*ACTIVITY_COLUMNS)
+            .join(daily_activity, "metric_date", "left")
+            .withColumn("like_count", count_on_end_date)
+        )
         if trie is None:
             no_sentiment_rows.extend(merged.collect())
         else:
@@ -837,6 +906,7 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
         "full": full_rows,
         "no_sentiment": no_sentiment_rows,
         "sales_only": sales_only_rows,
+        "watch_only": watch_only_rows,
     }
     if not any(rows_by_mode.values()):
         if target_id is not None:

@@ -9,6 +9,7 @@ from gold_batch import (
     UPSERT_NO_SENTIMENT_SQL,
     UPSERT_SALES_ONLY_SQL,
     UPSERT_SQL,
+    UPSERT_WATCH_ONLY_SQL,
     merge_metrics,
     sales_metrics,
 )
@@ -26,9 +27,12 @@ def check_upsert_sql() -> None:
         "refunded_order_count",
         "cancelled_order_count",
     )
-    for sql, extra in (
+    activity = ("watch_count", "product_view_count")
+    sales_and_counts = (*SALES_COLUMNS, "like_count", *activity)
+    for sql, prefix, extra in (
         (
             UPSERT_SQL,
+            sales_and_counts,
             (
                 "chat_count",
                 "gold_updated_at",
@@ -44,9 +48,11 @@ def check_upsert_sql() -> None:
         ),
         (
             UPSERT_NO_SENTIMENT_SQL,
+            sales_and_counts,
             ("chat_count", "gold_updated_at", "total_chat_count"),
         ),
-        (UPSERT_SALES_ONLY_SQL, ("gold_updated_at",)),
+        (UPSERT_SALES_ONLY_SQL, sales_and_counts, ("gold_updated_at",)),
+        (UPSERT_WATCH_ONLY_SQL, activity, ("gold_updated_at",)),
     ):
         match = re.fullmatch(
             r"\s*INSERT INTO admin_analytics_results\s*\(([^)]+)\)\s*"
@@ -56,13 +62,13 @@ def check_upsert_sql() -> None:
         )
         assert match is not None, sql
         insert, values, update = match.groups()
-        updated = (*SALES_COLUMNS, "like_count", *extra)
+        updated = (*prefix, *extra)
         columns = ("metric_date", "broadcast_key", *updated)
         assert tuple(map(str.strip, insert.split(","))) == columns, sql
         assert tuple(map(str.strip, values.split(","))) == ("?",) * len(columns), sql
         assert tuple(map(str.strip, update.split(",\n"))) == tuple(
-            "like_count = COALESCE(VALUES(like_count), like_count)"
-            if name == "like_count"
+            f"{name} = COALESCE(VALUES({name}), {name})"
+            if name in ("like_count", *activity)
             else f"{name} = VALUES({name})"
             for name in updated
         ), sql

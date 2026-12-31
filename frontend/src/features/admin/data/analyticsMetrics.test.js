@@ -146,9 +146,11 @@ test('집계 카드는 기본 순서를 유지하고 선택 시 양수 지표만
   const keys = cards => cards.map(card => card.key)
   assert.deepEqual(keys(broadcastStatsCards(row, 7)), [
     'chats', 'likes', 'duration', 'status', 'amount', 'orders', 'quantity', 'views', 'gross', 'refund', 'start', 'updated',
+    'watches', 'productViews',
   ])
   assert.deepEqual(keys(broadcastStatsCards(row, 7, true)), [
     'likes', 'duration', 'orders', 'views', 'chats', 'status', 'amount', 'quantity', 'gross', 'refund', 'start', 'updated',
+    'watches', 'productViews',
   ])
   const cards = broadcastStatsCards(row, 0)
   assert.equal(cards.find(card => card.key === 'orders').label, '결제 주문 수')
@@ -175,6 +177,18 @@ test('방송 좋아요는 미집계와 취소 후 0을 구분한다', () => {
   assert.equal(summarize([{ like_count: null }]).likes, null)
   assert.equal(summarize([{ like_count: null }, { like_count: 0 }]).likes, 0)
   assert.equal(summarize([{ like_count: 2 }, { like_count: null }]).likes, 2)
+})
+
+test('누적 시청은 미수집과 0을 구분해 합산한다', () => {
+  assert.equal(summarize([{ watch_count: null }]).watches, null)
+  assert.equal(summarize([{ watch_count: null }, { watch_count: 0 }]).watches, 0)
+  assert.equal(summarize([{ watch_count: 2 }, { watch_count: 3 }]).watches, 5)
+})
+
+test('상품 조회수는 미수집과 0을 구분해 합산한다', () => {
+  assert.equal(summarize([{ product_view_count: null }]).productViews, null)
+  assert.equal(summarize([{ product_view_count: null }, { product_view_count: 0 }]).productViews, 0)
+  assert.equal(summarize([{ product_view_count: 2 }, { product_view_count: 3 }]).productViews, 5)
 })
 
 test('진행 시간은 초를 버리고 시간·분으로 표시한다', () => {

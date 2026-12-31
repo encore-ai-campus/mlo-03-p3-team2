@@ -70,7 +70,11 @@ param(
 
     [ValidateRange(8, 30)][int]$PrefixLength = 24,
 
-    [string[]]$DnsServers = @("8.8.8.8", "1.1.1.1")
+    [string[]]$DnsServers = @("8.8.8.8", "1.1.1.1"),
+
+    [switch]$AutoStart,
+
+    [ValidateRange(0, 999)][int]$AutoStartOrder = 0
 )
 
 $ErrorActionPreference = "Stop"
@@ -411,6 +415,72 @@ printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/$roleFile > 
 # 4. 게스트 임시 파일 정리 및 디스크 동기화(sync)
 Write-Host "[4/4] 게스트 임시 파일 정리 및 디스크 동기화..." -ForegroundColor Cyan
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "rm -rf /tmp/vm-bootstrap && sync") | Out-Null
+
+# 선택 사항: 호스트 부팅 시 VMware Workstation 자동 시작 등록
+if ($AutoStart) {
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    $principal = [Security.Principal.WindowsPrincipal]::new($identity)
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Write-Warning "vmautostart.xml 및 VmwareAutostartService 설정에는 관리자 권한으로 실행한 PowerShell이 필요합니다. 자동 시작 등록을 건너뜁니다."
+    } else {
+        $xmlPath = "C:\ProgramData\VMware\VMware Workstation\vmautostart.xml"
+        [IO.Directory]::CreateDirectory((Split-Path -Parent $xmlPath)) | Out-Null
+        $hasBom = $false
+        if (Test-Path -LiteralPath $xmlPath) {
+            $bytes = [IO.File]::ReadAllBytes($xmlPath)
+            $hasBom = $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+            if (-not (Test-Path -LiteralPath "$xmlPath.bak")) {
+                [IO.File]::Copy($xmlPath, "$xmlPath.bak")
+            }
+            [xml]$config = [IO.File]::ReadAllText($xmlPath)
+        } else {
+            [xml]$config = "<ConfigRoot><AutoStartOrder/></ConfigRoot>"
+        }
+
+        $order = $config.SelectSingleNode("/ConfigRoot/AutoStartOrder")
+        if (-not $order) {
+            throw "vmautostart.xml에 ConfigRoot/AutoStartOrder가 없습니다."
+        }
+        $paths = [Collections.Generic.List[string]]::new()
+        foreach ($node in $order.SelectNodes("e/vmxpath")) {
+            if ($node.InnerText -ine $VmxPath) {
+                $paths.Add($node.InnerText)
+            }
+        }
+        $position = $AutoStartOrder
+        if ($position -eq 0 -or $position -gt ($paths.Count + 1)) {
+            $position = $paths.Count + 1
+        }
+        $paths.Insert($position - 1, $VmxPath)
+
+        # id는 0부터, startOrder는 1부터 다시 매깁니다.
+        $order.RemoveAll()
+        for ($i = 0; $i -lt $paths.Count; $i++) {
+            $entry = $config.CreateElement("e")
+            $entry.SetAttribute("id", [string]$i)
+            $entry.InnerXml = "<vmxpath/><startOrder/>"
+            $entry.SelectSingleNode("vmxpath").InnerText = $paths[$i]
+            $entry.SelectSingleNode("startOrder").InnerText = [string]($i + 1)
+            [void]$order.AppendChild($entry)
+        }
+
+        $settings = [System.Xml.XmlWriterSettings]::new()
+        $settings.Indent = $true
+        $settings.Encoding = [Text.UTF8Encoding]::new($hasBom)
+        $writer = [System.Xml.XmlWriter]::Create($xmlPath, $settings)
+        try {
+            $config.Save($writer)
+        } finally {
+            $writer.Dispose()
+        }
+        $null = [xml][IO.File]::ReadAllText($xmlPath)
+
+        if (Get-Service -Name VmwareAutostartService -ErrorAction SilentlyContinue) {
+            Set-Service -Name VmwareAutostartService -StartupType Automatic
+        }
+        Write-Host "자동 시작 등록 완료: $VmxPath (순서: $position)" -ForegroundColor Green
+    }
+}
 
 Write-Host ""
 Write-Host "완료! SSH 접속 테스트: ssh ${GuestUser}@${Ip}" -ForegroundColor Green

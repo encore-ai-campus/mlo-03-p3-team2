@@ -200,25 +200,57 @@ if (-not $SkipFirewall) {
 # 5. 작업 스케줄러 등록(부팅 시 SYSTEM 자동 실행) 및 시작
 Write-Host "[5/5] 작업 스케줄러($TaskName) 등록 및 실행..." -ForegroundColor Cyan
 if ($isAdmin) {
-    $taskCmd = "cmd.exe /c `"$startCmd`""
-    & schtasks.exe /Create /TN $TaskName /TR $taskCmd /SC ONSTART /RU SYSTEM /RL HIGHEST /F | Out-Null
-    if ($LASTEXITCODE -ne 0) {
-        throw "작업 스케줄러 등록 실패 (exit code: $LASTEXITCODE)"
+    $action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$startCmd`""
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId "SYSTEM" -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) `
+        -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries `
+        -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) `
+        -MultipleInstances IgnoreNew -StartWhenAvailable
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger `
+        -Principal $principal -Settings $settings -Force | Out-Null
+
+    $registered = (Get-ScheduledTask -TaskName $TaskName).Settings
+    if ($registered.ExecutionTimeLimit -ne "PT0S" -or $registered.StopIfGoingOnBatteries -or $registered.DisallowStartIfOnBatteries) {
+        throw "작업($TaskName) 설정 검증 실패: 실행 시간 제한이 없고 배터리 사용 중에도 시작 및 실행이 가능해야 합니다."
     }
     Write-Host "  - 작업 스케줄러 등록 완료 (부팅 시 SYSTEM 계정으로 자동 실행)"
 
     if (-not $NoStart) {
-        # 기존 실행 중인 동일 경로 minio 프로세스 정리 후 시작
-        Get-Process -Name "minio" -ErrorAction SilentlyContinue |
-            Where-Object { $_.Path -eq $minioExe } |
-            Stop-Process -Force -ErrorAction SilentlyContinue
-        & schtasks.exe /End /TN $TaskName | Out-Null
-        Start-Sleep -Seconds 1
-        & schtasks.exe /Run /TN $TaskName | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            throw "작업 스케줄러 실행 실패 (exit code: $LASTEXITCODE)"
+        function Get-MinIOProcess {
+            Get-Process -Name "minio" -ErrorAction SilentlyContinue |
+                Where-Object { $_.Path -eq $minioExe }
         }
-        Write-Host "  - MinIO 작업 즉시 실행 요청 완료"
+
+        # 정상 종료를 10초간 기다린 뒤 동일 경로의 프로세스만 강제 종료합니다.
+        Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+        $network = [System.Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties()
+        $timer = [System.Diagnostics.Stopwatch]::StartNew()
+        $forced = $false
+        while ($true) {
+            $processes = Get-MinIOProcess
+            $busyPorts = $network.GetActiveTcpListeners().Port | Where-Object { $_ -in 9000, 9001 }
+            if (-not $processes -and -not $busyPorts) { break }
+            if ($timer.Elapsed.TotalSeconds -ge 15) {
+                throw "MinIO 재시작 중단: 15초 내에 프로세스 종료 또는 TCP 포트(9000, 9001) 해제가 완료되지 않았습니다."
+            }
+            if ($processes -and -not $forced -and $timer.Elapsed.TotalSeconds -ge 10) {
+                Write-Warning "정상 종료 대기 시간 초과 — 동일 경로의 MinIO 프로세스를 강제 종료합니다."
+                $processes | Stop-Process -Force -ErrorAction SilentlyContinue
+                $forced = $true
+            }
+            Start-Sleep -Milliseconds 250
+        }
+
+        Start-ScheduledTask -TaskName $TaskName
+        $timer.Restart()
+        while ((Get-ScheduledTask -TaskName $TaskName).State -ne "Running" -or -not (Get-MinIOProcess)) {
+            if ($timer.Elapsed.TotalSeconds -ge 10) {
+                throw "MinIO 시작 확인 실패: 10초 내에 작업($TaskName)과 프로세스($minioExe)의 실행을 확인하지 못했습니다. 로그: $logFile"
+            }
+            Start-Sleep -Milliseconds 250
+        }
+        Write-Host "  - MinIO 작업($TaskName) 및 프로세스 실행 확인 완료"
     }
 } else {
     Write-Warning "관리자 권한이 없어 작업 스케줄러 등록을 건너뜁니다. 관리자 PowerShell로 다시 실행하거나 수동 실행하세요: cmd.exe /c `"$startCmd`""

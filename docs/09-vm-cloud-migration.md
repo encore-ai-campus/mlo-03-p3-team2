@@ -134,13 +134,15 @@
 
 ## 8. 사후 전수 점검(레거시 OVA 1:1 대조) 및 보정 내역 (`2026-12-31`)
 
-교체 완료 후 `mongo-01`·`nginx-01`은 레거시 OVA에서 누락 데이터·SSH 키를 직접 복원하고, 나머지 14대 레거시 OVA도 네트워크가 차단된 임시 VM(`hostonly`, NIC 비연결)으로 1대씩 격리 부팅해 운영 Cloud-Init VM과 계정·SSH 키·DB·설정·시스템드 유닛·크론잡을 1:1 대조했습니다. 발견된 이관 누락·권한 드리프트 3건을 모두 복구했으며, 나머지 10대(`db-01`, `testdb-01`, `haproxy-01`, `nginx-02`, `fastapi-01/02`, `mediamtx-01`, `es-01`, `kafka-01`, `gw-01`)에서는 추가 누락이 없음을 확인했습니다.
+교체 완료 후 `mongo-01`·`nginx-01`은 레거시 OVA에서 누락 데이터·SSH 키를 직접 복원하고, 나머지 14대 레거시 OVA도 네트워크가 차단된 임시 VM(`hostonly`, NIC 비연결)으로 1대씩 격리 부팅해 운영 Cloud-Init VM과 계정·SSH 키·DB·설정·시스템드 유닛·크론잡을 1:1 대조했습니다. 이어서 팀원 SSH 접속 및 Kafbat UI 실사용 점검까지 포함해 발견된 이관 누락·권한·설정 드리프트 5건을 모두 복구했습니다.
 
-| 대상 VM | 발견 내용 | 조치 및 검증 결과 |
+| 대상 VM / 호스트 | 발견 내용 | 조치 및 검증 결과 |
 |---|---|---|
 | **`mongo-01` (`.172`)** | `/etc/mongod.conf`에 `authorization: enabled`가 켜져 있으나 `admin` DB `team` 계정 누락(`enshora-user-products-mongodb-sink-v2` Task 0 `AuthenticationFailed`), `mongodb-exporter` 무인증 접속, 초기 덤프(20B) 누락 | `admin.team` 계정(`root` 권한) 생성, `/etc/default/mongodb-exporter` 인증 URI 반영(`mongodb_up 1`), `mongo-01-legacy.ova`에서 `enshora.products` 4,379건(`--drop` 미사용으로 교체 후 CDC 7건 보존 → **4,386건**, MariaDB `enshora_user.products`·ES `enshora.catalog.product.v2`와 3곳 100% 일치) 및 `test` DB 21개 컬렉션(790,354건) 복원, 커넥터 Task 0 재시작(`RUNNING`) 및 Discord 복구 알림 확인 |
 | **`nginx-01` (`.165`)** | `/root/.ssh/authorized_keys` 및 `/home/test/.ssh/authorized_keys` 비어 있음(0B) | `nginx-01-legacy.ova`에서 원본 `/root/.ssh/authorized_keys`(`enshora-lab-key`, 97B)와 `/home/test/.ssh/authorized_keys`(`playdata@DESKTOP-QRQIUJN`, `enshora-lab-key`, 203B) 및 권한(`700`/`600`) 복구 |
 | **`master-01`, `worker-01~03` (`.182`~`.185`)** | 이관 과정에서 `/home/hadoop` 디렉터리 소유권·권한이 `root:root (755)`로 변경되어 `hadoop` 계정의 홈 디렉터리 쓰기 불가 | 4대 모두 `chown hadoop:hadoop /home/hadoop && chmod 750 /home/hadoop`으로 원본 권한 복구(`/home/hadoop/.ssh` `700` 유지, `core-site.xml`의 `hadoop.http.staticuser.user = hadoop` 5대 전체 반영 확인) |
+| **`kafka-01` (`.180`, Kafbat UI)** | `/etc/kafbat/config.yml`의 `bootstrap-servers`에 사전 빌드 시점 임시 IP(`192.168.0.231:9092`)가 남아 있어 Kafbat UI(`:8080`)에서 Kafka 클러스터가 `OFFLINE`으로 표시됨 | `192.168.0.180:9092`로 수정(`/etc/kafbat/config.yml.bak` 백업) 후 `kafbat-ui.service` 재시작 → `http://192.168.0.180:8080/api/clusters` **`ONLINE`**(`brokerCount: 1`, `topicCount: 31`, `onlinePartitionCount: 121`, `controller: KRAFT`) 확인 (`/opt/kafka/config`·`/etc/systemd/system` 내 `.231` 잔존 없음) |
+| **SSH `known_hosts` (팀 PC 7대 · `.251` · Hadoop)** | Cloud-Init VM 교체로 각 VM의 `/etc/ssh/ssh_host_*` 키가 신규 발급되어, 기존 레거시 VM 공통 호스트 키가 남아 있던 클라이언트·서버에서 `gw-01`(`.181`) 등 SSH 접속 시 호스트 키 불일치 오류 발생 | 물리 PC 7대(`.8`, `.14`, `.20`, `.21`, `.161`, `.162`, `.163`, 원본 `known_hosts.bak` 백업)와 공유 인프라 서버(`.251` `/home/team02/.ssh/known_hosts`)에서 16대 VM 구 키 일괄 제거, `gw-01`·`master-01`의 `/home/hadoop/.ssh/known_hosts`를 현재 Hadoop 5대 새 호스트 키로 갱신(`master-01 → master-01, worker-01~03` 무비밀번호 SSH 정상 확인) |
 
 - **배포 · 실서비스 · 모니터링 최종 검증**:
   - **Jenkins 무중단 배포**: `frontend` `#501`(`blue → green`, `16s`)·`#502`(`green → blue`, `16s`) 왕복 배포 `SUCCESS`, `https://enshora.kro.kr/` 실화면 및 `/api/health`·`/api/products`·`/api/live/health`·`/api/video/health` `HTTP 200` 확인 (`admin #270`, `live #257`, `backend #481`도 교체 이후 `SUCCESS` 완료)

@@ -1,11 +1,11 @@
 import json
 import os
 import shutil
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from importlib.util import find_spec
 from pathlib import Path
 from unittest import TestCase, main, skipUnless
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock, call, patch
 
 from topics import RAW_TOPICS, SECURITY_NETWORK_TOPIC
 
@@ -49,19 +49,31 @@ class SecurityMedallionTest(TestCase):
 
     def test_jdbc_commits_once_or_rolls_back(self) -> None:
         run_at = datetime(2026, 1, 1, 0, 0, 1, 123456, tzinfo=UTC)
+        timestamp = "2026-01-01 00:00:01.123456"
         with patch.dict(os.environ, {"ADMIN_DB_USER": "test"}, clear=True):
-            for failed in (False, True):
+            for failure in (None, "upsert", "delete"):
                 spark = MagicMock()
                 manager = spark.sparkContext._jvm.java.sql.DriverManager
                 conn = manager.getConnection.return_value
-                results = [3, OSError("jdbc:test")] if failed else [3, 2, 1]
+                results = (
+                    [3, OSError("jdbc:test")] if failure == "upsert" else [3, 2, 1]
+                )
                 with (
                     patch.object(security_gold, "credential_password"),
                     patch.object(
                         security_gold, "write_rows", side_effect=results
                     ) as write_rows,
+                    patch.object(
+                        security_gold, "delete_stale_rows", return_value=[1, 2, 3]
+                    ) as delete_rows,
                 ):
-                    if failed:
+                    transaction = MagicMock()
+                    transaction.attach_mock(write_rows, "upsert")
+                    transaction.attach_mock(delete_rows, "delete")
+                    transaction.attach_mock(conn, "conn")
+                    if failure == "delete":
+                        delete_rows.side_effect = OSError("jdbc:test")
+                    if failure:
                         with self.assertRaisesRegex(OSError, "jdbc:test"):
                             security_gold.jdbc_upsert(spark, "jdbc:test", run_at)
                         conn.rollback.assert_called_once()
@@ -70,12 +82,72 @@ class SecurityMedallionTest(TestCase):
                         security_gold.jdbc_upsert(spark, "jdbc:test", run_at)
                         conn.commit.assert_called_once()
                         conn.rollback.assert_not_called()
+                    if failure == "upsert":
+                        delete_rows.assert_not_called()
+                    else:
+                        end = call.conn.rollback() if failure else call.conn.commit()
                         self.assertEqual(
-                            [call.args[3] for call in write_rows.call_args_list],
-                            ["2026-01-01 00:00:01.123456"] * 3,
+                            transaction.mock_calls,
+                            [
+                                call.conn.setAutoCommit(False),
+                                *(
+                                    call.upsert(conn, spark, spec, timestamp)
+                                    for spec in security_gold.TABLES
+                                ),
+                                call.delete(conn, spark, timestamp),
+                                end,
+                                call.conn.close(),
+                            ],
                         )
                 conn.setAutoCommit.assert_called_once_with(False)
                 conn.close.assert_called_once()
+
+    def test_delete_stale_rows_binds_snapshot_range(self) -> None:
+        conn, spark = MagicMock(), MagicMock()
+        snapshot = spark.read.parquet.return_value.selectExpr.return_value
+        snapshot.first.return_value = (date(2026, 1, 1), date(2026, 1, 3))
+        statement = conn.prepareStatement.return_value
+        statement.executeUpdate.side_effect = [1, 2, 3]
+        timestamp = "2026-01-04 00:00:00.000000"
+
+        self.assertEqual(
+            security_gold.delete_stale_rows(conn, spark, timestamp), [1, 2, 3]
+        )
+        spark.read.parquet.assert_called_once_with(
+            f"{security_gold.GOLD_PATH}/hourly_summary"
+        )
+        self.assertEqual(
+            conn.prepareStatement.call_args_list,
+            [
+                call(
+                    f"DELETE FROM admin_security_{table} "
+                    "WHERE event_date BETWEEN ? AND ? AND gold_updated_at < ?"
+                )
+                for _, table, _, _ in security_gold.TABLES
+            ],
+        )
+        self.assertEqual(
+            statement.mock_calls,
+            [
+                call.setString(1, "2026-01-01"),
+                call.setString(2, "2026-01-03"),
+                call.setString(3, timestamp),
+                call.executeUpdate(),
+                call.close(),
+            ]
+            * 3,
+        )
+
+    def test_delete_stale_rows_skips_empty_snapshot(self) -> None:
+        conn, spark = MagicMock(), MagicMock()
+        spark.read.parquet.return_value.selectExpr.return_value.first.return_value = (
+            None,
+            None,
+        )
+        self.assertEqual(
+            security_gold.delete_stale_rows(conn, spark, "unused"), [0, 0, 0]
+        )
+        conn.prepareStatement.assert_not_called()
 
     @skipUnless(
         find_spec("pyspark") and find_spec("pyspark.core"),

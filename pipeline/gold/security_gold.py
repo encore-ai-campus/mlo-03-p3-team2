@@ -110,6 +110,31 @@ def write_rows(connection: Any, spark: Any, spec: tuple, run_at: str) -> int:
     return count
 
 
+def delete_stale_rows(connection: Any, spark: Any, run_at: str) -> list[int]:
+    first_date, last_date = (
+        spark.read.parquet(f"{GOLD_PATH}/hourly_summary")
+        .selectExpr("min(event_date)", "max(event_date)")
+        .first()
+    )
+    if first_date is None:
+        return [0] * len(TABLES)
+
+    counts = []
+    for _, table, _, _ in TABLES:
+        statement = connection.prepareStatement(
+            f"DELETE FROM admin_security_{table} "
+            "WHERE event_date BETWEEN ? AND ? AND gold_updated_at < ?"
+        )
+        try:
+            statement.setString(1, str(first_date))
+            statement.setString(2, str(last_date))
+            statement.setString(3, run_at)
+            counts.append(statement.executeUpdate())
+        finally:
+            statement.close()
+    return counts
+
+
 def jdbc_upsert(spark: Any, url: str, run_at: datetime) -> None:
     user = os.getenv("ADMIN_DB_USER")
     if not user:
@@ -122,14 +147,18 @@ def jdbc_upsert(spark: Any, url: str, run_at: datetime) -> None:
         connection.setAutoCommit(False)
         timestamp = run_at.strftime("%Y-%m-%d %H:%M:%S.%f")
         counts = [write_rows(connection, spark, spec, timestamp) for spec in TABLES]
+        deleted = delete_stale_rows(connection, spark, timestamp)
         connection.commit()
     except Exception:
         connection.rollback()
         raise
     finally:
         connection.close()
-    for (_, table, _, _), count in zip(TABLES, counts, strict=True):
-        print(f"보안 Gold DB 적재 완료 | admin_security_{table} {count:,}건")
+    for (_, table, _, _), count, removed in zip(TABLES, counts, deleted, strict=True):
+        print(
+            f"보안 Gold DB 적재 완료 | admin_security_{table} "
+            f"적재 {count:,}건 · 삭제 {removed:,}건"
+        )
 
 
 def publish(spark: Any, run_at: datetime) -> None:

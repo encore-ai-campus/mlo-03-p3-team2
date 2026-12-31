@@ -15,7 +15,7 @@ Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전�
 - **제공 및 이용 방식**: 본 팀은 **엔코아(플레이데이터) 교육 과정 교육생**으로, **엔코아 측에서 프로젝트 학생들을 위해 META# 서비스 서버를 열어주고, 팀원들이 발급받은 학생 계정으로 웹 포탈에 접속해 서비스를 사용하는 방식**으로 제공받았습니다.
 
 ### 왜 Enshora에 메타데이터 관리 도구가 필요한가
-- **분산된 4개 MSA 논리 DB 관리**: Enshora(`v2`)는 `db-01`(`192.168.0.169:3306`, MariaDB 10.11) 내에 `enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin` 4개 서비스 논리 DB와 Hive Metastore 백엔드 DB(`metastore`)를 함께 운영하며, 별도 검증용 DB(`testdb-01`, `192.168.0.171:3306`)도 운용 중입니다([01-service-rdb-boundaries.md](01-service-rdb-boundaries.md), [08-infra-hardware.md](08-infra-hardware.md)).
+- **분산된 4개 MSA 논리 DB 관리**: Enshora(`v2`)는 `db-01`(MariaDB 10.11) 내에 `enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin` 4개 서비스 논리 DB와 Hive Metastore 백엔드 DB(`metastore`)를 함께 운영하며, 별도 검증용 DB(`testdb-01`)도 운용 중입니다([01-service-rdb-boundaries.md](01-service-rdb-boundaries.md), [08-infra-hardware.md](08-infra-hardware.md)).
 - **CDC·로컬 조회본·분석 파이프라인 정합성 유지**: Debezium CDC → Kafka → 서비스별 로컬 조회본·MongoDB·Elasticsearch·HDFS(Bronze/Silver/Gold)로 데이터가 복제·가공되므로([kafka/README.md](kafka/README.md), [SPEC.md](../SPEC.md)), 공통 식별자(`product_id`, `broadcast_id`, `order_id` 등)와 컬럼 정의·타입 변경의 영향도를 체계적으로 추적할 필요가 있습니다.
 - **수동 문서 관리의 한계 보완**: 현재는 `AGENTS.md` 네이밍 규칙, 각 서비스 `sql/*.sql` DDL, `docs/01-service-rdb-boundaries.md`, `SPEC.md` 등 텍스트 문서와 SQL 파일 중심으로 스키마를 관리하고 있어, 표준 준수율 점검이나 표준·모델·실DB 간 갭(Gap) 분석을 자동화하기 어렵습니다.
 
@@ -45,8 +45,8 @@ Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전�
 1. **Enshora 데이터 표준 사전 수립**
    - 회원·상품·카탈로그·방송·스튜디오·채팅·주문·결제·영상 자산·관리자 통계 도메인의 표준단어·도메인·용어를 META#에 등록해 팀 전체(기획·프론트·백엔드·인프라)의 공통 용어 기준으로 활용합니다.
 2. **4개 MSA 논리 DB 스키마 등록 및 현행화**
-   - 운영 `db-01`(`192.168.0.169:3306`)의 4개 MSA 논리 DB(`enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin`)와 검증 `testdb-01`(`192.168.0.171:3306`)의 테이블·컬럼 메타데이터를 META#에 등록·관리하는 방안을 검토합니다.
-   - 엔코아 제공 서버에서 팀 사설 LAN(`192.168.0.0/24`) DB로의 직접 수집 가능 여부는 네트워크·권한 분석 후 결정하며, 직접 연동이 제한되는 경우 DDL(`backend/*/sql/*.sql`)·엑셀 일괄 업로드 기반의 현행화 워크플로를 적용합니다.
+   - 운영 `db-01`의 4개 MSA 논리 DB(`enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin`)와 검증 `testdb-01`의 테이블·컬럼 메타데이터를 META#에 등록·관리하는 방안을 검토합니다.
+   - 엔코아 제공 서버에서 팀 내부 DB로의 직접 수집 가능 여부는 네트워크·권한 분석 후 결정하며, 직접 연동이 제한되는 경우 DDL(`backend/*/sql/*.sql`)·엑셀 일괄 업로드 기반의 현행화 워크플로를 적용합니다.
 3. **표준 준수율 점검 및 변경 영향도 사전 분석**
    - 신규 테이블·컬럼 추가 또는 스키마 변경 전 표준·모델·DB 간 갭(Gap) 분석과 연관 메타데이터 영향도를 확인해 MSA 서비스·CDC 소비자 깨짐 위험을 줄입니다.
 4. **웹 포탈 협업 및 산출물 공유**
@@ -62,7 +62,7 @@ Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전�
 | --- | --- |
 | **제공 서비스 환경 및 권한** | 엔코아 제공 META# 서버에서 학생 계정으로 접근 가능한 메뉴·기능 범위(표준 등록/승인, 모델/DB 관리, 엑셀 일괄 업/다운로드, 영향도 분석 등) |
 | **표준 분류체계 · 도메인 설계** | Enshora 4개 서비스(`user`·`live`·`video`·`admin`) 기준 표준단어·도메인·용어 네이밍 규칙 및 기존 `AGENTS.md`·`sql/*.sql`과의 정합성 기준 |
-| **Enshora DB 스키마 반영 방식** | 제공 서버와 사설 LAN(`192.168.0.0/24`) MariaDB(`db-01`, `testdb-01`) 간 직접 수집 가능 여부 확인; 불가 시 DDL·엑셀 업로드 기반 현행화 절차 수립 |
+| **Enshora DB 스키마 반영 방식** | 제공 서버와 내부 MariaDB(`db-01`, `testdb-01`) 간 직접 수집 가능 여부 확인; 불가 시 DDL·엑셀 업로드 기반 현행화 절차 수립 |
 | **팀 협업 · 산출물 관리** | 학생 계정별 작업 역할 분담, 스키마 변경 PR 시 META# 사전 점검 절차, 프로젝트 종료 전 표준 사전·메타데이터 엑셀 산출물 백업 방안 |
 
 ---

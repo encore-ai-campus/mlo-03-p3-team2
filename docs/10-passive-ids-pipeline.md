@@ -1,6 +1,6 @@
 # 패시브 IDS(Snort 3 + Fluent Bit) Kafka 수집 파이프라인 도입 가이드
 
-> 기준일: `2026-12-31` · 대상: `haproxy-01` (`192.168.0.164`) · `kafka-01` (`192.168.0.180`) · 변경 문서: [055-passive-ids-snort-fluentbit/PLAN.md](changes/055-passive-ids-snort-fluentbit/PLAN.md) · [REVIEW.md](changes/055-passive-ids-snort-fluentbit/REVIEW.md)
+> 기준일: `2026-12-31` · 대상: `haproxy-01` (`192.168.0.164`) · `kafka-01` (`192.168.0.180`) · `gw-01` (`192.168.0.181`) · 변경 문서: [055](changes/055-passive-ids-snort-fluentbit/REVIEW.md) · [062](changes/062-security-medallion-pipeline/REVIEW.md) · [065](changes/065-admin-security-tab/REVIEW.md)
 
 `naelonambul/saltation`의 패시브 네트워크 침입탐지(IDS) 수집 구조를 Enshora 온프레미스 VM 표준(Docker 없는 Ubuntu 24.04 네이티브 + systemd)에 맞게 도입하고, 격리 테스트 환경(`WIN-CKH`) 검증을 거쳐 실운영 `haproxy-01` → `kafka-01`까지 적용한 설계·절차·실측 부하를 정리한 문서입니다.
 
@@ -13,30 +13,19 @@
 - **서비스 코드 무침투**: FDS(이상거래 탐지)는 인증 실패·결제 시도 텔레메트리 추가와 도메인별 라벨 설계가 선행되어야 하지만, 패시브 IDS는 기존 `user`·`admin`·`video`·`live` 백엔드 코드와 HAProxy 라우팅을 수정하지 않고 안전하게 도입할 수 있습니다.
 - **단계적 검증 전략**: 1차로 **패시브 탐지(`alert`) + 연결 요약(`conn`) → Kafka 실시간 적재**까지 검증한 뒤, 추론기(ONNX)·Spark 피처 집계·대시보드는 후속 단계로 분리합니다.
 
-### 현재 범위 vs 후속 범위
-- **1차 적용 완료 (`055`)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
-- **2차 적용 완료 (`062`)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
-- **후속 확장 예정**: Admin 담당자 협의 후 `enshora_admin` DB 적재·`gw-01` 주기 타이머 등록, 추후 `ai_ready/` ONNX 추론 워커 및 Grafana 대시보드 연동.
+### 현재 구현 현황 vs 남은 범위
+- **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
+- **2차 적용 완료 (`062`, PR #359)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
+- **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 7번째 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트(`136 passed`) 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
+- **남은 연동 (`#361` · `#364`)**: `enshora_admin` DDL(`010_admin_security.sql`), `security_gold.py` JDBC 업서트 + `gw-01` 30분 오프셋 타이머(`*:10/30:00`), `backend/admin/security/` API 연결, 추후 `ai_ready/` ONNX 추론 워커 및 Grafana 대시보드 연동.
 
 ---
 
 ## 2. 아키텍처 및 주요 설계 결정
 
-```mermaid
-flowchart LR
-    C["외부 HTTPS 클라이언트"] --> H["haproxy-01 (.164) TLS 종단"]
-    H --> U["fastapi-01/02 User :8000"]
-    H --> A["fastapi-01/02 Admin :8100"]
-    H --> V["fastapi-01/02 Video :8200"]
-    H --> L["mediamtx-01 Live :8000"]
+![Enshora 패시브 IDS → 메달리온 → 어드민 보안 관제 전체 흐름](images/enshora-ids-flow.png)
 
-    H -. "ens192 패시브 감시 (afpacket, -z 1)" .-> S["Snort 3 (네이티브 systemd)"]
-    S --> F1["alert_json.txt"]
-    S --> F2["file_connector_extractor_conn.json_transmit"]
-    F1 --> FB["Fluent Bit 5.2 (공식 APT systemd)"]
-    F2 --> FB
-    FB --> K["kafka-01 (.180:9092) enshora.security.network.v1"]
-```
+> 다이어그램 원본(수정용): [enshora-ids-flow.excalidraw](images/enshora-ids-flow.excalidraw) (실선 = 구현·적용 완료, 점선 = 백엔드·싱크 대기 `#364`)
 
 ### 핵심 설계 결정 3가지
 
@@ -155,8 +144,8 @@ sudo systemctl daemon-reload
 
 ---
 
-## 7. 후속 확장 방향
+## 7. 현재 진행 및 후속 확장 방향
 
-1. **Admin DB 적재 및 주기 타이머 (협의 후 진행)**: `gold/security_gold.py` 결과를 `enshora_admin`에 적재하고, 운영 `gold-batch`(`0분·30분`)와 겹치지 않는 오프셋(`:05/:20/:35/:50`)으로 `gw-01` systemd 타이머 등록.
+1. **Admin DB 싱크 · API 연결 (`#361` · `#364`, 대기)**: `backend/admin/sql/010_admin_security.sql` 3개 테이블 추가, `pipeline/gold/security_gold.py` JDBC 업서트(`enshora-gold` CredentialProvider 재사용), `gw-01` 독립 30분 오프셋 타이머(`enshora-security-gold.timer`, `*:10/30:00`), `backend/admin/security/` `GET /api/admin/security/overview` 구현 시 이미 완성된 프론트엔드 `/security` 탭에 실데이터가 바로 연결됩니다.
 2. **ONNX 추론 워커 (`ai_ready/`)**: 축적된 Silver/Gold 데이터로 이상 탐지 모델을 학습해 Python `onnxruntime` 워커로 실시간 이상 점수 계산.
-3. **모니터링 및 조회**: 추론 워커 Prometheus `/metrics`를 기존 Grafana에 연결하고, 필요 시 `alert` 이벤트를 기존 `es-01` 또는 Admin 보안 탭으로 연동.
+3. **모니터링 및 조회**: 추론 워커 Prometheus `/metrics`를 기존 Grafana에 연결하고, 필요 시 `alert` 이벤트를 기존 `es-01`과 연동.

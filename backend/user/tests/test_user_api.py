@@ -661,6 +661,51 @@ def test_cart_and_orders(
     assert orders[0]["items"][0]["source_broadcast_id"] == source_broadcast_id
 
 
+@pytest.mark.parametrize(
+    ("product_prices", "subtotal", "shipping_fee"),
+    [
+        ([(5_000, 0, True)], 5_000, 0),
+        ([(5_000, 0, False), (5_000, 0, False)], 10_000, 3_000),
+        ([(39_980, 50, False), (10_000, 0, True)], 29_990, 3_000),
+        ([(40_000, 50, False), (10_000, 0, True)], 30_000, 0),
+        ([(25_000, 0, False), (25_000, 0, False)], 50_000, 0),
+    ],
+)
+def test_order_shipping_fee(
+    member: TestClient,
+    product_prices: list[tuple[int, int, bool]],
+    subtotal: int,
+    shipping_fee: int,
+) -> None:
+    empty = member.get("/api/cart").json()
+    assert empty["subtotal"] == empty["shipping_fee"] == empty["total_amount"] == 0
+
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            """UPDATE products
+               SET list_price = ?, discount_rate = ?, is_free_shipping = ?
+               WHERE id = ?""",
+            [(*product, index) for index, product in enumerate(product_prices, 1)],
+        )
+    for product_id in range(1, len(product_prices) + 1):
+        response = member.post(
+            "/api/cart/items", json={"product_id": product_id, "quantity": 1}
+        )
+        assert response.status_code == 200
+
+    cart = member.get("/api/cart").json()
+    assert cart["subtotal"] == subtotal
+    assert cart["shipping_fee"] == shipping_fee
+    assert cart["total_amount"] == subtotal + shipping_fee
+
+    response = member.post("/api/orders")
+    assert response.status_code == 201
+    order = response.json()
+    assert order["shipping_fee"] == shipping_fee
+    assert order["total_amount"] == cart["total_amount"]
+    assert member.get("/api/orders").json() == [order]
+
+
 def test_checkout_rollback(member: TestClient) -> None:
     member.post("/api/cart/items", json={"product_id": 1, "quantity": 1})
     with member.app.state.database.connect() as conn:
@@ -686,12 +731,21 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     items_path = "/api/cart/items"
     payment_path = "/api/orders/test-payments"
     item = {"product_id": 1, "quantity": 2, "source_broadcast_id": 115}
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            """UPDATE products
+               SET list_price = 5000, discount_rate = 0, is_free_shipping = 0
+               WHERE id = 1"""
+        )
     cart = member.post(items_path, json=item).json()
+    assert cart["subtotal"] == 10_000
+    assert cart["shipping_fee"] == 3_000
+    assert cart["total_amount"] == 13_000
     payment = {"request_id": str(uuid4()), "total_amount": cart["total_amount"]}
     assert member.post(payment_path, json=payment).status_code == 404
     member.app.state.settings.test_payment_enabled = True
 
-    wrong_amount = payment | {"total_amount": payment["total_amount"] + 1}
+    wrong_amount = payment | {"total_amount": cart["subtotal"]}
     response = member.post(payment_path, json=wrong_amount)
     assert response.json()["error"]["code"] == "PAYMENT_AMOUNT_CHANGED"
     assert member.get("/api/cart").json() == cart
@@ -701,6 +755,8 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     assert response.status_code == 201
     order = response.json()
     assert order["status"] == "paid"
+    assert order["shipping_fee"] == 3_000
+    assert order["total_amount"] == 13_000
     assert order["payment_kind"] == "test"
     assert order["paid_at"]
     assert order["cancelled_at"] is order["refunded_at"] is None
@@ -721,6 +777,8 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     assert response.status_code == 200
     refund = response.json()
     assert refund["status"] == "refunded"
+    assert refund["shipping_fee"] == order["shipping_fee"]
+    assert refund["total_amount"] == order["total_amount"]
     assert refund["paid_at"] == order["paid_at"]
     assert refund["refunded_at"]
     assert member.post(refund_path).json() == refund

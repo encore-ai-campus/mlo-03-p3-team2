@@ -142,6 +142,10 @@ def process(folder: Path, settings: Settings, storage: Minio) -> None:
     broadcast = response.raise_for_status().json()
     if broadcast["ended_at"] is None:
         return
+    if not broadcast["is_recording_enabled"]:
+        # MediaMTX 재시작 직후 잠깐 녹화된 파일만 남아 있다.
+        shutil.rmtree(folder)
+        return
 
     # 중단돼도 합친 파일이 쌓이지 않도록 작업 폴더 하나를 비우고 다시 쓴다.
     work = settings.recordings_dir.parent / "work"

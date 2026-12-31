@@ -512,6 +512,49 @@ def test_studio_ends_before_video(client: TestClient) -> None:
     assert client.post(f"{STUDIO}/{key}/sessions/start").status_code == 409
 
 
+@pytest.mark.usefixtures("admin")
+def test_disables_recording(client: TestClient) -> None:
+    def media_api(request: httpx.Request) -> httpx.Response:
+        calls.append((request.url.path, request.content))
+        return httpx.Response(status)
+
+    calls, status = [], 500
+    client.app.state.media_api = httpx.Client(
+        base_url="http://media/v3", transport=httpx.MockTransport(media_api)
+    )
+    recorded = new_broadcast(client)
+    assert client.get(f"{BASE}/{recorded}").json()["is_recording_enabled"] is True
+    assert client.post(f"{STUDIO}/{recorded}/sessions/start").status_code == 201
+    assert online(client, recorded) == 204
+    assert calls == []
+
+    payload = {"title": "상시 방송", "category_id": 2, "is_recording_enabled": False}
+    created = client.post(BASE, json=payload).json()
+    key, start = created["route_key"], f"{STUDIO}/{created['route_key']}/sessions/start"
+    assert created["is_recording_enabled"] is False
+    # 녹화를 끄지 못하면 송출을 시작하지 않는다.
+    assert client.post(start).status_code == 503
+    assert online(client, key) == 404
+    status = 200
+    assert client.post(start).status_code == 201
+    assert calls[-1] == (
+        f"/v3/config/paths/replace/media/{key}",
+        b'{"record":false}',
+    )
+
+    # 알림에서 실패하면 방송 시작은 저장하고 다시 알리도록 503을 반환한다.
+    status = 500
+    assert online(client, f"media/{key}") == 503
+    started_at = client.get(f"{BASE}/{key}").json()["started_at"]
+    assert started_at
+    # 송출 중에는 MediaMTX가 응답하지 않아도 세션을 받아 종료할 수 있다.
+    assert client.post(start).status_code == 201
+    status, count = 200, len(calls)
+    assert online(client, f"media/{key}") == 204
+    assert len(calls) == count + 1
+    assert client.get(f"{BASE}/{key}").json()["started_at"] == started_at
+
+
 def test_media_online_is_local_only(client: TestClient) -> None:
     assert online(client, "101", host="192.168.0.20") == 403
     assert online(client, "missing") == 404

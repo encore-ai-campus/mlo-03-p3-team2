@@ -38,9 +38,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         with (
             httpx.Client(base_url=settings.user_api_base_url) as user_api,
             httpx.Client(base_url=settings.admin_api_base_url) as admin_api,
+            httpx.Client(base_url=settings.media_api_base_url) as media_api,
         ):
             app.state.user_api = user_api
             app.state.admin_api = admin_api
+            app.state.media_api = media_api
             try:
                 yield
             finally:

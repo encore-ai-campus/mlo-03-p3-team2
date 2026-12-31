@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from live.auth.dependencies import require_admin
 from live.broadcast.repository import broadcasts
 from live.broadcast.schemas import Broadcast
 from live.db import Conn, require_writable
+from live.media.recording import disable_recording
 
 from . import repository
 from .schemas import Session, SessionUpdate
@@ -22,8 +23,12 @@ def live(conn: Conn) -> list[dict]:
     status_code=201,
     dependencies=[Depends(require_writable), Depends(require_admin)],
 )
-def start(route_key: str, conn: Conn) -> dict:
-    return repository.start(conn, route_key)
+def start(route_key: str, request: Request, conn: Conn) -> dict:
+    session = repository.start(conn, route_key)
+    # 송출한 뒤의 재연결은 MediaMTX 알림에서 처리한다.
+    if session["stream_status"] == "idle" and not session["is_recording_enabled"]:
+        disable_recording(request.app.state.media_api, route_key)
+    return session
 
 
 @router.patch(

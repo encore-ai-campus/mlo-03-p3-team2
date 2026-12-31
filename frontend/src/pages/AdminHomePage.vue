@@ -33,6 +33,7 @@ const createError = ref('')
 const categories = ref([])
 const newTitle = ref('')
 const newCategoryId = ref('')
+const isRecordingEnabled = ref(true)
 let requestController
 
 const stateOf = (item) => item.ended_at ? 'ended' : item.started_at ? 'live' : 'waiting'
@@ -85,6 +86,7 @@ watch(isCreateOpen, async (open, _, onCleanup) => {
   categories.value = []
   newTitle.value = ''
   newCategoryId.value = ''
+  isRecordingEnabled.value = true
   const controller = new AbortController()
   const { signal } = controller
   onCleanup(() => controller.abort())
@@ -108,6 +110,7 @@ async function submitBroadcast() {
   const payload = {
     title: newTitle.value.trim(),
     category_id: Number(newCategoryId.value),
+    is_recording_enabled: isRecordingEnabled.value,
   }
   if (!session?.access_token) {
     createError.value = '관리자 계정으로 다시 로그인해 주세요.'
@@ -243,6 +246,11 @@ async function submitBroadcast() {
               <option v-for="category in categories" :key="category.id" :value="category.id">{{ categoryName(category.name) }}</option>
             </select>
           </label>
+          <label class="admin-dialog-check">
+            <input v-model="isRecordingEnabled" type="checkbox" :disabled="isCreating" />
+            <span>녹화하고 다시보기로 저장</span>
+          </label>
+          <p v-if="!isRecordingEnabled" class="admin-dialog-status">계속 켜 두는 방송에 적합합니다. 만든 뒤에는 바꿀 수 없습니다.</p>
           <p v-if="isLoadingOptions" class="admin-dialog-status" role="status">카테고리를 불러오는 중…</p>
           <p v-else-if="createError" class="admin-dialog-error" role="alert">{{ createError }}</p>
           <div class="admin-dialog-actions">
@@ -307,6 +315,8 @@ async function submitBroadcast() {
 .admin-dialog-form { display: grid; gap: 16px; }
 .admin-dialog-form label { display: grid; gap: 8px; color: var(--text-2); font-size: 12px; font-weight: 700; }
 .admin-dialog-form input, .admin-dialog-form select { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid var(--line-strong); border-radius: 9px; background: #fff; color: var(--text); font-size: 13px; }
+.admin-dialog-form .admin-dialog-check { display: flex; align-items: center; }
+.admin-dialog-form .admin-dialog-check input { width: 16px; min-height: 16px; accent-color: var(--brand-strong); }
 .admin-dialog-form input:focus, .admin-dialog-form select:focus { outline: 0; border-color: var(--brand-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-strong) 18%, transparent); }
 .admin-dialog-status, .admin-dialog-error { margin: 0; font-size: 12px; }
 .admin-dialog-status { color: var(--text-muted); }

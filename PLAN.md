@@ -95,7 +95,7 @@
 | [043-live-viewer-count](docs/changes/043-live-viewer-count/PLAN.md) | 라이브 현재 시청자 수 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/043-live-viewer-count/REVIEW.md) | 이세훈 |
 | [043-unified-hdfs-gold](docs/changes/043-unified-hdfs-gold/PLAN.md) · [검증](docs/changes/043-unified-hdfs-gold/REVIEW.md) | 일별 채팅·감성·주문 Gold를 HDFS에 공개한 뒤 Admin DB에 적재 | R3 | 구현·격리 검증 완료 · 운영 배포 대기 | 파이프라인·관리자 백엔드 |
 | [042-ui-spacing-color-cleanup](docs/changes/042-ui-spacing-color-cleanup/PLAN.md) | 사용자·관리자 화면 여백과 색 정리 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/042-ui-spacing-color-cleanup/REVIEW.md) | 이자연 |
-| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청·상품 조회 연결 · 격리 YARN 검증 완료 · 운영 적용 대기](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
+| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청·상품 조회 연결 · 운영 Admin DB 적용 완료 · 병합과 Spark 반영 대기](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
 | [045-shop-info-display](docs/changes/045-shop-info-display/PLAN.md) | 할인·배송 표시와 화면 사용성 개선 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/045-shop-info-display/REVIEW.md) | 이자연 |
 | [046-loading-skeleton](docs/changes/046-loading-skeleton/PLAN.md) | 로딩 화면 스켈레톤과 회전 아이콘 통일 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/046-loading-skeleton/REVIEW.md) | 이자연 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |

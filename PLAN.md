@@ -39,7 +39,8 @@
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
 | [049-file-live-prerequisites](docs/changes/049-file-live-prerequisites/PLAN.md) | 상품·방송 연결 API와 관리자 상품 화면 연결, MediaMTX 접속 주소 정리 | R3 | [연결 기능 구현·로컬 검증 완료 · MediaMTX 설정 대기](docs/changes/049-file-live-prerequisites/REVIEW.md) | 이세훈 |
 | [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·로컬 검증 완료 · `gold_batch.py` 분리와 서버 반영 대기](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
-| [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
+| [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [운영 배포 완료](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
+| [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
 | [054-admin-dashboard-tidy](docs/changes/054-admin-dashboard-tidy/PLAN.md) | 관리자 좋아요 카드, 조회 기준 안내, 최근 집계 실행 표 정리 | R2 | [운영 배포 완료](docs/changes/054-admin-dashboard-tidy/REVIEW.md) | 이자연 |
 | [053-admin-kpi-tooltips](docs/changes/053-admin-kpi-tooltips/PLAN.md) | 관리자 KPI 비교 기간과 지표·조회 기준 툴팁 | R2 | [운영 배포 완료](docs/changes/053-admin-kpi-tooltips/REVIEW.md) | 이자연 |
 | [052-admin-pipeline-align](docs/changes/052-admin-pipeline-align/PLAN.md) | 관리자 데이터 처리 카드 정렬과 최근 집계 실행 표시 개선 | R2 | [운영 배포 완료](docs/changes/052-admin-pipeline-align/REVIEW.md) | 이자연 |

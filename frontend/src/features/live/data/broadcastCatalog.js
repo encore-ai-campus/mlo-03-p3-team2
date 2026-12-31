@@ -44,7 +44,7 @@ function normalizeProduct(p) {
   }
 }
 
-function normalizeLive(item) {
+export function normalizeLive(item) {
   const isLoop = Boolean(item.video_url?.startsWith('/media/live-loops/'))
   const products = item.products ?? (item.representative_product ? [item.representative_product] : [])
   return {

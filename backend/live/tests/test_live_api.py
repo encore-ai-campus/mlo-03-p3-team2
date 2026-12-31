@@ -57,7 +57,35 @@ def test_search(client: TestClient) -> None:
     ).json()
     assert second["items"][0]["id"] > first["next_after_id"]
     assert second["items"][0]["playback_type"] in ("live", "replay")
+    assert second["total_count"] == first["total_count"]
     assert client.get(url).status_code == 422
+
+
+def test_search_offset(client: TestClient) -> None:
+    url = BASE + "/search"
+    params = {"q": "한우", "limit": 1}
+    total_count = client.get(url, params=params).json()["total_count"]
+    assert total_count > 1
+    items = []
+    for offset in range(total_count):
+        result = client.get(url, params={**params, "offset": offset}).json()
+        assert result["total_count"] == total_count
+        items.extend(result["items"])
+    ids = [item["id"] for item in items]
+    assert len(ids) == len(set(ids)) == total_count
+    assert ids == sorted(ids)
+    for item in items:
+        assert item["video_title"]
+        assert item["broadcast_title"] == item["title"]
+        assert item["broadcast_key"] == item["route_key"]
+        assert item["viewer_count"] == 0
+        assert {"thumbnail_url", "representative_product"} <= item.keys()
+    card = next(item for item in items if item["route_key"] == "115")
+    assert card["thumbnail_url"]
+    assert card["representative_product"]["name"]
+    for offset in (total_count + 1, 10**20):
+        end = client.get(url, params={**params, "offset": offset}).json()
+        assert end == {"items": [], "next_after_id": None, "total_count": total_count}
 
 
 def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
@@ -282,6 +310,10 @@ def test_viewer_count(client: TestClient) -> None:
         items = client.get(BASE).json()["items"]
         return next(x["viewer_count"] for x in items if x["route_key"] == "101")
 
+    def searched() -> int:
+        items = client.get(BASE + "/search", params={"q": "수분크림"}).json()["items"]
+        return next(x["viewer_count"] for x in items if x["route_key"] == "101")
+
     assert listed() == 0
     with client.websocket_connect(CHAT) as admin:
         admin.send_json({"access_token": None, "is_viewer": False})
@@ -291,9 +323,9 @@ def test_viewer_count(client: TestClient) -> None:
             assert viewer.receive_json()["type"] == "ready"
             assert viewer.receive_json() == {"type": "viewers", "count": 1}
             assert admin.receive_json() == {"type": "viewers", "count": 1}
-            assert listed() == 1
+            assert listed() == searched() == 1
         assert admin.receive_json() == {"type": "viewers", "count": 0}
-        assert listed() == 0
+        assert listed() == searched() == 0
 
 
 @pytest.mark.parametrize(

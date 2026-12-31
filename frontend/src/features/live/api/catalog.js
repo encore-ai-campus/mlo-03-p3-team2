@@ -2,6 +2,7 @@ import { requestJson } from '../../../shared/api.js'
 
 const PRODUCT_ERROR = '상품 정보를 불러오지 못했어요. 백엔드와 DB 실행 상태를 확인해 주세요.'
 const BROADCAST_ERROR = '방송을 불러오지 못했어요.'
+export const SEARCH_PAGE_SIZE = 20
 
 async function fetchPage(path, params, signal, errorMessage) {
   const query = new URLSearchParams(params)
@@ -11,8 +12,13 @@ async function fetchPage(path, params, signal, errorMessage) {
   return data
 }
 
-export const searchProducts = (keyword, signal) => (
-  fetchPage('/products/search', { q: keyword, limit: 20 }, signal, PRODUCT_ERROR)
+function searchParams(keyword, page) {
+  const offset = Math.min((page - 1) * SEARCH_PAGE_SIZE, Number.MAX_SAFE_INTEGER)
+  return { q: keyword, limit: SEARCH_PAGE_SIZE, offset }
+}
+
+export const searchProducts = (keyword, page, signal) => (
+  fetchPage('/products/search', searchParams(keyword, page), signal, PRODUCT_ERROR)
 )
 
 export async function getProduct(productId, signal) {
@@ -37,11 +43,9 @@ export function recordProductView(productId, broadcastId, signal) {
   return send().catch(() => signal.aborted ? undefined : send())
 }
 
-export function searchBroadcasts(keyword, afterId, signal) {
-  const params = { q: keyword }
-  if (afterId !== null) params.after_id = afterId
-  return fetchPage('/live/broadcasts/search', params, signal, BROADCAST_ERROR)
-}
+export const searchBroadcasts = (keyword, page, signal) => (
+  fetchPage('/live/broadcasts/search', searchParams(keyword, page), signal, BROADCAST_ERROR)
+)
 
 async function fetchList(path, signal) {
   const { ok, data } = await requestJson(path, { signal })

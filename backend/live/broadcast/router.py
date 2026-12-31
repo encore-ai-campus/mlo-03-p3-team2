@@ -29,6 +29,12 @@ Day = Annotated[date, Query(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
 legacy_router = APIRouter(prefix="/broadcasts", include_in_schema=False)
 
 
+def attach_viewer_counts(request: Request, items: list[dict]) -> None:
+    for item in items:
+        room = request.app.state.rooms.get(item["id"])
+        item["viewer_count"] = len(room.viewers) if room else 0
+
+
 @router.get("", response_model=BroadcastList)
 def broadcasts(
     request: Request,
@@ -43,9 +49,7 @@ def broadcasts(
     items = repository.broadcasts(
         conn, broadcast_type, category, featured, limit, offset, sort
     )
-    for item in items:
-        room = request.app.state.rooms.get(item["id"])
-        item["viewer_count"] = len(room.viewers) if room else 0
+    attach_viewer_counts(request, items)
     return {"items": items}
 
 
@@ -60,8 +64,17 @@ def create(payload: BroadcastCreate, conn: Conn) -> dict:
 
 
 @router.get("/search", response_model=SearchPage)
-def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> dict:
-    return repository.search(conn, q, after_id, limit)
+def search(
+    request: Request,
+    conn: Conn,
+    q: Keyword,
+    after_id: Cursor = 0,
+    limit: Limit = 20,
+    offset: Cursor = 0,
+) -> dict:
+    result = repository.search(conn, q, after_id, limit, offset)
+    attach_viewer_counts(request, result["items"])
+    return result
 
 
 @router.get("/history", response_model=History)

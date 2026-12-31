@@ -14,13 +14,12 @@ REWATCH_AFTER = timedelta(minutes=5)
 # 상시 반복 라이브는 시청 기록과 방송 조회에서 제외한다.
 LOOPS = "/media/live-loops/%"
 
-SELECT_BROADCAST = """
-    SELECT   b.*
-           , c.code          AS category
+BROADCAST_FROM = """
     FROM     broadcasts b
     JOIN     category_catalog c
     ON       c.id  = b.category_id
 """
+SELECT_BROADCAST = "SELECT b.*, c.code AS category" + BROADCAST_FROM
 
 
 def broadcasts(
@@ -297,23 +296,42 @@ def history(
     }
 
 
-def search(conn: Connection, q: str, after_id: int, limit: int) -> dict:
-    sql = """
-        SELECT   id
-               , route_key                    AS broadcast_key
-               , title                        AS broadcast_title
-               , COALESCE(video_title, title) AS video_title
-               , broadcast_type               AS playback_type
-        FROM     broadcasts
-        WHERE    broadcast_type IN ('live', 'replay')
-        AND      id             > :cursor
-        AND      (title LIKE :pattern OR video_title LIKE :pattern)
-        ORDER BY id
+def search(conn: Connection, q: str, after_id: int, limit: int, offset: int) -> dict:
+    filters = """
+        WHERE    b.broadcast_type IN ('live', 'replay')
+        AND      (b.title LIKE :pattern OR b.video_title LIKE :pattern)
+    """
+    pattern = {"pattern": f"%{q.strip()}%"}
+    total_count = conn.execute(
+        text("SELECT COUNT(*)" + BROADCAST_FROM + filters), pattern
+    ).scalar_one()
+    if offset >= total_count:
+        return {**page([], limit), "total_count": total_count}
+
+    sql = (
+        SELECT_BROADCAST
+        + filters
+        + """
+        AND      b.id > :cursor
+        ORDER BY b.id
         LIMIT    :size
+        OFFSET   :offset
         """
-    params = {"cursor": after_id, "pattern": f"%{q.strip()}%", "size": limit + 1}
+    )
+    params = pattern | {"cursor": after_id, "size": limit + 1, "offset": offset}
     items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
-    return page(items, limit)
+    result = page(items, limit)
+    items = result["items"]
+    for item in items:
+        item["broadcast_key"] = item["route_key"]
+        item["broadcast_title"] = item["title"]
+        item["video_title"] = item["video_title"] or item["title"]
+        item["playback_type"] = item["broadcast_type"]
+    if items:
+        attach_tags(conn, items)
+        attach_products(conn, items, include_all=False)
+    result["total_count"] = total_count
+    return result
 
 
 def options(conn: Connection) -> dict:

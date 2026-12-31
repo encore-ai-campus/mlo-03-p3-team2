@@ -75,6 +75,19 @@ export function dailySales(rows, period) {
   return days
 }
 
+function conversionRate(rows) {
+  let watches = 0
+  let orders = 0
+  for (const items of groupBy(rows, row => row.broadcast_key).values()) {
+    const watchCount = sum(items, 'watch_count')
+    if (watchCount > 0) {
+      watches += watchCount
+      orders += sum(items, 'paid_order_count') ?? 0
+    }
+  }
+  return watches > 0 ? orders / watches * 100 : null
+}
+
 export function summarize(rows) {
   const gross = sum(rows, 'gross_sales_amount')
   const orders = sum(rows, 'paid_order_count')
@@ -95,6 +108,7 @@ export function summarize(rows) {
     chats: sum(rows, 'chat_count'),
     likes: sum(rows, 'like_count'),
     watches: sum(rows, 'watch_count'),
+    conversion: conversionRate(rows),
     productViews: sum(rows, 'product_view_count'),
     updated,
   }

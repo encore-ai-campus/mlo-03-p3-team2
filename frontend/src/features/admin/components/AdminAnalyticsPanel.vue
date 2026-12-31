@@ -182,7 +182,6 @@ onUnmounted(() => request?.abort())
 <style scoped>
 .core-metrics { overflow-wrap: anywhere; }
 .query-actions { display: flex; align-items: center; gap: 12px; }
-.core-metrics :deep(.pending) { background: var(--bg-soft); }
 @media (min-width: 768px) {
   .core-metrics :deep(.analytics-grid) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

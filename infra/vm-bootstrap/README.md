@@ -43,7 +43,8 @@ infra/vm-bootstrap/
 
 ## 1. 사전 준비 (Ubuntu 24.04 Standard Cloud Image)
 
-- 공식 Ubuntu 24.04 Standard Cloud Image(`ubuntu-24.04-server-cloudimg-amd64.ova` / `noble-standard.ova`, ~551 MB)를 사용합니다.
+- 공식 Ubuntu 24.04 Standard Cloud Image(`https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova`, ~551 MB)를 사용합니다.
+- `deploy-cluster.ps1`에서 `-BaseOvaPath`를 생략하거나 파일이 없으면 공식 URL에서 `<VmRootDir>\_cache\noble-server-cloudimg-amd64.ova`로 **자동 다운로드 및 `SHA256SUMS` 무결성 검증** 후 재사용합니다.
 - `open-vm-tools`가 기본 내장되어 있어 별도 시드 ISO 없이 `bootstrap-vm.ps1`(또는 `deploy-cluster.ps1`)만으로 계정·고정 IP·호스트명이 Cloud-Init `guestinfo`로 자동 초기화됩니다.
 - `00-common.sh`가 불필요한 백그라운드 데몬(`multipathd`, `ModemManager`, `udisks2`, `unattended-upgrades`, `fwupd-refresh.timer`)을 끄고 자주 쓰는 공통 CLI 유틸리티를 자동 설치합니다(건너뛰려면 `SKIP_COMMON_PACKAGES=true`).
 - 필요 시 `-Cpu`, `-RamMB`, `-SwitchToBridged` 옵션으로 VM 사양과 네트워크 어댑터(`Bridged`)를 자동 반영합니다.

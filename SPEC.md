@@ -28,7 +28,7 @@
 | 프론트엔드 (`frontend/`) | Vue 3 SPA 구현. 이용자(`/live`·`/shorts`·`/replays`·`/orders`) 및 관리자 호스트(`admin.enshora.kro.kr`) 실 API 연동 코드 반영(목업 제거) | `구현` · 운영 확인 필요 | 운영 환경 전 화면 회귀 검증 완료 |
 | RDB (MariaDB 10.11) | 4개 서비스(`user`·`admin`·`video`·`live`) 전용 스키마 구현 | `구현` · 운영 확인 필요 | DB별 최소 권한 계정과 CDC 소스 운영 정착 |
 | 검색 | MariaDB `LIKE` 검색 ([product/repository.py](backend/user/product/repository.py)) | `구현` | Elasticsearch 9.6 색인·검색 전환 |
-| 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 누적 시청 수 집계(Admin) |
+| 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)), 방송별 녹화 끄기 ([060](docs/changes/060-broadcast-recording-option/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 누적 시청 수 집계(Admin) |
 | 실시간 채팅 | Live REST·WebSocket과 관리자 공지 전송·내리기 구현 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현` · 운영 중 | 운영 모니터링 강화 |
 | 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([단계별 폴더](pipeline/README.md#단계별-폴더)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)) | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
 | 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
@@ -83,7 +83,7 @@
 - `POST /api/live/broadcasts/{route_key}/watches`는 라이브 영상이 처음 재생될 때 `{browser_id}`(UUID)를 받아 시청 1건을 저장하고 `204`를 반환합니다. 진행 중인 방송만 저장하며, 같은 브라우저의 5분 안 재접속과 상시 반복 라이브는 저장하지 않습니다. 기록은 `browser_id`를 뺀 채 `enshora.live.watch.v1`로 발행됩니다. [작업 계획](docs/changes/037-live-watch/PLAN.md)
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
 - `GET /api/live/broadcasts/search`는 방송·영상 제목 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 라이브·다시보기를 ID 오름차순으로 반환합니다. 기본값은 각각 0, 20, 0입니다. `{items, next_after_id, total_count}`의 전체 건수는 `after_id`와 `offset`에 관계없이 검색어에 맞는 건수입니다. 각 항목은 방송 목록 필드와 `broadcast_key`, `broadcast_title`, `playback_type`을 제공하며, 영상 제목이 비어 있으면 `video_title`에 방송 제목을 담습니다.
-- `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다. `thumbnail_url`은 선택 항목입니다.
+- `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다. `thumbnail_url`은 선택 항목입니다. `is_recording_enabled`는 선택 항목이고 기본값은 `true`입니다. `false`면 녹화하지 않아 다시보기가 생기지 않으며, 만든 뒤에는 바꿀 수 없습니다. 이 값은 방송 상세 응답에 포함됩니다.
 - `POST /api/live/broadcasts/{route_key}/products`는 Admin 토큰을 확인한 뒤 `{product_ids}`를 방송에 연결하고 `[{product_id, display_order}]`를 반환합니다. 처음 연결한 상품이 순서 `0`인 대표 상품이고, 이미 연결된 상품은 기존 순서를 유지합니다. 종료된 방송과 삭제된 상품은 `409`, Live에 아직 반영되지 않은 상품은 `503 PRODUCT_CATALOG_PENDING`을 반환합니다. 관리자 상품 화면은 상품을 저장한 뒤 이 API를 호출합니다([049](docs/changes/049-file-live-prerequisites/REVIEW.md)).
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 채팅 GET은 최근 60개를 주고, `after_id`를 넣으면 그 뒤 채팅을 1,000개까지 줍니다. 녹화 업로더는 이것으로 채팅을 모아 재생 위치와 함께 `/media/replays/{route_key}.json`에 저장하고, 다시보기 화면이 이 파일을 읽습니다([034](docs/changes/034-replay-chat/REVIEW.md)). 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
 - WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를, `notice`로 현재 공지를 알립니다. `{body}` 저장 후 같은 방송에 `message` 이벤트를, 공지 변경 후 `notice` 이벤트(`body`, 내리면 null)를 전송합니다. 단일 워커 기준입니다.
@@ -113,7 +113,7 @@
 ## 5. 프론트엔드 연동 현황 및 확인 원칙
 
 - `015-user-demo-data-cutover`에서 사용자 화면의 과거 브라우저 목업(`demoBroadcasts.js` 등)을 제거하고 `user`·`live`·`video` 실 API로 전환했습니다. 장바구니 결제 UI(`CartDrawer.vue`)는 테스트 결제 API를 사용합니다.
-- 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, category_id, thumbnail_url(선택)}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 운영 환경에서의 최종 회귀 확인이 필요합니다.
+- 관리자 방송 목록·상세·최근 채팅은 `/api/live/broadcasts` 조회 계약을 사용하고, 새 방송은 관리자 Bearer 토큰과 `{title, category_id, thumbnail_url(선택), is_recording_enabled(선택)}`를 `POST /api/live/broadcasts`에 보내도록 연결합니다. 실제 운영 환경에서의 최종 회귀 확인이 필요합니다.
 - 프론트엔드와 백엔드를 연동하거나 화면 오류를 고칠 때는 **4개 서비스(`user`·`live`·`video`·`admin`)의 실제 엔드포인트**와 프론트엔드 호출 코드를 직접 대조해 불일치를 찾고([06-user-api-integration.md](docs/06-user-api-integration.md)), `docs/changes/`에 계약을 정리한 뒤 수정합니다.
 - 운영 화면에서 API 실패를 데모 목업 데이터로 덮지 않고, 로딩·빈 상태·오류 상태를 구분합니다.
 

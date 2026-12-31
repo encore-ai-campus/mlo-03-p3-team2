@@ -14,7 +14,7 @@
 8. **[08-infra-hardware.md](08-infra-hardware.md)** — 온프레미스 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 운용 제약 및 호스트별 VM 배치 현황
 9. **[09-vm-cloud-migration.md](09-vm-cloud-migration.md)** — 운영 VM 16대 Ubuntu 24.04 Cloud-Init 전면 교체 배경, 이미지 벤치마크, 무손실 이관 절차 및 교체 전·후 RAM/디스크/HDFS 이점 정리
 10. **[10-passive-ids-pipeline.md](10-passive-ids-pipeline.md)** — `haproxy-01` 네이티브 Snort 3 + Fluent Bit 패시브 IDS → Kafka(`enshora.security.network.v1`) 수집 아키텍처, 설치·점검·롤백 절차 및 실운영 부하 실측 결과
-11. **[11-dataware-meta-sharp.md](11-dataware-meta-sharp.md)** — 엔코아 상용 메타데이터 관리 솔루션 **DATAWARE™ META#** 도입 계획(교육생 프로젝트 제공 배경, 제품 주요 기능, Enshora 적용 방향 및 현재 분석 진행 항목)
+11. **[11-dataware-meta-sharp.md](11-dataware-meta-sharp.md)** — 엔코아 상용 메타데이터 관리 솔루션 **DATAWARE™ META#** 도입 계획(엔코아 제공 서버·학생 계정 이용 배경, 제품 주요 기능, Enshora 적용 방향 및 현재 분석 진행 항목)
 
 ## 하위 폴더
 

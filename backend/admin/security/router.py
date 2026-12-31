@@ -32,13 +32,14 @@ def security_overview(
     pipeline = overview.pipeline_status(settings)
     posture = "unknown"
     if data["has_data"]:
-        posture = "normal"
         if (
             data["summary"]["total_alerts"] > 0
             or is_stale
             or pipeline.overall == "degraded"
         ):
             posture = "warning"
+        elif pipeline.overall == "healthy":
+            posture = "normal"
     data["summary"]["posture"] = posture
     return Overview(
         checked_at=now,

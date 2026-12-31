@@ -332,9 +332,10 @@ def test_pipeline_status(
     ("age", "kafka", "expected"),
     [
         (59, "2", "normal"),
-        (59, None, "normal"),
+        (59, None, "unknown"),
         (59, "0", "warning"),
         (61, "2", "warning"),
+        (61, None, "warning"),
     ],
 )
 def test_posture_without_alerts(

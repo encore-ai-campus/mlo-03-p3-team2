@@ -35,6 +35,7 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [066-gold-batch-split](docs/changes/066-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/066-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
+| [067-admin-ml-tab](docs/changes/067-admin-ml-tab/PLAN.md) | 관리자 ML 탭에 피처 데이터 준비 상태와 채팅 감성 결과 표시 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/067-admin-ml-tab/REVIEW.md) | 이자연 |
 | [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |
 | [064-meta-sharp-standard-dictionary](docs/changes/064-meta-sharp-standard-dictionary/PLAN.md) | META# 분석 결과 검토와 팀 표준 사전 반영 | R2 | META# 6단계까지 완료 · 이후 단계 대기 | 이자연 |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |
@@ -47,7 +48,8 @@
 | [049-file-live-prerequisites](docs/changes/049-file-live-prerequisites/PLAN.md) | 상품·방송 연결 API와 관리자 상품 화면 연결, MediaMTX 접속 주소 정리 | R3 | [연결 기능 구현·로컬 검증 완료 · MediaMTX 설정 대기](docs/changes/049-file-live-prerequisites/REVIEW.md) | 이세훈 |
 | [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·서버 반영 완료(061) · `gold_batch.py` 분리는 066](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
 | [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [운영 배포 완료](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
-| [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [화면 배포 완료 · User·Live 재배포 대기](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
+| [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [운영 배포 완료](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
+| [059-player-responsive-price](docs/changes/059-player-responsive-price/PLAN.md) | 플레이어 반응형 배치와 할인율 글자 크기 | R2 | [운영 배포 완료](docs/changes/059-player-responsive-price/REVIEW.md) | 이자연 |
 | [061-gw01-watch-rollout](docs/changes/061-gw01-watch-rollout/PLAN.md) | gw-01 운영 Spark 폴더 이동과 누적 시청·상품 조회 집계 반영 | R3 | [운영 반영·화면 확인 완료](docs/changes/061-gw01-watch-rollout/REVIEW.md) | 이자연 |
 | [054-admin-dashboard-tidy](docs/changes/054-admin-dashboard-tidy/PLAN.md) | 관리자 좋아요 카드, 조회 기준 안내, 최근 집계 실행 표 정리 | R2 | [운영 배포 완료](docs/changes/054-admin-dashboard-tidy/REVIEW.md) | 이자연 |
 | [053-admin-kpi-tooltips](docs/changes/053-admin-kpi-tooltips/PLAN.md) | 관리자 KPI 비교 기간과 지표·조회 기준 툴팁 | R2 | [운영 배포 완료](docs/changes/053-admin-kpi-tooltips/REVIEW.md) | 이자연 |

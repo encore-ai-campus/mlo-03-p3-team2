@@ -36,6 +36,7 @@ const router = createRouter({
     { path: '/products', component: () => import('./pages/AdminProductsPage.vue'), meta: { requiresAdmin: true } },
     { path: '/pipeline', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'pipeline' }, meta: { requiresAdmin: true, title: '데이터 처리 | Enshora' } },
     { path: '/analytics', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'analytics' }, meta: { requiresAdmin: true, title: '대시보드 | Enshora' } },
+    { path: '/ml', component: () => import('./pages/AdminAnalyticsPage.vue'), props: { mode: 'ml' }, meta: { requiresAdmin: true, title: 'ML | Enshora' } },
     {
       path: '/login',
       name: 'admin-login',

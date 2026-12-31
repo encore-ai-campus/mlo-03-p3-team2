@@ -1,17 +1,20 @@
 <script setup>
 import AdminAnalyticsPanel from '../features/admin/components/AdminAnalyticsPanel.vue'
+import AdminMlPanel from '../features/admin/components/AdminMlPanel.vue'
 import AdminPipelinePanel from '../features/admin/components/AdminPipelinePanel.vue'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 
 defineProps({ mode: { type: String, required: true } })
+const titles = { pipeline: '데이터 처리', analytics: '대시보드', ml: 'ML' }
 </script>
 
 <template>
   <div class="admin-ops">
     <AdminTopbar :active="mode" />
     <main class="ops-main">
-      <h1>{{ mode === 'pipeline' ? '데이터 처리' : '대시보드' }}</h1>
+      <h1>{{ titles[mode] }}</h1>
       <AdminPipelinePanel v-if="mode === 'pipeline'" />
+      <AdminMlPanel v-else-if="mode === 'ml'" />
       <AdminAnalyticsPanel v-else />
     </main>
   </div>

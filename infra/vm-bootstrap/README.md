@@ -1,6 +1,6 @@
 # VM 자동 초기 세팅 가이드 (`infra/vm-bootstrap`)
 
-기본 VM 이미지(`basevm.ovf`, 구글 드라이브 `mlo-03-p3-team2/vm-base-image`)를 VMware Workstation에 임포트한 뒤, **공통 네트워크·호스트명 세팅 + 역할별 서비스 설치**를 한 번에 자동화하는 스크립트 모음입니다.
+Ubuntu 24.04 Standard Cloud Image(`ubuntu-24.04-server-cloudimg-amd64.ova` / `noble-standard.ova`)를 VMware Workstation에 임포트한 뒤, **Cloud-Init 무인 초기화 + 공통 네트워크·호스트명 세팅 + 역할별 서비스 설치**를 한 번에 자동화하는 스크립트 모음입니다.
 
 > 비밀번호 등 비밀정보는 저장소 파일에 하드코딩하지 않고 실행 시 입력(`$env:VM_PASSWORD`, `-RoleEnv`)으로 전달하며, TLS 인증서 파일은 부트스트랩 후 별도로 복사합니다. 다만 초기 부트스트랩 특성상 `vmrun -gp` 인자를 통해 게스트 비밀번호가 전달되므로 신뢰된 개발/실습 호스트에서만 실행하고, 부트스트랩 이후에는 SSH 키 기반 접속을 권장합니다.
 
@@ -12,7 +12,7 @@
 infra/vm-bootstrap/
 ├── deploy-cluster.ps1          # [원커맨드] 빈 VMware 호스트에서 inventory.json 기준 다중 VM 자동 임포트·구축·헬스체크
 ├── inventory.json              # 운영 16대 VM 선언형 인벤토리(IP·호스트·CPU/RAM·역할 체인·헬스체크 정의)
-├── bootstrap-vm.ps1            # Windows 호스트 실행용 단일 VM 스크립트 (vmrun, -CloudInit, -SkipCommon 지원)
+├── bootstrap-vm.ps1            # Windows 호스트 실행용 단일 VM 스크립트 (Cloud-Init 기본, -SkipCommon 지원)
 ├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)
 ├── 01-haproxy.sh               # HAProxy 설치·설정 + deploy 계정
 ├── 02-nginx.sh                 # Nginx + MinIO 미디어 프록시 기본 (선택: 레거시 SMB 마운트)
@@ -40,19 +40,12 @@ infra/vm-bootstrap/
 
 ---
 
-## 1. 사전 준비 (기본 이미지 임포트)
+## 1. 사전 준비 (Ubuntu 24.04 Standard Cloud Image)
 
-두 가지 베이스 이미지를 지원합니다.
-
-1. **Ubuntu 24.04 Standard Cloud Image (권장, `-CloudInit` 사용)**
-   - 공식 이미지(`ubuntu-24.04-server-cloudimg-amd64.ova`, ~551 MB)를 VMware Workstation에 임포트합니다.
-   - `open-vm-tools`가 기본 내장되어 있어 별도 시드 ISO 없이 `bootstrap-vm.ps1 -CloudInit`만으로 계정·고정 IP·호스트명이 자동 초기화됩니다.
-   - `00-common.sh`가 불필요한 백그라운드 데몬(`multipathd`, `ModemManager`, `udisks2`, `unattended-upgrades`, `fwupd-refresh.timer`)을 끄고 자주 쓰는 공통 CLI 유틸리티를 자동 설치합니다(건너뛰려면 `SKIP_COMMON_PACKAGES=true`).
-2. **기존 `basevm.ovf` (레거시 호환)**
-   - 구글 드라이브 `mlo-03-p3-team2/vm-base-image`에서 `basevm.ovf`, `basevm.mf`, `basevm-disk1.vmdk` 3개 파일을 같은 폴더에 다운로드해 임포트합니다.
-   - 기존 방식대로 `-CloudInit` 없이 `bootstrap-vm.ps1`을 실행하면 됩니다.
-
-> 필요 시 `-Cpu`, `-RamMB`, `-SwitchToBridged` 옵션으로 VM 사양과 네트워크 어댑터(`Bridged`)를 자동 반영합니다.
+- 공식 Ubuntu 24.04 Standard Cloud Image(`ubuntu-24.04-server-cloudimg-amd64.ova` / `noble-standard.ova`, ~551 MB)를 사용합니다.
+- `open-vm-tools`가 기본 내장되어 있어 별도 시드 ISO 없이 `bootstrap-vm.ps1`(또는 `deploy-cluster.ps1`)만으로 계정·고정 IP·호스트명이 Cloud-Init `guestinfo`로 자동 초기화됩니다.
+- `00-common.sh`가 불필요한 백그라운드 데몬(`multipathd`, `ModemManager`, `udisks2`, `unattended-upgrades`, `fwupd-refresh.timer`)을 끄고 자주 쓰는 공통 CLI 유틸리티를 자동 설치합니다(건너뛰려면 `SKIP_COMMON_PACKAGES=true`).
+- 필요 시 `-Cpu`, `-RamMB`, `-SwitchToBridged` 옵션으로 VM 사양과 네트워크 어댑터(`Bridged`)를 자동 반영합니다.
 
 ---
 
@@ -87,7 +80,7 @@ infra/vm-bootstrap/
 
 - `-NoBridged`: OVA 기본 NIC가 `bridged`여도 임포트 직후 자동으로 `nat`으로 전환합니다.
 - `-IpMap`: 테스트 시 운영 IP 대신 임시 IP를 부여하며, `inventory.json`의 `${VM_IP}` 토큰이 자동으로 치환되어 Kafka/Kafbat UI 등에 임시 IP가 정확히 반영됩니다.
-- `-SecretsDir`: `authorized_keys`(또는 계정별 `authorized_keys.root`·`authorized_keys.test`), `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.
+- `-SecretsDir`: `authorized_keys`(또는 계정별 `authorized_keys.root`·`authorized_keys.test`·`authorized_keys.hadoop` — Hadoop 5대 `/home/hadoop/.ssh/authorized_keys`에도 팀 공개키 자동 병합), `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.
 - **안전장치 및 자동 연동**: 기존 `.vmx`가 있으면 기본 차단(`-ForceOverwrite` 명시 시에만 덮어쓰기), 앞 Phase 실패 시 후속 Phase 중단(`-ContinueOnError`로 해제 가능), Hadoop 마스터↔워커 SSH 공개키 배포 및 `known_hosts` 갱신, ES CA → Kafka truststore 자동 전달, 서비스별 기능 헬스체크(`mysql_up 1`, `mongodb_up 1`, Kafbat `ONLINE`, `haproxy -c`)를 내장합니다.
 
 ---
@@ -106,17 +99,9 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 `00-common.sh`로 고정 IP·호스트명·SSH·불필요 데몬 정리·공통 CLI 유틸 설치를 먼저 수행할 수 있습니다. `-Role`을 지정하면 `00-common.sh` 실행 후 해당 번호의 역할 스크립트를 이어서 실행합니다.
 
 ```powershell
-# 1) Ubuntu 24.04 Standard Cloud OVA 최초 부팅 + 공통 세팅 (-CloudInit)
+# Ubuntu 24.04 Standard Cloud OVA 최초 부팅 + 공통 세팅
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "D:\VMware\test-01\test-01.vmx" `
-    -Ip "192.168.0.175" `
-    -VmHostname "test-01" `
-    -CloudInit `
-    -SwitchToBridged
-
-# 2) 기존 basevm.ovf 공통 세팅만 실행 (IP + 호스트명 + SSH)
-.\infra\vm-bootstrap\bootstrap-vm.ps1 `
-    -VmxPath "C:\Users\Playdata\Documents\Virtual Machines\test\test.vmx" `
     -Ip "192.168.0.175" `
     -VmHostname "test-01" `
     -SwitchToBridged
@@ -149,7 +134,6 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -Ip "192.168.0.166" `
     -VmHostname "nginx-02" `
     -Role "nginx" `
-    -CloudInit `
     -AllowRootSsh `
     -SwitchToBridged
 ```
@@ -162,7 +146,6 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -Ip "192.168.0.167" `
     -VmHostname "fastapi-01" `
     -Role "fastapi" `
-    -CloudInit `
     -AllowRootSsh `
     -SwitchToBridged
 ```
@@ -192,7 +175,6 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     -Ip "192.168.0.173" `
     -VmHostname "mediamtx-01" `
     -Role "mediamtx" `
-    -CloudInit `
     -AllowRootSsh `
     -Cpu 1 -RamMB 4096 `
     -SwitchToBridged
@@ -433,7 +415,7 @@ sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 
 ## 5. 스펙 조정 옵션 (`-Cpu`, `-RamMB`)
 
-기본 OVF(`basevm.ovf`)는 `1 vCPU / 2 GB RAM`입니다. ES·Kafka·영상 전용 FastAPI처럼 메모리가 더 필요한 VM은 실행 시 `-Cpu`, `-RamMB` 옵션을 함께 넘기면 자동으로 `.vmx`에 반영됩니다.
+기본 Cloud Image는 `1~2 vCPU / 2 GB RAM` 수준입니다. ES·Kafka·영상 전용 FastAPI처럼 메모리가 더 필요한 VM은 실행 시 `-Cpu`, `-RamMB` 옵션을 함께 넘기면 자동으로 `.vmx`에 반영됩니다.
 
 > **실전 팁 (설치 속도 향상)**: 패키지 설치 중에는 `-Cpu 4 -RamMB 4096`처럼 스펙을 높여 빠르게 부트스트랩한 뒤, 설치 완료 후 VM을 정상 종료하고 운영 스펙(16 GB 호스트당 2대 기준 총 6 GB: `nginx`·`haproxy` 2C/2GB + `fastapi`·`db` 2C/4GB)으로 낮춰 재기동하면 Windows 호스트 여유 메모리를 충분히 확보할 수 있습니다.
 

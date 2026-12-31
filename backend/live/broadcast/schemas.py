@@ -36,6 +36,7 @@ class BroadcastCreate(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
     title: str = Field(min_length=1, max_length=200)
     category_id: int = Field(gt=0)
+    thumbnail_url: str | None = Field(default=None, min_length=1, max_length=2048)
 
 
 BroadcastType = Literal["live", "clip", "replay"]
@@ -98,8 +99,7 @@ class Likes(BaseModel):
     like_count: int
 
 
-class SearchItem(BaseModel):
-    id: int
+class SearchItem(BroadcastListItem):
     broadcast_key: str
     broadcast_title: str
     video_title: str
@@ -109,3 +109,4 @@ class SearchItem(BaseModel):
 class SearchPage(BaseModel):
     items: list[SearchItem]
     next_after_id: int | None
+    total_count: int

@@ -34,8 +34,19 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [057-video-broadcast-key](docs/changes/057-video-broadcast-key/PLAN.md) | Video 응답 필드 `broadcast_route_key`를 `broadcast_key`로 3단계 무중단 변경 (#328) | R2 | [구현·검증 완료](docs/changes/057-video-broadcast-key/REVIEW.md) | 조경호 |
+| [055-passive-ids-snort-fluentbit](docs/changes/055-passive-ids-snort-fluentbit/PLAN.md) | `haproxy-01` 패시브 IDS(네이티브 Snort 3 + Fluent Bit) Kafka 수집 도입 | R3 | [실운영 적용·검증 완료](docs/changes/055-passive-ids-snort-fluentbit/REVIEW.md) | 조경호 |
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
-| [048-admin-dashboard-polish](docs/changes/048-admin-dashboard-polish/PLAN.md) | 관리자 핵심 지표, 방송 통계, 데이터 처리 화면 개선 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/048-admin-dashboard-polish/REVIEW.md) | 이자연 |
+| [049-file-live-prerequisites](docs/changes/049-file-live-prerequisites/PLAN.md) | 상품·방송 연결 API와 관리자 상품 화면 연결, MediaMTX 접속 주소 정리 | R3 | [연결 기능 구현·로컬 검증 완료 · MediaMTX 설정 대기](docs/changes/049-file-live-prerequisites/REVIEW.md) | 이세훈 |
+| [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·로컬 검증 완료 · `gold_batch.py` 분리와 서버 반영 대기](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
+| [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [운영 배포 완료](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
+| [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
+| [054-admin-dashboard-tidy](docs/changes/054-admin-dashboard-tidy/PLAN.md) | 관리자 좋아요 카드, 조회 기준 안내, 최근 집계 실행 표 정리 | R2 | [운영 배포 완료](docs/changes/054-admin-dashboard-tidy/REVIEW.md) | 이자연 |
+| [053-admin-kpi-tooltips](docs/changes/053-admin-kpi-tooltips/PLAN.md) | 관리자 KPI 비교 기간과 지표·조회 기준 툴팁 | R2 | [운영 배포 완료](docs/changes/053-admin-kpi-tooltips/REVIEW.md) | 이자연 |
+| [052-admin-pipeline-align](docs/changes/052-admin-pipeline-align/PLAN.md) | 관리자 데이터 처리 카드 정렬과 최근 집계 실행 표시 개선 | R2 | [운영 배포 완료](docs/changes/052-admin-pipeline-align/REVIEW.md) | 이자연 |
+| [051-admin-ended-broadcast-interim-stats](docs/changes/051-admin-ended-broadcast-interim-stats/PLAN.md) | 방송 종료 후 첫 집계 전까지 실시간 값 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/051-admin-ended-broadcast-interim-stats/REVIEW.md) | 이자연 |
+| [050-admin-monitor-scan](docs/changes/050-admin-monitor-scan/PLAN.md) | 관리자 모니터링과 방송별 통계 정렬 개선 | R2 | [운영 배포 완료](docs/changes/050-admin-monitor-scan/REVIEW.md) | 이자연 |
+| [048-admin-dashboard-polish](docs/changes/048-admin-dashboard-polish/PLAN.md) | 관리자 핵심 지표, 방송 통계, 데이터 처리 화면 개선 | R2 | [운영 배포 완료](docs/changes/048-admin-dashboard-polish/REVIEW.md) | 이자연 |
 | [046-user-broadcast-sync-worker](docs/changes/046-user-broadcast-sync-worker/PLAN.md) | User 방송 조회본 워커 배포와 동기화 복구 | R3/R4 | 로컬 구현·운영 DB 보정 완료 · 워커 기동 대기 | 전희정·조경호 |
 | [001-user-product-cart](docs/changes/001-user-product-cart/PLAN.md) | 상품 상세에서 회원 장바구니 담기·조회 연결 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |
 | [002-member-cart-edit](docs/changes/002-member-cart-edit/PLAN.md) | 회원 장바구니 수량 변경·상품 삭제 | R2 | 구현 및 검증 완료 (`REVIEW.md` 미작성) | 전희정 |
@@ -84,7 +95,7 @@
 | [043-live-viewer-count](docs/changes/043-live-viewer-count/PLAN.md) | 라이브 현재 시청자 수 표시 | R2 | [구현·로컬 검증 완료 · 운영 확인 필요](docs/changes/043-live-viewer-count/REVIEW.md) | 이세훈 |
 | [043-unified-hdfs-gold](docs/changes/043-unified-hdfs-gold/PLAN.md) · [검증](docs/changes/043-unified-hdfs-gold/REVIEW.md) | 일별 채팅·감성·주문 Gold를 HDFS에 공개한 뒤 Admin DB에 적재 | R3 | 구현·격리 검증 완료 · 운영 배포 대기 | 파이프라인·관리자 백엔드 |
 | [042-ui-spacing-color-cleanup](docs/changes/042-ui-spacing-color-cleanup/PLAN.md) | 사용자·관리자 화면 여백과 색 정리 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/042-ui-spacing-color-cleanup/REVIEW.md) | 이자연 |
-| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청·상품 조회 연결 · 격리 YARN 검증과 운영 적용 대기](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
+| [044-admin-watch-product-metrics](docs/changes/044-admin-watch-product-metrics/PLAN.md) | #245 누적 시청과 상품 조회 집계 | R3 | [누적 시청·상품 조회 연결 · 격리 YARN 검증 완료 · 운영 적용 대기](docs/changes/044-admin-watch-product-metrics/REVIEW.md) | 이자연 |
 | [045-shop-info-display](docs/changes/045-shop-info-display/PLAN.md) | 할인·배송 표시와 화면 사용성 개선 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/045-shop-info-display/REVIEW.md) | 이자연 |
 | [046-loading-skeleton](docs/changes/046-loading-skeleton/PLAN.md) | 로딩 화면 스켈레톤과 회전 아이콘 통일 | R2 | 운영 배포 완료 · [REVIEW](docs/changes/046-loading-skeleton/REVIEW.md) | 이자연 |
 | [032-live-like-toggle](docs/changes/032-live-like-toggle/PLAN.md) | 라이브 좋아요 등록·취소와 상태 조회 API | R3 | [운영 배포·화면 확인 완료 · #236 재측정 필요](docs/changes/032-live-like-toggle/REVIEW.md) | 이세훈 |

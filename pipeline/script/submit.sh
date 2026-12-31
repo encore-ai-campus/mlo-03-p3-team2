@@ -12,6 +12,7 @@ case "${JOB}" in
 esac
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+PIPELINE_DIR="$(dirname -- "${SCRIPT_DIR}")"
 SPARK_SUBMIT="${SPARK_SUBMIT:-/opt/spark/bin/spark-submit}"
 YARN_BIN="${YARN_BIN:-/opt/hadoop/bin/yarn}"
 SPARK_VERSION="${SPARK_VERSION:-4.1.4}"
@@ -50,7 +51,7 @@ fi
 temp_dir="$(mktemp -d)"
 trap 'rm -rf -- "${temp_dir}"' EXIT
 mkdir -p "${temp_dir}/spark_helpers"
-cp "${SCRIPT_DIR}/topics.py" "${SCRIPT_DIR}/knu_lexicon.py" "${temp_dir}/spark_helpers/"
+cp "${PIPELINE_DIR}/common/topics.py" "${PIPELINE_DIR}/gold/knu_lexicon.py" "${temp_dir}/spark_helpers/"
 (cd "${temp_dir}/spark_helpers" && zip -q -r "${temp_dir}/spark_helpers.zip" .)
 
 packages="org.apache.spark:spark-sql-kafka-0-10_2.13:${SPARK_VERSION}"
@@ -87,7 +88,7 @@ case "${JOB}" in
             --num-executors 1 \
             --conf "spark.yarn.tags=${app_tag}" \
             --conf spark.yarn.submit.waitAppCompletion=false \
-            "${SCRIPT_DIR}/bronze_stream.py" \
+            "${PIPELINE_DIR}/bronze/bronze_stream.py" \
             --mode "${mode}" \
             --bootstrap-servers "${KAFKA_BOOTSTRAP_SERVERS}" \
             --bronze-root "${HDFS_BRONZE_ROOT}" \
@@ -135,7 +136,7 @@ case "${JOB}" in
                 --conf "spark.yarn.appMasterEnv.HDFS_BRONZE_ROOT=${HDFS_BRONZE_ROOT}" \
                 --conf "spark.yarn.appMasterEnv.WATCH_EXCLUDED_IDS=${WATCH_EXCLUDED_IDS-1}" \
                 --conf "spark.yarn.appMasterEnv.HDFS_SILVER_ROOT=${HDFS_SILVER_ROOT}" \
-                "${SCRIPT_DIR}/silver_compact.py"
+                "${PIPELINE_DIR}/silver/silver_compact.py"
         fi
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora Gold broadcast batch" \
@@ -156,6 +157,6 @@ case "${JOB}" in
             --conf "spark.yarn.appMasterEnv.HDFS_CHAT_GOLD_ROOT=${HDFS_CHAT_GOLD_ROOT}" \
             --conf "spark.yarn.appMasterEnv.HDFS_ANALYTICS_GOLD_ROOT=${HDFS_ANALYTICS_GOLD_ROOT}" \
             --conf "spark.yarn.appMasterEnv.GOLD_REPLAY_RUN_ID=${GOLD_REPLAY_RUN_ID:-}" \
-            "${SCRIPT_DIR}/gold_batch.py"
+            "${PIPELINE_DIR}/spark/gold_batch.py"
         ;;
 esac

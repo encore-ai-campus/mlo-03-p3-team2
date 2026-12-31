@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 from live.auth.dependencies import CurrentUser, OptionalUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
 from live.errors import AppError
+from live.studio.repository import lock_broadcast
 
 from . import repository
+from .crawler_router import LinkBatch, ProductIds, ProductLink, link_products
 from .schemas import (
     Broadcast,
     BroadcastCreate,
@@ -27,6 +29,12 @@ Day = Annotated[date, Query(ge=date(2000, 1, 1), le=date(2099, 12, 31))]
 legacy_router = APIRouter(prefix="/broadcasts", include_in_schema=False)
 
 
+def attach_viewer_counts(request: Request, items: list[dict]) -> None:
+    for item in items:
+        room = request.app.state.rooms.get(item["id"])
+        item["viewer_count"] = len(room.viewers) if room else 0
+
+
 @router.get("", response_model=BroadcastList)
 def broadcasts(
     request: Request,
@@ -41,9 +49,7 @@ def broadcasts(
     items = repository.broadcasts(
         conn, broadcast_type, category, featured, limit, offset, sort
     )
-    for item in items:
-        room = request.app.state.rooms.get(item["id"])
-        item["viewer_count"] = len(room.viewers) if room else 0
+    attach_viewer_counts(request, items)
     return {"items": items}
 
 
@@ -58,8 +64,17 @@ def create(payload: BroadcastCreate, conn: Conn) -> dict:
 
 
 @router.get("/search", response_model=SearchPage)
-def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> dict:
-    return repository.search(conn, q, after_id, limit)
+def search(
+    request: Request,
+    conn: Conn,
+    q: Keyword,
+    after_id: Cursor = 0,
+    limit: Limit = 20,
+    offset: Cursor = 0,
+) -> dict:
+    result = repository.search(conn, q, after_id, limit, offset)
+    attach_viewer_counts(request, result["items"])
+    return result
 
 
 @router.get("/history", response_model=History)
@@ -93,6 +108,21 @@ def detail(route_key: str, conn: Conn) -> dict:
 )
 def remove(route_key: str, conn: Conn) -> None:
     repository.remove(conn, route_key)
+
+
+@router.post(
+    "/{route_key}/products",
+    response_model=list[ProductLink],
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+def add_products(route_key: str, payload: ProductIds, conn: Conn) -> list[ProductLink]:
+    room = lock_broadcast(conn, route_key)
+    if room["ended_at"] is not None:
+        raise AppError(
+            409, "BROADCAST_ENDED", "종료된 방송에는 상품을 연결할 수 없습니다."
+        )
+    batch = LinkBatch(broadcast_id=room["id"], product_ids=payload.product_ids)
+    return link_products(batch, conn)
 
 
 @router.get("/{route_key}/likes", response_model=Likes)

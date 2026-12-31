@@ -10,7 +10,7 @@ SELECT_ASSET = """
     SELECT   va.*
            , va.asset_type AS broadcast_type
            , bc.title      AS broadcast_title
-           , bc.route_key AS broadcast_route_key
+           , bc.route_key AS broadcast_key
            , bc.category_id
            , bc.started_at
            , bc.ended_at

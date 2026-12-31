@@ -2,7 +2,7 @@
 import { computed, onMounted, onScopeDispose, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
-import { createProduct, fetchBroadcastList } from '../features/admin/api/console.js'
+import { createProduct, fetchBroadcastList, linkProduct } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { useSession } from '../features/auth/hooks/useSession'
 import { fetchCategories } from '../features/live/api/catalog.js'
@@ -26,6 +26,9 @@ const isFreeShipping = ref(true)
 const saving = ref(false)
 const saveError = ref('')
 const saved = ref(null)
+const linking = ref(false)
+const linked = ref(false)
+const linkError = ref('')
 const router = useRouter()
 const { user, syncSession } = useSession()
 const controller = new AbortController()
@@ -39,6 +42,20 @@ const previewPrice = computed(() => {
 })
 const selectedBroadcast = computed(() => broadcasts.value.find((item) => item.route_key === broadcastRouteKey.value))
 const liveTargets = computed(() => broadcasts.value.filter((item) => !item.ended_at))
+
+async function linkSaved() {
+  linking.value = true
+  linkError.value = ''
+  try {
+    await syncSession()
+    await linkProduct(broadcastRouteKey.value, saved.value.id, readSession()?.access_token, controller.signal)
+    linked.value = true
+  } catch (cause) {
+    if (!controller.signal.aborted) linkError.value = cause.message
+  } finally {
+    linking.value = false
+  }
+}
 
 async function save() {
   if (saving.value || saved.value) return
@@ -72,6 +89,7 @@ async function save() {
   } finally {
     saving.value = false
   }
+  if (saved.value && broadcastRouteKey.value) await linkSaved()
 }
 
 function startNewProduct() {
@@ -86,6 +104,8 @@ function startNewProduct() {
   description.value = ''
   isFreeShipping.value = true
   saved.value = null
+  linked.value = false
+  linkError.value = ''
 }
 
 onMounted(async () => {
@@ -115,7 +135,7 @@ onMounted(async () => {
         <form class="admin-product-form" @submit.prevent="save">
           <fieldset class="admin-form-fields" :disabled="saving || Boolean(saved)">
             <section class="admin-form-section" aria-labelledby="admin-product-target-title">
-              <div class="admin-form-heading"><span>01</span><div><h2 id="admin-product-target-title">대상 방송</h2><p>상품 등록과 방송 연결은 별도 작업입니다.</p></div></div>
+              <div class="admin-form-heading"><span>01</span><div><h2 id="admin-product-target-title">대상 방송</h2><p>방송을 고르면 상품을 저장한 뒤 바로 연결합니다.</p></div></div>
               <label class="admin-field"><span>연결할 방송 <b>선택</b></span>
                 <select v-model="broadcastRouteKey" :disabled="isLoading">
                   <option value="">방송을 선택하지 않음</option>
@@ -125,7 +145,7 @@ onMounted(async () => {
                 </select>
                 <small v-if="selectedBroadcast">선택한 방송: {{ selectedBroadcast.title }}</small>
               </label>
-              <p class="admin-form-note">상품 저장 시 방송 연결과 상품 설명은 저장되지 않습니다.</p>
+              <p class="admin-form-note">방송에 처음 연결한 상품이 대표 상품이 됩니다.</p>
             </section>
 
             <section class="admin-form-section" aria-labelledby="admin-product-info-title">
@@ -155,17 +175,22 @@ onMounted(async () => {
               <label class="admin-field"><span>재고 수량</span><input v-model="stockQty" type="number" min="0" max="4294967295" step="1" /></label>
               <label class="admin-check"><input v-model="isFreeShipping" type="checkbox" /><span>무료 배송</span></label>
               <button class="admin-save" type="submit">
-                {{ saving ? '저장 중…' : saved ? '상품 저장 완료' : selectedBroadcast || description ? '기본 정보만 저장' : '상품 저장' }}
+                {{ saving ? '저장 중…' : saved ? '상품 저장 완료' : description ? '기본 정보만 저장' : '상품 저장' }}
               </button>
             </section>
           </fieldset>
           <p v-if="saveError" class="admin-save-result admin-save-result--error" role="alert">{{ saveError }}</p>
           <p v-if="saved" class="admin-save-result" role="status">
             {{ saved.name }} 상품을 저장했습니다. 상품 ID {{ saved.id }}.
-            <template v-if="selectedBroadcast"> 선택한 방송에는 연결되지 않았습니다.</template>
+            <template v-if="linking"> 방송에 연결하는 중입니다.</template>
+            <template v-else-if="linked"> 선택한 방송에 연결했습니다.</template>
             <template v-if="description"> 상품 설명은 저장되지 않았습니다.</template>
           </p>
-          <button v-if="saved" class="admin-new-product" type="button" @click="startNewProduct">새 상품 등록</button>
+          <template v-if="linkError">
+            <p class="admin-save-result admin-save-result--error" role="alert">{{ linkError }}</p>
+            <button class="admin-new-product" type="button" @click="linkSaved">방송 연결 다시 시도</button>
+          </template>
+          <button v-if="saved && !linking" class="admin-new-product" type="button" @click="startNewProduct">새 상품 등록</button>
         </form>
 
         <aside class="admin-product-preview">
@@ -185,7 +210,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.admin-console { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
+.admin-console { min-height: 100vh; background: var(--admin-bg); color: var(--text); }
 .admin-product-main { width: min(1240px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-product-page-head { margin-bottom: 24px; }
 .admin-product-eyebrow { margin-bottom: 8px; color: var(--text-muted); font-size: 12px; font-weight: 800; letter-spacing: .13em; }

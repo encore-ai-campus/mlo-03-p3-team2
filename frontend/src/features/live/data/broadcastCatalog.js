@@ -44,7 +44,7 @@ function normalizeProduct(p) {
   }
 }
 
-function normalizeLive(item) {
+export function normalizeLive(item) {
   const isLoop = Boolean(item.video_url?.startsWith('/media/live-loops/'))
   const products = item.products ?? (item.representative_product ? [item.representative_product] : [])
   return {
@@ -74,7 +74,8 @@ function normalizeVideo(item) {
     id: `v-${item.id}`,
     type: item.asset_type,
     broadcastId: item.broadcast_id,
-    broadcastRouteKey: item.broadcast_route_key || (item.asset_type === 'replay' ? String(item.route_key) : null),
+    broadcastRouteKey: item.broadcast_key
+      || (item.asset_type === 'replay' ? String(item.route_key) : null),
     get category() {
       return categories.find((c) => c.id === item.category_id)?.code || ''
     },
@@ -191,7 +192,7 @@ export async function resolveBroadcastByRoute(routeKey, signal) {
     ?? await fetchVideoReplayDetail(routeKey, signal)
   if (!asset) return null
 
-  const key = asset.broadcast_route_key || asset.broadcast_id
+  const key = asset.broadcast_key || asset.broadcast_id
   const linked = key && String(key) !== String(routeKey)
     ? await fetchBroadcastDetail(key, signal)
     : null

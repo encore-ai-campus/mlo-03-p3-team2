@@ -94,9 +94,22 @@ for (const [type, first, more] of [
     ])
   })
 
-  test(`${type} 직접 진입 시 원본 방송 상품과 좋아요를 연결한다`, async (t) => {
+  test(`${type} 목록은 broadcast_key가 없거나 null이면 유형별 기본값을 사용한다`, async (t) => {
+    const items = [
+      { broadcast_key: 'fruit' },
+      {},
+      { broadcast_key: null },
+    ].map((keys, index) => ({ id: index + 1, route_key: index + 1, asset_type: type, ...keys }))
+    t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+    await first()
+    assert.deepEqual(broadcasts[type].map((item) => item.broadcastRouteKey), [
+      'fruit', type === 'replay' ? '2' : null, type === 'replay' ? '3' : null,
+    ])
+  })
+
+  test(`${type} 직접 진입 시 broadcast_key로 원본 방송의 상품, 공지, 좋아요를 연결한다`, async (t) => {
     const asset = {
-      id: 9, route_key: 'asset', asset_type: type, broadcast_route_key: 'fruit',
+      id: 9, route_key: 'asset', asset_type: type, broadcast_key: 'fruit',
     }
     const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
       if (path === '/api/live/broadcasts/fruit') return Response.json(live)

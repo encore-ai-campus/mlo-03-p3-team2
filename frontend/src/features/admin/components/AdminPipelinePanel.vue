@@ -109,8 +109,10 @@ onUnmounted(() => {
         </template>
         <article v-for="source in sources" :key="source.source" class="ops-source"
                  :class="{ 'spark-source': source.source === 'spark' }">
-          <h3>{{ sourceNames[source.source] }}</h3>
-          <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
+          <div class="ops-source-heading">
+            <h3>{{ sourceNames[source.source] }}</h3>
+            <p class="ops-source-status" :data-status="source.status">{{ labels[source.status] }}</p>
+          </div>
           <p v-if="source.checked_at" class="ops-muted">
             확인 {{ formatDateTime(source.checked_at) }}<template v-if="source.source === 'spark' && source.status === 'ok' && source.applications.length"> · 최근 실행 {{ source.applications.length }}건</template>
           </p>
@@ -142,17 +144,16 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.pipeline :deep(.ops-source) {
-  border-color: var(--line-strong);
-  background: var(--bg-soft);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
+.cluster-grid .ops-source-status::before {
+  content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%;
+  background: currentColor; margin-right: 8px;
 }
 .pipeline .cluster-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; }
-.cluster-grid .ops-source { min-height: 238px; }
+.cluster-grid .ops-source { min-height: 246px; }
 .spark-source { contain: size; display: flex; flex-direction: column; }
 .ops-runs {
-  box-sizing: border-box; flex: 0 0 92px; height: 92px; overflow-y: auto;
-  scroll-snap-type: y mandatory; list-style: none; margin: 0; padding: 0 0 8px;
+  box-sizing: border-box; flex: 0 0 138px; height: 138px; overflow-y: auto;
+  scroll-snap-type: y mandatory; list-style: none; margin: 0; padding: 0;
 }
 .ops-runs li {
   box-sizing: border-box; height: 46px; display: grid; align-content: center;
@@ -182,17 +183,17 @@ onUnmounted(() => {
   .refresh-icon.spinning { animation: none; }
 }
 /* 정상 응답일 때의 높이에 맞춰 아래 내용이 밀리지 않게 한다. */
-.pipeline-loading { position: relative; min-height: 238px; border-radius: 10px; }
-.pipeline-loading--flow { min-height: 512px; }
+.pipeline-loading { position: relative; min-height: 246px; border-radius: 10px; }
+.pipeline-loading--flow { min-height: 410px; }
 .pipeline-loading--health { min-height: 404px; }
-.pipeline-loading--storage { min-height: 322px; }
+.pipeline-loading--storage { min-height: 292px; }
+@media (max-width: 980px) {
+  .pipeline-loading--flow { min-height: 1340px; }
+}
 @media (max-width: 767px) {
-  .pipeline .cluster-grid { grid-template-columns: minmax(0, 1fr); }
-  .spark-source { height: 238px; }
-  .pipeline-loading { min-height: 108px; }
-  .pipeline-loading--flow { min-height: 1348px; }
+  .pipeline .cluster-grid { grid-template-columns: minmax(0, 1fr); grid-auto-rows: 1fr; }
   .pipeline-loading--health { min-height: 640px; }
-  .pipeline-loading--storage { min-height: 672px; }
+  .pipeline-loading--storage { min-height: 660px; }
 }
 .capacity-alert { margin: 0 0 16px; padding: 16px; border: 1px solid color-mix(in srgb, var(--danger) 25%, transparent); border-radius: 10px; background: var(--danger-bg); color: var(--danger); font-weight: 700; }
 </style>

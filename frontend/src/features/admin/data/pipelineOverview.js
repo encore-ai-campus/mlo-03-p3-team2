@@ -6,7 +6,7 @@ export const stages = {
   silver: { title: '데이터 정리', tool: 'Spark Silver', cycle: '30분마다', time: '마지막 성공',
     description: '중복을 없애고 최신 상태만 남깁니다' },
   gold: { title: '통계 계산', tool: 'Spark Gold', cycle: '30분마다', time: '마지막 성공',
-    description: '종료된 방송의 매출과 채팅 수를 계산합니다' },
+    description: '종료된 방송의 결제금액과 채팅 수를 계산합니다' },
   publish: { title: '화면 반영', tool: 'Admin DB', cycle: '계산 직후', time: '마지막 갱신',
     description: '계산 결과를 통계 화면에 저장합니다' },
 }
@@ -16,8 +16,8 @@ export const labels = {
   unknown: '기록 없음', unavailable: '조회 실패', succeeded: '성공', not_run: '미실행',
 }
 
-export function oldestFirst(runs) {
-  return [...runs].reverse()
+export function recentRunsOldestFirst(runs) {
+  return runs.slice(0, 12).reverse()
 }
 
 export function percent(value) {
@@ -25,7 +25,7 @@ export function percent(value) {
 }
 
 export function storageDisplayNames(storages) {
-  const names = storages.map(({ label }) => (label ?? '')
+  const names = storages.map(({ key, label }) => key === 'recording' ? '녹화 임시 저장' : (label ?? '')
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b|\s+\.\d+\b/g, '')
     .replace(/\s+/g, ' ').trim() || '저장소')
   const totals = new Map()

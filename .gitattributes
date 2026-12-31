@@ -1,5 +1,8 @@
 /infra/jenkins/** text eol=lf
 /infra/vm-bootstrap/**/*.sh text eol=lf
+/infra/kafka/create-topics.sh text eol=lf
+/infra/security/snort/*.lua text eol=lf
+/infra/security/snort/rules/*.rules text eol=lf
+/infra/security/fluent-bit/*.conf text eol=lf
 /infra/haproxy/** text eol=lf
 /infra/nginx/** text eol=lf
-/pipeline/logstash/** text eol=lf

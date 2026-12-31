@@ -35,8 +35,10 @@ def products(
 
 
 @router.get("/search", response_model=SearchPage)
-def search(conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20) -> dict:
-    return repository.products(conn, after_id, limit, q)
+def search(
+    conn: Conn, q: Keyword, after_id: Cursor = 0, limit: Limit = 20, offset: Cursor = 0
+) -> dict:
+    return repository.products(conn, after_id, limit, q, offset=offset)
 
 
 @router.get("/{product_id}", response_model=ProductDetail)

@@ -1,8 +1,40 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { broadcastCell, broadcastStatsCards, sum, previousPeriod, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
+import { broadcastCell, broadcastStatsCards, broadcastStatsState, sum, previousPeriod, previousPeriodLabel, dailySales, summarize, change, dashboard, sortedRows, format, positiveCardsFirst } from './analyticsMetrics.js'
 
 const period = { start_date: '2026-01-01', end_date: '2026-01-03' }
+
+test('송출 전과 송출 중은 종료 방송 집계 기준을 적용하지 않는다', () => {
+  const now = Date.parse('2026-01-02T12:00:00Z')
+  assert.equal(broadcastStatsState(null, null, [], period, now), 'none')
+  assert.equal(broadcastStatsState('2026-01-02T13:00:00', null, [], period, now), 'none')
+  assert.equal(broadcastStatsState('2026-01-02T11:00:00', null, [], period, now), 'live')
+})
+
+test('현재 방송의 Gold 시각과 종료 후 2시간·24시간 경계를 확인한다', () => {
+  const start = '2026-01-01T22:00:00Z'
+  const end = '2026-01-02T09:00:00.123456+09:00'
+  const endMs = Date.parse(end)
+  const hour = 3600000
+  const query = { ...period, broadcast_key: 'live-a' }
+  const priorRows = [
+    { broadcast_key: 'live-a', gold_updated_at: '2026-01-02T00:00:00.123455' },
+    { broadcast_key: 'live-b', gold_updated_at: '2026-01-02T01:00:00' },
+  ]
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 2 * hour - 1), 'interim')
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 2 * hour), 'late')
+  assert.equal(broadcastStatsState(start, end, priorRows, query, endMs + 24 * hour), 'none')
+  const rows = [...priorRows, { broadcast_key: 'live-a', gold_updated_at: '2026-01-02T00:00:00.123456' }]
+  assert.equal(broadcastStatsState(start, end, rows, query, endMs + 24 * hour), 'done')
+})
+
+test('조회 기간은 UTC 날짜 대신 종료일의 KST 날짜로 판단한다', () => {
+  const start = '2026-01-03T14:00:00Z'
+  const end = '2026-01-03T15:00:00'
+  const now = Date.parse('2026-01-03T16:00:00Z')
+  assert.equal(broadcastStatsState(start, end, [], period, now), 'none')
+  assert.equal(broadcastStatsState(start, end, [], { ...period, end_date: '2026-01-04' }, now), 'interim')
+})
 
 test('방송 통계 표시에서 미집계·조회 실패·실제 0을 구분한다', () => {
   const row = { likes: null, duration: null, updated: null, amount: 0 }
@@ -16,6 +48,18 @@ test('방송 통계 표시에서 미집계·조회 실패·실제 0을 구분한
 test('직전 기간은 연도와 윤년 경계를 포함해 같은 일수다', () => {
   assert.deepEqual(previousPeriod(period), { start_date: '2025-12-29', end_date: '2025-12-31' })
   assert.equal(previousPeriod({ start_date: '2024-03-01', end_date: '2024-03-01' }).start_date, '2024-02-29')
+})
+
+test('비교 기간 표기는 7일, 하루, 연말, 윤년 날짜를 월/일로 표시한다', () => {
+  const cases = [
+    ['2026-12-25', '2026-12-31', '12/18~12/24'],
+    ['2026-07-02', '2026-07-02', '07/01~07/01'],
+    ['2026-01-03', '2026-01-09', '12/27~01/02'],
+    ['2024-03-01', '2024-03-07', '02/23~02/29'],
+  ]
+  for (const [start_date, end_date, expected] of cases) {
+    assert.equal(previousPeriodLabel({ start_date, end_date }), `직전 기간(${expected}) 대비`)
+  }
 })
 
 test('빈 날, 수집 전, 실제 0과 합산', () => {
@@ -109,12 +153,14 @@ test('집계 카드는 기본 순서를 유지하고 선택 시 양수 지표만
     'watches', 'productViews',
   ])
   const cards = broadcastStatsCards(row, 0)
+  assert.equal(cards.find(card => card.key === 'orders').label, '결제 주문 수')
   assert.equal(cards.find(card => card.key === 'views').empty, true)
   assert.equal(cards.find(card => card.key === 'amount').empty, false)
 })
 
-test('집계 결과가 없어도 누적 조회 수를 표시한다', () => {
+test('집계 결과가 없어도 조회수를 표시한다', () => {
   const [card] = broadcastStatsCards(null, 12)
+  assert.equal(card.label, '조회수')
   assert.equal(card.value, '12회')
   assert.equal(card.empty, false)
 })
@@ -139,7 +185,7 @@ test('누적 시청은 미수집과 0을 구분해 합산한다', () => {
   assert.equal(summarize([{ watch_count: 2 }, { watch_count: 3 }]).watches, 5)
 })
 
-test('상품 조회 수는 미수집과 0을 구분해 합산한다', () => {
+test('상품 조회수는 미수집과 0을 구분해 합산한다', () => {
   assert.equal(summarize([{ product_view_count: null }]).productViews, null)
   assert.equal(summarize([{ product_view_count: null }, { product_view_count: 0 }]).productViews, 0)
   assert.equal(summarize([{ product_view_count: 2 }, { product_view_count: 3 }]).productViews, 5)
@@ -160,4 +206,36 @@ test('양수 카드가 먼저 오고 각 묶음의 순서가 유지된다', () =
   assert.deepEqual(values, [0, 3, null, 1, -1, 2])
   const row = { likes: 1, orders: 3 }
   assert.deepEqual(broadcastStatsCards(row, 7, true, true), broadcastStatsCards(row, 7))
+})
+
+const broadcastSortRows = [
+  { key: 'no-start', status: '집계완료', updated: 5, gross: 100 },
+  { key: 'finished', status: '집계완료', start: 8, updated: 9, gross: 20 },
+  { key: 'live', status: '방송 중', start: 5, updated: null, gross: null },
+  { key: 'pending', status: '집계 전', start: 10, updated: null, gross: 200 },
+  { key: 'older-live', status: '방송 중', start: 4, updated: null, gross: 0 },
+  { key: 'older-finished', status: '집계완료', start: 6, updated: 7, gross: 10 },
+]
+
+test('방송 중인 행은 집계 전에라도 기본 정렬 맨 위에 최신 시작순으로 표시한다', () => {
+  const originalOrder = broadcastSortRows.map(row => row.key)
+  assert.deepEqual(sortedRows(broadcastSortRows).map(row => row.key),
+    ['live', 'older-live', 'finished', 'older-finished', 'pending', 'no-start'])
+  assert.deepEqual(broadcastSortRows.map(row => row.key), originalOrder)
+})
+
+test('양방향 정렬에서 시작 시각 누락과 집계 전 비라이브 행은 최하단에서 같은 기준으로 정렬한다', () => {
+  assert.deepEqual(sortedRows(broadcastSortRows, 'gross', true).map(row => row.key),
+    ['finished', 'older-finished', 'older-live', 'live', 'pending', 'no-start'])
+  assert.deepEqual(sortedRows(broadcastSortRows, 'gross', false).map(row => row.key),
+    ['older-live', 'older-finished', 'finished', 'live', 'no-start', 'pending'])
+})
+
+test('방송 목록 조회 실패로 시작 시각이 모두 없어도 열 정렬을 적용한다', () => {
+  const rows = [
+    { key: 'first', updated: 1, gross: null },
+    { key: 'second', updated: 2, gross: 10 },
+  ]
+  assert.deepEqual(sortedRows(rows), rows)
+  assert.deepEqual(sortedRows(rows, 'gross').map(row => row.key), ['second', 'first'])
 })

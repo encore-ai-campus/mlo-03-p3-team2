@@ -1,4 +1,5 @@
 <script setup>
+import { formatDateTime } from '../features/admin/data/adminTime'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import AdminBroadcastStats from '../features/admin/components/AdminBroadcastStats.vue'
@@ -11,6 +12,8 @@ import LivePublisher from '../features/live/components/LivePublisher.vue'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { formatNumber } from '../shared/format.js'
+import { queryText } from '../shared/query'
+import { changeQuery } from '../shared/routeState'
 
 const MAX_MESSAGES = 60
 loadCategories()
@@ -25,8 +28,10 @@ const loading = ref(true)
 const listLoading = ref(false)
 const error = ref('')
 const listError = ref('')
-const panel = ref(route.query.panel === 'stats' ? 'stats' : 'broadcast')
-watch(() => route.query.panel, value => { panel.value = value === 'stats' ? 'stats' : 'broadcast' })
+const panel = computed({
+  get: () => queryText(route.query.panel) === 'stats' ? 'stats' : 'broadcast',
+  set: (value) => changeQuery(router, { panel: value === 'stats' ? 'stats' : null }),
+})
 const notice = ref('')
 const chatDraft = ref('')
 const chatStatus = ref('')
@@ -38,11 +43,7 @@ const status = computed(() => detail.value?.ended_at
   : detail.value?.started_at ? '송출 중' : '송출 전')
 
 function dateLabel(value) {
-  if (!value) return '시간 정보 없음'
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? '시간 정보 없음' : new Intl.DateTimeFormat('ko-KR', {
-    month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
-  }).format(date)
+  return value && !Number.isNaN(new Date(value).getTime()) ? formatDateTime(value) : '시간 정보 없음'
 }
 
 function broadcastStatus(item) {
@@ -123,7 +124,6 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   listError.value = ''
   notice.value = ''
   listLoading.value = false
-  panel.value = route.query.panel === 'stats' ? 'stats' : 'broadcast'
   chatDraft.value = ''
   chatError.value = ''
   detail.value = null
@@ -148,11 +148,17 @@ function refreshBroadcasts() {
   loadBroadcasts()
 }
 
+function returnToList(path) {
+  const back = window.history.state?.back
+  if (back && router.resolve(back).path === path) router.back()
+  else router.push(path)
+}
+
 async function remove() {
   if (!window.confirm(`'${detail.value.title}' 방송을 제거할까요?\n제거한 방송은 되돌릴 수 없습니다.`)) return
   try {
     await removeBroadcast(props.routeKey, readSession()?.access_token)
-    router.push('/')
+    router.replace('/')
   } catch (cause) {
     notice.value = cause.message
   }
@@ -176,7 +182,7 @@ async function refreshDetail() {
   <div class="admin-console">
     <AdminTopbar :active="detail?.broadcast_type === 'replay' ? 'replays' : 'live'" />
     <main class="admin-detail-main" :class="{ 'admin-detail-main--live': !detail || detail.broadcast_type === 'live' }">
-      <button class="admin-back" type="button" @click="router.push(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
+      <button class="admin-back" type="button" @click="returnToList(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
         {{ detail?.broadcast_type === 'replay' ? '← 다시보기 목록으로' : '← 방송 목록으로' }}
       </button>
       <template v-if="loading">
@@ -190,7 +196,7 @@ async function refreshDetail() {
       </template>
       <section v-else-if="error" class="admin-detail-state admin-detail-state--error">
         <h1>방송 정보를 표시할 수 없습니다.</h1><p>{{ error }}</p>
-        <button class="admin-detail-button" type="button" @click="router.push('/')">방송 목록으로</button>
+        <button class="admin-detail-button" type="button" @click="returnToList('/')">방송 목록으로</button>
       </section>
       <template v-else-if="detail">
         <div class="admin-detail-heading">
@@ -261,7 +267,7 @@ async function refreshDetail() {
               <div v-else-if="detail.broadcast_type === 'live' && detail.ended_at" class="admin-video-empty admin-video-empty--portrait"><span>✓</span><strong>방송이 종료되었습니다.</strong><p>종료한 방송은 다시 송출할 수 없습니다. 새 방송을 만들어 주세요.</p></div>
               <div v-else class="admin-video-empty" :class="{ 'admin-video-empty--portrait': detail.broadcast_type === 'replay' }"><span>▶</span><strong>{{ detail.broadcast_type === 'replay' ? '다시보기 영상이 없습니다.' : '등록된 영상이 없습니다.' }}</strong><p>방송의 video_url이 등록되면 여기에서 재생할 수 있습니다.</p></div>
               <p v-if="detail.broadcast_type === 'live' && !detail.ended_at" class="admin-preview-note">송출과 시청은 같은 네트워크에서만 지원됩니다.</p>
-              <div class="admin-preview-foot"><span>시청 누적 {{ detail.view_count.toLocaleString('ko-KR') }}회</span><span>{{ dateLabel(detail.started_at) }} 시작</span></div>
+              <div class="admin-preview-foot"><span>조회수 {{ detail.view_count.toLocaleString('ko-KR') }}회</span><span>{{ dateLabel(detail.started_at) }} 시작</span></div>
             </section>
 
             <section v-if="detail.broadcast_type === 'live'" class="admin-card admin-chat-card">
@@ -316,6 +322,7 @@ async function refreshDetail() {
             :detail="detail"
             :start-date="typeof route.query.start_date === 'string' ? route.query.start_date : undefined"
             :end-date="typeof route.query.end_date === 'string' ? route.query.end_date : undefined"
+            @ended="refreshDetail"
           />
           <RouterLink class="admin-detail-button admin-stats-link" to="/analytics">대시보드로 이동</RouterLink>
         </section>
@@ -327,7 +334,7 @@ async function refreshDetail() {
 <style scoped>
 .admin-loading-heading { max-width: 420px; min-height: 148px; padding-top: 16px; }
 .admin-loading-card { position: relative; min-height: 480px; }
-.admin-console { min-height: 100vh; background: var(--bg-soft); color: var(--text); }
+.admin-console { min-height: 100vh; background: var(--admin-bg); color: var(--text); }
 .admin-detail-main { width: min(1180px, calc(100% - 48px)); margin: 0 auto; padding: 32px 0 56px; }
 .admin-detail-main--live { width: min(1360px, calc(100% - 48px)); }
 .admin-back { margin-bottom: 20px; color: var(--text-muted); font-size: 13px; font-weight: 650; }

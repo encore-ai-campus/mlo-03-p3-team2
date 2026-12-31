@@ -105,11 +105,13 @@ Both surfaces share the same `Pretendard` font stack, color tokens, linear icon 
 | `--text` | `#111214` | `T` | Headings, body copy, selected chips, primary dark buttons |
 | `--text-2` | `#4e5159` | `T` | Secondary copy, channel names, inactive icons |
 | `--text-muted` | `#6b6f78` | `N` | Captions, timestamps, inactive tabs, placeholders (WCAG AA replacement for small `--text-3` text) |
-| `--text-empty` | `#9ca3af` | `N` | Zero and missing values in admin metric cards |
+| `--text-empty` | `#94a3b8` | `N` | Zero and missing values in admin metric cards |
 | `--text-3` | `#8b8f97` | `T` | Non-text graphics and decorative borders on `#ffffff` (`3.24:1`) only — **do not use for text or on `--bg-soft`** (`2.9999:1`, below `3:1`); use `--text-muted` for form control borders on `--bg-soft` (`N`) |
 | `--line` | `#ebecef` | `T` | Dividers, card borders, scrolled header border |
 | `--bg` | `#ffffff` | `TL` | Default page canvas, cards, panels, drawers |
-| `--bg-soft` | `#f5f6f8` | `T` | Soft section bands, product mini-cards, search input fill, admin workspace canvas |
+| `--bg-soft` | `#f5f6f8` | `T` | Soft section bands, product mini-cards, search input fill |
+| `--admin-bg` | `#f8fafc` | `N` | Admin workspace canvas |
+| `--admin-line` | `#e2e8f0` | `N` | Admin panel and card borders |
 
 ### 2.2 Brand & Live Accents
 
@@ -330,6 +332,7 @@ Desktop                                  Mobile (<=767px)
   4. 레시피 관리                목록 / 상세·수정 / 재료·상품 매핑 / 추천 미리보기
   ```
 - **Panels**: White fill, `1px solid var(--line)`, `10px` radius, `20px` padding, zero shadow.
+- **InfoTooltip**: 지표와 조회 기준을 마우스·키보드·터치로 확인하는 공용 안내 버튼.
 - **Tables**: Sticky `40px` header, `56px` rows (`72px` with thumbnails), `14px` text, left-aligned text / right-aligned `tabular-nums` numbers.
 - **Row Actions**: Expose one primary action + overflow menu; never hide actions behind hover-only triggers.
 - **Unsaved Changes Bar**: Sticky bottom bar (`"저장하지 않은 변경 3건 · 취소 · 저장"`) whenever edits are dirty.

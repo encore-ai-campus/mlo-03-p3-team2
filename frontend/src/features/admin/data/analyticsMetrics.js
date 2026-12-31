@@ -10,10 +10,35 @@ export function previousPeriod({ start_date, end_date, ...rest }) {
   return { ...rest, start_date: iso(start - length), end_date: iso(start - day) }
 }
 
+export function previousPeriodLabel(period) {
+  const prior = previousPeriod(period)
+  const monthDay = date => date.slice(5).replace('-', '/')
+  return `직전 기간(${monthDay(prior.start_date)}~${monthDay(prior.end_date)}) 대비`
+}
+
 export function timestamp(value) {
   if (!value) return null
   const time = Date.parse(/(Z|[+-]\d\d:\d\d)$/i.test(value) ? value : value + 'Z')
   return Number.isFinite(time) ? time : null
+}
+
+export function broadcastStatsState(startedAt, endedAt, rows, period, now) {
+  const start = timestamp(startedAt)
+  if (start == null || start > now) return 'none'
+  const end = timestamp(endedAt)
+  if (end == null || end > now) return 'live'
+  const date = kstDate(end)
+  if (!period || date < period.start_date || date > period.end_date) return 'none'
+  // DATETIME(6)은 밀리초 아래도 비교해야 같은 시각으로 잘리지 않는다.
+  const fraction = value => (value.match(/\.(\d+)/)?.[1] ?? '').padEnd(6, '0')
+  if (rows.some(row => {
+    if (period.broadcast_key && row.broadcast_key !== period.broadcast_key) return false
+    const updated = timestamp(row.gold_updated_at)
+    return updated != null && (updated > end || (updated === end && fraction(row.gold_updated_at) >= fraction(endedAt)))
+  })) return 'done'
+  const elapsed = now - end
+  if (elapsed >= day) return 'none'
+  return elapsed >= 2 * 3600000 ? 'late' : 'interim'
 }
 
 export function sum(rows, key) {
@@ -113,14 +138,27 @@ export function dashboard(results, broadcasts, period) {
   }
 }
 
-export function sortedRows(rows, key, descending) {
+function isLive(row) {
+  return row.status === '방송 중'
+}
+
+function isBottomRow(row) {
+  return row.start == null || (!isLive(row) && row.updated == null)
+}
+
+function compareValues(left, right, descending) {
+  const empty = value => value == null || value === ''
+  if (empty(left) || empty(right)) return Number(empty(left)) - Number(empty(right))
+  const order = typeof left === 'string' ? left.localeCompare(right, 'ko') : left - right
+  return descending ? -order : order
+}
+
+export function sortedRows(rows, key = null, descending = true) {
   return [...rows].sort((a, b) => {
-    const left = a[key]
-    const right = b[key]
-    const empty = value => value == null || value === ''
-    if (empty(left) || empty(right)) return Number(empty(left)) - Number(empty(right))
-    const order = typeof left === 'string' ? left.localeCompare(right, 'ko') : left - right
-    return descending ? -order : order
+    const group = Number(isBottomRow(a)) - Number(isBottomRow(b))
+    if (group) return group
+    if (key) return compareValues(a[key], b[key], descending)
+    return Number(isLive(b)) - Number(isLive(a)) || compareValues(a.start, b.start, true)
   })
 }
 
@@ -148,11 +186,11 @@ export const broadcastColumns = [
   { key: 'gross', label: '총결제액', unit: '원', type: 'sales' },
   { key: 'refund', label: '환불액', unit: '원', type: 'sales' },
   { key: 'amount', label: '결제금액', unit: '원', type: 'sales' },
-  { key: 'orders', label: '주문 수', unit: '건', type: 'sales' },
+  { key: 'orders', label: '결제 주문 수', unit: '건', type: 'sales' },
   { key: 'quantity', label: '결제 상품 수', unit: '개', type: 'sales' },
   { key: 'likes', label: '종료 방송 좋아요', unit: '개', type: 'likes' },
   { key: 'watches', label: '누적 시청 수', unit: '회', type: 'all' },
-  { key: 'productViews', label: '상품 조회 수', unit: '회', type: 'sales' },
+  { key: 'productViews', label: '상품 조회수', unit: '회', type: 'sales' },
   { key: 'chats', label: '채팅 수', unit: '건', type: 'chat' },
   { key: 'updated', label: '마지막 집계' },
   { key: 'status', label: '상태' },
@@ -165,7 +203,7 @@ const statsKeys = [
   'watches', 'productViews',
 ]
 const statsColumns = statsKeys.map(key => key === 'views'
-  ? { key, label: '누적 조회 수', unit: '회' }
+  ? { key, label: '조회수', unit: '회' }
   : broadcastColumns.find(column => column.key === key))
 
 export function positiveCardsFirst(cards, isPositive) {

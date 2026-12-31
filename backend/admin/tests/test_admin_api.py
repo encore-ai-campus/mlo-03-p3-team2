@@ -1,7 +1,7 @@
 import json
 import re
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from threading import Event
 from unittest.mock import Mock
@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import jwt
 import pytest
 from fastapi.testclient import TestClient
+from httpx import Response
 from sqlalchemy import text
 
 from admin.application import create_app
@@ -480,16 +481,35 @@ def test_realtime_paid_order_status_is_applied_once(client: TestClient) -> None:
     assert after_paid["paid_order_count"] == initial["paid_order_count"] + 1
     assert after_paid["paid_order_amount"] == initial["paid_order_amount"] + 12500
 
-    cancelled = {
+    refunded = {
         "op": "u",
         "before": paid["after"],
         "after": paid["after"]
-        | {"status": "cancelled", "updated_at": "2026-12-28T10:00:02"},
+        | {"status": "refunded", "updated_at": "2026-12-28T10:00:02"},
     }
-    apply_realtime(client, "enshora.commerce.order.v1", 33, cancelled)
+    apply_realtime(client, "enshora.commerce.order.v1", 33, refunded)
+    after_refund = realtime_metrics(client)
+    assert after_refund["paid_order_count"] == after_paid["paid_order_count"]
+    assert after_refund["paid_order_amount"] == initial["paid_order_amount"]
+
+    second_order = pending["after"] | {"id": 900002}
+    apply_realtime(
+        client, "enshora.commerce.order.v1", 34, {"op": "c", "after": second_order}
+    )
+    apply_realtime(
+        client,
+        "enshora.commerce.order.v1",
+        35,
+        {
+            "op": "u",
+            "before": second_order,
+            "after": second_order
+            | {"status": "cancelled", "updated_at": "2026-12-28T10:00:03"},
+        },
+    )
     after_cancel = realtime_metrics(client)
-    assert after_cancel["order_count"] == initial["order_count"] + 1
-    assert after_cancel["paid_order_count"] == initial["paid_order_count"]
+    assert after_cancel["order_count"] == initial["order_count"] + 2
+    assert after_cancel["paid_order_count"] == after_paid["paid_order_count"]
     assert after_cancel["paid_order_amount"] == initial["paid_order_amount"]
 
 
@@ -619,8 +639,8 @@ ZERO_BROADCAST_STATS = {
 def add_broadcast_entry(
     client: TestClient,
     broadcast_id: int,
-    started_at: int | None,
-    ended_at: int | None = None,
+    started_at: int | str | None,
+    ended_at: int | str | None = None,
     broadcast_type: str = "live",
 ) -> None:
     process_message(
@@ -675,6 +695,64 @@ def test_realtime_broadcasts_require_admin_and_ready_projections(
     assert response.json()["error"]["code"] == "ADMIN_LIST_NOT_READY"
 
 
+def test_realtime_broadcasts_by_route_key(client: TestClient) -> None:
+    def query(key: str, headers: dict[str, str] | None = None) -> Response:
+        return client.get(
+            REALTIME_BROADCASTS_URL, params={"route_key": key}, headers=headers
+        )
+
+    assert query("live-1").status_code == 401
+    signup(client)
+    headers = login(client)
+    assert query("live-1", headers).status_code == 503
+    mark_aggregate_v2_ready(client.app.state.database)
+
+    now = datetime.now(UTC).replace(microsecond=0)
+    started = now - timedelta(hours=25)
+    ended = now - timedelta(hours=1)
+    add_broadcast_entry(
+        client, 1, started.isoformat(), int(ended.timestamp()) * 1_000_000
+    )
+    add_broadcast_entry(
+        client, 2, started.isoformat(), (now - timedelta(hours=24)).isoformat()
+    )
+    add_broadcast_entry(client, 3, None)
+    add_broadcast_entry(client, 4, (now + timedelta(hours=1)).isoformat())
+    add_broadcast_entry(
+        client,
+        5,
+        started.isoformat(),
+        ended.astimezone(timezone(timedelta(hours=9))).isoformat(),
+    )
+    add_broadcast_entry(client, 6, started.isoformat())
+    apply_realtime(
+        client,
+        "enshora.live.chat.v1",
+        1,
+        {"op": "c", "after": {"id": 1, "broadcast_id": 1}},
+    )
+    for key in ("live-1", "live-5", "live-6"):
+        response = query(key, headers)
+        assert response.status_code == 200
+        assert response.json()["items"] == [
+            {
+                "id": int(key[-1]),
+                "route_key": key,
+                "title": f"방송 {key[-1]}",
+                "started_at": started.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "ended_at": None
+                if key == "live-6"
+                else ended.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }
+            | ZERO_BROADCAST_STATS
+            | {"chat_count": int(key == "live-1")}
+        ]
+    for key in ("live-2", "live-3", "live-4", "missing"):
+        response = query(key, headers)
+        assert response.status_code == 200
+        assert response.json() == {"items": []}
+
+
 def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
     client: TestClient,
 ) -> None:
@@ -693,6 +771,7 @@ def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
                 "route_key": f"live-{broadcast_id}",
                 "title": f"방송 {broadcast_id}",
                 "started_at": f"1970-01-01T00:00:0{broadcast_id}",
+                "ended_at": None,
             }
             | ZERO_BROADCAST_STATS
             | overrides.get(broadcast_id, {})
@@ -788,6 +867,9 @@ def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
             2: {"paid_order_count": 1, "sold_quantity": 2},
         }
     )
+    after_paid = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_paid["paid_order_count"] == 1
+    assert after_paid["paid_order_amount"] == 9999
 
     for topic, offset, event in (
         (chat_topic, 3, {"op": "d", "before": chat}),
@@ -802,10 +884,29 @@ def test_realtime_broadcast_stats_follow_cdc_without_multiplying_rows(
                 "source": order_source,
             },
         ),
+        (
+            order_topic,
+            6,
+            {
+                "op": "u",
+                "before": paid | {"id": 2, "status": "pending"},
+                "after": paid | {"id": 2, "status": "cancelled"},
+                "source": order_source,
+            },
+        ),
     ):
         assert apply_realtime(client, topic, offset, event)
         assert not apply_realtime(client, topic, offset, event)
-    expect_stats({1: {"chat_count": 1, "like_count": 1}})
+    expect_stats(
+        {
+            1: {"chat_count": 1, "like_count": 1, "paid_order_count": 1},
+            2: {"paid_order_count": 1},
+        }
+    )
+    after_refund = client.get("/api/admin/dashboard", headers=headers).json()
+    assert after_refund["order_count"] == 2
+    assert after_refund["paid_order_count"] == after_paid["paid_order_count"]
+    assert after_refund["paid_order_amount"] == 0
 
 
 def test_aggregate_worker_uses_user_v2_and_keeps_live_v1_topics() -> None:

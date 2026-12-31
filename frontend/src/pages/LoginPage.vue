@@ -4,14 +4,14 @@ import { useRoute, useRouter } from 'vue-router'
 import AuthForm from '../features/auth/components/AuthForm.vue'
 import { LOGIN_ID_FIELD } from '../features/auth/data/validation'
 import { useSession } from '../features/auth/hooks/useSession'
-import { useShop } from '../features/live/hooks/useShop'
+import { queryText } from '../shared/query'
+import { queryLocation } from '../shared/routeState'
 import { isAdminSite } from '../shared/site'
 
 const route = useRoute()
 const router = useRouter()
 const { login } = useSession()
-const { openMemberCart } = useShop()
-const shouldReopenCart = computed(() => !isAdminSite && route.query.cart === '1')
+const shouldReopenCart = computed(() => !isAdminSite && queryText(route.query.cart) === '1')
 const notice = computed(() => {
   if ('registered' in route.query) return '회원가입이 완료됐어요. 로그인해 주세요.'
   if (shouldReopenCart.value) return '장바구니를 확인하려면 로그인해 주세요.'
@@ -51,13 +51,13 @@ async function submit(values, signal) {
   await login(values, signal)
   const reopenCart = shouldReopenCart.value
   const target = returnPath() ?? '/'
-  // 플레이어를 닫을 때 로그인 화면으로 돌아가지 않도록 로그인 기록을 교체한다.
-  if (target.startsWith('/live/')) {
-    await router.replace(target)
+  if (reopenCart) {
+    await router.replace(queryLocation(router.resolve(target), { cart: '1' }))
+  } else if (!isAdminSite && window.history.state?.back === target) {
+    router.back()
   } else {
-    await router.push(target)
+    await router.replace(target)
   }
-  if (reopenCart) await openMemberCart()
 }
 </script>
 

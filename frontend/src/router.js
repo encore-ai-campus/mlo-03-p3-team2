@@ -1,9 +1,10 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, START_LOCATION } from 'vue-router'
 import HomePage from './pages/HomePage.vue'
 import ShopLayout from './pages/ShopLayout.vue'
 import { useSession } from './features/auth/hooks/useSession'
 import { BROADCAST_PATHS } from './features/live/data/broadcastPath'
 import { legacySearchQuery } from './shared/query'
+import { consumeKeepScroll, keepsScrollRestoration } from './shared/routeState'
 import { isAdminSite } from './shared/site'
 import { restorePosition } from './shared/scrollPosition'
 
@@ -13,6 +14,7 @@ const DEFAULT_TITLE = isAdminSite ? 'Enshora 관리자' : 'Enshora | 라이브�
 
 // 주소의 해시가 가리키는 구역을 고정된 헤더 바로 아래로 스크롤한다.
 function scrollBehavior(to, from, savedPosition) {
+  if (consumeKeepScroll(to)) return false
   if (savedPosition) return restorePosition(savedPosition, scrollController.signal)
   const isSmooth = to.path === from.path
     && from.matched.length > 0
@@ -83,11 +85,13 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach(async (to) => {
-  scrollController.abort()
-  scrollController = new AbortController()
+router.beforeEach(async (to, from) => {
+  if (!keepsScrollRestoration(to)) {
+    scrollController.abort()
+    scrollController = new AbortController()
+  }
   if (isAdminSite) {
-    if (!to.meta.requiresAdmin) return
+    if (!to.meta.requiresAdmin || (from !== START_LOCATION && to.path === from.path)) return
     const { user, syncSession } = useSession()
     try {
       await syncSession()
@@ -102,6 +106,8 @@ router.beforeEach(async (to) => {
   const q = legacySearchQuery(to.fullPath)
   if (q !== null) return { name: 'search', query: { q } }
 })
-router.beforeResolve((to) => { document.title = to.meta.title ?? DEFAULT_TITLE })
+router.beforeResolve((to, from) => {
+  if (from === START_LOCATION || to.path !== from.path) document.title = to.meta.title ?? DEFAULT_TITLE
+})
 
 export default router

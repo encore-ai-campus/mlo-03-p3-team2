@@ -1,7 +1,7 @@
 ﻿<#
 .SYNOPSIS
     VMware Workstation의 새 VM에 공통 초기 세팅(Bridged, 고정 IP, 호스트명, SSH)과
-    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus, grafana)을 자동으로 설치하고 설정합니다.
+    선택한 역할(haproxy, nginx, fastapi, db, es, kafka, mongo, minio, debezium, kafka-sink, mediamtx, hadoop-master, hadoop-worker, hadoop-gateway, spark-gateway, spark-history, spark-worker, hive-metastore, spark-hive, zookeeper, node-exporter, prometheus, grafana, ids-sensor)을 자동으로 설치하고 설정합니다.
 
 .EXAMPLE
     # 1) 공통 세팅만 실행 (IP + 호스트명 + SSH)
@@ -36,7 +36,7 @@ param(
 
     [string]$Gateway = "192.168.0.1",
 
-    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus", "grafana")]
+    [ValidateSet("none", "haproxy", "nginx", "fastapi", "db", "es", "kafka", "mongo", "minio", "debezium", "kafka-sink", "mediamtx", "hadoop-master", "hadoop-worker", "hadoop-gateway", "spark-gateway", "spark-history", "spark-worker", "hive-metastore", "spark-hive", "zookeeper", "node-exporter", "prometheus", "grafana", "ids-sensor")]
     [string]$Role = "none",
 
     [string]$GuestUser = "test",
@@ -312,6 +312,7 @@ if ($Role -ne "none") {
         "node-exporter"  = "16-node-exporter.sh"
         "prometheus"     = "17-prometheus.sh"
         "grafana"        = "18-grafana.sh"
+        "ids-sensor"     = "19-ids-sensor.sh"
     }
     # 역할별 추가 환경변수 구성 (VM_IP 기본 주입, needrestart의 vgauth 재시작 방지)
     $envLines = @("export VM_IP='$Ip'", "export VM_HOSTNAME='$VmHostname'", "export NEEDRESTART_MODE=l")
@@ -344,11 +345,13 @@ if ($Role -ne "none") {
         "nginx"    { "infra\nginx\nginx.conf" }
         "mediamtx" { "infra\mediamtx\mediamtx.yml", "infra\mediamtx\mediamtx.service" }
         "prometheus" { "tests\load\monitoring\prometheus.local.yml", "tests\load\monitoring\enshora-benchmark-dashboard.json" }
+        "ids-sensor" { "infra\security\snort\snort.lua", "infra\security\snort\rules\local.rules" }
         "grafana" {
             "infra\monitoring\grafana\dashboards\01-service-slo-red.json",
             "infra\monitoring\grafana\dashboards\02-data-mlops-pipeline.json",
             "infra\monitoring\grafana\dashboards\03-datastore.json",
-            "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json"
+            "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json",
+            "infra\monitoring\grafana\dashboards\05-cluster-overview-all-hosts.json"
         }
     }
     foreach ($snapshot in $snapshots) {
@@ -360,7 +363,7 @@ if ($Role -ne "none") {
     }
 
     $roleFiles = @($roleMap[$Role])
-    if (-not $SkipNodeExporter -and $Role -notin @("node-exporter", "prometheus", "grafana")) {
+    if (-not $SkipNodeExporter -and $Role -notin @("node-exporter", "prometheus", "grafana", "ids-sensor")) {
         $roleFiles += $roleMap["node-exporter"]
     }
     foreach ($roleFile in $roleFiles) {

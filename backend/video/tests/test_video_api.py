@@ -173,19 +173,25 @@ ASSETS = "/api/video/assets"
 NEW = {"route_key": "new", "asset_type": "clip", "title": "영상", "video_url": "/new"}
 
 
+@pytest.mark.parametrize("kind", ["clip", "replay"])
 @pytest.mark.parametrize("broadcast_id", [None, 11, 14, 99])
-def test_create(client: TestClient, broadcast_id: int | None) -> None:
-    data = dict(NEW, broadcast_id=broadcast_id)
+def test_create(client: TestClient, kind: str, broadcast_id: int | None) -> None:
+    data = dict(NEW, asset_type=kind, broadcast_id=broadcast_id)
     response = client.post(ASSETS, json=data)
     assert response.status_code == 201
     item = response.json()
     assert item["broadcast_id"] == broadcast_id
-    assert item["broadcast_route_key"] == ("live-a" if broadcast_id == 11 else None)
     assert item["broadcast_title"] == ("과일 방송" if broadcast_id == 11 else None)
     assert item["duration_sec"] == 0
     assert item["status"] == "published"
-    assert client.get(f"{ASSETS}/{item['id']}").json() == item
-    assert client.get("/api/video/clips/new").json() == item
+    path = f"/api/video/{kind}s"
+    asset = client.get(f"{ASSETS}/{item['id']}").json()
+    detail = client.get(f"{path}/new").json()
+    listed = client.get(path).json()["items"][0]
+    for result in (item, asset, detail, listed):
+        assert result["broadcast_key"] == ("live-a" if broadcast_id == 11 else None)
+        assert "broadcast_route_key" not in result
+    assert asset == detail == listed == item
     assert client.post(ASSETS, json=data).status_code == 409
     assert client.get(f"{ASSETS}/999").status_code == 404
 

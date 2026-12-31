@@ -45,7 +45,7 @@ if (isAdminSite) {
 
 async function submit(values, signal) {
   await signup(values, signal)
-  await router.push('/login?registered=1')
+  await router.replace('/login?registered=1')
 }
 </script>
 

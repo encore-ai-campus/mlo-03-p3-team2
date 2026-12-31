@@ -1,5 +1,6 @@
+import asyncio
 from datetime import UTC, datetime
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 from uuid import UUID, uuid4
 
 import httpx
@@ -7,6 +8,8 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 from starlette.websockets import WebSocketDisconnect
+
+from live.chat.router import Room
 
 BASE = "/api/live/broadcasts"
 STUDIO = "/api/live/studio"
@@ -54,20 +57,54 @@ def test_search(client: TestClient) -> None:
     ).json()
     assert second["items"][0]["id"] > first["next_after_id"]
     assert second["items"][0]["playback_type"] in ("live", "replay")
+    assert second["total_count"] == first["total_count"]
     assert client.get(url).status_code == 422
+
+
+def test_search_offset(client: TestClient) -> None:
+    url = BASE + "/search"
+    params = {"q": "한우", "limit": 1}
+    total_count = client.get(url, params=params).json()["total_count"]
+    assert total_count > 1
+    items = []
+    for offset in range(total_count):
+        result = client.get(url, params={**params, "offset": offset}).json()
+        assert result["total_count"] == total_count
+        items.extend(result["items"])
+    ids = [item["id"] for item in items]
+    assert len(ids) == len(set(ids)) == total_count
+    assert ids == sorted(ids)
+    for item in items:
+        assert item["video_title"]
+        assert item["broadcast_title"] == item["title"]
+        assert item["broadcast_key"] == item["route_key"]
+        assert item["viewer_count"] == 0
+        assert {"thumbnail_url", "representative_product"} <= item.keys()
+    card = next(item for item in items if item["route_key"] == "115")
+    assert card["thumbnail_url"]
+    assert card["representative_product"]["name"]
+    for offset in (total_count + 1, 10**20):
+        end = client.get(url, params={**params, "offset": offset}).json()
+        assert end == {"items": [], "next_after_id": None, "total_count": total_count}
 
 
 def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
     calls = [
         ("POST", BASE),
         ("DELETE", BASE + "/101"),
+        ("POST", BASE + "/101/products"),
         ("PUT", NOTICE),
         ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
         ("PATCH", STUDIO + "/sessions/1"),
         ("POST", STUDIO + "/sessions/1/end"),
     ]
-    payload = {"title": "신규 방송", "category_id": 2, "body": "공지"}
+    payload = {
+        "title": "신규 방송",
+        "category_id": 2,
+        "body": "공지",
+        "product_ids": [1],
+    }
 
     def statuses() -> set[int]:
         return {client.request(m, url, json=payload).status_code for m, url in calls}
@@ -116,6 +153,45 @@ def test_create(client: TestClient) -> None:
         data["route_key"],
         second["route_key"],
     ]
+
+
+@pytest.mark.usefixtures("admin")
+def test_add_products(client: TestClient) -> None:
+    thumbnail = "https://example.com/cover.jpg"
+    payload = {"title": "상품 방송", "category_id": 2, "thumbnail_url": thumbnail}
+    room = client.post(BASE, json=payload).json()
+    assert room["thumbnail_url"] == thumbnail
+    url = f"{BASE}/{room['route_key']}"
+    products = client.get(BASE + "/102").json()["products"]
+    first = products[0]["id"]
+    with client.app.state.database.connect() as conn:
+        second = conn.execute(
+            text("SELECT MAX(id) FROM product_catalog WHERE is_deleted = 0")
+        ).scalar_one()
+    assert first != second
+    links = [
+        {"product_id": first, "display_order": 0},
+        {"product_id": second, "display_order": 1},
+    ]
+    # 상품을 하나씩 등록해도 처음 연결한 상품이 대표이고, 다시 보내도 늘지 않는다.
+    for link in (*links, links[0]):
+        response = client.post(
+            url + "/products", json={"product_ids": [link["product_id"]]}
+        )
+        assert response.status_code == 200 and response.json() == [link]
+    detail = client.get(url).json()
+    assert [item["id"] for item in detail["products"]] == [first, second]
+    assert detail["representative_product"]["id"] == first
+    pending = client.post(url + "/products", json={"product_ids": [999999]})
+    assert pending.status_code == 503
+    assert pending.json()["error"]["code"] == "PRODUCT_CATALOG_PENDING"
+    body = {"product_ids": [first]}
+    assert client.post(BASE + "/missing/products", json=body).status_code == 404
+    session = client.post(f"{STUDIO}/{room['route_key']}/sessions/start").json()
+    client.post(f"{STUDIO}/sessions/{session['id']}/end")
+    ended = client.post(url + "/products", json=body)
+    assert ended.status_code == 409
+    assert ended.json()["error"]["code"] == "BROADCAST_ENDED"
 
 
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
@@ -234,6 +310,10 @@ def test_viewer_count(client: TestClient) -> None:
         items = client.get(BASE).json()["items"]
         return next(x["viewer_count"] for x in items if x["route_key"] == "101")
 
+    def searched() -> int:
+        items = client.get(BASE + "/search", params={"q": "수분크림"}).json()["items"]
+        return next(x["viewer_count"] for x in items if x["route_key"] == "101")
+
     assert listed() == 0
     with client.websocket_connect(CHAT) as admin:
         admin.send_json({"access_token": None, "is_viewer": False})
@@ -243,9 +323,9 @@ def test_viewer_count(client: TestClient) -> None:
             assert viewer.receive_json()["type"] == "ready"
             assert viewer.receive_json() == {"type": "viewers", "count": 1}
             assert admin.receive_json() == {"type": "viewers", "count": 1}
-            assert listed() == 1
+            assert listed() == searched() == 1
         assert admin.receive_json() == {"type": "viewers", "count": 0}
-        assert listed() == 0
+        assert listed() == searched() == 0
 
 
 @pytest.mark.parametrize(
@@ -293,6 +373,47 @@ def online(client: TestClient, route_key: str, host: str = "127.0.0.1") -> int:
     return media.post(
         "/api/internal/media/online", params={"route_key": route_key}
     ).status_code
+
+
+@pytest.mark.usefixtures("admin")
+def test_viewer_count_records_peak_only_while_publishing(client: TestClient) -> None:
+    started = client.post(STUDIO + "/101/sessions/start")
+    assert started.status_code == 201
+    session_id = started.json()["id"]
+    db = client.app.state.database
+    with db.connect() as conn:
+        room_id = conn.execute(
+            text("SELECT broadcast_id FROM studio_sessions WHERE id = :id"),
+            {"id": session_id},
+        ).scalar_one()
+
+    def peak() -> int:
+        with db.connect() as conn:
+            return conn.execute(
+                text(
+                    "SELECT peak_viewer_connections FROM studio_sessions WHERE id = :id"
+                ),
+                {"id": session_id},
+            ).scalar_one()
+
+    room = Room()
+    listener = MagicMock(send_json=AsyncMock())
+    first_viewer, second_viewer = MagicMock(), MagicMock()
+    room.clients.add(listener)
+    room.viewers.add(first_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    assert peak() == 0
+
+    assert online(client, "101") == 204
+    room.viewers.add(second_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    listener.send_json.assert_awaited_with({"type": "viewers", "count": 2})
+    assert peak() == 2
+
+    room.viewers.remove(second_viewer)
+    asyncio.run(room.send_viewer_count(db, room_id))
+    listener.send_json.assert_awaited_with({"type": "viewers", "count": 1})
+    assert peak() == 2
 
 
 @pytest.mark.usefixtures("admin")

@@ -2,7 +2,36 @@
 
 Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 YARN cluster mode에서 실행합니다. `gw-01`에는 데몬을 설치하지 않습니다.
 
+## 폴더 이동
+
+이 폴더의 코드를 [단계별 폴더](../README.md)로 옮기기로 결정했습니다. 나눌 필요가 없는 파일은 옮겼고, `gold_batch.py`만 남아 있습니다.
+
+**옮긴 파일**
+
+| 파일 | 현재 위치 |
+| --- | --- |
+| `topics.py` | `common/` |
+| `bronze_stream.py` | `bronze/` |
+| `silver_compact.py` | `silver/` |
+| `knu_lexicon.py` | `gold/` |
+| `check_gold.py`, `check_likes.py`, `tests/` | `validation/` |
+| `submit.sh`, `.env.example` | `script/` |
+
+**나눠서 옮길 파일: `gold_batch.py` (작업 전)**
+
+| 나눌 부분 | 옮길 위치 |
+| --- | --- |
+| 채팅 Silver 생성 (`CHAT_SCHEMA`, `chat_snapshot`, `materialize_chat`의 앞부분) | `silver/chat_silver.py` |
+| Silver와 Gold가 같이 쓰는 HDFS 함수 (`hdfs_exists`, `read_parquet_or_empty`, `replace_chat_partition`) | `common/hdfs.py` |
+| 나머지 집계와 Admin DB 적재 | `gold/gold_batch.py` |
+
+- 계산식과 실행 순서는 바꾸지 않습니다.
+- 새로 나눈 파일을 `submit.sh`의 묶음에 추가하고, 테스트의 import와 patch 대상을 맞춥니다.
+- 다 옮기면 이 안내를 `script/README.md`와 합치고 `spark/` 폴더를 없앱니다.
+
 ## 작업
+
+아래 명령은 `pipeline/script/`에서 실행합니다.
 
 | 명령 | 동작 | 운영 방식 |
 | --- | --- | --- |
@@ -32,12 +61,12 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 
 ## gw-01 설정
 
-1. `pipeline/spark/.env.example`을 gw-01의 비공개 `.env`로 복사하고 필요한 값을 채웁니다. 파일 권한은 `chmod 600 .env`로 제한합니다. 이 파일은 Git에 추가하지 않습니다.
+1. `pipeline/script/.env.example`을 gw-01의 비공개 `.env`로 복사하고 필요한 값을 채웁니다. 파일 권한은 `chmod 600 .env`로 제한합니다. 이 파일은 Git에 추가하지 않습니다.
 2. Kafka/HDFS/YARN 접근이 가능한 `hadoop` 계정으로 환경을 불러옵니다.
 
 ```bash
 set -a
-source /srv/enshora/pipeline/spark/.env
+source /srv/enshora/pipeline/script/.env
 set +a
 ```
 
@@ -80,6 +109,14 @@ hdfs dfs -chmod 600 /apps/security/enshora-admin.jceks
 ```
 
 종료 후 `END_GRACE_MINUTES`가 지나고 송출 중인 세션이 없는 방송을 선택합니다. 채팅은 최근 `REPROCESS_DAYS` 이내 또는 지정 방송만 재처리합니다. chat 지표는 메시지 `sent_at`의 KST 날짜, 유료 매출은 `paid_at`의 KST 날짜에 귀속합니다. 방송별 매출은 `source_broadcast_id`로 연결한 품목만 계산하고 배송비는 제외합니다.
+
+## 검증 코드 실행
+
+검증 코드가 다른 폴더의 코드를 불러오므로 `pipeline/`에서 경로를 지정해 실행합니다. 나머지 검증 파일도 같은 방식입니다.
+
+```bash
+PYTHONPATH=common:silver:gold:spark spark-submit --master 'local[2]' validation/check_gold.py
+```
 
 ## 결과 해석과 현재 한계
 

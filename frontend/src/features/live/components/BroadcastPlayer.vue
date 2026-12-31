@@ -1,6 +1,6 @@
 <script setup>
-import { computed, onUnmounted, ref, useTemplateRef } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import ChatForm from '../../chat/components/ChatForm.vue'
 import ChatMessages from '../../chat/components/ChatMessages.vue'
 import { useChatMessages } from '../../chat/hooks/useChatMessages'
@@ -8,6 +8,8 @@ import { useReplayChat } from '../../chat/hooks/useReplayChat'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import { formatCompact, formatDuration } from '../../../shared/format'
+import { queryText } from '../../../shared/query'
+import { changeQuery, closeOverlay, playerOrigin } from '../../../shared/routeState'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
 import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
@@ -41,6 +43,8 @@ const { type } = item
 const isLive = type === 'live'
 
 const router = useRouter()
+const route = useRoute()
+const playerPath = route.path
 const { showToast } = useToast()
 const { isCartOpen } = useShop()
 const mainProduct = computed(() => item.products[0])
@@ -52,9 +56,15 @@ const emit = defineEmits(['close'])
 let isUnmounted = false
 onUnmounted(() => { isUnmounted = true })
 
+function moveTo(next, replace = false) {
+  if (route.path !== playerPath) return
+  const state = { playerFrom: playerOrigin(route.path, window.history.state ?? {}), overlayFrom: null }
+  router[replace ? 'replace' : 'push']({ path: broadcastPath(type, next.routeId), state })
+}
+
 function go(delta) {
   const next = siblings.value[index.value + delta]
-  if (next) router.replace(broadcastPath(type, next.routeId))
+  if (next) moveTo(next)
   else if (type === 'clip' && delta > 0) advanceClip()
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
@@ -73,21 +83,21 @@ const viewer = ref({
 })
 
 let isAdvancingClip = false
-async function advanceClip() {
+async function advanceClip(replace = false) {
   if (isAdvancingClip) return
   isAdvancingClip = true
   if (index.value >= siblings.value.length - 1) await loadMoreClips()
   isAdvancingClip = false
-  if (isUnmounted) return
+  if (isUnmounted || route.path !== playerPath) return
   if (catalogState.clip.error) return showToast(catalogState.clip.error)
   const next = siblings.value[index.value + 1] || siblings.value[0]
-  if (next && next.routeId !== item.routeId) router.replace(broadcastPath(type, next.routeId))
+  if (next && next.routeId !== item.routeId) moveTo(next, replace)
   else showToast('마지막 숏클립이에요')
 }
 
 const media = useTemplateRef('media')
 const { replay, listeners, seek, ...replayVideo } = useReplayVideo(item, () => media.value?.video, {
-  onEnded: advanceClip,
+  onEnded: () => advanceClip(true),
 })
 const replayMessages = type === 'replay'
   ? useReplayChat(item.routeId, () => replay.position)
@@ -141,20 +151,36 @@ function handleDoubleClick({ target }) {
 }
 
 const panel = useTemplateRef('panel')
-const tab = ref('products')
-const isSheetOpen = ref(false)
+const tab = computed({
+  get: () => queryText(route.query.tab) === 'notice' ? 'notice' : 'products',
+  set: (value) => {
+    if (route.path === playerPath) changeQuery(router, { tab: value === 'notice' ? 'notice' : null })
+  },
+})
+const isSheetOpen = computed(() => queryText(route.query.sheet) === '1')
+function closeSheet() {
+  if (route.path === playerPath && isSheetOpen.value) closeOverlay(router, ['sheet', 'tab'])
+}
+
 function togglePanel() {
   if (window.matchMedia(DESKTOP_QUERY).matches) {
     tab.value = 'products'
     panel.value.flash()
-    return
-  }
-  isSheetOpen.value = !isSheetOpen.value
-  if (isSheetOpen.value) tab.value = 'products'
+  } else if (isSheetOpen.value) closeSheet()
+  else changeQuery(router, { sheet: '1', tab: null }, { overlay: true })
 }
-useEventListener(() => window.matchMedia(DESKTOP_QUERY), 'change', () => {
-  isSheetOpen.value = false
+let shouldCloseSheet = false
+function closeSheetOnDesktop() {
+  if (!shouldCloseSheet || queryText(route.query.cart) === '1') return
+  shouldCloseSheet = false
+  closeSheet()
+}
+useEventListener(() => window.matchMedia(DESKTOP_QUERY), 'change', (event) => {
+  // 장바구니 위에서 크기가 바뀌면 먼저 장바구니가 닫힐 때까지 기다린다.
+  shouldCloseSheet = event.matches && isSheetOpen.value
+  closeSheetOnDesktop()
 })
+watch(() => queryText(route.query.cart), closeSheetOnDesktop, { flush: 'post' })
 
 async function share() {
   const url = `${window.location.origin}${broadcastPath(type, item.routeId)}`
@@ -169,7 +195,7 @@ async function share() {
 const { handleWheel, handleTouchStart, handleTouchEnd } = useStageSwipe(go)
 
 function handleEscape() {
-  if (isSheetOpen.value) isSheetOpen.value = false
+  if (isSheetOpen.value) closeSheet()
   else emit('close')
 }
 
@@ -359,13 +385,13 @@ useEventListener(() => document, 'keydown', (event) => {
         </div>
       </section>
 
-      <div class="sheet-dim" :class="{ 'is-open': isSheetOpen }" @click="isSheetOpen = false" />
+      <div class="sheet-dim" :class="{ 'is-open': isSheetOpen }" @click="closeSheet" />
       <BroadcastPanel
         ref="panel"
         v-model:tab="tab"
         :item="item"
         :is-open="isSheetOpen"
-        @close="isSheetOpen = false"
+        @close="closeSheet"
       />
     </div>
 </template>

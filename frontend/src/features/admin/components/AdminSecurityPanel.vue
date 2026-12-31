@@ -1,122 +1,68 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { fetchAdminSecurityOverview } from '../api/security.js'
 import { formatDateTime } from '../data/adminTime.js'
+import {
+  formatBytes, number, periodRange, pipelineSteps, posture, serviceName, severityCounts,
+  severityLabels, staleMessage, statusLabels, trendBuckets,
+} from '../data/security.js'
 import SecurityHourlyChart from './SecurityHourlyChart.vue'
+import SecurityRuleTable from './SecurityRuleTable.vue'
 
-const periods = [[1, '24시간'], [7, '7일'], [30, '30일']]
-const stages = [
-  ['snort', 'haproxy-01 Snort 3'], ['fluent_bit', 'Fluent Bit'],
-  ['kafka', 'Kafka'], ['spark_gold', 'Spark Gold'],
-]
-const labels = { healthy: '정상', degraded: '주의', alert: '경보', unknown: '미확인', offline: '미연동' }
+const periods = [[1, '오늘'], [7, '7일'], [30, '30일']]
 const errorHeading = '보안 관제 API에 연결할 수 없습니다.'
-const localRules = {
-  1000001: { buffer: 'http_raw_uri', description: '테스트 프로브 (/snort-test)' },
-  1000002: { buffer: 'http_raw_uri', description: '경로 탐색 시도 (../)' },
-  1000003: { buffer: 'http_uri', description: 'SQL Injection URI (UNION SELECT)' },
-  1000004: { buffer: 'http_client_body', description: 'SQL Injection 본문 (UNION SELECT)' },
-}
 const days = ref(1)
+const range = ref(periodRange(days.value))
 const overview = ref(null)
 const loading = ref(true)
 const error = ref(null)
-const summary = computed(() => overview.value?.summary ?? {})
-const pipeline = computed(() => overview.value?.pipeline_status ?? {})
-const overall = computed(() => pipeline.value.overall || 'unknown')
-const steps = computed(() => stages.map(([key, label]) => {
-  const stage = pipeline.value.stages?.find(item => item.key === key)
-  return { key, label, status: stage?.status || 'unknown', detail: stage?.detail }
-}))
-const services = computed(() => ['user', 'admin', 'video', 'live'].map(name => ({
-  name, count: overview.value?.services?.find(row => row.target_service === name)?.alert_count ?? 0,
-})))
-const format = value => value?.toLocaleString('ko-KR') ?? '—'
+const serviceFilter = ref('')
+let request
+let timer
 
-function formatBytes(bytes) {
-  if (bytes == null) return '—'
-  const units = ['B', 'KB', 'MB', 'GB']
-  let unit = 0
-  while (bytes >= 1024 && unit < units.length - 1) {
-    bytes /= 1024
-    unit++
-  }
-  const digits = unit === 0 ? 0 : 1
-  return bytes.toLocaleString('ko-KR', { minimumFractionDigits: digits, maximumFractionDigits: digits }) + ' ' + units[unit]
-}
+const summary = computed(() => overview.value?.summary)
+const counts = computed(() => severityCounts(overview.value?.sids ?? []))
+const headline = computed(() => posture(overview.value, counts.value))
+const steps = computed(() => pipelineSteps(overview.value?.pipeline_status.stages ?? []))
+const services = computed(() => overview.value?.services ?? [])
+const hitServices = computed(() => services.value.filter(row => row.alert_count > 0))
+const buckets = computed(() => trendBuckets(overview.value?.hourly ?? [], days.value, range.value))
 
-const posture = computed(() => {
-  const { total_alerts: count, posture } = summary.value
-  if (overall.value === 'degraded' || steps.value.some(step => step.status === 'degraded')) {
-    return ['degraded', '수집 파이프라인 일부 구간에서 지연 또는 점검이 필요합니다.']
+async function load(period = days.value) {
+  const nextRange = periodRange(period)
+  if (period !== days.value || range.value.endDate !== nextRange.endDate) {
+    overview.value = null
+    serviceFilter.value = ''
   }
-  if (count > 0) return ['alert', `최근 선택 기간 동안 침입 탐지 경보 ${format(count)}건이 기록되었습니다. 아래 SID 룰과 유입 IP를 확인하세요.`]
-  if (posture === 'warning') return ['degraded', '수집 파이프라인 일부 구간에서 지연 또는 점검이 필요합니다.']
-  if (count === 0 && overall.value === 'healthy') {
-    return ['healthy', '최근 선택 기간 동안 탐지된 침입 경보가 없으며 패시브 IDS 수집이 정상 동작 중입니다.']
-  }
-  return ['unknown', '수집 상태와 경보 집계를 아직 확인할 수 없습니다.']
-})
-
-async function load(period) {
   days.value = period
+  range.value = nextRange
+  request?.abort()
+  const current = new AbortController()
+  request = current
   loading.value = true
   error.value = null
-  const today = Date.now() + 9 * 3600000
-  const date = offset => new Date(today - offset * 86400000).toISOString().slice(0, 10)
   try {
-    overview.value = await fetchAdminSecurityOverview({ startDate: date(period - 1), endDate: date(0) })
+    const data = await fetchAdminSecurityOverview({ ...nextRange, signal: current.signal })
+    if (request === current) {
+      overview.value = data
+      if (!data.services.some(row => row.target_service === serviceFilter.value)) serviceFilter.value = ''
+    }
   } catch (cause) {
-    overview.value = null
-    error.value = cause
+    if (request === current) error.value = cause
   } finally {
-    loading.value = false
+    if (request === current) loading.value = false
   }
 }
-onMounted(() => load(days.value))
 
-const dialog = ref(null)
-const selected = ref(null)
-let startedOutside = false
-
-function showDetail(row) {
-  const rule = localRules[row.sid]
-  selected.value = {
-    ...row,
-    buffer: row.buffer ?? row.inspection_buffer ?? rule?.buffer,
-    description: row.description ?? rule?.description,
-  }
-  dialog.value.showModal()
-}
-
-function resetDetail() {
-  dialog.value.returnValue = ''
-  selected.value = null
-}
-
-function outside(event) {
-  if ('closedBy' in HTMLDialogElement.prototype) return false
-  const { left, right, top, bottom } = dialog.value.getBoundingClientRect()
-  return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom
-}
-
-function finishPointer(event) {
-  if (startedOutside && outside(event)) dialog.value.close()
-  startedOutside = false
-}
-
-const tables = [
-  {
-    key: 'sids', title: 'SID 경보 상세', empty: '표시할 SID 경보가 없습니다.',
-    columns: [['sid', 'SID'], ['msg', '룰 이름'], ['target_service', '대상 서비스'],
-      ['alert_count', '탐지 건수'], ['last_seen_at', '최근 탐지'], ['detail', '상세']],
-  },
-  {
-    key: 'inbound_clients', title: '외부 유입 IP 감시', empty: '표시할 외부 유입 IP가 없습니다.',
-    columns: [['orig_h', '클라이언트 IP'], ['conn_count', '연결 수'], ['bytes', '송신/수신 바이트'],
-      ['alert_count', '경보 수'], ['last_seen_at', '최근 활동']],
-  },
-]
+onMounted(() => {
+  load()
+  timer = setInterval(() => { if (!loading.value) load() }, 60000)
+})
+onUnmounted(() => {
+  request?.abort()
+  request = null
+  clearInterval(timer)
+})
 </script>
 
 <template>
@@ -124,86 +70,109 @@ const tables = [
     <div class="security-tools">
       <div class="security-period" role="group" aria-label="조회 기간">
         <button v-for="[period, label] in periods" :key="period" :aria-pressed="days === period"
-          :disabled="loading" @click="load(period)">{{ label }}</button>
+          @click="load(period)">{{ label }}</button>
       </div>
-      <span v-if="overview && !loading" class="security-badge">최근 동기화 {{ formatDateTime(overview.gold_updated_at) }}</span>
-      <button class="ops-button ops-primary" :disabled="loading" @click="load(days)">새로고침</button>
+      <span v-if="overview" class="ops-muted">마지막 집계 {{ formatDateTime(overview.gold_updated_at) }}</span>
+      <button class="ops-button" :disabled="loading" @click="load()">새로고침</button>
     </div>
-    <p v-if="loading" role="status">보안 관제 데이터를 불러오는 중입니다...</p>
-    <section v-else-if="error" class="security-card" role="alert">
-      <span class="security-badge" data-status="offline">미연동</span> {{ errorHeading }}
+    <div v-if="loading && !overview" role="status" class="security-loading">
+      <span class="security-sr-only">보안 관제 데이터를 불러오는 중입니다.</span>
+      <div class="analytics-grid core-metrics" aria-hidden="true">
+        <div v-for="index in 4" :key="index" class="ops-source security-skeleton"></div>
+      </div>
+    </div>
+    <section v-if="error" class="ops-panel security-card security-error" role="alert">
+      <strong>{{ overview ? '보안 집계를 새로고침하지 못했습니다.' : errorHeading }}</strong>
       <p v-if="error.status === 404" class="ops-muted">어드민 백엔드 보안 API(/api/admin/security/overview) 배포 후 데이터가 표시됩니다.</p>
       <p v-else-if="error.message && error.message !== errorHeading" class="ops-muted">{{ error.message }}</p>
-      <button class="ops-button ops-primary" @click="load(days)">다시 시도</button>
+      <button class="ops-button" @click="load()">다시 시도</button>
     </section>
-    <template v-else-if="overview">
-      <p role="status"><span class="security-badge" :data-status="posture[0]">{{ labels[posture[0]] }}</span> {{ posture[1] }}</p>
+    <template v-if="overview">
+      <div class="security-posture" role="status">
+        <p><span class="security-badge" :data-status="headline[0]">{{ headline[1] }}</span> {{ headline[2] }}</p>
+        <p v-if="overview.gold_updated_at && overview.is_stale && summary.total_alerts && headline[2] !== staleMessage"
+          class="ops-muted">{{ staleMessage }}</p>
+      </div>
       <div class="analytics-grid core-metrics">
-        <article class="ops-source"><h3>탐지 경보</h3><strong>{{ format(summary.total_alerts) }}</strong> 건</article>
-        <article class="ops-source"><h3>활성 SID 룰</h3><strong>{{ format(summary.active_sids) }}</strong> <small>/ 4종</small></article>
-        <article class="ops-source"><h3>외부 유입 IP</h3><strong>{{ format(summary.external_clients) }}</strong> 개</article>
-        <article class="ops-source"><h3>수집 파이프라인</h3>
-          <span class="security-badge" :data-status="overall">{{ labels[overall] ?? '미확인' }}</span>
+        <article class="ops-source">
+          <h3>탐지 경보</h3>
+          <strong>{{ overview.has_data ? number(summary.total_alerts) + '건' : '수집 전' }}</strong>
+          <p v-if="overview.has_data" class="ops-muted">
+            높음 {{ number(counts.danger) }}건 · 주의 {{ number(counts.warning) }}건 · 정보 {{ number(counts.info) }}건
+          </p>
+        </article>
+        <article class="ops-source">
+          <h3>최다 피격 서비스</h3>
+          <strong>{{ !overview.has_data ? '수집 전' : hitServices.length ? serviceName(hitServices[0].target_service) : '없음' }}</strong>
+          <p v-if="overview.has_data" class="ops-muted">경보 발생 서비스 {{ number(hitServices.length) }}개</p>
+        </article>
+        <article class="ops-source">
+          <h3>외부 유입 IP</h3>
+          <strong>{{ overview.has_data ? number(summary.external_clients) + '개' : '수집 전' }}</strong>
+          <p v-if="overview.has_data" class="ops-muted">여러 포트 접근 {{ number(summary.multi_port_clients) }}개</p>
+        </article>
+        <article class="ops-source">
+          <h3>센서·집계 상태</h3>
+          <strong v-if="!overview.has_data">수집 전</strong>
+          <template v-else>
+            <span class="security-badge" :data-status="steps[0].status">센서 {{ statusLabels[steps[0].status] }}</span>
+            <span class="security-badge" :data-status="overview.is_stale ? 'delayed' : steps[3].status">
+              집계 {{ overview.is_stale ? '지연' : statusLabels[steps[3].status] }}
+            </span>
+          </template>
         </article>
       </div>
       <div class="security-charts">
-        <section class="security-card">
-          <h2>시간대별 경보·연결 추이</h2>
-          <SecurityHourlyChart :rows="overview.hourly ?? []" />
+        <section class="ops-panel security-card">
+          <h2>{{ days === 1 ? '시간대별' : '일별' }} 경보·연결 추이</h2>
+          <SecurityHourlyChart :buckets="buckets" />
         </section>
-        <section class="security-card">
+        <section class="ops-panel security-card">
           <h2>서비스별 탐지 분포</h2>
-          <div v-for="service in services" :key="service.name" class="security-service">
-            {{ service.name }}
-            <progress :aria-label="service.name" :value="service.count" :max="summary.total_alerts || 1"></progress>
-            {{ format(service.count) }}건
-          </div>
+          <p v-if="!services.length" class="ops-muted">표시할 서비스 집계가 없습니다.</p>
+          <button v-for="row in services" :key="row.target_service" class="security-service"
+            :aria-pressed="serviceFilter === row.target_service"
+            @click="serviceFilter = serviceFilter === row.target_service ? '' : row.target_service">
+            <strong>{{ serviceName(row.target_service) }}</strong>
+            <span>경보 {{ number(row.alert_count) }}건</span>
+            <progress :aria-label="serviceName(row.target_service) + ' 경보 비중'" :value="row.alert_count" :max="summary.total_alerts || 1"></progress>
+            <span>연결 {{ number(row.conn_count) }}건</span>
+            <progress :aria-label="serviceName(row.target_service) + ' 연결 비중'" :value="row.conn_count" :max="summary.total_connections || 1"></progress>
+          </button>
         </section>
       </div>
-      <section v-for="{ key, title, columns, empty } in tables" :key="key" class="security-card">
-        <h2 :id="key">{{ title }}</h2>
-        <div v-if="overview[key]?.length" tabindex="0" role="region" :aria-labelledby="key" class="security-table-wrap">
+      <SecurityRuleTable :rows="overview.sids" :service="serviceFilter" @clear-service="serviceFilter = ''" />
+      <section class="ops-panel security-card">
+        <h2 id="security-clients">외부 유입 IP</h2>
+        <p class="ops-muted">한 IP가 하루에 두 개 이상의 포트로 접속하면 주의로 표시합니다. 80에서 443으로 이동하는 일반 접속도 포함될 수 있습니다.</p>
+        <p v-if="summary.external_clients > overview.inbound_clients.length" class="ops-muted">
+          전체 {{ number(summary.external_clients) }}개 중 상위 {{ number(overview.inbound_clients.length) }}개
+        </p>
+        <div v-if="overview.inbound_clients.length" tabindex="0" role="region" aria-labelledby="security-clients" class="security-table-wrap">
           <table class="ops-table">
-            <thead><tr><th v-for="[field, label] in columns" :key="field" scope="col">{{ label }}</th></tr></thead>
+            <thead><tr><th scope="col">IP</th><th scope="col">연결 수</th><th scope="col">하루 최대 접근 포트 수</th>
+              <th scope="col">받은 양</th><th scope="col">보낸 양</th><th scope="col">최근 접속</th></tr></thead>
             <tbody>
-              <tr v-for="(row, index) in overview[key]" :key="index">
-                <th scope="row" :style="{ '--label': JSON.stringify(columns[0][1]) }">{{ row[columns[0][0]] ?? '—' }}</th>
-                <td v-for="[field, label] in columns.slice(1)" :key="field" :style="{ '--label': JSON.stringify(label) }">
-                  <button v-if="field === 'detail'" class="ops-button" @click="showDetail(row)">상세 보기</button>
-                  <template v-else-if="field === 'last_seen_at'">{{ formatDateTime(row[field]) }}</template>
-                  <template v-else-if="field === 'bytes'">{{ formatBytes(row.orig_bytes) }} / {{ formatBytes(row.resp_bytes) }}</template>
-                  <template v-else>{{ format(row[field]) }}</template>
-                </td>
+              <tr v-for="row in overview.inbound_clients" :key="row.orig_h">
+                <th scope="row">{{ row.orig_h }}</th><td>{{ number(row.conn_count) }}</td>
+                <td>{{ number(row.distinct_ports) }} <span v-if="row.distinct_ports >= 2" class="security-badge" data-status="warning">주의</span></td>
+                <td>{{ formatBytes(row.orig_bytes) }}</td><td>{{ formatBytes(row.resp_bytes) }}</td>
+                <td>{{ formatDateTime(row.last_seen_at) }}</td>
               </tr>
             </tbody>
           </table>
         </div>
-        <p v-else class="ops-muted">{{ empty }}</p>
+        <p v-else class="ops-muted">표시할 외부 유입 IP가 없습니다.</p>
       </section>
-      <section class="security-card">
-        <h2>4단계 수집 파이프라인 상태</h2>
+      <section class="ops-panel security-card">
+        <h2>수집 상태</h2>
         <ol class="security-steps">
           <li v-for="step in steps" :key="step.key">
             <b>{{ step.label }}</b>
-            <span class="security-badge" :data-status="step.status">{{ labels[step.status] ?? '미확인' }}</span>
-            <p v-if="step.detail" class="ops-muted">{{ step.detail }}</p>
+            <span class="security-badge" :data-status="step.status">{{ statusLabels[step.status] }}</span>
           </li>
         </ol>
       </section>
-      <dialog ref="dialog" closedby="any" aria-labelledby="security-detail" @close="resetDetail"
-        @pointerdown="startedOutside = outside($event)" @pointerup="finishPointer">
-        <h1 id="security-detail">SID 경보 상세</h1>
-        <dl v-if="selected">
-          <dt>SID</dt><dd>{{ selected.sid }}</dd>
-          <dt>룰 이름</dt><dd>{{ selected.msg ?? '—' }}</dd>
-          <dt>대상 서비스</dt><dd>{{ selected.target_service ?? '—' }}</dd>
-          <dt>검사 버퍼/설명</dt><dd>{{ selected.buffer ?? '—' }} / {{ selected.description ?? '—' }}</dd>
-          <dt>탐지 건수</dt><dd>{{ format(selected.alert_count) }}</dd>
-          <dt>최근 탐지 시각</dt><dd>{{ formatDateTime(selected.last_seen_at) }}</dd>
-        </dl>
-        <p class="ops-muted">패시브 IDS 모드(차단 없음)로 기록된 경보입니다.</p>
-        <form method="dialog"><button class="ops-button ops-primary" autofocus>닫기</button></form>
-      </dialog>
     </template>
   </div>
 </template>

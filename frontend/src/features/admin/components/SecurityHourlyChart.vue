@@ -1,66 +1,75 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { formatBytes, number } from '../data/security.js'
 
-const props = defineProps({ rows: Array })
+const props = defineProps({ buckets: Array })
+const fields = [['alerts', '경보 건수'], ['bytes', '연결 트래픽']]
+const metric = ref('alerts')
 const container = ref(null)
 const width = ref(320)
 let observer
+let resizeFrame
 onMounted(() => {
-  observer = new ResizeObserver(([entry]) => { width.value = Math.max(220, entry.contentRect.width) })
+  observer = new ResizeObserver(([entry]) => {
+    const nextWidth = Math.max(1, entry.contentRect.width)
+    if (nextWidth === width.value) return
+    cancelAnimationFrame(resizeFrame)
+    resizeFrame = requestAnimationFrame(() => { width.value = nextWidth })
+  })
   observer.observe(container.value)
 })
-onUnmounted(() => observer?.disconnect())
+onUnmounted(() => {
+  observer?.disconnect()
+  if (resizeFrame != null) cancelAnimationFrame(resizeFrame)
+})
 
-const hours = computed(() => {
-  const totals = new Map()
-  for (const row of props.rows) {
-    if (!row.event_date || row.hour_kst == null) continue
-    const time = Date.parse(`${row.event_date}T${String(row.hour_kst).padStart(2, '0')}:00:00+09:00`)
-    if (!Number.isFinite(time)) continue
-    const hour = totals.get(time) ?? { time, label: `${row.event_date.slice(5)} ${row.hour_kst}시`, alerts: 0, connections: 0 }
-    hour.alerts += row.alert_count ?? 0
-    hour.connections += row.conn_count ?? 0
-    totals.set(time, hour)
-  }
-  return [...totals.values()].sort((a, b) => a.time - b.time)
-})
-const peak = computed(() => Math.max(1, ...hours.value.flatMap(hour => [hour.alerts, hour.connections])))
-function x(time) {
-  const first = hours.value[0].time
-  const range = hours.value.at(-1).time - first
-  return range ? 48 + (width.value - 86) * (time - first) / range : width.value / 2
-}
-const y = value => 158 - 136 * value / peak.value
-const ticks = computed(() => {
-  const labels = []
-  for (const hour of hours.value) {
-    if (!labels.length || x(hour.time) - x(labels.at(-1).time) >= 90) labels.push(hour)
-  }
-  return labels
-})
+const format = value => metric.value === 'bytes' ? formatBytes(value) : number(value) + '건'
+const peak = computed(() => Math.max(1, ...props.buckets.map(bucket => bucket.value?.[metric.value] ?? 0)))
+const spacing = computed(() => width.value / props.buckets.length)
+const labelEvery = computed(() => Math.ceil(42 / spacing.value))
+const x = index => (index + 0.5) * spacing.value
+const height = value => 240 * value / peak.value
 </script>
 
 <template>
   <div ref="container" class="security-chart">
-    <p v-if="!hours.length" class="ops-muted">표시할 시간대별 추이 데이터가 없습니다.</p>
-    <template v-else>
-      <p><span>경보</span> <span>연결</span> · KST</p>
-      <svg role="img" aria-label="시간대별 경보·연결 추이" :viewBox="`0 0 ${width} 192`">
-        <title>시간대별 경보·연결 추이 (KST)</title>
-        <g v-for="value in [0, peak]" :key="value">
-          <text x="0" :y="y(value) + 4">{{ value.toLocaleString('ko-KR') }}</text>
-          <line x1="44" :x2="width" :y1="y(value)" :y2="y(value)" stroke="var(--admin-line)" />
-        </g>
-        <text v-for="hour in ticks" :key="hour.time" :x="x(hour.time)" y="184" text-anchor="middle">{{ hour.label }}</text>
-        <g v-for="field in ['connections', 'alerts']" :key="field" :color="field === 'alerts' ? 'var(--danger)' : 'var(--info)'">
-          <polyline fill="none" stroke="currentColor" stroke-width="2"
-            :points="hours.map(hour => x(hour.time) + ',' + y(hour[field])).join(' ')" />
-          <circle v-for="hour in hours" :key="hour.time" :cx="x(hour.time)" :cy="y(hour[field])"
-            :r="hours.length > 48 ? 1 : 3" fill="currentColor">
-            <title>{{ hour.label }} 경보 {{ hour.alerts }}건 · 연결 {{ hour.connections }}건</title>
-          </circle>
-        </g>
-      </svg>
-    </template>
+    <div class="security-chips" role="group" aria-label="추이 지표">
+      <button v-for="[field, label] in fields" :key="field" :aria-pressed="metric === field"
+        @click="metric = field">{{ label }}</button>
+    </div>
+    <svg role="img" :aria-label="fields.find(([field]) => field === metric)[1] + ' 추이 (KST)'"
+      :viewBox="`0 0 ${width} 288`">
+      <line x1="0" :x2="width" y1="256" y2="256" stroke="var(--admin-line)" />
+      <g v-for="(bucket, index) in buckets" :key="bucket.key" :transform="`translate(${x(index)},0)`">
+        <template v-if="bucket.value">
+          <rect :x="-spacing * .32" :y="256 - height(bucket.value[metric])"
+            :width="spacing * .64" :height="height(bucket.value[metric])"
+            :fill="metric === 'alerts' ? 'var(--danger)' : 'var(--info)'">
+            <title>{{ bucket.label }} {{ format(bucket.value[metric]) }}</title>
+          </rect>
+        </template>
+        <text v-else y="253" text-anchor="middle">×<title>{{ bucket.label }} 집계 없음</title></text>
+        <text v-if="index % labelEvery === 0" y="277" text-anchor="middle"
+          :x="Math.max(15, Math.min(width - 15, x(index))) - x(index)">{{ bucket.label }}</text>
+      </g>
+    </svg>
+    <p v-if="!buckets.some(bucket => bucket.value)" class="ops-muted">표시할 시간대별 추이 데이터가 없습니다.</p>
+    <p class="ops-muted">KST · × 집계 없음</p>
+    <details>
+      <summary>추이 데이터 표</summary>
+      <div class="security-table-wrap" tabindex="0" role="region" aria-label="추이 데이터">
+        <table class="ops-table">
+          <thead><tr><th scope="col">시각 (KST)</th><th scope="col">경보 건수</th><th scope="col">연결 트래픽</th></tr></thead>
+          <tbody>
+            <tr v-for="bucket in buckets" :key="bucket.key">
+              <th scope="row">{{ bucket.label }}</th>
+              <td v-if="bucket.value">{{ number(bucket.value.alerts) }}</td>
+              <td v-if="bucket.value">{{ formatBytes(bucket.value.bytes) }}</td>
+              <td v-else colspan="2">× 집계 없음</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
   </div>
 </template>

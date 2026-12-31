@@ -34,10 +34,11 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [070-admin-ml-tab-refine](docs/changes/070-admin-ml-tab-refine/PLAN.md) | 관리자 ML 탭을 모델 준비 상태와 피처 품질 중심으로 재구성 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/070-admin-ml-tab-refine/REVIEW.md) | 이자연 |
 | [065-admin-security-tab](docs/changes/065-admin-security-tab/PLAN.md) | 관리자 보안 탭(`/security`) UI 통합 및 기존 Gold 파이프라인 싱크 (#364) | R3 | [운영 DB 적재 1회 확인 · 타이머·배포 전](docs/changes/065-admin-security-tab/REVIEW.md) | 이자연 · 조경호 |
 | [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [운영 배포 완료 · 실제 송출 확인 대기](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |
 | [066-gold-batch-split](docs/changes/066-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/066-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
-| [067-admin-ml-tab](docs/changes/067-admin-ml-tab/PLAN.md) | 관리자 ML 탭에 피처 데이터 준비 상태와 채팅 감성 결과 표시 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/067-admin-ml-tab/REVIEW.md) | 이자연 |
+| [067-admin-ml-tab](docs/changes/067-admin-ml-tab/PLAN.md) | 관리자 ML 탭에 피처 데이터 준비 상태와 채팅 감성 결과 표시 | R2 | [운영 배포 완료](docs/changes/067-admin-ml-tab/REVIEW.md) | 이자연 |
 | [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |
 | [064-meta-sharp-standard-dictionary](docs/changes/064-meta-sharp-standard-dictionary/PLAN.md) | META# 분석 결과 검토와 팀 표준 사전 반영 | R2 | META# 6단계까지 완료 · 이후 단계 대기 | 이자연 |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |

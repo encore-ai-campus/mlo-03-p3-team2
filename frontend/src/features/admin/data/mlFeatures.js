@@ -1,6 +1,6 @@
 import { format, kstDate, sum, timestamp } from './analyticsMetrics.js'
 
-export const MIN_SAMPLE = 30
+export const TARGET_BROADCASTS = 100
 export const PERIODS = [7, 30, 90]
 
 export const FEATURE_STATES = {
@@ -11,19 +11,23 @@ export const FEATURE_STATES = {
 }
 
 export const FEATURES = [
-  ['chats', '채팅 수', '방송에 올라온 채팅', 'chat', '건'],
-  ['positiveRate', '긍정 비율', '긍정 ÷ 분석한 채팅', 'chat', '%'],
-  ['negativeRate', '부정 비율', '부정 ÷ 분석한 채팅', 'chat', '%'],
-  ['watches', '누적 시청 수', '시청을 시작한 횟수', 'recommend', '회'],
-  ['productViews', '상품 조회수', '방송에서 상품을 연 횟수', 'recommend', '회'],
-  ['viewRate', '시청당 상품 조회', '상품 조회수 ÷ 누적 시청 수', 'recommend', '%'],
-  ['conversion', '전환율', '결제 주문 수 ÷ 누적 시청 수', 'recommend', '%'],
-  ['likes', '방송 좋아요', '종료 방송의 좋아요 수', 'recommend', '개'],
-  ['likeRate', '좋아요율', '방송 좋아요 ÷ 누적 시청 수', 'recommend', '%'],
-  ['orders', '결제 주문 수', '테스트 결제 포함', 'refund', '건'],
-  ['average', '평균 주문액', '총결제액 ÷ 결제 주문 수', 'refund', '원'],
-  ['refundRate', '환불률', '환불 주문 수 ÷ 결제 주문 수', 'refund', '%'],
-].map(([key, name, description, area, unit]) => ({ key, name, description, area, unit }))
+  ['chats', '채팅 수', 'chat', '건', '행동'],
+  ['positiveRate', '긍정 비율', 'chat', '%', '감성'],
+  ['negativeRate', '부정 비율', 'chat', '%', '감성'],
+  ['watches', '누적 시청 수', 'recommend', '회', '행동'],
+  ['productViews', '상품 조회수', 'recommend', '회', '행동'],
+  ['viewRate', '시청당 상품 조회', 'recommend', '%', '행동', '상품 조회수 ÷ 누적 시청 수'],
+  ['conversion', '전환율', 'recommend', '%', '전환', '결제 주문 수 ÷ 누적 시청 수'],
+  ['likes', '방송 좋아요', 'recommend', '개', '행동'],
+  ['likeRate', '좋아요율', 'recommend', '%', '행동', '방송 좋아요 ÷ 누적 시청 수'],
+  ['orders', '결제 주문 수', 'refund', '건', '전환'],
+  ['average', '평균 주문액', 'refund', '원', '전환', '총결제액 ÷ 결제 주문 수'],
+  ['refundRate', '환불률', 'refund', '%', '전환', '환불 주문 수 ÷ 결제 주문 수'],
+].map(([key, name, area, unit, category, formula]) => ({
+  key, name, area, unit, category,
+  ...(formula ? { formula } : {}),
+  type: { '%': '비율', 원: '금액' }[unit] ?? '정수',
+}))
 
 const DAY = 86400000
 
@@ -61,21 +65,8 @@ function latestRow(rows, field) {
   return latest
 }
 
-function sentimentCounts(rows) {
-  const analyzed = sum(rows, 'analyzed_chat_count')
-  const total = sum(rows, 'total_chat_count')
-  const counts = ['positive', 'neutral', 'negative'].map(key => sum(rows, `${key}_count`))
-  const [positive, , negative] = counts
-  return {
-    analyzed,
-    counts,
-    rates: counts.map(count => percent(ratio(count, analyzed))),
-    net: positive == null || negative == null ? null : percent(ratio(positive - negative, analyzed)),
-    coverage: percent(ratio(analyzed, total)),
-  }
-}
-
-function broadcastFeatures(rows, sentiment) {
+function broadcastFeatures(rows, sentimentRows) {
+  const analyzed = sum(sentimentRows, 'analyzed_chat_count')
   const watches = sum(rows, 'watch_count')
   const productViews = sum(rows, 'product_view_count')
   const likes = sum(rows, 'like_count')
@@ -83,8 +74,8 @@ function broadcastFeatures(rows, sentiment) {
   const average = ratio(sum(rows, 'gross_sales_amount'), orders)
   return {
     chats: sum(rows, 'chat_count'),
-    positiveRate: sentiment.rates[0],
-    negativeRate: sentiment.rates[2],
+    positiveRate: percent(ratio(sum(sentimentRows, 'positive_count'), analyzed)),
+    negativeRate: percent(ratio(sum(sentimentRows, 'negative_count'), analyzed)),
     watches, productViews, likes, orders,
     viewRate: percent(ratio(productViews, watches)),
     conversion: percent(ratio(orders, watches)),
@@ -95,66 +86,53 @@ function broadcastFeatures(rows, sentiment) {
 }
 
 export function featureStats(broadcasts, key) {
-  const values = broadcasts
-    .filter(show => show.values[key] != null)
-    .map(({ key: broadcastKey, title, values }) => ({ key: broadcastKey, title, value: values[key] }))
-    .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key))
+  const values = broadcasts.map(show => show[key]).filter(value => value != null)
   const count = values.length
   const fill = ratio(count, broadcasts.length)
-  const zeroRate = ratio(values.filter(row => row.value === 0).length, count)
+  const zeroRate = ratio(values.filter(value => value === 0).length, count)
   const state = !count ? 'missing' : fill < 0.8 ? 'partial' : zeroRate >= 0.8 ? 'zero' : 'ready'
+  const avg = ratio(values.reduce((total, value) => total + value, 0), count)
+  const squaredDifferences = values.reduce((total, value) => total + (value - avg) ** 2, 0)
   return {
-    fill, zeroRate, state, values,
-    missing: broadcasts.length - count,
-    min: values.at(-1)?.value ?? null,
-    avg: ratio(sum(values, 'value'), count),
-    max: values[0]?.value ?? null,
+    state, avg,
+    missingRate: fill == null ? null : 1 - fill,
+    min: count ? Math.min(...values) : null,
+    max: count ? Math.max(...values) : null,
+    std: count < 2 ? null : Math.sqrt(squaredDifferences / (count - 1)),
   }
 }
 
-export function mlSummary(rows, shows = []) {
-  const titles = new Map(shows.map(show => [show.route_key, show.title]))
+export function countUsableBroadcasts(broadcasts, keys) {
+  return broadcasts.filter(show => keys.every(key => show[key] != null)).length
+}
+
+export function mlSummary(rows) {
   const latest = latestRow(rows, 'model_run_at')
   const groups = new Map()
   const sentimentRows = []
-  let excluded = 0
   for (const row of rows) {
     if (!groups.has(row.broadcast_key)) groups.set(row.broadcast_key, { rows: [], sentiment: [] })
     const group = groups.get(row.broadcast_key)
     group.rows.push(row)
     if (!latest || row.analyzed_chat_count == null) continue
-    if (row.model_name !== latest.model_name || row.model_version !== latest.model_version) {
-      excluded++
-      continue
-    }
+    if (row.model_name !== latest.model_name || row.model_version !== latest.model_version) continue
     group.sentiment.push(row)
     sentimentRows.push(row)
   }
 
-  const broadcasts = Array.from(groups, ([key, group]) => {
-    const sentiment = sentimentCounts(group.sentiment)
-    return { key, title: titles.get(key) || key, sentiment, values: broadcastFeatures(group.rows, sentiment) }
-  })
-  const features = FEATURES.map(feature => ({ ...feature, ...featureStats(broadcasts, feature.key) }))
-  const byBroadcast = broadcasts
-    .filter(show => show.sentiment.analyzed != null)
-    .map(({ key, title, sentiment }) => ({ key, title, ...sentiment, smallSample: sentiment.analyzed < MIN_SAMPLE }))
-    .sort((a, b) => Number(a.smallSample) - Number(b.smallSample)
-      || (b.rates[2] ?? -Infinity) - (a.rates[2] ?? -Infinity) || a.key.localeCompare(b.key))
-  const refunds = sum(rows, 'refunded_order_count')
-  const orders = sum(rows, 'paid_order_count')
+  const broadcasts = Array.from(groups.values(), group => broadcastFeatures(group.rows, group.sentiment))
   return {
     broadcastCount: broadcasts.length,
     rowCount: rows.length,
-    averageFill: rows.length ? sum(features, 'fill') / features.length : null,
     updated: timestamp(latestRow(rows, 'gold_updated_at')?.gold_updated_at),
-    features,
+    broadcasts,
+    features: FEATURES.map(feature => ({ ...feature, ...featureStats(broadcasts, feature.key) })),
     sentiment: {
-      ...sentimentCounts(sentimentRows), byBroadcast, excluded,
+      analyzed: sum(sentimentRows, 'analyzed_chat_count'),
+      total: sum(sentimentRows, 'total_chat_count'),
       modelName: latest?.model_name,
       modelVersion: latest?.model_version,
       modelRun: timestamp(latest?.model_run_at),
     },
-    refunds, orders, refundRate: percent(ratio(refunds, orders)),
   }
 }

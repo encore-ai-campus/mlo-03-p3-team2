@@ -1,13 +1,18 @@
-"""종료된 방송의 Gold 집계와 KNU 사전 기준선을 Admin DB에 적재합니다."""
+"""종료된 방송의 Gold 집계와 감성분석 결과를 Admin DB에 적재합니다."""
 
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import re
-from datetime import UTC, datetime
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import UTC, date, datetime
+from itertools import islice
 from uuid import uuid4
 
+from kc_electra import LABELS, MODEL_NAME, MODEL_REVISION, InferenceTimeout, KcElectra
 from knu_lexicon import LexiconTrie
 from py4j.java_gateway import JavaObject
 from pyspark.sql import Column, DataFrame, Row, SparkSession, Window
@@ -41,6 +46,8 @@ from pyspark.sql.types import (
     TimestampNTZType,
     TimestampType,
 )
+
+logger = logging.getLogger(__name__)
 
 CHAT_ROOT = os.getenv("HDFS_CHAT_BRONZE_ROOT", "/bronze/enshora/chat")
 SILVER_ROOT = os.getenv("HDFS_SILVER_ROOT", "/silver/enshora")
@@ -93,14 +100,14 @@ SALES_COLUMNS = (
 )
 ACTIVITY_COLUMNS = ("watch_count", "product_view_count")
 NULL_PRESERVED_COLUMNS = ("like_count", *ACTIVITY_COLUMNS)
-CHAT_COUNT_COLUMNS = (
-    "chat_count",
-    "total_chat_count",
+SENTIMENT_COUNT_COLUMNS = (
     "positive_count",
     "neutral_count",
     "negative_count",
     "analyzed_chat_count",
 )
+CHAT_COUNT_COLUMNS = ("chat_count", "total_chat_count", *SENTIMENT_COUNT_COLUMNS)
+CHAT_SENTIMENT_COLUMNS = (*SENTIMENT_COUNT_COLUMNS, "model_name", "model_version")
 GOLD_SCHEMA = StructType(
     [
         StructField("metric_date", DateType(), False),
@@ -268,11 +275,38 @@ def load_lexicon(spark: SparkSession) -> tuple[LexiconTrie | None, str | None]:
     return trie, hashlib.sha256(source).hexdigest()[:16]
 
 
+def model_counts(eligible: DataFrame, classifier: KcElectra) -> DataFrame:
+    messages = (
+        eligible.where("is_analysis_eligible")
+        .select(
+            "message_id",
+            "metric_date",
+            trim(regexp_replace("body_clean", r"\[전화번호\]", " ")).alias("body"),
+        )
+        .where(col("body") != "")
+    )
+    counts: dict[date, Counter[str]] = defaultdict(Counter)
+    rows = messages.toLocalIterator(prefetchPartitions=False)
+    while batch := list(islice(rows, classifier.batch_size)):
+        labels = classifier.classify([(row.message_id, row.body) for row in batch])
+        for row, label in zip(batch, labels, strict=True):
+            counts[row.metric_date][label] += 1
+    return eligible.sparkSession.createDataFrame(
+        [
+            (day, *(labels[label] for label in LABELS), sum(labels.values()))
+            for day, labels in counts.items()
+        ],
+        "metric_date date, positive_count long, neutral_count long, "
+        "negative_count long, analyzed_chat_count long",
+    )
+
+
 def chat_metrics(
     silver: DataFrame,
     broadcast_key: str,
     trie: LexiconTrie | None,
     model_version: str | None,
+    classifier: KcElectra | None = None,
 ) -> DataFrame:
     eligible = silver.where("is_aggregation_eligible OR is_deleted").where(
         col("metric_date").isNotNull()
@@ -280,7 +314,16 @@ def chat_metrics(
     chat_count = spark_sum(when(col("is_aggregation_eligible"), 1).otherwise(0)).alias(
         "chat_count"
     )
-    if trie is not None:
+    if classifier is not None:
+        grouped = (
+            eligible.groupBy("metric_date")
+            .agg(chat_count)
+            .join(model_counts(eligible, classifier), "metric_date", "left")
+            .fillna(0, subset=list(SENTIMENT_COUNT_COLUMNS))
+        )
+        model_name = MODEL_NAME
+    elif trie is not None:
+        model_name = "knu_lexicon"
         lexicon = silver.sparkSession.sparkContext.broadcast(trie)
 
         @udf(returnType=SENTIMENT_SCHEMA)
@@ -314,21 +357,14 @@ def chat_metrics(
             .alias("analyzed_chat_count"),
         )
     else:
+        model_name = None
         grouped = eligible.groupBy("metric_date").agg(chat_count)
-        for name in (
-            "positive_count",
-            "neutral_count",
-            "negative_count",
-            "analyzed_chat_count",
-        ):
+        for name in SENTIMENT_COUNT_COLUMNS:
             grouped = grouped.withColumn(name, lit(None).cast("long"))
     return (
         grouped.withColumn("broadcast_key", lit(broadcast_key))
         .withColumn("total_chat_count", col("chat_count"))
-        .withColumn(
-            "model_name",
-            lit("knu_lexicon" if trie is not None else None).cast("string"),
-        )
+        .withColumn("model_name", lit(model_name).cast("string"))
         .withColumn("model_version", lit(model_version).cast("string"))
     )
 
@@ -367,12 +403,16 @@ def chat_snapshot(chats: DataFrame) -> DataFrame:
     )
 
 
+def chat_partition_backup(target: JavaObject) -> JavaObject:
+    return target.getParent().suffix(f"/._{target.getName()}.previous")
+
+
 def replace_chat_partition(
     filesystem: JavaObject, staged: JavaObject, target: JavaObject
 ) -> None:
     """완성된 파티션만 공개하고 이전 실행이 남긴 백업을 복구합니다."""
     parent = target.getParent()
-    hidden_backup = parent.suffix(f"/._{target.getName()}.previous")
+    hidden_backup = chat_partition_backup(target)
     if filesystem.exists(hidden_backup):
         if filesystem.exists(target):
             filesystem.delete(hidden_backup, True)
@@ -392,19 +432,40 @@ def replace_chat_partition(
         filesystem.delete(hidden_backup, True)
 
 
+def preserve_chat_sentiment(
+    spark: SparkSession, filesystem: JavaObject, target: JavaObject, staged: JavaObject
+) -> JavaObject:
+    previous = target if filesystem.exists(target) else chat_partition_backup(target)
+    if not filesystem.exists(previous):
+        return staged
+    values = spark.read.parquet(str(previous)).select(*CHAT_SENTIMENT_COLUMNS).first()
+    if values is None:
+        return staged
+    updated = spark.read.parquet(str(staged))
+    replacement = staged.suffix(".preserved")
+    updated.withColumns(
+        {
+            name: lit(values[name]).cast(updated.schema[name].dataType)
+            for name in CHAT_SENTIMENT_COLUMNS
+        }
+    ).write.parquet(str(replacement))
+    return replacement
+
+
 def materialize_chat(
     spark: SparkSession,
     broadcast_id: int,
     broadcast_key: str,
     trie: LexiconTrie | None,
     model_version: str | None,
-) -> DataFrame | None:
+    classifier: KcElectra | None = None,
+) -> tuple[DataFrame | None, bool]:
     partition = f"broadcast_id={broadcast_id}"
     bronze = read_parquet_or_empty(
         spark, f"{CHAT_ROOT}/{partition}", CHAT_SCHEMA, base_path=CHAT_ROOT
     )
     if bronze.isEmpty():
-        return None
+        return None, False
 
     jvm = spark.sparkContext._jvm
     conf = spark.sparkContext._jsc.hadoopConfiguration()
@@ -426,7 +487,13 @@ def materialize_chat(
     silver = spark.read.parquet(str(silver_path))
     for quality in silver.groupBy("quality_reason").count().collect():
         print(f"채팅 Silver 방송 {broadcast_id} 품질 집계: {quality.asDict()}")
-    metrics = chat_metrics(silver, broadcast_key, trie, model_version)
+    timed_out = False
+    try:
+        metrics = chat_metrics(silver, broadcast_key, trie, model_version, classifier)
+    except InferenceTimeout as exc:
+        logger.warning("방송 %s 감성 미실행 처리: %s", broadcast_id, exc)
+        timed_out = True
+        metrics = chat_metrics(silver, broadcast_key, None, None)
 
     gold_root = path(CHAT_GOLD_ROOT)
     gold_fs = gold_root.getFileSystem(conf)
@@ -438,18 +505,25 @@ def materialize_chat(
             staged = status.getPath()
             if status.isDirectory() and staged.getName().startswith("metric_date="):
                 target = path(path(gold_root, staged.getName()), partition)
+                if timed_out:
+                    staged = preserve_chat_sentiment(spark, gold_fs, target, staged)
                 replace_chat_partition(gold_fs, staged, target)
                 published.append(str(target))
     finally:
         gold_fs.delete(gold_stage, True)
     if not published:
-        return None
-    return (
+        return None, timed_out
+    result = (
         spark.read.option("basePath", str(gold_root))
         .parquet(*published)
         .withColumn("metric_date", to_date("metric_date"))
         .drop("broadcast_id", "model_name", "model_version")
     )
+    if timed_out:
+        result = result.withColumns(
+            {name: lit(None).cast("long") for name in SENTIMENT_COUNT_COLUMNS}
+        )
+    return result, timed_out
 
 
 def sales_metrics(
@@ -767,7 +841,7 @@ def main() -> None:
             "GOLD_REPLAY_RUN_ID는 미리보기·방송 지정과 함께 사용할 수 없습니다."
         )
     spark = (
-        SparkSession.builder.appName("Enshora Gold and KNU baseline")
+        SparkSession.builder.appName("Enshora Gold broadcast batch")
         .config("spark.sql.session.timeZone", "Asia/Seoul")
         .getOrCreate()
     )
@@ -805,6 +879,22 @@ def daily_product_views(views: DataFrame, ended: DataFrame) -> DataFrame:
 
 
 def run_batch(spark: SparkSession, preview: bool) -> None:
+    mode = os.getenv("GOLD_SENTIMENT_MODE", "legacy")
+    if mode == "legacy":
+        build_gold(spark, preview, None)
+    elif mode == "kcelectra":
+        batch_size = int(os.getenv("KCELECTRA_BATCH_SIZE", "16"))
+        if batch_size < 1:
+            raise ValueError("KCELECTRA_BATCH_SIZE는 양수여야 합니다.")
+        with closing(KcElectra(batch_size)) as classifier:
+            build_gold(spark, preview, classifier)
+    else:
+        raise ValueError("GOLD_SENTIMENT_MODE는 legacy 또는 kcelectra여야 합니다.")
+
+
+def build_gold(
+    spark: SparkSession, preview: bool, classifier: KcElectra | None
+) -> None:
     target = os.environ.get("GOLD_BROADCAST_ID", "")
     target_id = int(target) if target else None
     if target_id is not None and target_id < 1:
@@ -815,7 +905,9 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
         raise SystemExit(
             "END_GRACE_MINUTES는 0 이상, REPROCESS_DAYS는 1 이상이어야 합니다."
         )
-    if KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0:
+    if classifier is None and (
+        KNU_POSITIVE_THRESHOLD < 0 or KNU_NEGATIVE_THRESHOLD > 0
+    ):
         raise SystemExit("KNU 임계값은 positive >= 0, negative <= 0이어야 합니다.")
     ended = read_ended_broadcasts(spark, target_id).cache()
     broadcast_ids = ended.select("broadcast_id", "recent", "metric_date").collect()
@@ -827,8 +919,11 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
     keys = read_broadcast_keys(spark)
     orders = read_silver(spark, "orders")
     items = read_silver(spark, "order_items")
-    trie, version = load_lexicon(spark)
-    model_name = "knu_lexicon" if trie is not None else None
+    if classifier is None:
+        trie, version = load_lexicon(spark)
+        model_name = "knu_lexicon" if trie is not None else None
+    else:
+        trie, model_name, version = None, MODEL_NAME, MODEL_REVISION
     full_rows = []
     no_sentiment_rows = []
     sales_only_rows = []
@@ -855,8 +950,11 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
         if not broadcast_key:
             continue
         chat = None
+        timed_out = False
         if session.recent or target_id is not None:
-            chat = materialize_chat(spark, broadcast_id, broadcast_key, trie, version)
+            chat, timed_out = materialize_chat(
+                spark, broadcast_id, broadcast_key, trie, version, classifier
+            )
         sales = (
             all_sales.where(col("broadcast_id") == broadcast_id)
             .drop("broadcast_id")
@@ -890,15 +988,20 @@ def run_batch(spark: SparkSession, preview: bool) -> None:
             .withColumn("like_count", count_on_end_date)
             .collect()
         )
+        broadcast_model = None if timed_out else model_name
+        broadcast_version = None if timed_out else version
         merged = (
             merge_metrics(
-                chat, sales.join(dates, "metric_date", "left_semi"), model_name, version
+                chat,
+                sales.join(dates, "metric_date", "left_semi"),
+                broadcast_model,
+                broadcast_version,
             )
             .drop(*ACTIVITY_COLUMNS)
             .join(daily_activity, "metric_date", "left")
             .withColumn("like_count", count_on_end_date)
         )
-        if trie is None:
+        if broadcast_model is None:
             no_sentiment_rows.extend(merged.collect())
         else:
             full_rows.extend(merged.collect())

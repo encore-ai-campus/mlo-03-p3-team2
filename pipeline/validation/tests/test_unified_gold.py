@@ -4,11 +4,12 @@ from pathlib import Path
 from sys import argv
 from tempfile import TemporaryDirectory
 from unittest import TestCase, main
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import UUID
 
 import gold_batch
 from pyspark.sql import Row, SparkSession
+from pyspark.sql.functions import lit
 from silver_compact import product_view_events, watch_events
 from topics import LIVE_WATCH_TOPIC, USER_PRODUCT_VIEW_TOPIC
 
@@ -136,7 +137,7 @@ class UnifiedGoldTest(TestCase):
                 side_effect=lambda _, name: silver.get(name, likes),
             ),
             patch.object(gold_batch, "sales_metrics", return_value=sales),
-            patch.object(gold_batch, "materialize_chat", return_value=chat),
+            patch.object(gold_batch, "materialize_chat", return_value=(chat, False)),
             patch.object(gold_batch, "load_lexicon", return_value=(None, None)),
             patch.object(gold_batch, "jdbc_upsert") as jdbc,
         ):
@@ -199,6 +200,63 @@ class UnifiedGoldTest(TestCase):
             gold_batch.run_batch(spark, preview=True)
             jdbc.assert_not_called()
             self.assertIsNone(gold_batch.pending_gold(spark, ""))
+
+            scored = spark.createDataFrame(
+                [(both, "scored", 1, 1, 0, 1, 0, 1)],
+                "metric_date date, broadcast_key string, chat_count long, "
+                "total_chat_count long, positive_count long, neutral_count long, "
+                "negative_count long, analyzed_chat_count long",
+            )
+            mixed_ended = ended.unionByName(
+                ended.withColumn("broadcast_id", ended.broadcast_id + 1)
+            )
+            timed_out = chat.withColumns(
+                {
+                    name: lit(None).cast("long")
+                    for name in gold_batch.SENTIMENT_COUNT_COLUMNS
+                }
+            )
+            mixed_sales = sales.unionByName(
+                sales.withColumn("broadcast_id", sales.broadcast_id + 1)
+            )
+            jdbc.side_effect = None
+            jdbc.return_value = 0
+            with (
+                patch.object(
+                    gold_batch, "read_ended_broadcasts", return_value=mixed_ended
+                ),
+                patch.object(
+                    gold_batch,
+                    "read_broadcast_keys",
+                    return_value={10: "test", 11: "scored"},
+                ),
+                patch.object(gold_batch, "sales_metrics", return_value=mixed_sales),
+                patch.object(
+                    gold_batch,
+                    "materialize_chat",
+                    side_effect=lambda _, broadcast_id, *_args: (
+                        (timed_out, True) if broadcast_id == 10 else (scored, False)
+                    ),
+                ),
+            ):
+                gold_batch.build_gold(spark, preview=False, classifier=Mock())
+            loaded = {
+                (row.broadcast_key, row.metric_date): (mode, row)
+                for (_, rows, _, mode), _ in jdbc.call_args_list
+                for row in rows
+            }
+            mode, row = loaded["test", both]
+            self.assertEqual(
+                (mode, row.chat_count, row.sales_amount, row.watch_count),
+                ("no_sentiment", 2, 1, 1),
+            )
+            self.assertIsNone(row.analyzed_chat_count)
+            mode, row = loaded["scored", both]
+            self.assertEqual(
+                (mode, row.chat_count, row.sales_amount, row.neutral_count),
+                ("full", 1, 1, 1),
+            )
+            self.assertEqual(row.model_name, gold_batch.MODEL_NAME)
 
             duplicate = Row(metric_date=sales_only, broadcast_key="test")
             with self.assertRaisesRegex(ValueError, "중복"):

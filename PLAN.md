@@ -36,6 +36,7 @@
 | --- | --- | :---: | :---: | --- |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |
 | [060-broadcast-recording-option](docs/changes/060-broadcast-recording-option/PLAN.md) | 방송을 만들 때 녹화 여부 선택 | R3 | [운영 배포 완료](docs/changes/060-broadcast-recording-option/REVIEW.md) | 이세훈 |
+| [047-chat-kcelectra-gold](docs/changes/047-chat-kcelectra-gold/PLAN.md) | 종료 방송 Gold에 KcELECTRA 감성분석 연결 | R3 | [다중 방송 부하 검증 완료 · 운영 반영 대기](docs/changes/047-chat-kcelectra-gold/REVIEW.md) | 전희정 · 인프라 협업 |
 | [057-video-broadcast-key](docs/changes/057-video-broadcast-key/PLAN.md) | Video 응답 필드 `broadcast_route_key`를 `broadcast_key`로 3단계 무중단 변경 (#328) | R2 | [구현·검증 완료](docs/changes/057-video-broadcast-key/REVIEW.md) | 조경호 |
 | [055-passive-ids-snort-fluentbit](docs/changes/055-passive-ids-snort-fluentbit/PLAN.md) | `haproxy-01` 패시브 IDS(네이티브 Snort 3 + Fluent Bit) Kafka 수집 도입 | R3 | [실운영 적용·검증 완료](docs/changes/055-passive-ids-snort-fluentbit/REVIEW.md) | 조경호 |
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |

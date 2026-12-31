@@ -16,6 +16,7 @@
 10. **[10-passive-ids-pipeline.md](10-passive-ids-pipeline.md)** — `haproxy-01` 네이티브 Snort 3 + Fluent Bit 패시브 IDS → Kafka(`enshora.security.network.v1`) 수집 아키텍처, 설치·점검·롤백 절차 및 실운영 부하 실측 결과
 11. **[11-dataware-meta-sharp.md](11-dataware-meta-sharp.md)** — 엔코아 상용 메타데이터 관리 솔루션 **DATAWARE™ META#** 도입 계획(엔코아 제공 서버·학생 계정 이용 배경, 제품 주요 기능, Enshora 적용 방향 및 현재 분석 진행 항목)
 12. **[12-data-standard-terms.md](12-data-standard-terms.md)** — META#에 등록할 결제·시청 지표의 표준 이름, 정의, 데이터 형식
+13. **[13-spark-yarn-resource-allocation.md](13-spark-yarn-resource-allocation.md)** — Spark·YARN 자원 기준값, 장애 확인 순서, 변경 검증과 이력
 
 ## 하위 폴더
 

@@ -243,9 +243,13 @@ cat <<EOF > /etc/fluent-bit/fluent-bit.conf
     Daemon        Off
     Log_Level     info
     Parsers_File  /etc/fluent-bit/parsers.conf
+    HTTP_Server   On
+    HTTP_Listen   0.0.0.0
+    HTTP_Port     2020
 
 [INPUT]
     Name              tail
+    Alias             snort_alert
     Path              /var/log/snort/run-*/*alert_json.txt
     Tag               snort.alert
     Parser            json
@@ -256,6 +260,7 @@ cat <<EOF > /etc/fluent-bit/fluent-bit.conf
 
 [INPUT]
     Name              tail
+    Alias             snort_conn
     Path              /var/log/snort/run-*/*extractor_conn.json*
     Tag               snort.conn
     Parser            json
@@ -278,6 +283,7 @@ cat <<EOF > /etc/fluent-bit/fluent-bit.conf
 
 [OUTPUT]
     Name                           kafka
+    Alias                          kafka_security
     Match                          snort.*
     Brokers                        ${KAFKA_BOOTSTRAP_SERVERS}
     Topics                         ${KAFKA_IDS_TOPIC}

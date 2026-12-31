@@ -13,6 +13,7 @@ from admin.config import DeploymentColor, Settings
 from admin.dashboard.router import router as dashboard_router
 from admin.db import Database
 from admin.errors import register_error_handlers
+from admin.security.router import router as security_router
 
 
 class HealthResponse(BaseModel):
@@ -49,6 +50,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(dashboard_router)
     app.include_router(pipeline_router)
     app.include_router(analytics_router)
+    app.include_router(security_router)
 
     @app.get("/health", response_model=HealthResponse)
     @app.get("/api/health", response_model=HealthResponse)

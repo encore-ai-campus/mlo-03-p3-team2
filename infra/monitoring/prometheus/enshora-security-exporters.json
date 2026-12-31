@@ -1,0 +1,13 @@
+[
+  {
+    "targets": [
+      "192.168.0.164:2020"
+    ],
+    "labels": {
+      "host": "haproxy-01",
+      "role": "edge",
+      "component": "ids-fluent-bit",
+      "__metrics_path__": "/api/v1/metrics/prometheus"
+    }
+  }
+]

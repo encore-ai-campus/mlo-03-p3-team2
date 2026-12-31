@@ -98,6 +98,9 @@ Gold는 매시 0분·30분에 실행됩니다. `gold-production`은 운영 DB에
 | `enshora-bronze.timer` | Bronze 실행 예약 |
 | `enshora-gold-production.service` | hadoop 계정으로 운영 Gold 실행 |
 | `enshora-gold-production.timer` | 운영 Gold 실행 예약 |
+| `submit_security.sh` | 보안 Bronze·Silver·Gold를 YARN에 제출. `ADMIN_JDBC_URL`이 있으면 Admin DB에도 적재 |
+| `enshora-security-gold.service` | hadoop 계정으로 보안 3단계를 차례로 실행 |
+| `enshora-security-gold.timer` | 매시 10분·40분 보안 집계 예약. 운영 적용 전 |
 | `admin.env.example` | 운영 Gold DB 접속 설정 예시 |
 
 저장소의 `pipeline/` 아래 `common/`, `bronze/`, `silver/`, `gold/`, `script/`를 폴더 구조 그대로 서버의 `/home/hadoop/enshora-timers-01/` 아래에 둡니다. `submit.sh`가 옆 폴더의 코드를 찾으므로 파일을 한 폴더에 모으면 제출이 실패합니다. 유닛 4개는 `/etc/systemd/system/`에 둡니다.

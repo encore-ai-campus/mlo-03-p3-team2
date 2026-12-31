@@ -8,13 +8,13 @@ from admin.security.schemas import as_utc
 HOURLY = """
 SELECT   event_date
        , hour_kst
-       , SUM(alert_count) AS alert_count
-       , SUM(conn_count) AS conn_count
-       , SUM(total_orig_bytes + total_resp_bytes) AS total_bytes
+       , target_service
+       , alert_count
+       , conn_count
+       , total_orig_bytes + total_resp_bytes AS total_bytes
 FROM     admin_security_hourly
 WHERE    event_date BETWEEN :start_date AND :end_date
-GROUP BY event_date, hour_kst
-ORDER BY event_date, hour_kst
+ORDER BY event_date, hour_kst, target_service
 """
 SERVICES = """
 SELECT   target_service

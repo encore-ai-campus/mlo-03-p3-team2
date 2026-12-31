@@ -13,23 +13,29 @@ def as_utc(value: datetime | str) -> datetime:
 
 
 UtcTime = Annotated[datetime, BeforeValidator(as_utc)]
-StageKey = Literal["sensor", "kafka", "bronze", "silver", "gold"]
-Status = Literal[
-    "ok", "running", "failed", "delayed", "warning", "unknown", "unavailable"
-]
+StageKey = Literal["snort", "fluent_bit", "kafka", "spark_gold"]
+Status = Literal["healthy", "degraded", "unknown"]
 
 
 class Stage(BaseModel):
     key: StageKey
-    status: Status = "unavailable"
-    last_at: UtcTime | None = None
+    label: str
+    status: Status
+    detail: str
 
 
 class PipelineStatus(BaseModel):
+    overall: Status
     stages: list[Stage]
 
 
+class Period(BaseModel):
+    start_date: date
+    end_date: date
+
+
 class Summary(BaseModel):
+    posture: Literal["unknown", "warning", "normal"]
     total_alerts: int
     active_sids: int
     external_clients: int
@@ -46,6 +52,7 @@ class Counts(BaseModel):
 class Hourly(Counts):
     event_date: date
     hour_kst: int
+    target_service: str
 
 
 class Service(Counts):
@@ -70,6 +77,8 @@ class InboundClient(Seen):
     distinct_ports: int
     orig_bytes: int
     resp_bytes: int
+    # Gold에는 유입 IP별 경보 수가 없다.
+    alert_count: int | None = None
 
 
 class Overview(BaseModel):
@@ -77,6 +86,7 @@ class Overview(BaseModel):
     gold_updated_at: UtcTime | None
     is_stale: bool
     has_data: bool
+    period: Period
     summary: Summary
     hourly: list[Hourly]
     services: list[Service]

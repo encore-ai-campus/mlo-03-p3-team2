@@ -14,7 +14,6 @@ const props = defineProps({
 defineEmits(['close'])
 const tab = defineModel('tab', { type: String, required: true })
 
-const panel = useTemplateRef('panel')
 const body = useTemplateRef('body')
 const route = useRoute()
 const router = useRouter()
@@ -40,18 +39,10 @@ watch(tab, async () => {
   await nextTick()
   if (body.value) body.value.scrollTop = 0
 })
-
-function flash() {
-  body.value.scrollTop = 0
-  panel.value.classList.remove('is-flash')
-  void panel.value.offsetWidth // 애니메이션을 처음부터 다시 시작한다.
-  panel.value.classList.add('is-flash')
-}
-defineExpose({ flash })
 </script>
 
 <template>
-  <aside ref="panel" class="panel" :class="{ 'is-open': isOpen }" aria-label="방송 정보">
+  <aside class="panel" :class="{ 'is-open': isOpen }" aria-label="방송 정보">
     <button class="panel__handle" type="button" aria-label="닫기" @click="$emit('close')" />
     <div class="panel__tabs" role="tablist">
       <button

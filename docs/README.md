@@ -23,6 +23,7 @@
 - **[kafka/](kafka/README.md)**: 서비스별 Kafka 토픽·키·파티션·컨슈머 그룹 계약 가이드
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
+- **[data-standard/](data-standard/)**: META# 형태소 분석 결과 엑셀(검토 전). 틀린 이름이 섞여 있으므로 이름을 정할 때는 [12-data-standard-terms.md](12-data-standard-terms.md)를 따름
 
 ## 함께 보면 좋은 저장소 문서
 

@@ -250,16 +250,16 @@ Because `liveon` centers on broadcast cards, Enshora defines a dedicated product
 
 ### 4.7 Live & Replay Player
 
-Desktop pairs a `9:16` stage (`height: min(100dvh - 48px, 860px)`, `22px` radius) with a `380px` right-hand info panel (`24px` gap) (`T`). Below `1024px`, the panel becomes a `68dvh` bottom sheet (`T`).
+`768px` 이상에서는 `9:16` 영상과 같은 높이의 상품·공지 패널을 나란히 배치한다. `1024px` 이상에서는 패널 폭이 `380px`, 간격이 `24px`다. `768–1023px`에서는 패널 폭이 `320px`, 여백과 간격이 `16px`이며 이동 버튼과 닫기 버튼 공간을 확보하도록 영상 높이를 제한한다. `767px` 이하에서는 영상이 전체 화면을 채우고 패널은 `68dvh` 바텀시트로 열린다. 플레이어 장바구니는 `1024px` 미만에서 바텀시트로 열린다.
 
 ```text
-Desktop                                  Mobile (<=767px)
+768px 이상                               767px 이하
 ┌──────────────┐ ┌───────────────────┐   ┌──────────────┐
 │ Channel·LIVE │ │ Products | Info   │   │ Channel·LIVE │
 │ Title        │ ├───────────────────┤   │ Title        │
 │              │ │ Product 1 [대표]   │   │              │
 │ Live Chat    │ │ Rec. Reason       │   │ Chat   [Prod]│
-│ Current Prod │ │ Product 2         │   │ Current Prod │
+│              │ │ Product 2         │   │   상품 N개   │
 │ [Chat Input] │ │                   │   │ [Chat Input] │
 └──────────────┘ └───────────────────┘   └──────────────┘
                                           Prod → 68dvh Bottom Sheet
@@ -267,7 +267,7 @@ Desktop                                  Mobile (<=767px)
 
 - **Aspect Ratio (`N`)**: Default `9:16`. If a landscape 720p stream arrives, display the full frame letterboxed against `--stage-bg` without cropping.
 - **Routing (`N`)**: Unlike the template's fullscreen overlay modal, `UI-LIVE-01` and `UI-LIVE-02` are distinct routed pages with unique URLs and browser back-navigation.
-- **Current Product Bar**: Bottom white pill (`44px` thumb, name, discount, price `T`; `대표상품` indicator `N`); tapping opens/focuses the product panel.
+- **상품 버튼**: `767px` 이하에서 대표 상품과 `상품 N개` 문구를 표시한다. 누르면 상품·공지 바텀시트가 열린다.
 - **Product Panel**: `76px` thumb, 2-line name, original & sale price `T`, split Cart/Buy actions (`N`; template provides single buy button and marks index-0 as `대표`), ordered strictly by the broadcast's configured display order (`UI-ADMIN-PRODUCT-01`).
 - **Recommendation Reason**: Shown **only** to refrigerator-input users `[Decided]` as a single line directly beneath the matching product (e.g., `"냉장고에 없는 재료예요 · 애호박볶음"`).
 - **Playback Controls**: Play/pause, mute/volume, and real `<video>` seeking on Replay (replacing template's simulated progress bar); all controls `>= 44×44px` (`N`).
@@ -431,6 +431,7 @@ Standard easing: `--ease: cubic-bezier(.2, .8, .2, 1)` (`T`).
 - Open Home (`UI-HOME-01`) with active live broadcasts above all secondary modules.
 - Let video and product photography carry color while keeping surrounding UI monochrome.
 - Keep consistent price order everywhere: **Discount `%` → Sale Price → Original Price**.
+- 공통 가격 표시에서 할인율은 판매가 글자 크기의 `80%`이며 판매가와 기준선을 맞춘다.
 - Display numerator, denominator, and aggregation timestamp alongside ratios `[Proposed]`.
 - Keep video stream and chat connection indicators visibly separated.
 
@@ -453,8 +454,8 @@ Consumer breakpoints match `design_templete.zip` (`T`):
 |---|---|---|
 | `>= 1201px` | 5 columns *(template also uses 6-col clips, 3-col deals)* | Full desktop layout; `40px` container padding |
 | `1024–1200px` | 4 columns | Side-by-side desktop player preserved |
-| `768–1023px` | 3 columns | 1-col hero (stage above copy); player panel becomes `68dvh` bottom sheet; `24px` padding |
-| `<= 767px` | 2 columns | 2-row header (`56px` utility + `44px` GNB), collapsible search, row arrows hidden, fullscreen `100vw × 100dvh` player |
+| `768–1023px` | 3 columns | 히어로 1열, 플레이어 오른쪽에 `320px` 패널, 플레이어 여백과 간격 `16px` |
+| `<= 767px` | 2 columns | 헤더 2줄(`56px` 유틸리티 + `44px` 메뉴), 접이식 검색, 목록 이동 화살표 숨김, `100vw × 100dvh` 플레이어와 `68dvh` 상품·공지 바텀시트 |
 
 - **Admin Responsive (`N`)**: Desktop-first. At `1024–1200px`, collapse left nav to a `72px` icon + short-label rail. At `<=1023px`, convert nav to a slide-out drawer and stack 2-column ops views vertically (`1-1` stacks as Stream → Chat → Current Product). Tables scroll horizontally with a sticky first column—never silently drop columns.
 - **Touch & Safe Areas**: Minimum `44×44px` touch target for all interactive controls (expand hit areas of template `30px` follow, `30×28px` stepper, `28px` delete, and visually `40px` admin buttons/inputs on touch devices `N`). Respect `env(safe-area-inset-top/bottom)` on mobile fullscreen player and sticky mobile buy bar (`UI-PRODUCT-02`), adding matching bottom padding to page content.

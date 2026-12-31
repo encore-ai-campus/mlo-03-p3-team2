@@ -256,7 +256,46 @@
               "id": "byName",
               "options": "잡 이름"
             },
-            "properties": []
+            "properties": [
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Enshora Bronze raw": {
+                        "index": 0,
+                        "text": "실시간 원천 수집 (Bronze)"
+                      },
+                      "Enshora Silver CDC compaction": {
+                        "index": 1,
+                        "text": "변경 이력 정제·병합 (Silver)"
+                      },
+                      "Enshora Gold broadcast batch": {
+                        "index": 2,
+                        "text": "방송·커머스 실적 집계 (Gold)"
+                      },
+                      "Enshora Gold and KNU baseline": {
+                        "index": 3,
+                        "text": "채팅 감성(KNU) 기준 집계 (Gold)"
+                      },
+                      "Enshora Security Bronze": {
+                        "index": 4,
+                        "text": "보안 로그 원천 적재 (Security Bronze)"
+                      },
+                      "Enshora Security Silver": {
+                        "index": 5,
+                        "text": "보안 경보·트래픽 정제 (Security Silver)"
+                      },
+                      "Enshora Security Gold": {
+                        "index": 6,
+                        "text": "보안 관제 지표 집계 (Security Gold)"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
           },
           {
             "matcher": {
@@ -1101,5 +1140,5 @@
   "timezone": "browser",
   "title": "2. Data & MLOps Pipeline",
   "uid": "enshora-data-pipeline",
-  "version": 10
+  "version": 11
 }

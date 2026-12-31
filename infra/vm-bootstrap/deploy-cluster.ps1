@@ -1,7 +1,7 @@
 ﻿[CmdletBinding()]
 param(
     [string]$InventoryPath,
-    [string]$BaseOvaPath,
+    [string]$BaseOvaPath = "",
     [string]$VmRootDir,
     [string[]]$VmNames = @(),
     [string]$HostFilter = "",
@@ -18,7 +18,10 @@ param(
     [switch]$DryRun,
     [string]$Subnet = "",
     [int]$PrefixLength = 0,
-    [string[]]$DnsServers = @()
+    [string[]]$DnsServers = @(),
+    [ValidatePattern('^https://')]
+    [string]$BaseOvaUrl = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova",
+    [switch]$SkipOvaChecksum
 )
 $ErrorActionPreference = "Stop"
 
@@ -135,13 +138,23 @@ $plan = foreach ($vm in $selected) {
         Ports = $vm.health_checks.ports -join ','
     }
 }
+if (!$BaseOvaPath -and $VmRootDir) {
+    $BaseOvaPath = Join-Path (Join-Path $VmRootDir '_cache') 'noble-server-cloudimg-amd64.ova'
+}
+$ovaExists = $BaseOvaPath -and (Test-Path -LiteralPath $BaseOvaPath -PathType Leaf)
 if ($DryRun) {
+    if ($ovaExists) {
+        Write-Output "OVA: $BaseOvaPath (exists)"
+    } else {
+        if (!$BaseOvaPath) { $BaseOvaPath = '<VmRootDir>\_cache\noble-server-cloudimg-amd64.ova' }
+        Write-Output "OVA: $BaseOvaPath (auto-download) from $BaseOvaUrl"
+    }
     Write-Output "VMs=$($selected.Count) Gateway=$gateway Prefix=/$PrefixLength DNS=$($DnsServers -join ',') Bridged=$bridge Mode=CloudInit Health=$(!$SkipHealthCheck)"
     $plan | Format-Table -AutoSize | Out-String -Width 300
     return
 }
 
-if (!$BaseOvaPath -or !$VmRootDir) { throw "BaseOvaPath and VmRootDir are required" }
+if (!$VmRootDir) { throw "VmRootDir is required" }
 if (!$env:VM_PASSWORD) { throw "Missing VM_PASSWORD" }
 if ('db-01' -in $selected.name -and !$env:HIVE_DB_PASSWORD) { throw "Missing HIVE_DB_PASSWORD" }
 if ($SecretsDir) { $SecretsDir = (Resolve-Path -LiteralPath $SecretsDir).Path }
@@ -153,6 +166,37 @@ function Find-Tool([string]$File) {
         }
     }
     return (Get-Command $File -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+}
+if (!$ovaExists) {
+    $BaseOvaPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BaseOvaPath)
+    [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($BaseOvaPath)) | Out-Null
+    $part = "$BaseOvaPath.part"
+    try {
+        if (Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue) {
+            curl.exe -fL --retry 3 --retry-delay 3 -o $part $BaseOvaUrl
+            if ($LASTEXITCODE -ne 0) { throw "OVA download failed (curl exit $LASTEXITCODE)" }
+        } else {
+            Invoke-WebRequest -UseBasicParsing -Uri $BaseOvaUrl -OutFile $part
+        }
+
+        if (!$SkipOvaChecksum) {
+            $uri = [uri]$BaseOvaUrl
+            $sumsUrl = [uri]::new($uri, 'SHA256SUMS')
+            $fileName = [IO.Path]::GetFileName($uri.LocalPath)
+            $response = Invoke-WebRequest -UseBasicParsing -Uri $sumsUrl
+            $sums = [Text.Encoding]::UTF8.GetString($response.RawContentStream.ToArray())
+            $pattern = '(?m)^([a-fA-F0-9]{64})[ \t]+\*?' + [regex]::Escape($fileName) + '\r?$'
+            if ($sums -cnotmatch $pattern) { throw "No SHA256 checksum for $fileName in $sumsUrl" }
+            $expected = $Matches[1]
+            if ((Get-FileHash -Algorithm SHA256 -LiteralPath $part).Hash -ne $expected) {
+                throw "SHA256 mismatch for $fileName"
+            }
+        }
+        [IO.File]::Move($part, $BaseOvaPath)
+    } catch {
+        Remove-Item -LiteralPath $part -Force -ErrorAction SilentlyContinue
+        throw
+    }
 }
 $config = @{
     Ova = (Resolve-Path -LiteralPath $BaseOvaPath).Path

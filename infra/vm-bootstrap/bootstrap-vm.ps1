@@ -120,6 +120,9 @@ $vmrun = @(
 ) | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 if (-not $vmrun) {
+    $vmrun = (Get-Command vmrun.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+}
+if (-not $vmrun) {
     throw "vmrun.exe를 찾을 수 없습니다. VMware Workstation 설치 경로를 확인해 주세요."
 }
 
@@ -270,12 +273,14 @@ if (-not $SkipCommon) {
         $escapedRootPw = $RootPassword.Replace("'", "'""'""'")
         "export ROOT_PASSWORD='$escapedRootPw'"
     } else { "" }
+    $skipPackages = ($RoleEnv['SKIP_COMMON_PACKAGES'] -eq 'true').ToString().ToLowerInvariant()
     $commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
 export NET_PREFIX='$PrefixLength'
 export DNS_SERVERS='$($DnsServers -join ",")'
 export ALLOW_ROOT_SSH='$allowRootFlag'
+export SKIP_COMMON_PACKAGES='$skipPackages'
 $rootPasswordEnv
 export NEEDRESTART_MODE=l
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/00-common.sh '$Ip' '$VmHostname' '$Gateway' > /tmp/vm-bootstrap/common.log 2>&1

@@ -97,13 +97,15 @@ EOF
 fi
 
 # 4. 메모리 사용량 절감 및 apt 잠금 충돌 방지
-echo "[4/5] 불필요한 서비스 및 타이머 비활성화 중..."
-for unit in multipathd.socket multipathd.service ModemManager.service udisks2.service \
-    apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service fwupd-refresh.timer; do
-    if systemctl cat "$unit" >/dev/null 2>&1; then
-        systemctl disable --now "$unit" || true
-    fi
-done
+if [ "${SKIP_COMMON_PACKAGES:-false}" != "true" ]; then
+    echo "[4/5] 불필요한 서비스 및 타이머 비활성화 중..."
+    for unit in multipathd.socket multipathd.service ModemManager.service udisks2.service \
+        apt-daily.timer apt-daily-upgrade.timer unattended-upgrades.service fwupd-refresh.timer; do
+        if systemctl cat "$unit" >/dev/null 2>&1; then
+            systemctl disable --now "$unit" || true
+        fi
+    done
+fi
 
 # 5. 기본 LVM 루트 볼륨 미할당 공간 자동 확장 (basevm 10GB -> 전체 디스크 확장, 멱등)
 echo "[5/5] 루트 볼륨 및 공통 패키지 확인 중..."

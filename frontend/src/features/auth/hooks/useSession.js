@@ -1,13 +1,14 @@
 import { readonly, ref } from 'vue'
-import { isAdminSite } from '../../../shared/site'
-import { fetchMe, login as requestLogin } from '../api/auth'
-import { clearSession, readSession, saveSession } from '../data/session'
+import { isAdminSite } from '../../../shared/site.js'
+import { fetchMe, login as requestLogin } from '../api/auth.js'
+import { clearSession, readSession, saveSession } from '../data/session.js'
 
 const user = ref(null)
 let lastSyncId = 0
 
 async function login(credentials, signal) {
   const result = await requestLogin(credentials, signal)
+  signal?.throwIfAborted()
   saveSession({
     access_token: result.access_token,
     expires_at: Date.now() + result.expires_in * 1000,

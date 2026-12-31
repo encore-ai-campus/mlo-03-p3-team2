@@ -24,3 +24,13 @@ export function fetchVideoClips(signal, { afterId = 0, limit = 12, shuffle = fal
 export const fetchVideoReplays = (signal, options) => fetchAssets('replays', signal, options)
 export const fetchVideoClipDetail = (key, signal) => fetchAsset('clips', key, signal)
 export const fetchVideoReplayDetail = (key, signal) => fetchAsset('replays', key, signal)
+
+export async function recordReplayView(routeKey) {
+  try {
+    const path = `/video/replays/${encodeURIComponent(routeKey)}/views`
+    const { ok, data } = await requestJson(path, { method: 'POST' })
+    return ok && typeof data?.view_count === 'number' ? data.view_count : null
+  } catch {
+    return null
+  }
+}

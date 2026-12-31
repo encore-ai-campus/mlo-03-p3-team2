@@ -38,3 +38,7 @@ class Asset(AssetCreate):
 class AssetPage(BaseModel):
     items: list[Asset]
     next_after_id: int | None
+
+
+class ViewCount(BaseModel):
+    view_count: int

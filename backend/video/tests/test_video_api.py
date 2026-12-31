@@ -169,6 +169,39 @@ def test_detail(client: TestClient, kind: str) -> None:
     assert item["created_at"]
 
 
+def test_replay_views(client: TestClient) -> None:
+    path = "/api/video/replays/replay-a"
+    for count in (1, 2):
+        response = client.post(f"{path}/views")
+        assert response.status_code == 200
+        assert response.json() == {"view_count": count}
+    assert client.get(path).json()["view_count"] == 2
+
+
+@pytest.mark.parametrize(
+    ("key", "status"),
+    [
+        ("clip-a", "published"),
+        ("missing", "published"),
+        ("replay-a", "processing"),
+        ("replay-a", "archived"),
+        ("replay-a", "deleted"),
+    ],
+)
+def test_replay_views_not_found(client: TestClient, key: str, status: str) -> None:
+    engine = client.app.state.database.get_engine()
+    with engine.begin() as conn:
+        conn.execute(
+            text("UPDATE video_assets SET status = :status WHERE route_key = :key"),
+            {"status": status, "key": key},
+        )
+    response = client.post(f"/api/video/replays/{key}/views")
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "NOT_FOUND"
+    with engine.connect() as conn:
+        assert conn.scalar(text("SELECT SUM(view_count) FROM video_assets")) == 0
+
+
 ASSETS = "/api/video/assets"
 NEW = {"route_key": "new", "asset_type": "clip", "title": "영상", "video_url": "/new"}
 

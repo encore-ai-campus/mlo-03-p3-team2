@@ -105,6 +105,29 @@ def detail(conn: Connection, kind: AssetType, route_key: str) -> dict:
     return _one(conn, sql, {"kind": kind, "key": route_key})
 
 
+def increment_view_count(conn: Connection, kind: AssetType, route_key: str) -> dict:
+    where = """
+    WHERE    asset_type = :kind
+    AND      status     = 'published'
+    AND      route_key  = :key
+    """
+    update = """
+    UPDATE   video_assets
+    SET      view_count = view_count + 1
+    """
+    select = """
+    SELECT   view_count
+    FROM     video_assets
+    """
+    params = {"kind": kind, "key": route_key}
+    with conn.begin():
+        result = conn.execute(text(update + where), params)
+        if result.rowcount == 0:
+            raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+        row = conn.execute(text(select + where), params).mappings().one()
+        return dict(row)
+
+
 def by_id(conn: Connection, asset_id: int) -> dict:
     sql = """
     WHERE    va.id     = :id

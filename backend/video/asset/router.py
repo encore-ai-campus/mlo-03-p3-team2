@@ -3,7 +3,7 @@ from fastapi import APIRouter, Query
 from video.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
-from .schemas import Asset, AssetCreate, AssetPage
+from .schemas import Asset, AssetCreate, AssetPage, ViewCount
 
 router = APIRouter(tags=["영상"])
 
@@ -49,6 +49,11 @@ def replays(
 @router.get("/replays/{route_key}", response_model=Asset)
 def replay_detail(route_key: str, conn: Conn) -> dict:
     return repository.detail(conn, "replay", route_key)
+
+
+@router.post("/replays/{route_key}/views", response_model=ViewCount)
+def record_replay_view(route_key: str, conn: Conn) -> dict:
+    return repository.increment_view_count(conn, "replay", route_key)
 
 
 @router.get("/assets/{asset_id}", response_model=Asset)

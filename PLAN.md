@@ -35,6 +35,7 @@
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
 | [065-admin-security-tab](docs/changes/065-admin-security-tab/PLAN.md) | 관리자 보안 탭(`/security`) UI 통합 및 기존 Gold 파이프라인 싱크 (#364) | R3 | 계획 등록 · 담당 통합 대기 | 이자연 · 인프라 협업 |
+| [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |
 | [064-meta-sharp-standard-dictionary](docs/changes/064-meta-sharp-standard-dictionary/PLAN.md) | META# 분석 결과 검토와 팀 표준 사전 반영 | R2 | META# 6단계까지 완료 · 이후 단계 대기 | 이자연 |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |
 | [062-security-medallion-pipeline](docs/changes/062-security-medallion-pipeline/PLAN.md) | 패시브 IDS 보안 메달리온(Bronze·Silver·Gold) Spark/HDFS 파이프라인 구현 | R3 | [구현·`gw-01` YARN E2E 검증 완료 · Admin DB/타이머 협의 대기](docs/changes/062-security-medallion-pipeline/REVIEW.md) | 조경호 |

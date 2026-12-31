@@ -18,7 +18,7 @@ const coreCards = [
   { title: '방송 건수', key: 'count', unit: '건' },
   { title: '상품 조회수', key: 'productViews', unit: '회' },
   { title: '누적 시청 수', key: 'watches', unit: '회' },
-  { title: '전환율' },
+  { title: '전환율', key: 'conversion', unit: '%' },
 ]
 const visible = computed(() => {
   if (props.core) return coreCards
@@ -30,41 +30,49 @@ const comparisonLabel = computed(() => previousPeriodLabel(props.period))
 
 function titleHelp(card) {
   if (card.key === 'amount') return ['산식: 총결제액 − 환불액', '종료된 방송 기준으로 집계됩니다.']
-  if (card.title === '전환율') return [
+  if (card.key === 'conversion') return [
     '산식: 결제 주문 수 ÷ 누적 시청 수 × 100',
-    '예: 시청 1,000건 중 주문 30건 → 3.0% (전환율 집계 연동 후 표시)',
+    '예: 시청 1,000건 중 주문 30건 → 3.0%',
+    '시청 기록이 없는 방송의 주문은 제외합니다.',
+    '테스트 결제·환불된 주문·다시보기 구매를 포함해 100%를 넘을 수 있습니다.',
   ]
   return null
 }
 
 function delta(key) {
-  const diff = change(props.now[key], props.before?.[key])
+  const now = props.now[key]
+  const before = props.before?.[key]
+  if (now == null || before == null) return '—'
+  const diff = key === 'conversion' ? now - before : change(now, before)
   if (diff == null) return '—'
   const arrow = diff > 0 ? '▲ ' : diff < 0 ? '▼ ' : ''
-  return arrow + Math.abs(diff).toFixed(1) + '%'
+  return arrow + Math.abs(diff).toFixed(1) + (key === 'conversion' ? '%p' : '%')
+}
+
+function cardValue(card) {
+  const value = props.now[card.key]
+  if (card.key === 'conversion') return value == null ? '—' : value.toFixed(1) + '%'
+  return format(value, card.unit)
 }
 </script>
 
 <template>
   <div class="analytics-grid">
-    <article v-for="card in visible" :key="card.title" class="ops-source" :class="{ pending: !card.key }">
+    <article v-for="card in visible" :key="card.key" class="ops-source">
       <div class="kpi-heading">
         <h3>{{ card.title }}</h3>
         <InfoTooltip v-if="!isLoading && titleHelp(card)" :label="`${card.title} 안내`" :lines="titleHelp(card)" />
       </div>
-      <template v-if="!card.key">
-        <strong class="skeleton-text metric-value is-empty">수집 전</strong>
-        <p class="ops-muted">연동 후 표시</p>
-      </template>
-      <strong v-else-if="card.key === 'count' && failedShows" class="metric-value skeleton-text">조회 실패</strong>
+      <strong v-if="card.key === 'count' && failedShows" class="metric-value skeleton-text">조회 실패</strong>
       <template v-else>
         <strong class="skeleton-text metric-value" :class="{ 'is-empty': isEmptyMetric(now[card.key]) }">
-          {{ format(now[card.key], card.unit) }}
+          {{ cardValue(card) }}
         </strong>
         <p class="ops-muted skeleton-text">
           {{ comparisonLabel }} <b>{{ delta(card.key) }}</b>
         </p>
         <small v-if="card.key === 'watches'">시청을 시작한 횟수</small>
+        <small v-if="card.key === 'conversion'">라이브 시청 기록이 있는 방송 기준</small>
         <small v-if="card.payment">
           테스트 결제 포함<span v-if="card.key === 'refund'"> · 환불 {{ format(now.refunds, '건') }}</span>
           <span v-if="card.key === 'amount' || card.key === 'quantity'"> · 환불 제외</span>

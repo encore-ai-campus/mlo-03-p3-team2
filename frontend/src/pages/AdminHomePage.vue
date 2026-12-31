@@ -1,20 +1,32 @@
 <script setup>
 import { formatDateTime } from '../features/admin/data/adminTime'
-import { computed, onScopeDispose, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import AdminDashboard from '../features/admin/components/AdminDashboard.vue'
 import { createBroadcast, fetchBroadcastList, fetchBroadcastOptions } from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { categoryName, loadCategories } from '../features/live/data/broadcastCatalog.js'
+import { queryText } from '../shared/query'
+import { changeQuery, closeOverlay } from '../shared/routeState'
 
 const router = useRouter()
+const route = useRoute()
 const broadcasts = ref([])
-const statusFilter = ref('all')
-const query = ref('')
+const statusFilter = computed({
+  get() {
+    const status = queryText(route.query.status)
+    return ['waiting', 'live', 'ended'].includes(status) ? status : 'all'
+  },
+  set: (status) => changeQuery(router, { status: status === 'all' ? null : status }),
+})
+const query = computed({
+  get: () => queryText(route.query.q, { trim: false }),
+  set: (q) => changeQuery(router, { q }, { replace: true }),
+})
 const isLoading = ref(true)
 const error = ref('')
-const isCreateOpen = ref(false)
+const isCreateOpen = computed(() => route.path === '/' && queryText(route.query.create) === '1')
 const isLoadingOptions = ref(false)
 const isCreating = ref(false)
 const createError = ref('')
@@ -22,7 +34,6 @@ const categories = ref([])
 const newTitle = ref('')
 const newCategoryId = ref('')
 let requestController
-let optionsController
 
 const stateOf = (item) => item.ended_at ? 'ended' : item.started_at ? 'live' : 'waiting'
 const statusLabel = (state) => ({ live: '송출 중', waiting: '송출 전', ended: '종료' })[state]
@@ -62,35 +73,34 @@ async function loadList() {
 
 loadList()
 loadCategories()
-onScopeDispose(() => {
-  requestController?.abort()
-  optionsController?.abort()
-})
+onScopeDispose(() => requestController?.abort())
 
-async function openCreateForm() {
-  isCreateOpen.value = true
+function openCreateForm() {
+  changeQuery(router, { create: '1' }, { overlay: true })
+}
+
+watch(isCreateOpen, async (open, _, onCleanup) => {
+  if (!open) return
   createError.value = ''
   categories.value = []
   newTitle.value = ''
   newCategoryId.value = ''
-  optionsController?.abort()
-  optionsController = new AbortController()
+  const controller = new AbortController()
+  const { signal } = controller
+  onCleanup(() => controller.abort())
   isLoadingOptions.value = true
   try {
-    const options = await fetchBroadcastOptions(optionsController.signal)
-    if (optionsController.signal.aborted) return
-    categories.value = options.categories
+    const options = await fetchBroadcastOptions(signal)
+    if (!signal.aborted) categories.value = options.categories
   } catch (cause) {
-    if (!optionsController.signal.aborted) createError.value = cause.message
+    if (!signal.aborted) createError.value = cause.message
   } finally {
-    if (!optionsController.signal.aborted) isLoadingOptions.value = false
+    if (!signal.aborted) isLoadingOptions.value = false
   }
-}
+}, { immediate: true })
 
 function closeCreateForm() {
-  if (isCreating.value) return
-  optionsController?.abort()
-  isCreateOpen.value = false
+  if (!isCreating.value && isCreateOpen.value) closeOverlay(router, ['create'])
 }
 
 async function submitBroadcast() {
@@ -112,8 +122,9 @@ async function submitBroadcast() {
   createError.value = ''
   try {
     const created = await createBroadcast(payload, session.access_token)
-    isCreateOpen.value = false
-    await router.push(`/broadcasts/${encodeURIComponent(created.route_key)}`)
+    if (route.path !== '/') return
+    const target = { path: `/broadcasts/${encodeURIComponent(created.route_key)}`, state: { overlayFrom: null } }
+    await router[isCreateOpen.value ? 'replace' : 'push'](target)
   } catch (cause) {
     createError.value = cause.message
   } finally {

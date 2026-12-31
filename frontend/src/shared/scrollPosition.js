@@ -1,13 +1,15 @@
 const inputEvents = ['wheel', 'touchmove', 'pointerdown', 'keydown']
 
 export function restorePosition(position, signal) {
-  const hasRoom = () => document.documentElement.scrollHeight - window.innerHeight >= position.top
+  // 스켈레톤이 실제 목록으로 바뀌면 높이가 달라지므로 로딩이 끝날 때까지 기다린다.
+  const canRestore = () => !document.querySelector('.loading-status')
+    && document.documentElement.scrollHeight - window.innerHeight >= Math.floor(position.top)
   if (signal.aborted) return false
-  if (hasRoom()) return position
+  if (canRestore()) return position
 
   return new Promise((resolve) => {
     const interval = setInterval(() => {
-      if (hasRoom()) finish(position)
+      if (canRestore()) finish(position)
     }, 50)
     const timeout = setTimeout(() => finish(position), 3000)
     const cancel = () => finish(false)

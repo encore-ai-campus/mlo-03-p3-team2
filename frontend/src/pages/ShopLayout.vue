@@ -7,6 +7,7 @@ import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
 import AppIcon from '../shared/components/AppIcon.vue'
 import AppLogo from '../shared/components/AppLogo.vue'
+import { queryText } from '../shared/query'
 import { useEventListener } from '../shared/hooks/useEventListener'
 
 const MENU = [
@@ -21,7 +22,15 @@ const route = useRoute()
 const { user, logout } = useSession()
 const { memberCart, openMemberCart, preloadMemberCart } = useShop()
 const cartCount = computed(() => memberCart.value?.items.length ?? 0)
-watch(() => user.value?.login_id, preloadMemberCart, { immediate: true })
+watch(() => user.value?.login_id, () => {
+  if (queryText(route.query.cart) !== '1') preloadMemberCart()
+}, { immediate: true })
+
+function menuTarget(id) {
+  if (!id) return '/'
+  const category = route.name === 'home' ? route.query.category : undefined
+  return { path: '/', hash: `#${id}`, query: { category } }
+}
 const main = useTemplateRef('main')
 const header = useTemplateRef('header')
 const activeId = ref(null)
@@ -88,7 +97,7 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
         <RouterLink
           v-for="{ id, name } in MENU"
           :key="id"
-          :to="id ? `/#${id}` : '/'"
+          :to="menuTarget(id)"
           :class="{ 'is-active': activeId === id }"
           :aria-current="activeId === id ? 'location' : undefined"
         >

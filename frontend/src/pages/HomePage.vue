@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
@@ -12,19 +13,30 @@ import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
 import AppIcon from '../shared/components/AppIcon.vue'
 import EmptyState from '../shared/components/EmptyState.vue'
 import SectionHead from '../shared/components/SectionHead.vue'
+import { queryText } from '../shared/query'
+import { changeQuery } from '../shared/routeState'
 
-loadCategories()
-loadClips()
-loadReplays()
+const route = useRoute()
+const router = useRouter()
+const categoriesReady = categories.length ? undefined : loadCategories()
+if (broadcasts.replay.length <= 10) loadReplays()
 useLiveBroadcasts()
 
-const category = ref('all')
+const categoryCode = computed(() => queryText(route.query.category))
+const category = computed({
+  get: () => categories.find(item => item.code === categoryCode.value)?.code ?? 'all',
+  set: (code) => changeQuery(router, { category: code === 'all' ? null : code }),
+})
 // 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
 const CHIP_WIDTHS = [83, 96, 96, 96, 124, 127, 127, 136, 96, 111, 108]
 const isAll = computed(() => category.value === 'all')
-watch(category, (code) => {
-  loadClips(isAll.value ? undefined : categories.find((item) => item.code === code).id)
-})
+watch(categoryCode, async (code, _, onCleanup) => {
+  let isCurrent = true
+  onCleanup(() => { isCurrent = false })
+  if (code && code !== 'all') await categoriesReady
+  if (!isCurrent || route.name !== 'home') return
+  loadClips(isAll.value ? undefined : categories.find(item => item.code === category.value)?.id)
+}, { immediate: true })
 const byCategory = (items) => items.filter((item) => (
   isAll.value || item.category === category.value
 ))

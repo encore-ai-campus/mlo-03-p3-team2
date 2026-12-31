@@ -1,12 +1,16 @@
 <script setup>
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onScopeDispose, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import { fetchAdminVideos } from '../features/admin/api/console.js'
 import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { broadcastPath } from '../features/live/data/broadcastPath'
+import { queryText } from '../shared/query'
+import { changeQuery, closeOverlay, pageCount } from '../shared/routeState'
 
 const route = useRoute()
+const router = useRouter()
+const isVideoList = computed(() => ['/shorts', '/replays'].includes(route.path))
 const kind = computed(() => route.path === '/shorts' ? 'clip' : 'replay')
 const label = computed(() => kind.value === 'clip' ? '숏클립' : '다시보기')
 const items = ref([])
@@ -15,15 +19,26 @@ const nextAfterId = ref(null)
 const isLoading = ref(false)
 const error = ref('')
 const preview = ref(null)
-const previewItem = ref(null)
+const previewId = computed(() => queryText(route.query.preview))
+const previewItem = computed(() => items.value.find(item => String(item.id) === previewId.value))
 const statusLabels = { published: '게시 중', processing: '처리 중', archived: '보관됨', deleted: '삭제됨' }
 let controller
-const searchTerm = ref('')
+let loadedPages = 0
+let requestedPages = 1
+const searchTerm = computed(() => queryText(route.query.q))
 
-async function openPreview(item) {
-  previewItem.value = item
-  await nextTick()
-  preview.value.showModal()
+function submitSearch() {
+  const q = query.value.trim()
+  if (q === searchTerm.value) resetList()
+  else changeQuery(router, { q, pages: null, preview: null })
+}
+
+function openPreview(item) {
+  changeQuery(router, { preview: item.id }, { overlay: true })
+}
+
+function closePreview() {
+  closeOverlay(router, ['preview'])
 }
 
 function duration(seconds) {
@@ -31,22 +46,24 @@ function duration(seconds) {
   return String(minutes).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
 }
 
-async function loadVideos(afterId = 0) {
-  controller?.abort()
-  controller = new AbortController()
+async function loadVideos(pages = requestedPages, savePages = false) {
+  if (isLoading.value) return
+  requestedPages = pages
   const { signal } = controller
-  if (!afterId) {
-    searchTerm.value = query.value.trim()
-    items.value = []
-    nextAfterId.value = null
-  }
+  const path = route.path
+  const videoKind = kind.value
+  const q = searchTerm.value
   isLoading.value = true
   error.value = ''
   try {
-    const page = await fetchAdminVideos(kind.value, { afterId, q: searchTerm.value }, signal)
-    if (signal.aborted) return
-    items.value.push(...page.items)
-    nextAfterId.value = page.next_after_id
+    while (loadedPages < pages && nextAfterId.value !== null) {
+      const page = await fetchAdminVideos(videoKind, { afterId: nextAfterId.value, q }, signal)
+      if (signal.aborted || route.path !== path || searchTerm.value !== q) return
+      items.value.push(...page.items)
+      nextAfterId.value = page.next_after_id
+      loadedPages += 1
+    }
+    if (savePages) changeQuery(router, { pages: loadedPages > 1 ? Math.min(loadedPages, 10) : null }, { replace: true })
   } catch (cause) {
     if (!signal.aborted) error.value = cause.message
   } finally {
@@ -54,11 +71,27 @@ async function loadVideos(afterId = 0) {
   }
 }
 
-watch(kind, () => {
-  preview.value?.close()
-  query.value = ''
-  loadVideos()
+function resetList() {
+  controller?.abort()
+  controller = new AbortController()
+  loadedPages = 0
+  items.value = []
+  nextAfterId.value = 0
+  isLoading.value = false
+  loadVideos(pageCount(route.query.pages))
+}
+
+watch([kind, searchTerm], () => {
+  if (!isVideoList.value) return
+  query.value = searchTerm.value
+  resetList()
 }, { immediate: true })
+watch([previewId, previewItem, isLoading, preview], ([id, item, loading, dialog]) => {
+  if (!dialog || !isVideoList.value) return
+  if (item && !dialog.open) dialog.showModal()
+  if (!item && dialog.open) dialog.close()
+  if (id && !item && !loading && !error.value) changeQuery(router, { preview: null }, { replace: true })
+}, { flush: 'post' })
 onScopeDispose(() => controller?.abort())
 </script>
 
@@ -75,7 +108,7 @@ onScopeDispose(() => controller?.abort())
       <section class="admin-panel" :aria-label="label + ' 목록'">
         <div class="admin-list-toolbar">
           <strong>{{ isLoading && !items.length ? '불러오는 중' : `표시 ${items.length}개` }}</strong>
-          <form role="search" @submit.prevent="loadVideos()">
+          <form role="search" @submit.prevent="submitSearch">
             <label class="admin-search">
               <span aria-hidden="true">⌕</span>
               <input v-model="query" type="search" maxlength="80" :placeholder="label + ' 제목 검색'" :aria-label="label + ' 제목 검색'" />
@@ -128,19 +161,19 @@ onScopeDispose(() => controller?.abort())
         <footer>
           <p v-if="isLoading" role="status" :class="{ 'loading-status': !items.length }">{{ label }} 목록을 불러오는 중…</p>
           <p v-else-if="error" role="alert">
-            {{ error }} <button class="admin-btn" type="button" @click="loadVideos(nextAfterId ?? 0)">다시 시도</button>
+            {{ error }} <button class="admin-btn" type="button" @click="loadVideos(requestedPages, requestedPages > pageCount(route.query.pages))">다시 시도</button>
           </p>
           <p v-else-if="!items.length" role="status">{{ searchTerm ? '검색 결과가 없습니다.' : '표시할 영상이 없습니다.' }}</p>
-          <button v-else-if="nextAfterId !== null" class="admin-btn" type="button" @click="loadVideos(nextAfterId)">더 보기</button>
+          <button v-else-if="nextAfterId !== null" class="admin-btn" type="button" @click="loadVideos(loadedPages + 1, true)">더 보기</button>
         </footer>
       </section>
     </main>
 
-    <dialog ref="preview" role="dialog" aria-labelledby="preview-title" @click.self="preview.close()" @close="previewItem = null">
+    <dialog ref="preview" role="dialog" aria-labelledby="preview-title" @click.self="closePreview" @cancel.prevent="closePreview">
       <div v-if="previewItem" class="preview-body">
         <div class="admin-dialog-heading">
           <h2 id="preview-title">{{ previewItem.title }}</h2>
-          <button type="button" aria-label="미리보기 닫기" @click="preview.close()">×</button>
+          <button type="button" aria-label="미리보기 닫기" @click="closePreview">×</button>
         </div>
         <video :src="previewItem.video_url" :poster="previewItem.thumbnail_url || undefined" controls autoplay playsinline></video>
         <a :href="'https://enshora.kro.kr' + broadcastPath(kind, previewItem.route_key)" target="_blank" rel="noopener noreferrer">스토어에서 보기 ↗</a>

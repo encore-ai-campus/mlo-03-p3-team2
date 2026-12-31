@@ -12,6 +12,8 @@ import LivePublisher from '../features/live/components/LivePublisher.vue'
 import ProductThumb from '../features/live/components/ProductThumb.vue'
 import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
 import { formatNumber } from '../shared/format.js'
+import { queryText } from '../shared/query'
+import { changeQuery } from '../shared/routeState'
 
 const MAX_MESSAGES = 60
 loadCategories()
@@ -26,8 +28,10 @@ const loading = ref(true)
 const listLoading = ref(false)
 const error = ref('')
 const listError = ref('')
-const panel = ref(route.query.panel === 'stats' ? 'stats' : 'broadcast')
-watch(() => route.query.panel, value => { panel.value = value === 'stats' ? 'stats' : 'broadcast' })
+const panel = computed({
+  get: () => queryText(route.query.panel) === 'stats' ? 'stats' : 'broadcast',
+  set: (value) => changeQuery(router, { panel: value === 'stats' ? 'stats' : null }),
+})
 const notice = ref('')
 const chatDraft = ref('')
 const chatStatus = ref('')
@@ -120,7 +124,6 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   listError.value = ''
   notice.value = ''
   listLoading.value = false
-  panel.value = route.query.panel === 'stats' ? 'stats' : 'broadcast'
   chatDraft.value = ''
   chatError.value = ''
   detail.value = null
@@ -145,11 +148,17 @@ function refreshBroadcasts() {
   loadBroadcasts()
 }
 
+function returnToList(path) {
+  const back = window.history.state?.back
+  if (back && router.resolve(back).path === path) router.back()
+  else router.push(path)
+}
+
 async function remove() {
   if (!window.confirm(`'${detail.value.title}' 방송을 제거할까요?\n제거한 방송은 되돌릴 수 없습니다.`)) return
   try {
     await removeBroadcast(props.routeKey, readSession()?.access_token)
-    router.push('/')
+    router.replace('/')
   } catch (cause) {
     notice.value = cause.message
   }
@@ -173,7 +182,7 @@ async function refreshDetail() {
   <div class="admin-console">
     <AdminTopbar :active="detail?.broadcast_type === 'replay' ? 'replays' : 'live'" />
     <main class="admin-detail-main" :class="{ 'admin-detail-main--live': !detail || detail.broadcast_type === 'live' }">
-      <button class="admin-back" type="button" @click="router.push(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
+      <button class="admin-back" type="button" @click="returnToList(detail?.broadcast_type === 'replay' ? '/replays' : '/')">
         {{ detail?.broadcast_type === 'replay' ? '← 다시보기 목록으로' : '← 방송 목록으로' }}
       </button>
       <template v-if="loading">
@@ -187,7 +196,7 @@ async function refreshDetail() {
       </template>
       <section v-else-if="error" class="admin-detail-state admin-detail-state--error">
         <h1>방송 정보를 표시할 수 없습니다.</h1><p>{{ error }}</p>
-        <button class="admin-detail-button" type="button" @click="router.push('/')">방송 목록으로</button>
+        <button class="admin-detail-button" type="button" @click="returnToList('/')">방송 목록으로</button>
       </section>
       <template v-else-if="detail">
         <div class="admin-detail-heading">

@@ -1,14 +1,15 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { searchProducts } from '../features/live/api/catalog'
 import ProductGrid from '../features/live/components/ProductGrid.vue'
 import { broadcastPath } from '../features/live/data/broadcastPath'
 import { useBroadcastSearch } from '../features/live/hooks/useBroadcastSearch'
 import { useProducts } from '../features/live/hooks/useProducts'
 import { queryText } from '../shared/query'
+import { changeQuery, pageCount } from '../shared/routeState'
 
-const route = useRoute()
+const router = useRouter()
 const keyword = ref('')
 const { products, loadProducts, resetProducts } = useProducts()
 const { results, search, loadMore } = useBroadcastSearch()
@@ -19,14 +20,25 @@ const countLabel = computed(() => ({
   ready: `${products.totalCount.toLocaleString('ko-KR')}개`,
 })[products.status])
 
-// 같은 검색어로 다시 검색해도 새 query 객체가 전달되어 결과를 다시 불러온다.
-watch(() => route.query, (query) => {
+watch(router.currentRoute, (route, previous) => {
   if (route.name !== 'search') return
-  keyword.value = queryText(query.q)
-  search(keyword.value)
-  if (keyword.value) loadProducts((signal) => searchProducts(keyword.value, signal))
+  const q = queryText(route.query.q)
+  // 같은 주소로 강제 이동한 경우에도 다시 검색한다.
+  if (previous?.name === 'search' && route.fullPath !== previous.fullPath && q === keyword.value) return
+  keyword.value = q
+  search(q, pageCount(route.query.pages))
+  if (q) loadProducts((signal) => searchProducts(q, signal))
   else resetProducts()
 }, { immediate: true })
+
+async function showMore() {
+  const route = router.currentRoute.value
+  const pages = await loadMore()
+  const current = router.currentRoute.value
+  if (pages && current.name === 'search' && queryText(current.query.q) === queryText(route.query.q)) {
+    changeQuery(router, { pages: pages === 1 ? null : Math.min(pages, 10) }, { replace: true })
+  }
+}
 </script>
 
 <template>
@@ -69,7 +81,7 @@ watch(() => route.query, (query) => {
         class="btn-more"
         type="button"
         :disabled="results.isLoading"
-        @click="loadMore"
+        @click="showMore"
       >
         방송 더 보기
       </button>

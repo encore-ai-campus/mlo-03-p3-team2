@@ -36,7 +36,13 @@ function search(query) {
   isExpanded.value = false
   const isSame = route.name === 'search' && queryText(route.query.q) === q
   // 같은 검색어도 다시 조회할 수 있도록 이동을 강제한다.
-  router.push({ name: 'search', query: { q }, replace: isSame, force: isSame })
+  router.push({
+    name: 'search',
+    query: isSame ? route.query : { q },
+    hash: isSame ? route.hash : undefined,
+    replace: isSame,
+    force: isSame,
+  })
 }
 
 useEventListener(() => document, 'click', ({ target }) => {

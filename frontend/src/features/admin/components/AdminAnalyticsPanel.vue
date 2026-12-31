@@ -1,5 +1,6 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { fetchAllAnalyticsResults, fetchAllBroadcasts } from '../api/analytics.js'
 import { dashboard, dailySales, previousPeriod } from '../data/analyticsMetrics.js'
 import { formatDate, formatDateTime } from '../data/adminTime.js'
@@ -8,16 +9,22 @@ import AnalyticsDailyChart from './AnalyticsDailyChart.vue'
 import AnalyticsBroadcastTable from './AnalyticsBroadcastTable.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
 import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
+import { queryText } from '../../../shared/query'
+import { changeQuery } from '../../../shared/routeState'
 
+const route = useRoute()
+const router = useRouter()
+const pagePath = route.path
 const day = 24 * 60 * 60 * 1000
 const todayKst = Date.now() + (9 * day) / 24
 const isoDay = (value) => new Date(value).toISOString().slice(0, 10)
-const filters = ref({
+const defaults = {
   start_date: isoDay(todayKst - 6 * day),
   end_date: isoDay(todayKst),
   broadcast_key: '',
   metric: 'all',
-})
+}
+const filters = ref({ ...defaults })
 const applied = ref({ ...filters.value })
 const queryHelp = computed(() => {
   const { start_date, end_date } = applied.value
@@ -78,7 +85,43 @@ async function load(query = filters.value) {
   }
 }
 
-onMounted(load)
+function isDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const time = Date.parse(value)
+  return Number.isFinite(time) && isoDay(time) === value
+}
+
+function validFilters(start, end, broadcastKey, metric) {
+  if (!isDate(start) || !isDate(end) || start > end || !['all', 'sales', 'chat'].includes(metric)) {
+    return { ...defaults }
+  }
+  return { start_date: start, end_date: end, broadcast_key: broadcastKey, metric }
+}
+
+watch([
+  () => queryText(route.query.start_date),
+  () => queryText(route.query.end_date),
+  () => queryText(route.query.broadcast),
+  () => queryText(route.query.metric),
+], ([start, end, key, metric]) => {
+  if (route.path !== pagePath) return
+  const [startDate, endDate] = start || end ? [start, end] : [defaults.start_date, defaults.end_date]
+  filters.value = validFilters(startDate, endDate, key, metric || 'all')
+  load()
+}, { immediate: true })
+
+function submit() {
+  const { start_date, end_date, broadcast_key, metric } = filters.value
+  const next = validFilters(start_date, end_date, broadcast_key, metric)
+  filters.value = next
+  if (Object.keys(next).every(key => next[key] === applied.value[key])) return load(next)
+  changeQuery(router, {
+    start_date: next.start_date,
+    end_date: next.end_date,
+    broadcast: next.broadcast_key,
+    metric: next.metric,
+  })
+}
 onUnmounted(() => request?.abort())
 </script>
 
@@ -93,7 +136,7 @@ onUnmounted(() => request?.abort())
     <div class="ops-panel-heading">
       <h2 id="analytics-heading">통계 조회</h2>
     </div>
-    <form class="ops-form" @submit.prevent="load()">
+    <form class="ops-form" @submit.prevent="submit">
       <label>시작일 <input v-model="filters.start_date" type="date" required :max="filters.end_date"></label>
       <label>종료일 <input v-model="filters.end_date" type="date" required :min="filters.start_date"></label>
       <label class="analytics-select">방송

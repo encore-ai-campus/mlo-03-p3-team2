@@ -34,7 +34,8 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
-| [065-gold-batch-split](docs/changes/065-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/065-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
+| [066-gold-batch-split](docs/changes/066-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/066-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
+| [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |
 | [064-meta-sharp-standard-dictionary](docs/changes/064-meta-sharp-standard-dictionary/PLAN.md) | META# 분석 결과 검토와 팀 표준 사전 반영 | R2 | META# 6단계까지 완료 · 이후 단계 대기 | 이자연 |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |
 | [062-security-medallion-pipeline](docs/changes/062-security-medallion-pipeline/PLAN.md) | 패시브 IDS 보안 메달리온(Bronze·Silver·Gold) Spark/HDFS 파이프라인 구현 | R3 | [구현·`gw-01` YARN E2E 검증 완료 · Admin DB/타이머 협의 대기](docs/changes/062-security-medallion-pipeline/REVIEW.md) | 조경호 |
@@ -44,7 +45,7 @@
 | [055-passive-ids-snort-fluentbit](docs/changes/055-passive-ids-snort-fluentbit/PLAN.md) | `haproxy-01` 패시브 IDS(네이티브 Snort 3 + Fluent Bit) Kafka 수집 도입 | R3 | [실운영 적용·검증 완료](docs/changes/055-passive-ids-snort-fluentbit/REVIEW.md) | 조경호 |
 | [047-admin-realtime-broadcast-stats](docs/changes/047-admin-realtime-broadcast-stats/PLAN.md) | 방송별 통계에서 방송 통계 탭으로 이동, 집계·실시간 통계 표시 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/047-admin-realtime-broadcast-stats/REVIEW.md) | 이자연 |
 | [049-file-live-prerequisites](docs/changes/049-file-live-prerequisites/PLAN.md) | 상품·방송 연결 API와 관리자 상품 화면 연결, MediaMTX 접속 주소 정리 | R3 | [연결 기능 구현·로컬 검증 완료 · MediaMTX 설정 대기](docs/changes/049-file-live-prerequisites/REVIEW.md) | 이세훈 |
-| [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·서버 반영 완료(061) · `gold_batch.py` 분리는 065](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
+| [055-spark-folder-move](docs/changes/055-spark-folder-move/PLAN.md) | Spark 코드를 `pipeline/` 단계별 폴더로 이동 | R3 | [1차 이동·서버 반영 완료(061) · `gold_batch.py` 분리는 066](docs/changes/055-spark-folder-move/REVIEW.md) | 이세훈 |
 | [056-navigation-history](docs/changes/056-navigation-history/PLAN.md) | 사용자·관리자 화면의 뒤로가기와 상태 복원 | R2 | [운영 배포 완료](docs/changes/056-navigation-history/REVIEW.md) | 이자연 |
 | [058-search-cards-pagination](docs/changes/058-search-cards-pagination/PLAN.md) | 상품·방송 검색 페이지 나누기와 방송 카드 | R2 | [화면 배포 완료 · User·Live 재배포 대기](docs/changes/058-search-cards-pagination/REVIEW.md) | 이자연 |
 | [061-gw01-watch-rollout](docs/changes/061-gw01-watch-rollout/PLAN.md) | gw-01 운영 Spark 폴더 이동과 누적 시청·상품 조회 집계 반영 | R3 | [운영 반영·화면 확인 완료](docs/changes/061-gw01-watch-rollout/REVIEW.md) | 이자연 |

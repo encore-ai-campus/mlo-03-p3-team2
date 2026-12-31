@@ -104,7 +104,7 @@ Gold는 매시 0분·30분에 실행됩니다. `gold-production`은 운영 DB에
 서버의 `gold/knu_lexicon.py`는 보류 중인 감성사전 형식을 지원하는 수정본이므로 저장소 파일로 덮어쓰지 않습니다.
 `enshora-gold-preview` 유닛은 서버에 남아 있으나 예약 대상에서 제외되어 있으며 저장소에는 포함하지 않았습니다.
 
-> 2026-12-31에 새 폴더 구조를 서버에 반영했습니다([061 기록](../../docs/changes/061-gw01-watch-rollout/REVIEW.md)). `gold_batch.py`를 나눈 변경은 아직 반영하지 않아 서버는 `spark/gold_batch.py`를 실행합니다. 새 `submit.sh`만 따로 복사하지 말고 [065 계획](../../docs/changes/065-gold-batch-split/PLAN.md)의 순서대로 함께 교체합니다.
+> 2026-12-31에 새 폴더 구조를 서버에 반영했습니다([061 기록](../../docs/changes/061-gw01-watch-rollout/REVIEW.md)). `gold_batch.py`를 나눈 변경은 아직 반영하지 않아 서버는 `spark/gold_batch.py`를 실행합니다. 새 `submit.sh`만 따로 복사하지 말고 [066 계획](../../docs/changes/066-gold-batch-split/PLAN.md)의 순서대로 함께 교체합니다.
 
 ### 설치·확인·중지
 

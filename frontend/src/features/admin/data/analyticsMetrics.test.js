@@ -71,6 +71,31 @@ test('빈 날, 수집 전, 실제 0과 합산', () => {
   assert.deepEqual(dailySales(rows, period).map(d => d.amount), [0, null, 5])
 })
 
+test('전환율에서 시청 기록이 없는 방송의 주문을 제외한다', () => {
+  const rows = [
+    { broadcast_key: 'a', watch_count: 10, paid_order_count: 2 },
+    { broadcast_key: 'b', watch_count: 30, paid_order_count: 2 },
+    { broadcast_key: 'c', watch_count: 0, paid_order_count: 5 },
+    { broadcast_key: 'd', watch_count: null, paid_order_count: 3 },
+  ]
+  assert.equal(summarize(rows).conversion, 10)
+})
+
+test('전환율에 같은 방송의 다른 날짜 주문을 포함하고 반올림하지 않는다', () => {
+  const rows = [
+    { broadcast_key: 'a', metric_date: period.start_date, watch_count: 3 },
+    { broadcast_key: 'a', metric_date: period.end_date, paid_order_count: 1 },
+  ]
+  assert.equal(summarize(rows).conversion, 1 / 3 * 100)
+})
+
+test('전환율은 대상 방송이 없는 경우와 주문이 없는 경우를 구분한다', () => {
+  assert.equal(summarize([]).conversion, null)
+  assert.equal(summarize([{ broadcast_key: 'a', watch_count: 0, paid_order_count: 1 }]).conversion, null)
+  assert.equal(summarize([{ broadcast_key: 'a', watch_count: 5, paid_order_count: null }]).conversion, 0)
+  assert.equal(summarize([{ broadcast_key: 'a', watch_count: 5 }]).conversion, 0)
+})
+
 test('증감과 직전 값 0 처리', () => {
   assert.equal(change(2, null), null)
   assert.equal(change(2, 0), null)

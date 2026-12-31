@@ -484,7 +484,7 @@ svg { display: block; width: 100%; height: 100%; }
 .stage__notice:empty { display: none; }
 
 .stage__chat {
-  position: absolute; left: 14px; right: 80px; bottom: 150px; height: 34%; display: flex; flex-direction: column; gap: 6px;
+  flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; gap: 6px;
   overflow-y: auto; scrollbar-width: none; overscroll-behavior: contain;
   -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 28%); mask-image: linear-gradient(180deg, transparent 0, #000 28%);
 }
@@ -502,7 +502,7 @@ svg { display: block; width: 100%; height: 100%; }
 .chat--me b { opacity: 1; color: #ffd84d; }
 .chat--event { align-self: flex-start; padding: 4px 10px; border-radius: 14px; background: rgba(255, 255, 255, .2); font-size: 12px; font-weight: 600; backdrop-filter: blur(4px); }
 
-.stage__actions { position: absolute; right: 12px; bottom: 150px; display: flex; flex-direction: column; align-items: center; gap: 14px; }
+.stage__actions { position: relative; flex-shrink: 0; margin-left: auto; display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .act { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .45); font-variant-numeric: tabular-nums; }
 .act__icon { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: rgba(0, 0, 0, .3); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transition: background .15s; }
 .act:hover .act__icon { background: rgba(0, 0, 0, .45); }
@@ -510,11 +510,14 @@ svg { display: block; width: 100%; height: 100%; }
 .act--like .act__icon { color: #b5b5b5; }
 .act--like.is-liked .act__icon { color: #ff4d6d; }
 .act--like.is-pop .act__icon { animation: pop .3s ease; }
-.hearts { position: absolute; right: 14px; bottom: 180px; width: 44px; height: 0; pointer-events: none; }
+.hearts { position: absolute; right: 2px; bottom: 30px; width: 44px; height: 0; pointer-events: none; }
 .heart-fly { position: absolute; bottom: 0; left: 10px; font-size: 20px; animation: fly var(--d, 2.2s) ease-out forwards; }
 .heart-fly.is-mine { font-size: 28px; }
 
-.stage__bottom { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px 16px; }
+.stage__bottom { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 12px; padding: 12px 14px 16px; pointer-events: none; }
+.stage__feed { display: flex; align-items: flex-end; height: 34%; flex-shrink: 0; gap: 20px; }
+.stage__bottom :is(.stage__chat, .stage__actions, .product-pill, .chat-form) { pointer-events: auto; }
+.player-loading .stage__feed { padding-right: 66px; } /* 아직 없는 우측 버튼 자리 */
 .product-pill { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 14px; background: rgba(255, 255, 255, .96); color: var(--text); text-align: left; }
 .product-pill__thumb { width: 44px; height: 44px; border-radius: 10px; display: grid; place-items: center; font-size: 24px; flex-shrink: 0; background: var(--bg-soft); }
 .product-pill__info { display: flex; flex-direction: column; flex: 1; min-width: 0; }
@@ -619,8 +622,6 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
 
 @media (min-width: 768px) {
   .product-pill { display: none; }
-  .stage__chat, .stage__actions { bottom: 80px; }
-  .hearts { bottom: 110px; }
 }
 
 @media (min-width: 768px) and (max-width: 1023.98px) {

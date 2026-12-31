@@ -40,12 +40,12 @@ echo "============================================================"
 
 # 1. 기존 배포 색상을 유지하고 없는 맵만 초기화
 echo "[1/2] 블루-그린 맵 초기화..."
-if [ ! -f /etc/haproxy/deploy-maps/backend.map ]; then
-    echo "active blue" > /etc/haproxy/deploy-maps/backend.map
-fi
-if [ ! -f /etc/haproxy/deploy-maps/frontend.map ]; then
-    echo "active blue" > /etc/haproxy/deploy-maps/frontend.map
-fi
+for map in backend frontend admin video; do
+    path="/etc/haproxy/deploy-maps/$map.map"
+    if [ ! -f "$path" ]; then
+        echo "active blue" > "$path"
+    fi
+done
 chown -R root:haproxy-deploy /etc/haproxy/deploy-maps
 chmod 775 /etc/haproxy/deploy-maps
 chmod 664 /etc/haproxy/deploy-maps/*.map

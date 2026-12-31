@@ -24,7 +24,8 @@
       ],
       "health_checks": {
         "systemd": ["ssh", "prometheus-node-exporter", "haproxy"],
-        "ports": [22, 9100, 80, 443]
+        "ports": [22, 9100, 80, 443],
+        "commands": ["haproxy -c -f /etc/haproxy/haproxy.cfg"]
       }
     },
     {
@@ -145,7 +146,8 @@
       ],
       "health_checks": {
         "systemd": ["ssh", "prometheus-node-exporter", "mariadb", "mysqld-exporter"],
-        "ports": [22, 9100, 3306, 9104]
+        "ports": [22, 9100, 3306, 9104],
+        "commands": ["curl -sf http://127.0.0.1:9104/metrics | grep -Eq '^mysql_up 1'"]
       }
     },
     {
@@ -210,14 +212,15 @@
         {
           "role": "mongo",
           "env": {
-            "MONGO_USER": "admin",
+            "MONGO_USER": "team",
             "MONGO_PASSWORD": "${MONGO_PW}"
           }
         }
       ],
       "health_checks": {
         "systemd": ["ssh", "prometheus-node-exporter", "mongod", "mongodb-exporter"],
-        "ports": [22, 9100, 27017, 9216]
+        "ports": [22, 9100, 27017, 9216],
+        "commands": ["curl -sf http://127.0.0.1:9216/metrics | grep -Eq '^mongodb_up(\\{[^}]*\\})? 1'"]
       }
     },
     {
@@ -276,7 +279,8 @@
       ],
       "health_checks": {
         "systemd": ["ssh", "prometheus-node-exporter", "kafka", "kafbat-ui", "kafka-connect", "kafka-exporter"],
-        "ports": [22, 9100, 9092, 8080, 8083, 9308]
+        "ports": [22, 9100, 9092, 8080, 8083, 9308],
+        "commands": ["curl -sf http://127.0.0.1:8080/api/clusters | grep -q '\"ONLINE\"'"]
       }
     },
     {

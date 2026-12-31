@@ -87,7 +87,8 @@ infra/vm-bootstrap/
 
 - `-NoBridged`: OVA 기본 NIC가 `bridged`여도 임포트 직후 자동으로 `nat`으로 전환합니다.
 - `-IpMap`: 테스트 시 운영 IP 대신 임시 IP를 부여하며, `inventory.json`의 `${VM_IP}` 토큰이 자동으로 치환되어 Kafka/Kafbat UI 등에 임시 IP가 정확히 반영됩니다.
-- `-SecretsDir`: `authorized_keys`, `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.
+- `-SecretsDir`: `authorized_keys`(또는 계정별 `authorized_keys.root`·`authorized_keys.test`), `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.
+- **안전장치 및 자동 연동**: 기존 `.vmx`가 있으면 기본 차단(`-ForceOverwrite` 명시 시에만 덮어쓰기), 앞 Phase 실패 시 후속 Phase 중단(`-ContinueOnError`로 해제 가능), Hadoop 마스터↔워커 SSH 공개키 배포 및 `known_hosts` 갱신, ES CA → Kafka truststore 자동 전달, 서비스별 기능 헬스체크(`mysql_up 1`, `mongodb_up 1`, Kafbat `ONLINE`, `haproxy -c`)를 내장합니다.
 
 ---
 

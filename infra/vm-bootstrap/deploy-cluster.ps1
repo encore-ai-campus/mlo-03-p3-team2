@@ -1,6 +1,6 @@
 ﻿[CmdletBinding()]
 param(
-    [string]$InventoryPath = (Join-Path $PSScriptRoot "inventory.json"),
+    [string]$InventoryPath,
     [string]$BaseOvaPath,
     [string]$VmRootDir,
     [string[]]$VmNames = @(),
@@ -12,11 +12,14 @@ param(
     [switch]$NoBridged,
     [ValidateRange(1, 128)][int]$MaxParallel = 2,
     [switch]$SkipExisting,
+    [switch]$ForceOverwrite,
+    [switch]$ContinueOnError,
     [switch]$SkipHealthCheck,
     [switch]$DryRun
 )
 $ErrorActionPreference = "Stop"
 
+if (!$InventoryPath) { $InventoryPath = Join-Path $PSScriptRoot "inventory.json" }
 if ($EnvFile) {
     foreach ($line in Get-Content -LiteralPath $EnvFile -Encoding UTF8) {
         if ($line -match '^\s*(#|$)') { continue }
@@ -133,6 +136,7 @@ $config = @{
     Bridge = $bridge
     Gateway = $gateway
     SkipExisting = [bool]$SkipExisting
+    ForceOverwrite = [bool]$ForceOverwrite
     SkipHealth = [bool]$SkipHealthCheck
     Secrets = $SecretsDir
     IPs = $ips
@@ -147,6 +151,7 @@ $provision = {
     $log = Join-Path $cfg.Logs "$name.log"
     $auth = @('-gu', $cfg.User, '-gp', $env:VM_PASSWORD)
     $timer = [Diagnostics.Stopwatch]::StartNew()
+    $publicFile = $null
     $health = 'Skipped'
     $stage = 'import'
     function Write-Stage([string]$Message) {
@@ -155,6 +160,34 @@ $provision = {
     function Invoke-Guest([string]$Command) {
         & $cfg.Run @auth runScriptInGuest $vmx /bin/bash ("set -e" + [char]10 + $Command) *> $null
         if ($LASTEXITCODE) { throw 'Guest command failed' }
+    }
+    function Invoke-VerifiedGuest([string]$Command) {
+        # vmrun 버전에 따라 게스트 종료 코드가 전달되지 않아 성공 파일까지 확인한다.
+        $marker = "/tmp/$([guid]::NewGuid())"
+        $local = Join-Path $cfg.Logs "$name.health"
+        Invoke-Guest "$Command; touch $marker"
+        & $cfg.Run @auth copyFileFromGuestToHost $vmx $marker $local *> $null
+        if ($LASTEXITCODE) { throw 'Guest step failed' }
+        Invoke-Guest "rm -f $marker"
+        Remove-Item -LiteralPath $local -Force
+    }
+    function Read-PublicFile([string]$Path, [switch]$Optional) {
+        $tmp = "/tmp/$([guid]::NewGuid())"
+        $local = Join-Path $cfg.Logs ([guid]::NewGuid().ToString())
+        Invoke-Guest "umask 077 && mkdir $tmp"
+        try {
+            $copy = "sudo -n cat $Path > $tmp/file"
+            if ($Optional) { $copy = "if sudo -n test -f $Path; then $copy; else touch $tmp/file; fi" }
+            Invoke-VerifiedGuest $copy
+            & $cfg.Run @auth copyFileFromGuestToHost $vmx "$tmp/file" $local *> $null
+            if ($LASTEXITCODE) { throw 'Public file copy failed' }
+            $bytes = [IO.File]::ReadAllBytes($local)
+            if (!$bytes.Length -and !$Optional) { throw 'Empty public file' }
+            return [Convert]::ToBase64String($bytes)
+        } finally {
+            Remove-Item -LiteralPath $local -Force -ErrorAction SilentlyContinue
+            Invoke-Guest "rm -f $tmp/file && rmdir $tmp"
+        }
     }
     function Install-Secret([string]$Source, [string]$Install) {
         $tmp = "/tmp/$([guid]::NewGuid())"
@@ -172,9 +205,15 @@ $provision = {
         $paths = @("$dir\$name\$name.vmx", "$dir\$name.vmx")
         $existing = @($paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
         if ($part -ne 'resume' -and !($cfg.SkipExisting -and $existing.Count)) {
+            if ($existing.Count -and !$cfg.ForceOverwrite) {
+                $stage = 'VMX exists, use -SkipExisting or -ForceOverwrite'
+                throw $stage
+            }
             Write-Stage 'Import OVA'
             [IO.Directory]::CreateDirectory($dir) | Out-Null
-            & $cfg.Ovf "--name=$name" --overwrite $cfg.Ova $dir *> $null
+            $options = @("--name=$name")
+            if ($cfg.ForceOverwrite) { $options += '--overwrite' }
+            & $cfg.Ovf @options $cfg.Ova $dir *> $null
             if ($LASTEXITCODE) { throw 'OVA import failed' }
         }
         $existing = @($paths | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf })
@@ -189,12 +228,57 @@ $provision = {
             }
             [System.IO.File]::WriteAllText($vmx, $vmxRaw, (New-Object System.Text.UTF8Encoding($false)))
         }
+        if ($part -eq 'resume' -and $cfg.MasterKey) {
+            $stage = 'Hadoop SSH'
+            Write-Stage $stage
+            if ($name -ne 'master-01') {
+                $keys = '/home/hadoop/.ssh/authorized_keys'
+                Invoke-Guest "sudo -n chown hadoop:hadoop $keys && sudo -n chmod 600 $keys"
+                $addKey = @'
+set -e
+cd /home/hadoop/.ssh
+key=$(echo MASTER_KEY | base64 -d)
+grep -Fqx -- "$key" authorized_keys || echo "$key" >> authorized_keys
+'@
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($addKey.Replace('MASTER_KEY', $cfg.MasterKey).Replace("`r", '')))
+                Invoke-VerifiedGuest "echo $encoded | base64 -d | sudo -n -u hadoop bash"
+            }
+            if ($name -in 'master-01','gw-01') {
+                $scan = @'
+set -e
+cd /home/hadoop/.ssh
+umask 077
+tmp=$(mktemp)
+trap 'rm -f "$tmp" "$tmp.old"' EXIT
+if test -f known_hosts; then cat known_hosts > "$tmp"; fi
+for host in HOST_LIST; do
+    ssh-keygen -R "$host" -f "$tmp" >/dev/null
+    ssh-keyscan -H "$host" >> "$tmp"
+done
+chmod 600 "$tmp"
+mv -f "$tmp" known_hosts
+'@
+                $scan = $scan.Replace('HOST_LIST', $cfg.HadoopHosts).Replace("`r", '')
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($scan))
+                Invoke-VerifiedGuest "echo $encoded | base64 -d | sudo -n -u hadoop bash"
+            }
+        }
         for ($i = 0; $i -lt $vm.roles.Count; $i++) {
             if ($part -eq 'resume' -and !$i) { continue }
             if ($part -eq 'base' -and $i) { break }
             $step = $vm.roles[$i]
             $stage = $step.role
             Write-Stage "Bootstrap $stage"
+            if ($stage -eq 'kafka-sink' -and $cfg.EsCa) {
+                $ca = '/etc/kafka/config/http_ca.crt'
+                Invoke-VerifiedGuest "echo $($cfg.EsCa) | base64 -d | sudo -n install -D -m 644 /dev/stdin $ca"
+                if ($env:ES_TRUSTSTORE_PASSWORD) {
+                    $step.env['ES_CA_CERT_PATH'] = $ca
+                    $step.env['ES_TRUSTSTORE_PASSWORD'] = $env:ES_TRUSTSTORE_PASSWORD
+                } else {
+                    Write-Warning "ES CA installed at $ca. Set ES_TRUSTSTORE_PASSWORD to build the Kafka truststore."
+                }
+            }
             $params = @{
                 VmxPath = $vmx
                 Ip = $vm.ip
@@ -237,14 +321,16 @@ $provision = {
         if ($part -ne 'resume' -and $cfg.Secrets) {
             $stage = 'secret installation'
             Write-Stage $stage
-            $keys = Join-Path $cfg.Secrets 'authorized_keys'
-            if (Test-Path -LiteralPath $keys -PathType Leaf) {
-                # ?? ?? ?? ???? ?? ?? ????.
-                $merge = 'umask 077; mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && tr -d \\015 < file > clean && (cat ~/.ssh/authorized_keys; echo; cat clean) | sort -u > merged && cat merged > ~/.ssh/authorized_keys && rm merged clean'
-                Install-Secret $keys $merge
-                if ($vm.allow_root_ssh) {
-                    Install-Secret $keys "sudo -n -H bash -c '$merge'"
+            foreach ($account in 'test','root') {
+                if ($account -eq 'root' -and !$vm.allow_root_ssh) { continue }
+                $keys = foreach ($file in "$name\authorized_keys.$account","authorized_keys.$account",'authorized_keys') {
+                    $path = Join-Path $cfg.Secrets $file
+                    if (Test-Path -LiteralPath $path -PathType Leaf) { $path; break }
                 }
+                if (!$keys) { continue }
+                $merge = 'umask 077; mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && tr -d \\015 < file > clean && (cat ~/.ssh/authorized_keys; echo; cat clean) | sort -u > merged && cat merged > ~/.ssh/authorized_keys && rm merged clean'
+                if ($account -eq 'root') { $merge = "sudo -n -H bash -c '$merge'" }
+                Install-Secret $keys $merge
             }
             $store = Join-Path $cfg.Secrets 'es\elasticsearch.keystore'
             if ($name -eq 'es-01' -and (Test-Path -LiteralPath $store -PathType Leaf)) {
@@ -267,6 +353,14 @@ $provision = {
             Invoke-Guest "sudo -n sed -i 's/bind 192[.]168[.]0[.]164:8443/bind $($vm.ip):8443/' /etc/haproxy/haproxy.cfg"
             Invoke-Guest 'if test -f /etc/haproxy/certs/cert-list.txt; then sudo -n systemctl restart haproxy; fi'
         }
+        if ($name -eq 'master-01' -and $part -eq 'base' -and $cfg.ShareKey) {
+            $stage = 'Hadoop public key'
+            $publicFile = Read-PublicFile '/home/hadoop/.ssh/id_ed25519.pub'
+        }
+        if ($name -eq 'es-01' -and $cfg.ShareCa) {
+            $stage = 'ES CA'
+            $publicFile = Read-PublicFile '/etc/elasticsearch/certs/http_ca.crt' -Optional
+        }
         if (!$cfg.SkipHealth -and $part -ne 'base') {
             $stage = 'health'
             $health = 'Fail'
@@ -277,14 +371,13 @@ $provision = {
             foreach ($check in $checks) { Write-Stage $check }
             if ($checks.Count) {
                 $test = $checks -join ' && '
-                # vmrun 버전에 따라 게스트 종료 코드가 전달되지 않아 성공 파일까지 확인한다.
-                $marker = "/tmp/$([guid]::NewGuid())"
-                $local = Join-Path $cfg.Logs "$name.health"
-                Invoke-Guest "for i in {1..30}; do if $test; then touch $marker; exit 0; fi; sleep 2; done; exit 1"
-                & $cfg.Run @auth copyFileFromGuestToHost $vmx $marker $local *> $null
-                if ($LASTEXITCODE) { throw 'Health check failed' }
-                Invoke-Guest "rm -f $marker"
-                Remove-Item -LiteralPath $local -Force
+                Invoke-VerifiedGuest "for i in {1..30}; do if $test; then break; fi; if [ `$i -eq 30 ]; then exit 1; fi; sleep 2; done"
+            }
+            foreach ($command in $vm.health_checks.commands) {
+                Write-Stage 'Functional health check'
+                $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($command))
+                $test = "echo $encoded | base64 -d | sudo -n timeout 5 bash"
+                Invoke-VerifiedGuest "for i in {1..10}; do if $test; then break; fi; if [ `$i -eq 10 ]; then exit 1; fi; sleep 3; done"
             }
             $health = 'Pass'
         }
@@ -294,7 +387,7 @@ $provision = {
         $status = "Failed ($stage)"
         Write-Stage $status
     }
-    [pscustomobject]@{ Status = $status; Health = $health; Seconds = $timer.Elapsed.TotalSeconds }
+    [pscustomobject]@{ Status = $status; Health = $health; Seconds = $timer.Elapsed.TotalSeconds; PublicFile = $publicFile }
 }
 
 $results = @{}
@@ -330,14 +423,39 @@ foreach ($phase in ($selected.phase | Sort-Object -Unique)) {
     $batch = @($selected | Where-Object phase -eq $phase)
     # HDFS 쓰기 전에 NameNode와 DataNode를 먼저 시작한다. 병렬도 1에서도 동일하다.
     $master = $batch | Where-Object name -eq 'master-01'
+    $hadoop = @($batch | Where-Object name -In $nodes.name)
+    $config.ShareKey = $master -and $hadoop.Count -gt 1
+    $config.ShareCa = 'es-01' -in $batch.name -and 'kafka-01' -in $batch.name
     if ($master) { Invoke-Batch $master 'base' }
-    Invoke-Batch ($batch | Where-Object name -NotIn 'master-01','gw-01') 'full'
-    if ($master -and $results[$master.name].Status -eq 'OK') { Invoke-Batch $master 'resume' }
-    Invoke-Batch ($batch | Where-Object name -eq 'gw-01') 'full'
+    $other = @($batch | Where-Object name -NotIn $nodes.name)
+    if ($config.ShareCa) {
+        Invoke-Batch ($other | Where-Object name -ne 'kafka-01') 'full'
+        $config.EsCa = $results['es-01'].PublicFile
+        Invoke-Batch ($other | Where-Object name -eq 'kafka-01') 'full'
+    } else {
+        Invoke-Batch $other 'full'
+    }
+    $peers = @($hadoop | Where-Object name -ne 'master-01')
+    if ($config.ShareKey) {
+        Invoke-Batch $peers 'base'
+        $ready = @($hadoop | Where-Object { $results[$_.name].Status -eq 'OK' })
+        $config.MasterKey = $results['master-01'].PublicFile
+        $config.HadoopHosts = ($ready | ForEach-Object { "$($_.name) $($_.ip)" }) -join ' '
+        Invoke-Batch ($ready | Where-Object name -like 'worker-*') 'resume'
+        Invoke-Batch ($ready | Where-Object name -eq 'master-01') 'resume'
+        Invoke-Batch ($ready | Where-Object name -eq 'gw-01') 'resume'
+    } else {
+        if ($master -and $results['master-01'].Status -eq 'OK') { Invoke-Batch $master 'resume' }
+        Invoke-Batch $peers 'full'
+    }
+    if (!$ContinueOnError -and ($results.Values | Where-Object Status -ne 'OK')) { break }
 }
 
 $summary = foreach ($item in $plan) {
     $result = $results[$item.VM]
+    if (!$result) {
+        $result = [pscustomobject]@{ Status = 'Skipped (previous phase failed)'; Health = 'Skipped'; Seconds = 0 }
+    }
     [pscustomobject]@{
         VM = $item.VM
         IP = $item.IP

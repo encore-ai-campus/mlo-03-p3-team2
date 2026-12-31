@@ -6,4 +6,4 @@ Type=oneshot
 User=hadoop
 UMask=0077
 TimeoutStartSec=20min
-ExecStart=/bin/bash -c "source /etc/profile.d/hadoop.sh; source /etc/profile.d/spark.sh; exec /bin/bash /home/hadoop/enshora-timers-01/run_cycle.sh bronze"
+ExecStart=/bin/bash -c "source /etc/profile.d/hadoop.sh; source /etc/profile.d/spark.sh; exec /bin/bash /home/hadoop/enshora-timers-01/script/run_cycle.sh bronze"

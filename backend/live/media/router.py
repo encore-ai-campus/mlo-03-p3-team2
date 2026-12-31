@@ -29,3 +29,9 @@ def online(route_key: str, request: Request) -> None:
         room = repository.publish(conn, route_key)
     if not room["is_recording_enabled"]:
         disable_recording(request.app.state.media_api, route_key)
+
+
+@router.post("/thumbnail", status_code=204)
+def thumbnail(route_key: str, request: Request) -> None:
+    with request.app.state.database.connect() as conn:
+        repository.save_thumbnail(conn, route_key)

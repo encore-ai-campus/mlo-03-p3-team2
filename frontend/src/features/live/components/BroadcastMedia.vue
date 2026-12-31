@@ -103,12 +103,7 @@ defineExpose({ video })
   <div
     v-else
     class="media"
-    :class="{
-      'media--photo': cover,
-      'is-playing': isPlayer,
-      'is-fallback': hasImageError,
-    }"
-    :style="{ '--c1': item.theme[0], '--c2': item.theme[1] }"
+    :class="{ 'is-playing': isPlayer }"
     aria-hidden="true"
   >
     <img
@@ -123,15 +118,6 @@ defineExpose({ video })
       @load="emit('coverReady')"
       @error="hasImageError = true; emit('coverReady')"
     />
-    <span class="media__blob media__blob--1" />
-    <span class="media__blob media__blob--2" />
-    <span class="media__host">
-      <svg viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="30" r="15" fill="currentColor" />
-        <path d="M14 100c0-30 15-52 36-52s36 22 36 52Z" fill="currentColor" />
-      </svg>
-    </span>
-    <span class="media__emoji">{{ item.emoji }}</span>
-    <span class="media__shine" />
+    <span v-else class="product-fallback">Enshora</span>
   </div>
 </template>

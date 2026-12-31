@@ -9,7 +9,7 @@
 - **예약 실행**: `enshora-security-gold.{service,timer}`를 추가했다(매시 10분·40분).
 - **API**: `GET /api/admin/security/overview`가 이슈 #364 인계 댓글의 형식으로 기간 집계와 Snort·Fluent Bit·Kafka·Spark Gold 상태를 반환한다. 지표 조회에 실패한 단계만 `unknown`이 된다. IP별 `alert_count`는 Gold에 없어 `null`이다.
 - **화면**: 먼저 올라온 `/security` 화면(`1f3c223`)에 60초 자동 갱신, 심각도·필터·검색·정렬, 전체 서비스, 집계 지연·수집 전 상태를 더했다. 경보와 연결 트래픽은 단위가 달라 전환해서 보여준다.
-- **관제 설정(조경호)**: Fluent Bit 지표를 Prometheus 대상에 등록하고 Grafana `6. Passive IDS & Security Pipeline` 대시보드를 추가했다. 운영 서버에 반영하고 화면을 확인했다고 기록되어 있다.
+- **관제 설정(조경호)**: Fluent Bit 지표를 Prometheus 대상에 등록하고 Grafana `5. Passive IDS & Security Pipeline` 대시보드를 추가했다. 운영 서버에 반영하고 화면을 확인했다고 기록되어 있다.
 
 ## 2. 검증 결과
 - **백엔드**: `ruff format --check`·`ruff check` 통과, `admin/tests` 68개 통과

@@ -1260,7 +1260,7 @@
   },
   "timepicker": {},
   "timezone": "Asia/Seoul",
-  "title": "6. Passive IDS & Security Pipeline",
+  "title": "5. Passive IDS & Security Pipeline",
   "uid": "enshora-passive-ids",
-  "version": 2
+  "version": 3
 }

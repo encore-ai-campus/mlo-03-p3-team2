@@ -111,7 +111,7 @@
       },
       "targets": [
         {
-          "expr": "sum(probe_success{team=\"team02\",scope=\"slot_health\"})",
+          "expr": "sum(haproxy_server_status{team=\"team02\",proxy=~\"(backend|admin|video)_(blue|green)\",state=\"UP\"})",
           "instant": true,
           "refId": "A"
         }
@@ -405,9 +405,9 @@
       },
       "targets": [
         {
-          "expr": "probe_success{team=\"team02\",scope=\"slot_health\"}",
+          "expr": "haproxy_server_status{team=\"team02\",proxy=~\"(backend|admin|video)_(blue|green)\",state=\"UP\"}",
           "instant": true,
-          "legendFormat": "{{service}} ({{slot}})",
+          "legendFormat": "{{proxy}}",
           "refId": "A"
         }
       ],
@@ -455,8 +455,8 @@
       },
       "targets": [
         {
-          "expr": "probe_duration_seconds{team=\"team02\",scope=\"slot_health\"}",
-          "legendFormat": "{{service}} ({{slot}})",
+          "expr": "haproxy_server_check_duration_seconds{team=\"team02\",proxy=~\"(backend|admin|video)_(blue|green)\"}",
+          "legendFormat": "{{proxy}}",
           "refId": "A"
         }
       ],
@@ -670,5 +670,5 @@
   "timezone": "browser",
   "title": "1. Service & SLO (RED)",
   "uid": "enshora-overview",
-  "version": 6
+  "version": 7
 }

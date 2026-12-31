@@ -11,7 +11,7 @@ case "${1:-}" in
     silver|security-silver) stage=silver ;;
     gold|security-gold) stage=gold ;;
     all)
-        "$0" bronze && "$0" silver && "$0" gold
+        bash "$0" bronze && bash "$0" silver && bash "$0" gold
         exit $?
         ;;
     *) echo "사용법: $0 {bronze|silver|gold|all}" >&2; exit 1 ;;
@@ -33,7 +33,27 @@ fi
 
 # ── 2. Silver / Gold 배치 제출
 if [[ "${stage}" == gold ]]; then
+    jdbc_args=()
+    if [[ -n "${ADMIN_JDBC_URL:-}" ]]; then
+        : "${ADMIN_DB_USER:?Admin DB 사용자 설정이 필요합니다.}"
+        : "${HADOOP_CREDENTIAL_PROVIDER_PATH:?Hadoop CredentialProvider 경로가 필요합니다.}"
+        if [[ ! -f "${MARIADB_JDBC_JAR:-}" ]]; then
+            echo "MariaDB JDBC JAR 파일이 필요합니다." >&2
+            exit 1
+        fi
+        jdbc_jar_name="${MARIADB_JDBC_JAR##*/}"
+        jdbc_args=(
+            --jars "${MARIADB_JDBC_JAR}"
+            --conf "spark.driver.extraClassPath=./${jdbc_jar_name}"
+            --conf "spark.executor.extraClassPath=./${jdbc_jar_name}"
+            --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH}"
+            --conf "spark.yarn.appMasterEnv.ADMIN_JDBC_URL=${ADMIN_JDBC_URL}"
+            --conf "spark.yarn.appMasterEnv.ADMIN_DB_USER=${ADMIN_DB_USER}"
+            --conf "spark.yarn.appMasterEnv.ADMIN_DB_PASSWORD_ALIAS=${ADMIN_DB_PASSWORD_ALIAS:-enshora.admin.db.password}"
+        )
+    fi
     exec "${SPARK_SUBMIT}" --master yarn --deploy-mode cluster \
+        ${jdbc_args[@]+"${jdbc_args[@]}"} \
         --num-executors 1 \
         --conf spark.dynamicAllocation.enabled=false \
         --conf "spark.yarn.tags=${app_tag}" \

@@ -62,6 +62,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 | 실시간 | 채팅(Live REST + WebSocket, 공지 브로드캐스트), 영상(MediaMTX WebRTC WHIP/WHEP) |
 | Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 |
 | Data Pipeline | Debezium CDC, Kafka 4.4 (KRaft), Spark Structured Streaming, Spark Batch, HDFS |
+| Data Governance | 엔코아 DATAWARE™ META# (도입 예정 · 교육생 프로젝트 제공, [도입 계획](docs/11-dataware-meta-sharp.md)) |
 | Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
 | 협업 | GitHub, Discord 알림 |
 

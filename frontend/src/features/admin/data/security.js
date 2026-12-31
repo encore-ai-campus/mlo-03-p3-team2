@@ -7,12 +7,8 @@ const serviceNames = {
   media: '영상 송출', frontend: '웹 화면', edge: '외부 진입점', other: '기타',
 }
 export const severityLabels = { danger: '높음', warning: '주의', info: '정보' }
-export const statusLabels = {
-  ok: '정상', running: '실행 중', failed: '실패', delayed: '지연',
-  warning: '확인 필요', unknown: '실행 기록 없음', unavailable: '조회 실패',
-}
+export const statusLabels = { healthy: '정상', degraded: '확인 필요', unknown: '미확인' }
 const severityOrder = ['danger', 'warning', 'info']
-const statusOrder = ['failed', 'unavailable', 'delayed', 'warning', 'unknown', 'running', 'ok']
 
 export const number = value => value?.toLocaleString('ko-KR') ?? '—'
 export const serviceName = key => serviceNames[key] ?? key
@@ -67,6 +63,12 @@ export function posture(data, counts) {
   if (data.is_stale) return ['warning', '주의', staleMessage]
   if (!data.has_data) return ['neutral', '미수집', '선택한 기간에 보안 집계가 없습니다.']
   if (counts.info) return ['info', '정보', `점검용 경보만 ${number(counts.info)}건 있습니다.`]
+  if (data.pipeline_status.overall === 'degraded') {
+    return ['warning', '주의', '탐지된 경보는 없지만 수집 단계 일부를 확인해야 합니다.']
+  }
+  if (data.pipeline_status.overall === 'unknown') {
+    return ['neutral', '미확인', '탐지된 경보는 없지만 수집 상태를 확인할 수 없습니다.']
+  }
   return ['success', '정상', '선택한 기간에 탐지된 경보가 없습니다.']
 }
 
@@ -87,12 +89,5 @@ export function filterRules(rows, { service, severity, search, sort }) {
 }
 
 export function pipelineSteps(stages) {
-  const status = key => stages.find(stage => stage.key === key)?.status ?? 'unavailable'
-  const spark = [status('bronze'), status('silver')]
-  return [
-    { key: 'sensor', label: '센서 (Snort·Fluent Bit)', status: status('sensor') },
-    { key: 'kafka', label: 'Kafka', status: status('kafka') },
-    { key: 'spark', label: 'Spark 원본·정리', status: statusOrder.find(state => spark.includes(state)) },
-    { key: 'gold', label: 'Spark 집계', status: status('gold') },
-  ]
+  return stages.map(stage => ({ ...stage, statusLabel: statusLabels[stage.status] }))
 }

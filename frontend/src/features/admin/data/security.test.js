@@ -11,14 +11,15 @@ test('KST 자정에 기간을 바꾸고 집계 없는 칸과 실제 0을 구분�
   assert.deepEqual(range, { startDate: '2026-02-01', endDate: '2026-02-01', hour: 1 })
   const rows = [
     { event_date: '2026-01-31', hour_kst: 23, alert_count: 1, total_bytes: 7 },
-    { event_date: '2026-02-01', hour_kst: 0, alert_count: 0, total_bytes: 4 },
+    { event_date: '2026-02-01', hour_kst: 0, target_service: 'user', alert_count: 0, total_bytes: 4 },
+    { event_date: '2026-02-01', hour_kst: 0, target_service: 'admin', alert_count: 0, total_bytes: 3 },
     { event_date: '2026-02-01', hour_kst: 3, alert_count: 2, total_bytes: 5 },
   ]
-  assert.deepEqual(trendBuckets(rows, 1, range).map(row => row.value), [{ alerts: 0, bytes: 4 }, null])
+  assert.deepEqual(trendBuckets(rows, 1, range).map(row => row.value), [{ alerts: 0, bytes: 7 }, null])
   const daily = trendBuckets(rows, 7, periodRange(7, now))
   assert.equal(daily[0].key, '2026-01-26')
   assert.equal(daily[0].value, null)
-  assert.deepEqual(daily.at(-1).value, { alerts: 2, bytes: 9 })
+  assert.deepEqual(daily.at(-1).value, { alerts: 2, bytes: 12 })
 })
 
 const rules = [
@@ -42,18 +43,33 @@ test('정의된 규칙과 미등록 규칙에 맞춰 합산·검색·필터·정
   assert.deepEqual(keys({ search: 'api msg', service: 'user' }), [])
 })
 
-test('첫 수집·심각도·지연·빈 기간·정보·정상 순서로 상태를 표시한다', () => {
-  const data = { gold_updated_at: '2026-01-01T00:00:00Z', is_stale: true, has_data: true }
+test('첫 수집·심각도·지연·빈 기간·정보·수집 상태·정상 순서로 상태를 표시한다', () => {
+  const data = { gold_updated_at: '2026-01-01T00:00:00Z', is_stale: true, has_data: true, pipeline_status: { overall: 'healthy' } }
   assert.equal(posture({ ...data, gold_updated_at: null }, { danger: 3 })[1], '미수집')
   assert.equal(posture(data, { danger: 2, warning: 4 })[1], '높음')
   assert.match(posture(data, { warning: 4 })[2], /4건/)
   assert.match(posture(data, { info: 3 })[2], /1시간/)
   assert.match(posture({ ...data, is_stale: false, has_data: false }, { info: 3 })[2], /선택한 기간/)
   assert.equal(posture({ ...data, is_stale: false }, { info: 3 })[1], '정보')
-  assert.equal(posture({ ...data, is_stale: false }, {})[1], '정상')
+  const withPipeline = overall => ({ ...data, is_stale: false, pipeline_status: { overall } })
+  assert.equal(posture(withPipeline('healthy'), {})[1], '정상')
+  assert.equal(posture(withPipeline('degraded'), { info: 3 })[1], '정보')
+  assert.deepEqual(posture(withPipeline('degraded'), {}), [
+    'warning', '주의', '탐지된 경보는 없지만 수집 단계 일부를 확인해야 합니다.',
+  ])
+  assert.deepEqual(posture(withPipeline('unknown'), {}), [
+    'neutral', '미확인', '탐지된 경보는 없지만 수집 상태를 확인할 수 없습니다.',
+  ])
 })
 
-test('원본·정리 중 더 나쁜 상태와 바이트 누락을 표시한다', () => {
-  assert.equal(pipelineSteps([{ key: 'bronze', status: 'running' }, { key: 'silver', status: 'failed' }])[2].status, 'failed')
+test('API 수집 단계의 순서와 세부 내용, 상태명을 유지하고 바이트 누락을 표시한다', () => {
+  const steps = [
+    { key: 'snort', label: 'haproxy-01 Snort 3', status: 'degraded', detail: '최근 10분 연결 기록 없음' },
+    { key: 'fluent_bit', label: 'Fluent Bit', status: 'healthy', detail: '응답 정상' },
+    { key: 'kafka', label: 'Kafka', status: 'unknown', detail: '상태를 조회할 수 없음' },
+    { key: 'spark_gold', label: 'Spark Gold', status: 'healthy', detail: '12분 전 실행' },
+  ]
+  const statusLabels = ['확인 필요', '정상', '미확인', '정상']
+  assert.deepEqual(pipelineSteps(steps), steps.map((step, i) => ({ ...step, statusLabel: statusLabels[i] })))
   assert.deepEqual([0, null, 1024, 1024 ** 2, 1024 ** 3].map(formatBytes), ['0 B', '—', '1.0 KB', '1.0 MB', '1.0 GB'])
 })

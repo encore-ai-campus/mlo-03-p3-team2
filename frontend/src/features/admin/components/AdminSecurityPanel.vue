@@ -24,6 +24,8 @@ const summary = computed(() => overview.value?.summary)
 const counts = computed(() => severityCounts(overview.value?.sids ?? []))
 const headline = computed(() => posture(overview.value, counts.value))
 const steps = computed(() => pipelineSteps(overview.value?.pipeline_status.stages ?? []))
+const sensorStatus = computed(() => steps.value.find(step => step.key === 'snort')?.status ?? 'unknown')
+const goldStatus = computed(() => steps.value.find(step => step.key === 'spark_gold')?.status ?? 'unknown')
 const services = computed(() => overview.value?.services ?? [])
 const hitServices = computed(() => services.value.filter(row => row.alert_count > 0))
 const buckets = computed(() => trendBuckets(overview.value?.hourly ?? [], days.value, range.value))
@@ -115,9 +117,9 @@ onUnmounted(() => {
           <h3>센서·집계 상태</h3>
           <strong v-if="!overview.has_data">수집 전</strong>
           <template v-else>
-            <span class="security-badge" :data-status="steps[0].status">센서 {{ statusLabels[steps[0].status] }}</span>
-            <span class="security-badge" :data-status="overview.is_stale ? 'delayed' : steps[3].status">
-              집계 {{ overview.is_stale ? '지연' : statusLabels[steps[3].status] }}
+            <span class="security-badge" :data-status="sensorStatus">센서 {{ statusLabels[sensorStatus] }}</span>
+            <span class="security-badge" :data-status="overview.is_stale ? 'degraded' : goldStatus">
+              집계 {{ overview.is_stale ? '지연' : statusLabels[goldStatus] }}
             </span>
           </template>
         </article>
@@ -169,7 +171,8 @@ onUnmounted(() => {
         <ol class="security-steps">
           <li v-for="step in steps" :key="step.key">
             <b>{{ step.label }}</b>
-            <span class="security-badge" :data-status="step.status">{{ statusLabels[step.status] }}</span>
+            <span class="security-badge" :data-status="step.status">{{ step.statusLabel }}</span>
+            <span class="ops-muted">{{ step.detail }}</span>
           </li>
         </ol>
       </section>

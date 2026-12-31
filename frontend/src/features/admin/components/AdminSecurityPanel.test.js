@@ -65,7 +65,7 @@ const click = el => el.onClick({ currentTarget: el })
 const empty = {
   gold_updated_at: '2026-01-01T00:00:00Z', has_data: true, is_stale: false,
   summary: { total_alerts: 0, total_connections: 0, external_clients: 0, multi_port_clients: 0 },
-  hourly: [], sids: [], services: [], inbound_clients: [], pipeline_status: { stages: [] },
+  hourly: [], sids: [], services: [], inbound_clients: [], pipeline_status: { overall: 'healthy', stages: [] },
 }
 
 async function mount(t, respond) {
@@ -94,7 +94,7 @@ test('모든 서비스와 유입 IP를 표시하고 규칙을 필터링하며 �
       { target_service: 'edge', alert_count: 0, conn_count: 0 },
     ],
     inbound_clients: [
-      { orig_h: '203.0.113.10', distinct_ports: 2, orig_bytes: 1024, resp_bytes: 4096 },
+      { orig_h: '203.0.113.10', distinct_ports: 2, alert_count: null, orig_bytes: 1024, resp_bytes: 4096 },
       { orig_h: '203.0.113.11', distinct_ports: 1, orig_bytes: 0, resp_bytes: null },
     ],
   }))
@@ -103,6 +103,10 @@ test('모든 서비스와 유입 IP를 표시하고 규칙을 필터링하며 �
   assert.match(content(root), /전체 3개 중 상위 2개/)
   assert.match(content(root), /203\.0\.113\.10.*주의.*1\.0 KB.*4\.0 KB/)
   assert.match(content(root), /203\.0\.113\.11.*0 B.*—/)
+  const ipColumns = flatten(root).filter(el => el.tag === 'th' && el.scope === 'col').map(content)
+  assert.ok(ipColumns.includes('하루 최대 접근 포트 수'))
+  assert.ok(!ipColumns.includes('경보 수'))
+  assert.ok(flatten(root).some(el => el['data-status'] === 'degraded' && el.text.trim() === '집계 지연'))
   const services = flatten(root).filter(el => el.class === 'security-service')
   assert.deepEqual(services.map(el => content(el).replace(/\s/g, '')), [
     '이용자API경보3건연결5건', '영상송출경보2건연결3건', '외부진입점경보0건연결0건',
@@ -199,4 +203,29 @@ test('60초 갱신 오류는 같은 기간 값을 유지하고 기간 변경은 
   await setImmediate()
   assert.match(content(root), /다시 시도/)
   assert.doesNotMatch(content(root), /최다 피격 서비스/)
+})
+
+test('수집 띠는 API 내용을 표시하고 KPI는 Snort와 Spark Gold를 사용한다', async t => {
+  const { root } = await mount(t, async () => Response.json({
+    ...empty,
+    pipeline_status: {
+      overall: 'degraded',
+      stages: [
+        { key: 'snort', label: 'haproxy-01 Snort 3', status: 'degraded', detail: '최근 10분 연결 기록 없음' },
+        { key: 'fluent_bit', label: 'Fluent Bit', status: 'healthy', detail: '응답 정상' },
+        { key: 'kafka', label: 'Kafka', status: 'unknown', detail: '상태를 조회할 수 없음' },
+        { key: 'spark_gold', label: 'Spark Gold', status: 'healthy', detail: '5분 전 실행' },
+      ],
+    },
+  }))
+  const steps = flatten(root).find(el => el.class === 'security-steps')
+  assert.deepEqual(flatten(steps).filter(el => el.tag === 'li').map(content), [
+    'haproxy-01 Snort 3확인 필요최근 10분 연결 기록 없음',
+    'Fluent Bit정상응답 정상',
+    'Kafka미확인상태를 조회할 수 없음',
+    'Spark Gold정상5분 전 실행',
+  ])
+  const kpi = flatten(root).find(el => el.tag === 'article' && content(el).includes('센서·집계 상태'))
+  assert.match(content(kpi), /센서 확인 필요.*집계 정상/)
+  assert.match(content(root), /탐지된 경보는 없지만 수집 단계 일부를 확인해야 합니다/)
 })

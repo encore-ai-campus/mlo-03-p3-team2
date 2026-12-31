@@ -13,10 +13,10 @@
 .security-posture { margin-bottom: 16px; }
 .security-posture p { margin: 4px 0; }
 .security-badge { display: inline-block; padding: 3px 9px; background: var(--neutral-bg); color: var(--neutral); border-radius: 16px; font-size: 13px; font-weight: 700; }
-.security-badge:is([data-status="success"], [data-status="ok"]) { background: var(--success-bg); color: var(--success); }
-.security-badge:is([data-status="warning"], [data-status="delayed"]) { background: var(--warning-bg); color: var(--warning); }
-.security-badge:is([data-status="danger"], [data-status="failed"]) { background: var(--danger-bg); color: var(--danger); }
-.security-badge:is([data-status="info"], [data-status="running"]) { background: var(--info-bg); color: var(--info); }
+.security-badge:is([data-status="success"], [data-status="healthy"]) { background: var(--success-bg); color: var(--success); }
+.security-badge:is([data-status="warning"], [data-status="degraded"]) { background: var(--warning-bg); color: var(--warning); }
+.security-badge[data-status="danger"] { background: var(--danger-bg); color: var(--danger); }
+.security-badge[data-status="info"] { background: var(--info-bg); color: var(--info); }
 .security .analytics-grid { margin-bottom: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .security .ops-source .security-badge { margin: 4px 4px 0 0; }
 .security .security-card { min-width: 0; margin-bottom: 16px; padding: clamp(16px, 3vw, 24px); background: #fff; border: 1px solid var(--admin-line); border-radius: 14px; box-shadow: 0 1px 2px rgb(0 0 0 / 5%); }

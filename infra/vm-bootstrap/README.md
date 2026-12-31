@@ -10,7 +10,8 @@ Ubuntu 24.04 Standard Cloud Image(`ubuntu-24.04-server-cloudimg-amd64.ova` / `no
 
 ```text
 infra/vm-bootstrap/
-├── deploy-cluster.ps1          # [원커맨드] 빈 VMware 호스트에서 inventory.json 기준 다중 VM 자동 임포트·구축·헬스체크
+├── deploy-cluster.ps1          # [원커맨드] 클러스터 계획·서브넷/DNS 해석·Phase 병렬 스케줄링
+├── invoke-vm-job.ps1           # [내부 워커] 단일 VM 구축 전담 (OVA 임포트·역할 체인·시크릿·헬스체크)
 ├── inventory.json              # 운영 16대 VM 선언형 인벤토리(IP·호스트·CPU/RAM·역할 체인·헬스체크 정의)
 ├── bootstrap-vm.ps1            # Windows 호스트 실행용 단일 VM 스크립트 (Cloud-Init 기본, -SkipCommon 지원)
 ├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)

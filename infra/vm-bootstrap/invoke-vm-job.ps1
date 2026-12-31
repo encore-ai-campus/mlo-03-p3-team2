@@ -120,6 +120,7 @@ mv -f "$tmp" known_hosts
         if ($part -eq 'resume' -and !$i) { continue }
         if ($part -eq 'base' -and $i) { break }
         $step = $vm.roles[$i]
+        if ($cfg.SkipCommonPackages) { $step.env['SKIP_COMMON_PACKAGES'] = 'true' }
         $stage = $step.role
         Write-Stage "Bootstrap $stage"
         if ($stage -eq 'kafka-sink' -and $cfg.EsCa) {

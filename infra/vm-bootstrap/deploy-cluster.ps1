@@ -21,7 +21,9 @@ param(
     [string[]]$DnsServers = @(),
     [ValidatePattern('^https://')]
     [string]$BaseOvaUrl = "https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.ova",
-    [switch]$SkipOvaChecksum
+    [switch]$SkipOvaChecksum,
+    [switch]$UseGoldenBase,
+    [switch]$RebuildGoldenBase
 )
 $ErrorActionPreference = "Stop"
 
@@ -139,11 +141,15 @@ $plan = foreach ($vm in $selected) {
     }
 }
 if (!$BaseOvaPath -and $VmRootDir) {
-    $BaseOvaPath = Join-Path (Join-Path $VmRootDir '_cache') 'noble-server-cloudimg-amd64.ova'
+    $ovaName = if ($UseGoldenBase) { 'enshora-base.ova' } else { 'noble-server-cloudimg-amd64.ova' }
+    $BaseOvaPath = Join-Path (Join-Path $VmRootDir '_cache') $ovaName
 }
 $ovaExists = $BaseOvaPath -and (Test-Path -LiteralPath $BaseOvaPath -PathType Leaf)
 if ($DryRun) {
-    if ($ovaExists) {
+    if ($UseGoldenBase) {
+        if (!$BaseOvaPath) { $BaseOvaPath = '<VmRootDir>\_cache\enshora-base.ova' }
+        Write-Output "OVA: $BaseOvaPath (golden-base; will build if missing)"
+    } elseif ($ovaExists) {
         Write-Output "OVA: $BaseOvaPath (exists)"
     } else {
         if (!$BaseOvaPath) { $BaseOvaPath = '<VmRootDir>\_cache\noble-server-cloudimg-amd64.ova' }
@@ -167,13 +173,31 @@ function Find-Tool([string]$File) {
     }
     return (Get-Command $File -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 }
-if (!$ovaExists) {
+if ($UseGoldenBase) {
+    if (!$ovaExists -or $RebuildGoldenBase) {
+        $buildSubnet = if ($Subnet) { $base } else { $gateway -replace '\.\d+$', '' }
+        $buildParams = @{
+            OutputOvaPath = $BaseOvaPath
+            SourceOvaUrl = $BaseOvaUrl
+            SkipOvaChecksum = $SkipOvaChecksum
+            BuildIp = "$buildSubnet.250"
+            Gateway = $gateway
+            PrefixLength = $PrefixLength
+            DnsServers = $DnsServers
+            SwitchToBridged = !$NoBridged
+            GuestUser = $defaults.guest_user
+            GuestPassword = $env:VM_PASSWORD
+            Force = $RebuildGoldenBase
+        }
+        & (Join-Path $PSScriptRoot 'build-base-ova.ps1') @buildParams
+    }
+} elseif (!$ovaExists) {
     $BaseOvaPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($BaseOvaPath)
     [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($BaseOvaPath)) | Out-Null
     $part = "$BaseOvaPath.part"
     try {
         if (Get-Command curl.exe -CommandType Application -ErrorAction SilentlyContinue) {
-            curl.exe -fL --retry 3 --retry-delay 3 -o $part $BaseOvaUrl
+            curl.exe -fsSL --retry 3 --retry-delay 3 -o $part $BaseOvaUrl
             if ($LASTEXITCODE -ne 0) { throw "OVA download failed (curl exit $LASTEXITCODE)" }
         } else {
             Invoke-WebRequest -UseBasicParsing -Uri $BaseOvaUrl -OutFile $part
@@ -206,6 +230,7 @@ $config = @{
     Run = Find-Tool 'vmrun.exe'
     User = $defaults.guest_user
     Bridge = $bridge
+    SkipCommonPackages = [bool]$UseGoldenBase
     Gateway = $gateway
     PrefixLength = $PrefixLength
     DnsServers = $DnsServers

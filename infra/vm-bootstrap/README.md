@@ -10,7 +10,9 @@
 
 ```text
 infra/vm-bootstrap/
-├── bootstrap-vm.ps1            # Windows 호스트 실행용 통합 스크립트 (vmrun, -CloudInit 지원)
+├── deploy-cluster.ps1          # [원커맨드] 빈 VMware 호스트에서 inventory.json 기준 다중 VM 자동 임포트·구축·헬스체크
+├── inventory.json              # 운영 16대 VM 선언형 인벤토리(IP·호스트·CPU/RAM·역할 체인·헬스체크 정의)
+├── bootstrap-vm.ps1            # Windows 호스트 실행용 단일 VM 스크립트 (vmrun, -CloudInit, -SkipCommon 지원)
 ├── 00-common.sh                # 공통 세팅 (NIC 자동 감지 netplan, 호스트명, SSH, 데몬 정리, 공통 CLI 패키지)
 ├── 01-haproxy.sh               # HAProxy 설치·설정 + deploy 계정
 ├── 02-nginx.sh                 # Nginx + MinIO 미디어 프록시 기본 (선택: 레거시 SMB 마운트)
@@ -54,7 +56,43 @@ infra/vm-bootstrap/
 
 ---
 
-## 2. 사용법 (Windows PowerShell)
+## 2. 원커맨드 클러스터 일괄 구축 (`deploy-cluster.ps1`)
+
+아무것도 없는 VMware Workstation 호스트와 Ubuntu 24.04 Cloud OVA(`noble-standard.ova`)만으로 `inventory.json`에 정의된 운영 VM 16대(또는 선택한 일부 VM)를 **OVA 임포트 → Cloud-Init 초기화 → 역할·애드온 순차 설치 → 시크릿 주입 → systemd/포트 헬스체크**까지 무인 실행합니다.
+
+```powershell
+# 1) 실행 계획만 사전 확인 (-DryRun, VMware 미변경)
+.\infra\vm-bootstrap\deploy-cluster.ps1 -DryRun
+
+# 2) 특정 물리 호스트(예: .161) 담당 VM만 일괄 구축 (운영 Bridged 모드)
+.\infra\vm-bootstrap\deploy-cluster.ps1 `
+    -BaseOvaPath "D:\vm-cloud-migration\noble-standard.ova" `
+    -VmRootDir "D:\VMware\enshora" `
+    -HostFilter ".161" `
+    -EnvFile "$env:USERPROFILE\.env" `
+    -SecretsDir "D:\enshora-secrets" `
+    -MaxParallel 2
+
+# 3) 격리 NAT 대역(예: WIN-CKH VMnet8, GW 192.168.0.2)에서 일부 VM 클린 검증
+.\infra\vm-bootstrap\deploy-cluster.ps1 `
+    -BaseOvaPath "D:\vm-cloud-migration\noble-standard.ova" `
+    -VmRootDir "D:\vm-orchestrator-test\vms" `
+    -VmNames @("db-01","mongo-01","kafka-01","nginx-01","fastapi-01") `
+    -EnvFile "D:\vm-orchestrator-test\test.env" `
+    -IpMap @{ "db-01"="192.168.0.241"; "mongo-01"="192.168.0.242"; "kafka-01"="192.168.0.243"; "nginx-01"="192.168.0.244"; "fastapi-01"="192.168.0.245" } `
+    -GatewayOverride "192.168.0.2" `
+    -NoBridged `
+    -MaxParallel 3
+```
+
+- `-NoBridged`: OVA 기본 NIC가 `bridged`여도 임포트 직후 자동으로 `nat`으로 전환합니다.
+- `-IpMap`: 테스트 시 운영 IP 대신 임시 IP를 부여하며, `inventory.json`의 `${VM_IP}` 토큰이 자동으로 치환되어 Kafka/Kafbat UI 등에 임시 IP가 정확히 반영됩니다.
+- `-SecretsDir`: `authorized_keys`(또는 계정별 `authorized_keys.root`·`authorized_keys.test`), `haproxy/myserver.pem`, `es/elasticsearch.keystore` 등을 선택적으로 자동 복사합니다.
+- **안전장치 및 자동 연동**: 기존 `.vmx`가 있으면 기본 차단(`-ForceOverwrite` 명시 시에만 덮어쓰기), 앞 Phase 실패 시 후속 Phase 중단(`-ContinueOnError`로 해제 가능), Hadoop 마스터↔워커 SSH 공개키 배포 및 `known_hosts` 갱신, ES CA → Kafka truststore 자동 전달, 서비스별 기능 헬스체크(`mysql_up 1`, `mongodb_up 1`, Kafbat `ONLINE`, `haproxy -c`)를 내장합니다.
+
+---
+
+## 3. 단일 VM 수동 사용법 (Windows PowerShell)
 
 저장소 루트에서 실행합니다. 먼저 게스트 리눅스 비밀번호를 환경변수에 넣습니다(생략하면 실행 시 프롬프트로 입력).
 Windows 기본 실행 정책 때문에 스크립트가 차단되면 `powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 ...` 형태로 실행하세요.

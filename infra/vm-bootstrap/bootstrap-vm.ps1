@@ -57,7 +57,9 @@ param(
 
     [hashtable]$RoleEnv = @{},
 
-    [switch]$CloudInit
+    [switch]$CloudInit,
+
+    [switch]$SkipCommon
 )
 
 $ErrorActionPreference = "Stop"
@@ -258,15 +260,16 @@ if ($CloudInit) {
 
 # 2. 게스트에 공통 스크립트 복사 및 실행
 Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "runScriptInGuest", $VmxPath, "/bin/bash", "mkdir -p /tmp/vm-bootstrap") | Out-Null
-Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..." -ForegroundColor Cyan
-Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
+if ($CloudInit -or -not $SkipCommon) {
+    Write-Host "[2/4] 공통 세팅 스크립트(00-common.sh) 전송 및 실행..." -ForegroundColor Cyan
+    Invoke-Vmrun @("-gu", $GuestUser, "-gp", $GuestPassword, "copyFileFromHostToGuest", $VmxPath, (Join-Path $scriptDir "00-common.sh"), "/tmp/vm-bootstrap/00-common.sh") | Out-Null
 
-$allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
-$rootPasswordEnv = if ($AllowRootSsh -and $RootPassword) {
-    $escapedRootPw = $RootPassword.Replace("'", "'""'""'")
-    "export ROOT_PASSWORD='$escapedRootPw'"
-} else { "" }
-$commonCmd = (@"
+    $allowRootFlag = if ($AllowRootSsh) { "true" } else { "false" }
+    $rootPasswordEnv = if ($AllowRootSsh -and $RootPassword) {
+        $escapedRootPw = $RootPassword.Replace("'", "'""'""'")
+        "export ROOT_PASSWORD='$escapedRootPw'"
+    } else { "" }
+    $commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
 export ALLOW_ROOT_SSH='$allowRootFlag'
@@ -274,16 +277,17 @@ $rootPasswordEnv
 export NEEDRESTART_MODE=l
 printf '%s\n' '$escapedGuestPw' | sudo -S -E bash /tmp/vm-bootstrap/00-common.sh '$Ip' '$VmHostname' '$Gateway' > /tmp/vm-bootstrap/common.log 2>&1
 "@ -replace "`r", "")
-$commonRc = 0
-& $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $commonCmd | Out-Null
-$commonRc = $LASTEXITCODE
+    $commonRc = 0
+    & $vmrun -gu $GuestUser -gp $GuestPassword runScriptInGuest $VmxPath /bin/bash $commonCmd | Out-Null
+    $commonRc = $LASTEXITCODE
 
-$localCommonLog = Join-Path $env:TEMP "vm-bootstrap-common-${VmHostname}-${PID}.log"
-& $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/common.log" $localCommonLog | Out-Null
-Get-Content -LiteralPath $localCommonLog -Encoding UTF8
-Remove-Item -LiteralPath $localCommonLog -Force -ErrorAction SilentlyContinue
-if ($commonRc -ne 0) {
-    throw "공통 세팅(00-common.sh) 실행 실패 (exit code: $commonRc)"
+    $localCommonLog = Join-Path $env:TEMP "vm-bootstrap-common-${VmHostname}-${PID}.log"
+    & $vmrun -gu $GuestUser -gp $GuestPassword copyFileFromGuestToHost $VmxPath "/tmp/vm-bootstrap/common.log" $localCommonLog | Out-Null
+    Get-Content -LiteralPath $localCommonLog -Encoding UTF8
+    Remove-Item -LiteralPath $localCommonLog -Force -ErrorAction SilentlyContinue
+    if ($commonRc -ne 0) {
+        throw "공통 세팅(00-common.sh) 실행 실패 (exit code: $commonRc)"
+    }
 }
 
 # 3. 역할별 스크립트 실행 (선택)

@@ -33,6 +33,7 @@ infra/
 ├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청·녹화 설정 및 systemd 유닛
 ├── kafka/                    # Kafka 토픽 생성 스크립트 (create-topics.sh)
 ├── monitoring/               # Prometheus 모니터링 설정
+├── security/                 # 패시브 IDS(Snort 3 + Fluent Bit) 설정 스냅샷
 └── jenkins/                  # 3단계: 5개 서비스별 Jenkins 배포 파이프라인 및 switch.sh
 ```
 

@@ -31,6 +31,7 @@ infra/vm-bootstrap/
 ├── 16-node-exporter.sh         # Prometheus Node Exporter (`:9100`, 일반 역할 자동 포함 · 단독 실행 지원)
 ├── 17-prometheus.sh            # [선택] Prometheus 서버 + Grafana 대시보드
 ├── 18-grafana.sh               # [선택] Grafana OSS + Prometheus 데이터소스·4계층 대시보드 프로비저닝
+├── 19-ids-sensor.sh            # [선택] 패시브 IDS 센서(네이티브 Snort 3 + Fluent Bit → Kafka)
 ├── reference/                  # [보관] Cloud-Init 실운영 전면 교체 이전 원본 부트스트랩 스크립트
 └── README.md
 ```
@@ -365,6 +366,20 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```
 
 > 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash 16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
+
+### 3-8. 패시브 IDS 센서 — Snort 3 + Fluent Bit (`19-ids-sensor.sh`)
+
+`haproxy-01`(`192.168.0.164`)에 Docker 없이 네이티브 Snort 3(`3.13.3.0`, 패시브 `afpacket`)와 공식 APT Fluent Bit을 설치해, 백엔드 4개 FastAPI(`8000, 8100, 8200`) 평문 HTTP 탐지 알림(`alert`)과 연결 요약(`conn`)을 Kafka `enshora.security.network.v1`로 실시간 전송합니다.
+
+```bash
+# 1) kafka-01(.180)에서 보안 토픽 생성
+bash infra/kafka/create-topics.sh security
+
+# 2) 이미 운영 중인 haproxy-01(.164) 내부에서 실행 (네트워크 재설정 없이 추가)
+sudo bash infra/vm-bootstrap/19-ids-sensor.sh
+```
+
+> 초기 네이티브 빌드(`libdaq 3.0.29` + `snort3 3.13.3.0`)는 2 GB RAM VM 기준 임시 스왑을 자동 생성해 약 15~20분 소요되며, 설치 완료 후 재실행 시 빌드를 건너뜁니다. 인터페이스·브로커·토픽은 `SNORT_IFACE`, `KAFKA_BOOTSTRAP_SERVERS`(기본 `192.168.0.180:9092`), `KAFKA_IDS_TOPIC`(기본 `enshora.security.network.v1`), `SENSOR_NAME`(기본 호스트명)으로 조정할 수 있습니다. 새 VM 부트스트랩에서는 `bootstrap-vm.ps1 -Role "ids-sensor"`로 실행할 수 있습니다.
 
 ---
 

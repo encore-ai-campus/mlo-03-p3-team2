@@ -37,30 +37,37 @@ def products(
     q: str = "",
     *,
     category: str | None = None,
+    offset: int = 0,
 ) -> dict:
     filters = {"pattern": f"%{q.strip()}%", "category": category}
+    total_count = None
+    if q:
+        total_count = conn.execute(
+            text("SELECT COUNT(*) FROM products p" + _PRODUCT_FILTER), filters
+        ).scalar_one()
+        if offset >= total_count:
+            return {**page([], limit), "total_count": total_count}
+
     sql = (
         _PRODUCT_WITH_BROADCAST
         + _PRODUCT_FILTER
         + """
-        AND      p.id   > :cursor
+        AND      p.id > :cursor
         ORDER BY p.id
         LIMIT    :size
+        OFFSET   :offset
         """
     )
     items = [
         dict(row)
         for row in conn.execute(
             text(sql),
-            filters | {"cursor": after_id, "size": limit + 1},
+            filters | {"cursor": after_id, "size": limit + 1, "offset": offset},
         ).mappings()
     ]
     result = page(items, limit)
-    if q:
-        result["total_count"] = conn.execute(
-            text("SELECT COUNT(*) FROM products p" + _PRODUCT_FILTER),
-            filters,
-        ).scalar()
+    if total_count is not None:
+        result["total_count"] = total_count
     return result
 
 

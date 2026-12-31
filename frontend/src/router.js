@@ -4,7 +4,7 @@ import ShopLayout from './pages/ShopLayout.vue'
 import { useSession } from './features/auth/hooks/useSession'
 import { BROADCAST_PATHS } from './features/live/data/broadcastPath'
 import { legacySearchQuery } from './shared/query'
-import { consumeKeepScroll } from './shared/routeState'
+import { consumeKeepScroll, keepsScrollRestoration } from './shared/routeState'
 import { isAdminSite } from './shared/site'
 import { restorePosition } from './shared/scrollPosition'
 
@@ -86,8 +86,10 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to, from) => {
-  scrollController.abort()
-  scrollController = new AbortController()
+  if (!keepsScrollRestoration(to)) {
+    scrollController.abort()
+    scrollController = new AbortController()
+  }
   if (isAdminSite) {
     if (!to.meta.requiresAdmin || (from !== START_LOCATION && to.path === from.path)) return
     const { user, syncSession } = useSession()

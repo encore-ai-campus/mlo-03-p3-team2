@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { changeQuery, closeOverlay, consumeKeepScroll, overlayBackStep, pageCount, playerOrigin, queryLocation } from './routeState.js'
+import {
+  changeQuery, closeOverlay, consumeKeepScroll, keepsScrollRestoration,
+  overlayBackStep, pageCount, playerOrigin, queryLocation,
+} from './routeState.js'
 
 test('쿼리만 바꾸고 빈 값은 제거한다', () => {
   const route = { path: '/', hash: '#clip', query: { category: 'food', q: ['a', 'b'], tab: 'notice', cart: '1' } }
@@ -64,8 +67,15 @@ test('이동이 성공하면 스크롤 유지 요청을 남기고 실패하면 �
   t.after(() => { delete globalThis.window })
 
   await changeQuery(router, { sort: 'views' })
+  assert.equal(keepsScrollRestoration(target), false)
   assert.equal(consumeKeepScroll(target), true)
   assert.equal(consumeKeepScroll(target), false)
+
+  router.replace = async () => undefined
+  await changeQuery(router, { sort: 'views' }, { replace: true, restoreScroll: true })
+  assert.equal(keepsScrollRestoration(target), true)
+  assert.equal(consumeKeepScroll(target), true)
+  assert.equal(keepsScrollRestoration(target), false)
 
   const failure = new Error('이동 취소')
   router.replace = async () => failure

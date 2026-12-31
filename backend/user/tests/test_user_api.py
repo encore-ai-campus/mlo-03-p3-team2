@@ -404,6 +404,22 @@ def test_search(client: TestClient) -> None:
     assert all("channel_id" not in item for item in first["items"] + second["items"])
 
 
+def test_search_offset(client: TestClient) -> None:
+    url = "/api/products/search"
+    params = {"q": "한우", "limit": 1}
+    total_count = client.get(url, params=params).json()["total_count"]
+    ids = []
+    for offset in range(total_count):
+        result = client.get(url, params={**params, "offset": offset}).json()
+        assert result["total_count"] == total_count
+        ids.extend(item["id"] for item in result["items"])
+    assert len(ids) == len(set(ids)) == total_count == 2
+    assert ids == sorted(ids)
+    for offset in (total_count + 1, 10**20):
+        end = client.get(url, params={**params, "offset": offset}).json()
+        assert end == {"items": [], "next_after_id": None, "total_count": total_count}
+
+
 def test_product_detail(client: TestClient) -> None:
     response = client.get("/api/products/2")
     assert response.status_code == 200

@@ -69,6 +69,7 @@
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
 - User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.
 - `GET /api/products?category=<코드>`는 선택한 카테고리 상품을 기존 커서 방식으로 반환합니다. 상세 응답에는 `category_code`와 `category_name`이 포함되며, 관련 상품은 같은 카테고리에서 최대 8개를 고릅니다. 분류되지 않은 상품의 상세에는 두 필드가 null이고 관련 상품이 비어 있습니다.
+- `GET /api/products/search`는 상품명 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 ID 오름차순으로 `{items, next_after_id, total_count}`를 반환합니다. 기본값은 각각 0, 20, 0입니다. `offset`은 `after_id` 뒤의 결과에서 건너뛸 개수이며, `total_count`는 검색어에 맞는 전체 건수입니다.
 - 관리자 상품 등록·수정은 선택 필드 `category_id`를 받습니다. 수정에서 생략하면 기존 분류를 보존하고, 명시적 null을 보내면 분류를 해제합니다. 없는 ID는 `422 INVALID_CATEGORY`를 반환합니다. 기존 User DB에는 [카테고리 컬럼 마이그레이션](backend/user/sql/006_add_product_category.sql)을 API 배포 전에 적용합니다.
 
 ---
@@ -80,7 +81,7 @@
 - `GET /api/live/broadcasts/history`는 `title`(부분 일치)·`start_date`·`end_date`(시작 시각 기준 KST 날짜, 양 끝 포함)·`limit`(기본 20, 최대 100)·`offset`을 받아 `{total, items}`를 최근 시작 순으로 반환합니다. 시작 전 방송과 상시 반복 라이브는 제외하고, 로그인은 필요 없습니다.
 - `POST /api/live/broadcasts/{route_key}/watches`는 라이브 영상이 처음 재생될 때 `{browser_id}`(UUID)를 받아 시청 1건을 저장하고 `204`를 반환합니다. 진행 중인 방송만 저장하며, 같은 브라우저의 5분 안 재접속과 상시 반복 라이브는 저장하지 않습니다. 기록은 `browser_id`를 뺀 채 `enshora.live.watch.v1`로 발행됩니다. [작업 계획](docs/changes/037-live-watch/PLAN.md)
 - `GET /api/live/broadcasts/options`는 Live 카탈로그의 카테고리 선택지(`{categories}`)를 반환합니다.
-- `GET /api/live/broadcasts/search`는 기존 User의 `q`·`after_id`·`limit`과 `{items, next_after_id}`를 유지합니다.
+- `GET /api/live/broadcasts/search`는 방송·영상 제목 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 라이브·다시보기를 ID 오름차순으로 반환합니다. 기본값은 각각 0, 20, 0입니다. `{items, next_after_id, total_count}`의 전체 건수는 `after_id`와 `offset`에 관계없이 검색어에 맞는 건수입니다. 각 항목은 방송 목록 필드와 `broadcast_key`, `broadcast_title`, `playback_type`을 제공하며, 영상 제목이 비어 있으면 `video_title`에 방송 제목을 담습니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다. `thumbnail_url`은 선택 항목입니다.
 - `POST /api/live/broadcasts/{route_key}/products`는 Admin 토큰을 확인한 뒤 `{product_ids}`를 방송에 연결하고 `[{product_id, display_order}]`를 반환합니다. 처음 연결한 상품이 순서 `0`인 대표 상품이고, 이미 연결된 상품은 기존 순서를 유지합니다. 종료된 방송과 삭제된 상품은 `409`, Live에 아직 반영되지 않은 상품은 `503 PRODUCT_CATALOG_PENDING`을 반환합니다. 관리자 상품 화면은 상품을 저장한 뒤 이 API를 호출합니다([049](docs/changes/049-file-live-prerequisites/REVIEW.md)).
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 채팅 GET은 최근 60개를 주고, `after_id`를 넣으면 그 뒤 채팅을 1,000개까지 줍니다. 녹화 업로더는 이것으로 채팅을 모아 재생 위치와 함께 `/media/replays/{route_key}.json`에 저장하고, 다시보기 화면이 이 파일을 읽습니다([034](docs/changes/034-replay-chat/REVIEW.md)). 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.

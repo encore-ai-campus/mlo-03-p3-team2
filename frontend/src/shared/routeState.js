@@ -36,7 +36,11 @@ export function consumeKeepScroll(to) {
   return true
 }
 
-export async function changeQuery(router, patch, { replace = false, overlay = false } = {}) {
+export function keepsScrollRestoration(to) {
+  return keepScroll?.fullPath === to.fullPath && keepScroll.restoreScroll
+}
+
+export async function changeQuery(router, patch, { replace = false, overlay = false, restoreScroll = false } = {}) {
   const route = router.currentRoute.value
   const target = queryLocation(route, patch)
   const { fullPath } = router.resolve(target)
@@ -51,7 +55,7 @@ export async function changeQuery(router, patch, { replace = false, overlay = fa
   if (!['cart', 'sheet', 'create', 'preview'].some(key => queryText(target.query[key]))) {
     state.overlayFrom = null
   }
-  const pending = { fullPath }
+  const pending = { fullPath, restoreScroll }
   keepScroll = pending
   let succeeded = false
   try {

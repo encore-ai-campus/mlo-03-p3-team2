@@ -33,6 +33,7 @@ Enshora `v2` MSA 구조(`user`·`live`·`video`·`admin`)의 실제 라우터와
 | 커머스 | `POST` | `/api/orders` | User JWT | 클라이언트 구현 (현재 장바구니는 로컬 테스트 결제) | [orders.js](../frontend/src/features/live/api/orders.js) |
 | 커머스 | `GET` | `/api/orders` | User JWT | 연동 (`/orders`) | [orders.js](../frontend/src/features/live/api/orders.js) |
 
+- 상품 검색 화면은 `limit=20`과 `offset=(페이지-1)×20`으로 조회하고 `total_count`로 페이지 수를 계산합니다. 기존 `after_id`와 `next_after_id`도 사용할 수 있습니다.
 - 채널·팔로우 API(`/api/channels/*`)는 `018-remove-channel-and-follows`에서 삭제되어 404를 반환합니다.
 - 내부 크롤러 API(`/api/internal/crawler-*`)는 HAProxy 내부 포트 `8443` 전용이며 외부 공개 경로에서 차단됩니다.
 
@@ -53,6 +54,7 @@ Enshora `v2` MSA 구조(`user`·`live`·`video`·`admin`)의 실제 라우터와
 | 스튜디오 방송 목록 | `GET` | `/api/live/studio/broadcasts` | 없음 | 연동 ([studio.js](../frontend/src/features/live/api/studio.js)) |
 | 스튜디오 세션 제어 | `POST`/`PATCH` | `/api/live/studio/{route_key}/sessions/start`, `/sessions/{session_id}`, `/sessions/{session_id}/end` | **Admin Bearer** | 연동 ([studio.js](../frontend/src/features/live/api/studio.js)) |
 
+- 방송 검색 화면은 상품과 별도로 `limit=20`과 `offset=(페이지-1)×20`을 보내고 `total_count`로 페이지 수를 계산합니다. 검색 카드는 기존 방송 목록과 같은 썸네일, 대표 상품, 시청자 수와 방송 시각을 사용합니다.
 - **알려진 미일치(추적 중)**: [liveBroadcasts.js](../frontend/src/features/live/api/liveBroadcasts.js#L29-L33)가 `GET /api/live/broadcasts/{route_key}/likes`를 호출하지만 [backend/live/broadcast/router.py](../backend/live/broadcast/router.py)에는 `POST`만 구현되어 있습니다(별도 이슈로 처리).
 
 ---

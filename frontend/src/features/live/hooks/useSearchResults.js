@@ -1,31 +1,31 @@
 import { onScopeDispose, reactive } from 'vue'
 
-export function useProducts() {
-  const products = reactive({ items: [], totalCount: 0, status: 'idle', error: '' })
+export function useSearchResults() {
+  const results = reactive({ items: [], totalCount: 0, status: 'idle', error: '' })
   let controller
 
   function reset() {
     controller?.abort()
-    Object.assign(products, { items: [], totalCount: 0, status: 'idle', error: '' })
+    Object.assign(results, { items: [], totalCount: 0, status: 'idle', error: '' })
   }
 
-  async function loadProducts(fetchPage) {
+  async function load(fetchPage) {
     reset()
     const { signal } = (controller = new AbortController())
-    products.status = 'loading'
+    results.status = 'loading'
     try {
       const page = await fetchPage(signal)
       if (signal.aborted) return
-      Object.assign(products, {
+      Object.assign(results, {
         items: page.items,
         totalCount: page.total_count ?? page.items.length,
         status: 'ready',
       })
     } catch (error) {
-      if (!signal.aborted) Object.assign(products, { status: 'error', error: error.message })
+      if (!signal.aborted) Object.assign(results, { status: 'error', error: error.message })
     }
   }
 
   onScopeDispose(() => controller?.abort())
-  return { products, loadProducts, resetProducts: reset }
+  return { results, load, reset }
 }

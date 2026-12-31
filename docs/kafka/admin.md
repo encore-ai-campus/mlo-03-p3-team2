@@ -14,11 +14,11 @@
 | `enshora.live.broadcast.v1` | 방송 ID별 최신 유형·삭제 상태 | 라이브 방송 수 |
 | `enshora.live.chat.v1` | 메시지 ID별 활성 상태 | 채팅 수 |
 | `enshora.live.like.v1` | `(broadcast_id, user_id)`별 최신 `tap_count` | 좋아요 수 |
-| `enshora.commerce.order.v2` | `enshora_user.orders`의 최신 상태·주문 금액 | 전체 주문, 결제 완료 주문·금액 |
+| `enshora.commerce.order.v2` | `enshora_user.orders`의 최신 상태·주문 금액 | 전체 주문, 결제 주문 수·결제금액 |
 | `enshora.commerce.order-item.v2` | `enshora_user.order_items`의 최신 주문·방송 연결 | 후속 방송별 집계용 상태 |
 
-시청자 수 토픽은 현재 관리자 API 지표 계약에 포함하지 않아 이 worker가 구독하지 않습니다.
-현재 `paid_order_amount`는 `orders.status = 'paid'`인 주문의 `total_amount` 합계입니다. 주문 품목 금액을 별도로 더하지 않아 주문 총액이 중복 합산되지 않습니다.
+시청자 수 토픽은 현재 관리자 API 지표 계약에 포함하지 않아 이 worker가 구독하지 않습니다. Live는 1초 동안 시청자 연결 변화를 모아 현재 인원을 전송하고, 송출 중인 세션의 최대 동시 시청자 수(`peak_viewer_connections`)가 커질 때만 저장합니다. 읽기 전용 서버에서는 기록을 건너뜁니다.
+결제 주문 수(`paid_order_count`)는 `paid`·`refunded` 상태의 주문 수입니다. 결제금액(`paid_order_amount`)은 `paid` 상태 주문의 `total_amount` 합계입니다. 방송별 결제 주문 수는 방송마다 주문을 한 번씩 세며, 결제금액(`sales_amount`)과 결제 상품 수(`sold_quantity`)에는 `paid` 주문의 품목만 포함합니다.
 상품·주문·주문품목은 User v2 전용 projection에 저장해 기존 v1 집계와 ID가 충돌하지 않게 합니다. `admin_realtime_v2_ready` 행을 기록하기 전까지 대시보드는 보존된 기존 수치를 표시합니다.
 
 ## Admin 목록 조회 토픽
@@ -70,7 +70,7 @@ Kafbat에서 `enshora-admin-realtime-v1-metrics-v2`와 `enshora-admin-realtime-v
 
 - 화면은 2초마다 `/api/admin/dashboard`를 다시 조회합니다.
 - 운영 검증은 실제 채팅 1건과 실제 좋아요 변경 후 대시보드 수치가 5초 안에 바뀌는지 시간을 기록합니다.
-- 매출은 승인된 테스트 환경에서 결제 완료 주문 이벤트가 발생한 뒤 `paid_order_count`와 `paid_order_amount`를 확인합니다. 주문 토픽에 실제 메시지가 없으면 매출 E2E는 미검증으로 둡니다.
+- 승인된 테스트 환경에서 결제·환불 이벤트를 발생시켜 결제 주문 수(`paid_order_count`)는 유지되고 결제금액(`paid_order_amount`)은 줄어드는지 확인합니다. 주문 토픽에 실제 메시지가 없으면 결제 지표 E2E는 미검증으로 둡니다.
 - 재전달 방지는 로컬 테스트에서 같은 offset, 새 offset의 동일 엔티티 상태, like c/u/r/d, 주문 상태 변경을 확인합니다. 운영에서는 worker 재시작 뒤 같은 수치가 유지되는지 확인합니다.
 - 5초 측정은 마지막 Kafka 이벤트의 처리 지연과 화면 갱신 시간을 같이 기록합니다. 테스트 이벤트를 운영 주문 DB에 임의 삽입하지 않습니다.
 

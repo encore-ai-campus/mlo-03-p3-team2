@@ -367,7 +367,8 @@ if ($Role -ne "none") {
             "infra\monitoring\grafana\dashboards\02-data-mlops-pipeline.json",
             "infra\monitoring\grafana\dashboards\03-datastore.json",
             "infra\monitoring\grafana\dashboards\04-host-deep-dive-use.json",
-            "infra\monitoring\grafana\dashboards\05-cluster-overview-all-hosts.json"
+            "infra\monitoring\grafana\dashboards\05-cluster-overview-all-hosts.json",
+            "infra\monitoring\grafana\alerting\enshora-down-alerts.yml"
         }
     }
     foreach ($snapshot in $snapshots) {

@@ -319,15 +319,26 @@ mv -f "$tmp" known_hosts
         if ($part -ne 'resume' -and $cfg.Secrets) {
             $stage = 'secret installation'
             Write-Stage $stage
-            foreach ($account in 'test','root') {
+            $accounts = @('test', 'root')
+            if ($name -in 'gw-01','master-01','worker-01','worker-02','worker-03') { $accounts += 'hadoop' }
+            foreach ($account in $accounts) {
                 if ($account -eq 'root' -and !$vm.allow_root_ssh) { continue }
-                $keys = foreach ($file in "$name\authorized_keys.$account","authorized_keys.$account",'authorized_keys') {
+                $candidates = if ($account -eq 'hadoop') {
+                    @("$name\authorized_keys.hadoop", 'authorized_keys.hadoop', "$name\authorized_keys.test", 'authorized_keys.test', 'authorized_keys')
+                } else {
+                    @("$name\authorized_keys.$account", "authorized_keys.$account", 'authorized_keys')
+                }
+                $keys = foreach ($file in $candidates) {
                     $path = Join-Path $cfg.Secrets $file
                     if (Test-Path -LiteralPath $path -PathType Leaf) { $path; break }
                 }
                 if (!$keys) { continue }
-                $merge = 'umask 077; mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && tr -d \\015 < file > clean && (cat ~/.ssh/authorized_keys; echo; cat clean) | sort -u > merged && cat merged > ~/.ssh/authorized_keys && rm merged clean'
-                if ($account -eq 'root') { $merge = "sudo -n -H bash -c '$merge'" }
+                $merge = 'umask 077; mkdir -p ~/.ssh && chmod 700 ~/.ssh && touch ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && tr -d \\015 < file > clean && (cat ~/.ssh/authorized_keys; echo; cat clean) | awk NF | sort -u > merged && cat merged > ~/.ssh/authorized_keys && rm merged clean'
+                if ($account -eq 'root') {
+                    $merge = "sudo -n -H bash -c '$merge'"
+                } elseif ($account -eq 'hadoop') {
+                    $merge = "sudo -n bash -c 'umask 077; install -d -o hadoop -g hadoop -m 700 /home/hadoop/.ssh; touch /home/hadoop/.ssh/authorized_keys; chown hadoop:hadoop /home/hadoop/.ssh/authorized_keys; chmod 600 /home/hadoop/.ssh/authorized_keys; tr -d \\015 < file > clean; (cat /home/hadoop/.ssh/authorized_keys; echo; cat clean) | awk NF | sort -u > merged; cat merged > /home/hadoop/.ssh/authorized_keys; chown hadoop:hadoop /home/hadoop/.ssh/authorized_keys; chmod 600 /home/hadoop/.ssh/authorized_keys; rm -f merged clean'"
+                }
                 Install-Secret $keys $merge
             }
             $store = Join-Path $cfg.Secrets 'es\elasticsearch.keystore'

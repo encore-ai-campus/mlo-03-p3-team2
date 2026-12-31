@@ -41,6 +41,10 @@ function closePreview() {
   closeOverlay(router, ['preview'])
 }
 
+function linkedBroadcastKey(item) {
+  return item.broadcast_key || item.broadcast_route_key
+}
+
 function duration(seconds) {
   const minutes = Math.floor(seconds / 60)
   return String(minutes).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0')
@@ -148,8 +152,8 @@ onScopeDispose(() => controller?.abort())
                 </div>
               </td>
               <td>
-                {{ item.broadcast_title || (item.broadcast_route_key ? '' : '연결 방송 없음') }}
-                <RouterLink v-if="item.broadcast_route_key" :to="'/broadcasts/' + encodeURIComponent(item.broadcast_route_key)">방송 관리</RouterLink>
+                {{ item.broadcast_title || (linkedBroadcastKey(item) ? '' : '연결 방송 없음') }}
+                <RouterLink v-if="linkedBroadcastKey(item)" :to="'/broadcasts/' + encodeURIComponent(linkedBroadcastKey(item))">방송 관리</RouterLink>
               </td>
               <td>{{ duration(item.duration_sec) }}</td>
               <td>{{ item.view_count.toLocaleString('ko-KR') }}회</td>

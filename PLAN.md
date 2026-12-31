@@ -34,6 +34,7 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [064-meta-sharp-standard-dictionary](docs/changes/064-meta-sharp-standard-dictionary/PLAN.md) | META# 분석 결과 검토와 팀 표준 사전 반영 | R2 | META# 6단계까지 완료 · 이후 단계 대기 | 이자연 |
 | [063-replay-view-count](docs/changes/063-replay-view-count/PLAN.md) | 다시보기 첫 재생 시 `view_count` 증가 API 및 프론트 연동 (#348) | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/063-replay-view-count/REVIEW.md) | 조경호 |
 | [060-broadcast-recording-option](docs/changes/060-broadcast-recording-option/PLAN.md) | 방송을 만들 때 녹화 여부 선택 | R3 | [운영 배포 완료](docs/changes/060-broadcast-recording-option/REVIEW.md) | 이세훈 |
 | [047-chat-kcelectra-gold](docs/changes/047-chat-kcelectra-gold/PLAN.md) | 종료 방송 Gold에 KcELECTRA 감성분석 연결 | R3 | [다중 방송 부하 검증 완료 · 운영 반영 대기](docs/changes/047-chat-kcelectra-gold/REVIEW.md) | 전희정 · 인프라 협업 |

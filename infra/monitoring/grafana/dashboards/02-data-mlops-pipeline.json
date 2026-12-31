@@ -61,7 +61,7 @@
       },
       "targets": [
         {
-          "expr": "min(enshora_spark_app_last_age_seconds{team=\"team02\",app_name=~\".*Gold.*\"})",
+          "expr": "min(enshora_spark_app_last_age_seconds{team=\"team02\",app_name=~\".*Gold.*\",app_name!~\".*Security.*\"})",
           "instant": true,
           "refId": "A"
         }

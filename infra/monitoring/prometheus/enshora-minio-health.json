@@ -1,0 +1,98 @@
+[
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-161",
+      "check": "live",
+      "instance": "http://192.168.0.161:9000/minio/health/live",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.161:9000/minio/health/live"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-161",
+      "check": "cluster",
+      "instance": "http://192.168.0.161:9000/minio/health/cluster",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.161:9000/minio/health/cluster"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-161",
+      "check": "read",
+      "instance": "http://192.168.0.161:9000/minio/health/cluster/read",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.161:9000/minio/health/cluster/read"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-162",
+      "check": "live",
+      "instance": "http://192.168.0.162:9000/minio/health/live",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.162:9000/minio/health/live"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-162",
+      "check": "cluster",
+      "instance": "http://192.168.0.162:9000/minio/health/cluster",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.162:9000/minio/health/cluster"
+    }
+  },
+  {
+    "targets": [
+      "127.0.0.1:9115"
+    ],
+    "labels": {
+      "team": "team02",
+      "scope": "minio_health",
+      "component": "minio",
+      "host": "minio-162",
+      "check": "read",
+      "instance": "http://192.168.0.162:9000/minio/health/cluster/read",
+      "metrics_path": "/probe",
+      "__param_module": "http_2xx",
+      "__param_target": "http://192.168.0.162:9000/minio/health/cluster/read"
+    }
+  }
+]

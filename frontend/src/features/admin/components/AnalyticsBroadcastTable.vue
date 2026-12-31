@@ -1,16 +1,34 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { broadcastCell, broadcastColumns, isEmptyMetric, sortedRows } from '../data/analyticsMetrics.js'
+import { queryText } from '../../../shared/query'
+import { changeQuery } from '../../../shared/routeState'
 
 const props = defineProps({ rows: Array, metric: String, failedShows: Boolean, isLoading: Boolean, period: { type: Object, required: true } })
-const search = ref('')
-const status = ref('')
 const router = useRouter()
-const sort = ref(null)
-const descending = ref(true)
-const limit = ref(20)
-watch([search, status, sort, descending], () => { limit.value = 20 })
+const route = useRoute()
+const statuses = ['방송 전', '방송 중', '집계 전', '집계완료']
+const search = computed({
+  get: () => queryText(route.query.show_q, { trim: false }),
+  set: (show_q) => changeQuery(router, { show_q, rows: null }, { replace: true }),
+})
+const status = computed({
+  get() {
+    const value = queryText(route.query.show_status)
+    return statuses.includes(value) ? value : ''
+  },
+  set: (show_status) => changeQuery(router, { show_status, rows: null }),
+})
+const sort = computed(() => {
+  const key = queryText(route.query.sort)
+  return broadcastColumns.some(column => column.key === key) ? key : null
+})
+const descending = computed(() => queryText(route.query.order) !== 'asc')
+const limit = computed(() => {
+  const rows = Number(queryText(route.query.rows))
+  return Number.isInteger(rows) && rows % 20 === 0 ? Math.max(20, Math.min(500, rows)) : 20
+})
 
 // 다시 조회할 때는 보이던 행 수만큼 자리를 남긴다.
 const skeletonRows = computed(() => Math.max(5, Math.min(filtered.value.length, limit.value)))
@@ -23,14 +41,12 @@ const filtered = computed(() => {
 })
 
 function order(key) {
-  if (sort.value !== key) {
-    sort.value = key
-    descending.value = true
-  } else if (descending.value) {
-    descending.value = false
-  } else {
-    sort.value = null
-  }
+  const direction = sort.value !== key ? 'desc' : descending.value ? 'asc' : null
+  changeQuery(router, { sort: direction ? key : null, order: direction, rows: null }, { replace: true })
+}
+
+function showMore() {
+  changeQuery(router, { rows: Math.min(limit.value + 20, 500) }, { replace: true })
 }
 
 function cellClass(row, column) {
@@ -63,7 +79,7 @@ function openStatistics(event, row) {
     <label v-if="!failedShows">상태
       <select v-model="status">
         <option value="">전체 상태</option>
-        <option v-for="item in ['방송 전', '방송 중', '집계 전', '집계완료']" :key="item">{{ item }}</option>
+        <option v-for="item in statuses" :key="item">{{ item }}</option>
       </select>
     </label>
   </div>
@@ -95,7 +111,7 @@ function openStatistics(event, row) {
       </tbody>
     </table>
   </div>
-  <button v-if="filtered.length > limit" class="ops-button" @click="limit += 20">20행 더 보기</button>
+  <button v-if="filtered.length > limit && limit < 500" class="ops-button" @click="showMore">20행 더 보기</button>
 </template>
 
 <style scoped>

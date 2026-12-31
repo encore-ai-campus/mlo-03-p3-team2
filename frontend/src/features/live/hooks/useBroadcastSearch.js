@@ -9,6 +9,7 @@ export function useBroadcastSearch() {
   const results = reactive(emptyResults())
   let controller
   let keyword
+  let pageCount = 0
 
   async function loadPage(afterId) {
     const { signal } = controller
@@ -21,6 +22,7 @@ export function useBroadcastSearch() {
       results.nextAfterId = page.next_after_id
       results.hasMore = page.next_after_id !== null
       results.message = results.items.length ? '' : '조건에 맞는 방송이 없어요.'
+      return ++pageCount
     } catch (error) {
       if (signal.aborted) return
       // 더 보기 버튼으로 실패한 페이지를 다시 요청할 수 있게 한다.
@@ -31,12 +33,17 @@ export function useBroadcastSearch() {
     }
   }
 
-  function search(query) {
+  async function search(query, pages) {
     controller?.abort()
     controller = new AbortController()
+    const { signal } = controller
     keyword = query
+    pageCount = 0
     Object.assign(results, emptyResults())
-    if (query) return loadPage(null)
+    if (!query || !await loadPage(null)) return
+    while (!signal.aborted && pageCount < pages && results.hasMore) {
+      if (!await loadPage(results.nextAfterId)) break
+    }
   }
 
   onScopeDispose(() => controller?.abort())

@@ -12,6 +12,7 @@ import {
 import { BROADCAST_PATHS, broadcastPath } from '../features/live/data/broadcastPath'
 import AppFooter from '../shared/components/AppFooter.vue'
 import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
+import { goBack, playerOrigin } from '../shared/routeState'
 import { useBodyClass } from '../shared/hooks/useBodyClass'
 import { useEventListener } from '../shared/hooks/useEventListener'
 
@@ -33,9 +34,9 @@ let isFirstBroadcast = true
 
 const close = () => {
   const type = item.value?.type || preview.value?.type || 'live'
-  const back = window.history.state?.back
-  const isFromPlayer = Object.values(BROADCAST_PATHS).some((path) => back?.startsWith(`${path}/`))
-  if (back && !isFromPlayer) router.back()
+  const state = window.history.state ?? {}
+  const from = playerOrigin(route.path, state)
+  if (Number.isInteger(from) && from < state.position) goBack(router, from - state.position)
   else router.push(`/#${type}`)
 }
 
@@ -51,7 +52,10 @@ watch(() => props.id, async (id, _, onCleanup) => {
     const result = await resolveBroadcastByRoute(id, controller.signal)
     if (controller.signal.aborted) return
     // 이동하면 제목이 기본값으로 돌아가므로 주소를 먼저 맞춘다.
-    if (result) await router.replace(broadcastPath(result.type, id))
+    const path = result && broadcastPath(result.type, id)
+    if (path && path !== route.path && route.params.id === id) {
+      await router.replace({ path, query: route.query, hash: route.hash })
+    }
     if (controller.signal.aborted) return
     item.value = result
     if (result) document.title = `${result.title} | Enshora`

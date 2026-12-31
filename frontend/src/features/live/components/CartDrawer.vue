@@ -1,11 +1,13 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
 import { createTestPayment } from '../api/orders'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import EmptyState from '../../../shared/components/EmptyState.vue'
+import { queryText } from '../../../shared/query'
+import { changeQuery, closeOverlay } from '../../../shared/routeState'
 import { formatNumber, formatOrderDate } from '../../../shared/format'
 import { useBodyClass } from '../../../shared/hooks/useBodyClass'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
@@ -14,12 +16,15 @@ import { useShop } from '../hooks/useShop'
 import ProductThumb from './ProductThumb.vue'
 
 const route = useRoute()
+const router = useRouter()
+const isAuthPage = computed(() => ['/login', '/signup'].includes(route.path))
+const hasCartQuery = computed(() => queryText(route.query.cart) === '1')
 const {
   isCartOpen,
   memberCart, memberRows, isCartLoading, isCartMutating, cartError, openMemberCart,
   changeMemberQuantity, removeMemberItem, refreshMemberCart,
 } = useShop()
-const { logout } = useSession()
+const { user, logout } = useSession()
 const { showToast } = useToast()
 
 const paymentStep = ref('cart')
@@ -130,7 +135,24 @@ useEventListener(() => document, 'keydown', (event) => {
   event.preventDefault() // 플레이어까지 함께 닫히지 않게 한다.
   close()
 })
-watch(() => route.path, close)
+watch([() => route.path, hasCartQuery, () => user.value?.login_id], ([path], [previousPath]) => {
+  if (previousPath && path !== previousPath) close()
+  if (isAuthPage.value || !hasCartQuery.value) {
+    close()
+  } else if (!readSession()) {
+    close()
+    changeQuery(router, { cart: null }, { replace: true })
+  } else if (!isCartOpen.value) {
+    openMemberCart()
+  }
+}, { immediate: true })
+
+// 주소와 세션에서 창 상태를 복원한 뒤에만 창에서 시작한 변경을 주소에 반영한다.
+watch(isCartOpen, (open) => {
+  if (isAuthPage.value || !readSession()) return
+  if (open && !hasCartQuery.value) changeQuery(router, { cart: '1' }, { overlay: true })
+  if (!open && hasCartQuery.value) closeOverlay(router, ['cart'])
+}, { flush: 'post' })
 watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
 </script>
 
@@ -186,7 +208,7 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
         <p v-if="isCartMutating" role="status">요청을 처리하는 중이에요.</p>
         <div v-if="cartError" role="alert">
           <p>{{ cartError }}</p>
-          <button type="button" @click="openMemberCart">다시 조회</button>
+          <button type="button" @click="refreshMemberCart">다시 조회</button>
         </div>
         <EmptyState
           v-if="!memberRows.length && !memberActionsDisabled"
@@ -239,7 +261,7 @@ watch(isCartOpen, (open) => { if (!open) resetPayment() }, { flush: 'sync' })
           </button>
         </template>
         <template v-else>
-          <RouterLink class="btn-order" to="/orders">결제내역 확인하기</RouterLink>
+          <RouterLink class="btn-order" :to="{ path: '/orders', state: { overlayFrom: null, playerFrom: null } }" replace>결제내역 확인하기</RouterLink>
           <button class="btn-login" type="button" @click="close">
             {{ route.path.startsWith('/live/') ? '계속 시청하기' : '계속 쇼핑하기' }}
           </button>

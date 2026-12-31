@@ -20,9 +20,22 @@ fi
 VM_IP="$1"
 VM_HOSTNAME="$2"
 GATEWAY="${3:-192.168.0.1}"
+NET_PREFIX="${NET_PREFIX-24}"
+DNS_SERVERS="${DNS_SERVERS-8.8.8.8,1.1.1.1}"
+
+if [[ ! $NET_PREFIX =~ ^([89]|[12][0-9]|30)$ ]]; then
+    echo "Invalid NET_PREFIX (8..30)" >&2
+    exit 1
+fi
+octet='(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
+ipv4="$octet([.]$octet){3}"
+if [[ ! $DNS_SERVERS =~ ^$ipv4(,$ipv4)*$ ]]; then
+    echo "Invalid DNS_SERVERS" >&2
+    exit 1
+fi
 
 echo "============================================================"
-echo "  [공통 세팅] IP=${VM_IP}/24 | GW=${GATEWAY} | HOST=${VM_HOSTNAME}"
+echo "  [공통 세팅] IP=${VM_IP}/${NET_PREFIX} | GW=${GATEWAY} | HOST=${VM_HOSTNAME}"
 echo "============================================================"
 
 # 1. netplan 고정 IP 및 게이트웨이 설정
@@ -39,14 +52,12 @@ network:
     ${NIC}:
       dhcp4: false
       addresses:
-        - ${VM_IP}/24
+        - ${VM_IP}/${NET_PREFIX}
       routes:
         - to: default
           via: ${GATEWAY}
       nameservers:
-        addresses:
-          - 8.8.8.8
-          - 1.1.1.1
+        addresses: [${DNS_SERVERS//,/, }]
 EOF
 chmod 600 /etc/netplan/50-cloud-init.yaml
 

@@ -15,7 +15,10 @@ param(
     [switch]$ForceOverwrite,
     [switch]$ContinueOnError,
     [switch]$SkipHealthCheck,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [string]$Subnet = "",
+    [int]$PrefixLength = 0,
+    [string[]]$DnsServers = @()
 )
 $ErrorActionPreference = "Stop"
 
@@ -37,13 +40,36 @@ $gateway = if ($GatewayOverride) { $GatewayOverride } else { $defaults.gateway }
 $bridge = $defaults.switch_to_bridged -and !$NoBridged
 $ips = @{}
 function Assert-IPv4([string]$Address) {
-    if ($Address -notmatch '^\d{1,3}(\.\d{1,3}){3}$' -or !($Address -as [ipaddress])) {
+    if ($Address -notmatch '^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}\z' -or !($Address -as [ipaddress])) {
         throw "Invalid IPv4 address"
     }
 }
+if ($Subnet) {
+    if ($Subnet -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)(?:\.([0-9]+)/(8|9|[12][0-9]|30))?\z') {
+        throw "Invalid subnet: expected a.b.c or a.b.c.d/8..30"
+    }
+    $base = $Matches[1]
+    $last = if ($Matches[2]) { $Matches[2] } else { '0' }
+    if (!$PrefixLength -and $Matches[3]) { $PrefixLength = $Matches[3] }
+    Assert-IPv4 "$base.$last"
+    if (!$GatewayOverride) {
+        $gateway = if ($NoBridged) { "$base.2" } else { "$base.1" }
+    }
+}
+if (!$PrefixLength) {
+    $PrefixLength = if ($null -eq $defaults.prefix_length) { 24 } else { $defaults.prefix_length }
+}
+if ($PrefixLength -lt 8 -or $PrefixLength -gt 30) { throw "Invalid prefix length (8..30)" }
+if (!$DnsServers.Count) {
+    $DnsServers = if ($null -eq $defaults.dns_servers) { @("8.8.8.8", "1.1.1.1") } else { $defaults.dns_servers }
+}
+$DnsServers = @(($DnsServers -split ',') | ForEach-Object { $_.Trim() })
+if (!$DnsServers.Count) { throw "Missing DNS servers" }
+foreach ($server in $DnsServers) { Assert-IPv4 $server }
 Assert-IPv4 $gateway
 foreach ($vm in $inventory.vms) {
     if ($vm.name -notmatch '^[a-z0-9][a-z0-9-]{0,62}$' -or $ips.ContainsKey($vm.name)) { throw "Invalid or duplicate VM name" }
+    if ($Subnet) { $vm.ip = "$base.$($vm.ip.Split('.')[-1])" }
     if ($IpMap.ContainsKey($vm.name)) { $vm.ip = [string]$IpMap[$vm.name] }
     Assert-IPv4 $vm.ip
     $ips[$vm.name] = $vm.ip
@@ -107,7 +133,7 @@ $plan = foreach ($vm in $selected) {
     }
 }
 if ($DryRun) {
-    Write-Output "VMs=$($selected.Count) Gateway=$gateway Bridged=$bridge Mode=CloudInit Health=$(!$SkipHealthCheck)"
+    Write-Output "VMs=$($selected.Count) Gateway=$gateway Prefix=/$PrefixLength DNS=$($DnsServers -join ',') Bridged=$bridge Mode=CloudInit Health=$(!$SkipHealthCheck)"
     $plan | Format-Table -AutoSize | Out-String -Width 300
     return
 }
@@ -134,6 +160,8 @@ $config = @{
     User = $defaults.guest_user
     Bridge = $bridge
     Gateway = $gateway
+    PrefixLength = $PrefixLength
+    DnsServers = $DnsServers
     SkipExisting = [bool]$SkipExisting
     ForceOverwrite = [bool]$ForceOverwrite
     SkipHealth = [bool]$SkipHealthCheck
@@ -290,6 +318,8 @@ mv -f "$tmp" known_hosts
                 SkipNodeExporter = ($i -gt 0 -or $vm.skip_node_exporter)
             }
             if (!$i) {
+                $params.PrefixLength = $cfg.PrefixLength
+                $params.DnsServers = $cfg.DnsServers
                 $params.SwitchToBridged = $cfg.Bridge
                 $params.Cpu = $vm.cpu
                 $params.RamMB = $vm.ram_mb
@@ -359,8 +389,21 @@ mv -f "$tmp" known_hosts
                 Write-Stage 'NAT lab: create temporary self-signed TLS certificate if absent'
                 Invoke-Guest "sudo -n bash -c 'if ! test -f /etc/haproxy/certs/cert-list.txt; then umask 077; openssl req -x509 -newkey rsa:2048 -nodes -days 7 -subj /CN=$name -keyout $pem -out /etc/haproxy/certs/$name.crt && cat /etc/haproxy/certs/$name.crt >> $pem && rm /etc/haproxy/certs/$name.crt && echo $pem > /etc/haproxy/certs/cert-list.txt; fi'"
             }
-            Invoke-Guest "sudo -n sed -i 's/bind 192[.]168[.]0[.]164:8443/bind $($vm.ip):8443/' /etc/haproxy/haproxy.cfg"
-            Invoke-Guest 'if test -f /etc/haproxy/certs/cert-list.txt; then sudo -n systemctl restart haproxy; fi'
+            $targets = @{
+                '164' = 'haproxy-01'
+                '165' = 'nginx-01'
+                '166' = 'nginx-02'
+                '167' = 'fastapi-01'
+                '168' = 'fastapi-02'
+                '173' = 'mediamtx-01'
+            }
+            $rules = foreach ($suffix in $targets.Keys) {
+                $address = $cfg.IPs[$targets[$suffix]]
+                if (!$address) { throw "Missing HAProxy target: $($targets[$suffix])" }
+                "-e 's/ 192[.]168[.]0[.]${suffix}:/ ${address}:/;t'"
+            }
+            Invoke-Guest "sudo -n sed -i $($rules -join ' ') /etc/haproxy/haproxy.cfg"
+            Invoke-Guest 'if test -f /etc/haproxy/certs/cert-list.txt; then sudo -n haproxy -c -f /etc/haproxy/haproxy.cfg && sudo -n systemctl restart haproxy; fi'
         }
         if ($name -eq 'master-01' -and $part -eq 'base' -and $cfg.ShareKey) {
             $stage = 'Hadoop public key'

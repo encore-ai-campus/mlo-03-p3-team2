@@ -66,10 +66,22 @@ param(
 
     [hashtable]$RoleEnv = @{},
 
-    [switch]$SkipCommon
+    [switch]$SkipCommon,
+
+    [ValidateRange(8, 30)][int]$PrefixLength = 24,
+
+    [string[]]$DnsServers = @("8.8.8.8", "1.1.1.1")
 )
 
 $ErrorActionPreference = "Stop"
+
+$DnsServers = @(($DnsServers -split ',') | ForEach-Object { $_.Trim() })
+if (!$DnsServers.Count) { throw "Missing DNS servers" }
+foreach ($server in $DnsServers) {
+    if ($server -notmatch '^(0|[1-9][0-9]{0,2})(\.(0|[1-9][0-9]{0,2})){3}\z' -or !($server -as [ipaddress])) {
+        throw "Invalid DNS IPv4 address"
+    }
+}
 
 if ($Ip -notmatch '^\d{1,3}(\.\d{1,3}){3}$') {
     throw "올바른 IPv4 주소가 아닙니다: $Ip"
@@ -186,12 +198,12 @@ network:
       match:
         name: "en*"
       dhcp4: false
-      addresses: [$Ip/24]
+      addresses: ["$Ip/$PrefixLength"]
       routes:
         - to: default
           via: $Gateway
       nameservers:
-        addresses: [8.8.8.8, 1.1.1.1]
+        addresses: [$($DnsServers -join ', ')]
 "@
     $yamlPassword = $GuestPassword.Replace("'", "''")
     $userData = @"
@@ -261,6 +273,8 @@ if (-not $SkipCommon) {
     $commonCmd = (@"
 sed -i 's/\r$//' /tmp/vm-bootstrap/00-common.sh
 chmod +x /tmp/vm-bootstrap/00-common.sh
+export NET_PREFIX='$PrefixLength'
+export DNS_SERVERS='$($DnsServers -join ",")'
 export ALLOW_ROOT_SSH='$allowRootFlag'
 $rootPasswordEnv
 export NEEDRESTART_MODE=l

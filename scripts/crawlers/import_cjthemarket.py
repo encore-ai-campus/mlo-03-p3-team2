@@ -18,7 +18,7 @@ from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
 from .initial_load import import_initial_products, initial_load_args
-from .storage import Product, clean_image_url
+from .storage import Product, clean_image_url, parse_discount
 from .user_api import import_products, resume_product_batches
 
 if TYPE_CHECKING:
@@ -35,12 +35,19 @@ CARD_DATA = """cards => cards.map(card => [
     card.querySelector(".product__name")?.textContent ?? "",
     card.querySelector(".product__price--info .discount__price--number")?.textContent ?? "",
     card.querySelector("img.thumbnail")?.src ?? "",
+    card.querySelector(".product__price--info .original__price--number")?.textContent ?? "",
+    card.querySelector(".product__price--info .discount__percent")?.textContent ?? "",
 ])"""
 LOGGER = logging.getLogger(__name__)
 
 
 def parse_card(
-    source_id: str, name: str, sale_price: str, image_url: str = ""
+    source_id: str,
+    name: str,
+    sale_price: str,
+    image_url: str = "",
+    original: str = "",
+    rate: str = "",
 ) -> Product | None:
     name = " ".join(name.split())
     sale_price = sale_price.strip()
@@ -51,7 +58,15 @@ def parse_card(
     price = int(sale_price.replace(",", ""))
     if price > 2_147_483_647:
         return None
-    return Product(source_id, name[:160], price, clean_image_url(image_url))
+    original_price, discount_rate = parse_discount(price, original, rate)
+    return Product(
+        source_id,
+        name[:160],
+        price,
+        clean_image_url(image_url),
+        original_price,
+        discount_rate,
+    )
 
 
 def move_to_page(page: Page, cards: Locator, number: int, delay: int) -> bool:

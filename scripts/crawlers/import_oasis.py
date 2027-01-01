@@ -17,7 +17,7 @@ from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
 from .initial_load import import_initial_products, initial_load_args
-from .storage import Product, clean_image_url
+from .storage import Product, clean_image_url, parse_discount
 from .user_api import import_products, resume_product_batches
 
 if TYPE_CHECKING:
@@ -41,14 +41,21 @@ READ_LIST = """html => {
             const price = card.querySelector(".info_price .price_discount b")?.textContent;
             return [card.dataset.productid,
                 card.querySelector(".info_title .listTit")?.textContent ?? "", price ?? "",
-                card.querySelector("img.swiper-lazy")?.dataset.src ?? ""];
+                card.querySelector("img.swiper-lazy")?.dataset.src ?? "",
+                card.querySelector(".info_price .price_original b")?.textContent ?? "",
+                card.querySelector(".info_price .price_discountRate")?.textContent ?? ""];
         }),
     };
 }"""
 
 
 def parse_card(
-    source_id: str, name: str, amount: str, image_url: str = ""
+    source_id: str,
+    name: str,
+    amount: str,
+    image_url: str = "",
+    original: str = "",
+    rate: str = "",
 ) -> Product | None:
     name = " ".join(name.split())
     amount = amount.strip().removesuffix("원").strip()
@@ -61,7 +68,15 @@ def parse_card(
         return None
     # 목록의 원본 크기(999) 대신 300px 이미지를 사용합니다.
     image_url = re.sub(r"/thumb/999$", "/thumb/300", image_url.strip())
-    return Product(source_id, name[:160], price, clean_image_url(image_url))
+    original_price, discount_rate = parse_discount(price, original, rate)
+    return Product(
+        source_id,
+        name[:160],
+        price,
+        clean_image_url(image_url),
+        original_price,
+        discount_rate,
+    )
 
 
 def read_category(

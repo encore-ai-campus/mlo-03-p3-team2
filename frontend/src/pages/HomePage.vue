@@ -28,7 +28,7 @@ const category = computed({
   set: (code) => changeQuery(router, { category: code === 'all' ? null : code }),
 })
 // 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
-const CHIP_WIDTHS = [83, 96, 96, 96, 124, 127, 127, 136, 96, 111, 108]
+const CHIP_WIDTHS = [75, 88, 88, 88, 116, 119, 119, 128, 88, 103, 100]
 const isAll = computed(() => category.value === 'all')
 watch(categoryCode, async (code, _, onCleanup) => {
   let isCurrent = true

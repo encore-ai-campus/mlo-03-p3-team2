@@ -198,7 +198,7 @@ svg { display: block; width: 100%; height: 100%; }
 .home-live.is-hidden .chips { margin-bottom: 0; }
 .live-slide { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; }
 @media (prefers-reduced-motion: no-preference) {
-  .home-live { transition: padding .5s var(--ease), margin-bottom .5s var(--ease); }
+  .home-live { transition: padding-top .5s var(--ease), padding-bottom .5s var(--ease), margin-bottom .5s var(--ease); }
   .home-live .chips { transition: margin-bottom .5s var(--ease); }
   .slide-enter-active, .slide-leave-active {
     transition: grid-template-rows .5s var(--ease), opacity .5s var(--ease);
@@ -208,9 +208,9 @@ svg { display: block; width: 100%; height: 100%; }
   .live-cards-enter-active, .hero-fade-enter-active, .hero-fade-leave-active { transition: opacity .35s; }
   .live-cards-enter-from, .hero-fade-enter-from, .hero-fade-leave-to { opacity: 0; }
 }
-.chips { min-height: 42px; display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; padding: 2px 0; }
+.chips { min-height: 42px; display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 20px; padding: 2px 0; }
 .chip {
-  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 38px; padding: 0 16px; border-radius: 19px;
+  display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; height: 38px; padding: 0 12px; border-radius: 19px;
   border: 1px solid var(--line); background: #fff; font-size: 14px; font-weight: 600; color: var(--text-2); transition: .15s;
 }
 .chip:hover { border-color: var(--line-strong); color: var(--text); }
@@ -367,7 +367,7 @@ svg { display: block; width: 100%; height: 100%; }
 .hero__count b { color: var(--text); font-weight: 800; }
 .hero__timer { width: 80px; height: 3px; border-radius: 2px; background: rgba(0, 0, 0, .1); overflow: hidden; }
 .hero__timer i { display: block; width: 100%; height: 100%; background: var(--text); transform-origin: left; animation: timer 5s linear forwards; }
-.hero:hover .hero__timer i, .hero__inner[inert] .hero__timer i, body.player-open .hero__timer i { animation-play-state: paused; }
+.hero:hover .hero__timer i, .hero:has(.hcard:focus-visible) .hero__timer i, .hero__inner[inert] .hero__timer i, body.player-open .hero__timer i { animation-play-state: paused; }
 
 .hero__stage { position: relative; height: 560px; --w: 290px; clip-path: inset(-90px -100vw -90px -72px); }
 .hcard {
@@ -672,7 +672,7 @@ body:not(.player-open) .drawer__panel { width: min(var(--cart-drawer-width), cal
 }
 
 @media (max-width: 1023.98px) {
-  .container { padding: 0 24px; }
+  .container { padding-right: 24px; padding-left: 24px; }
   .header__inner { gap: 16px; }
   .gnb a { padding: 8px 8px; font-size: 15px; }
   .gnb a.is-active::after { left: 8px; right: 8px; }

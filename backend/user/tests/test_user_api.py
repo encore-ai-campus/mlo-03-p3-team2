@@ -404,6 +404,14 @@ def test_search(client: TestClient) -> None:
     assert all("channel_id" not in item for item in first["items"] + second["items"])
 
 
+def test_search_with_category(client: TestClient) -> None:
+    result = client.get(
+        "/api/products/search", params={"q": "우", "category": "meat"}
+    ).json()
+    assert [item["id"] for item in result["items"]] == [1, 4]
+    assert result["total_count"] == 2
+
+
 def test_search_offset(client: TestClient) -> None:
     url = "/api/products/search"
     params = {"q": "한우", "limit": 1}

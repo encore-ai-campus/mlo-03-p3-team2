@@ -1,0 +1,14 @@
+[Unit]
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=hadoop
+UMask=0077
+KillMode=mixed
+TimeoutStartSec=30min
+TimeoutStopSec=60s
+EnvironmentFile=/etc/enshora-search-keywords/pipeline.env
+WorkingDirectory=/home/hadoop/enshora-search-keywords/pipeline/script
+ExecStart=/bin/bash -c "source /etc/profile.d/hadoop.sh && source /etc/profile.d/spark.sh && exec /usr/bin/flock --no-fork --nonblock /home/hadoop/.enshora-search-keywords.lock /usr/bin/python3 run_search_cycle.py"

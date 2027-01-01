@@ -115,10 +115,12 @@ def main() -> None:
     parser.add_argument("--jdbc-url", required=True)
     parser.add_argument("--db-user", required=True)
     parser.add_argument("--password-alias", required=True)
+    parser.add_argument("--cutoff-epoch", type=int, required=True)
     args = parser.parse_args()
 
-    now = datetime.now(UTC)
-    cutoff = now.replace(minute=now.minute // 30 * 30, second=0, microsecond=0)
+    if args.cutoff_epoch <= 0 or args.cutoff_epoch % (30 * 60):
+        parser.error("--cutoff-epoch는 30분 경계의 Unix 시각이어야 합니다.")
+    cutoff = datetime.fromtimestamp(args.cutoff_epoch, UTC)
     spark = (
         SparkSession.builder.appName("Enshora Gold popular keywords")
         .config("spark.sql.session.timeZone", "UTC")

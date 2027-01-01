@@ -10,6 +10,14 @@ case "${JOB}" in
         exit 2
         ;;
 esac
+if [[ "${JOB}" == bronze-search || "${JOB}" == gold-keywords ]]; then
+    search_cutoff="${2:-}"
+    if [[ ! "${search_cutoff}" =~ ^[1-9][0-9]{0,9}$ ]] || (( search_cutoff % 1800 != 0 )); then
+        echo "검색 작업은 30분 경계의 기준 시각이 필요합니다." >&2
+        exit 2
+    fi
+    search_tag="enshora-search-keywords-${search_cutoff}"
+fi
 
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PIPELINE_DIR="$(dirname -- "${SCRIPT_DIR}")"
@@ -45,7 +53,7 @@ if [[ "${JOB}" == bronze-* || "${JOB}" == gold-keywords ]]; then
     grep -q 'Total number of applications' <<<"${running}" || exit 1
     if grep -q 'application_' <<<"${running}"; then
         echo "이미 실행 중인 YARN 작업이 있습니다 (${app_tag})."
-        [[ "${JOB}" != gold-keywords ]] && exit 0
+        [[ "${JOB}" == bronze-raw || "${JOB}" == bronze-chat ]] && exit 0
         exit 1
     fi
 fi
@@ -86,12 +94,17 @@ common+=(--conf "spark.executor.extraClassPath=./${jdbc_jar_name}")
 case "${JOB}" in
     bronze-raw|bronze-chat|bronze-search)
         mode="${JOB#bronze-}"
+        wait_app=false
+        if [[ "${JOB}" == bronze-search ]]; then
+            app_tag+=",${search_tag}"
+            wait_app=true
+        fi
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora ${JOB}" \
             --conf spark.dynamicAllocation.enabled=false \
             --num-executors 1 \
             --conf "spark.yarn.tags=${app_tag}" \
-            --conf spark.yarn.submit.waitAppCompletion=false \
+            --conf "spark.yarn.submit.waitAppCompletion=${wait_app}" \
             "${PIPELINE_DIR}/bronze/bronze_stream.py" \
             --mode "${mode}" \
             --bootstrap-servers "${KAFKA_BOOTSTRAP_SERVERS}" \
@@ -108,18 +121,14 @@ case "${JOB}" in
                 exit 1
             fi
         done
-        search_apps="$("${YARN_BIN}" application -list -appStates RUNNING -appTags enshora-bronze-search-v1)"
-        if ! grep -Eq '^[[:space:]]*application_' <<<"${search_apps}"; then
-            echo "검색 이벤트 Bronze 실행 대기 중입니다." >&2
-            exit 1
-        fi
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora Gold popular keywords" \
             --conf spark.yarn.submit.waitAppCompletion=true \
-            --conf "spark.yarn.tags=${app_tag}" \
+            --conf "spark.yarn.tags=${app_tag},${search_tag}" \
             --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH}" \
             --conf spark.hadoop.hadoop.security.credential.clear-text-fallback=false \
             "${PIPELINE_DIR}/gold/popular_keywords.py" \
+            --cutoff-epoch "${search_cutoff}" \
             --search-root "${HDFS_SEARCH_BRONZE_ROOT}" \
             --jdbc-url "${USER_JDBC_URL}" \
             --db-user "${USER_DB_USER}" \

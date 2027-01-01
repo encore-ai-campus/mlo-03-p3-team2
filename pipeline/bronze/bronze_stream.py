@@ -188,7 +188,7 @@ def main() -> None:
             frame = raw_events(events)
             output = f"{args.bronze_root.rstrip('/')}/cdc"
             partition_columns = ["topic", "ingest_date"]
-        query = (
+        writer = (
             frame.writeStream.format("parquet")
             .outputMode("append")
             .option("path", output)
@@ -197,10 +197,12 @@ def main() -> None:
                 f"{args.checkpoint_root.rstrip('/')}/bronze-{args.mode}-v1",
             )
             .partitionBy(*partition_columns)
-            .trigger(processingTime="1 minute")
-            .start()
         )
-        query.awaitTermination()
+        if args.mode == "search":
+            writer.trigger(availableNow=True)
+        else:
+            writer.trigger(processingTime="1 minute")
+        writer.start().awaitTermination()
     finally:
         spark.stop()
 

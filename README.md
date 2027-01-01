@@ -1,18 +1,20 @@
 # Enshora
 
-> 끊김 없는 라이브 쇼핑 경험을 제공하는 이용자 서비스와, 실시간 반응을 데이터로 읽는 관리자 대시보드를 위한 라이브 커머스 플랫폼 (`v2`)
+> 실시간 쇼핑과 관리자 분석 대시보드를 제공하는 라이브 커머스 플랫폼
 
 <br>
 
 ## 프로젝트 목적
 
 라이브 커머스는 방송을 보며 바로 구매하는 경험을 주지만, 방송이 끊기거나 상품 탐색이 불편하면 이용자가 이탈하고, 관리자는 방송 중 시청자 반응을 감으로만 판단하기 쉽습니다.
-Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중합니다.
+이용자·관리자 웹과 4개 백엔드를 운영 환경에 배포해 개발·검증하고 있습니다. 정식 서비스 개시 전입니다.
+
+Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중합니다.
 
 - **이용자** — 끊김 없는 라이브·숏클립·다시보기 시청, 실시간 채팅·좋아요, 상품 검색·상세 확인, 장바구니·주문까지 한 흐름으로 이용합니다.
-- **관리자** — 라이브 중 시청자 증감, 채팅 반응, 상품 판매량을 최대 5초 이내 지연으로 파악해 방송과 판매 전략에 활용합니다.
+- **관리자** — 라이브 중 시청자 증감, 채팅 반응, 상품 판매량을 파악해 방송과 판매 전략에 활용합니다. 핵심 지표의 갱신 지연 목표는 5초 이내입니다.
 
-> 프로젝트 의도와 우선순위는 [INTENT.md](INTENT.md), 현재 `v2` 구현과 목표 아키텍처 대조표는 [SPEC.md](SPEC.md), 팀 역할과 진행 중인 변경 기록은 [PLAN.md](PLAN.md)에서 관리합니다.
+> 프로젝트 의도와 우선순위는 [INTENT.md](INTENT.md), 현재 `main` 구현과 목표 아키텍처 대조표는 [SPEC.md](SPEC.md), 팀 역할과 진행 중인 변경 기록은 [PLAN.md](PLAN.md)에서 관리합니다.
 
 <br>
 
@@ -24,7 +26,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 
 - 라이브(`/live`)·숏클립(`/shorts`)·다시보기(`/replays`) 목록 및 재생, 카테고리별 탐색, 상품·방송 검색
 - 라이브 방송 화면: MediaMTX 기반 실시간 영상(WebRTC WHIP/WHEP), WebSocket 실시간 채팅, 좋아요, 상품 목록·상세
-- 회원 장바구니·주문 내역 조회(`/orders`) 및 테스트 결제 흐름
+- 회원 장바구니·주문 내역 조회(`/orders`) 및 테스트 결제·주문 취소·환불
 
 
 ### 🛠️ 관리자 (`admin.enshora.kro.kr`)
@@ -32,8 +34,9 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 **📊 라이브 콘솔 · 대시보드**
 
 - **실시간 지표**: 상품·라이브 방송·채팅·좋아요·주문·결제 매출의 Kafka CDC 기반 투영 대시보드
-- **방송·영상·상품 운영**: 방송 생성, 스튜디오 송출(WHIP) 및 공지 전송·내리기, 숏클립·다시보기 조회, 상품 등록
-- **데이터 파이프라인·통계**: Hadoop/YARN/Spark 상태 확인(`/pipeline`) 및 종료 방송 집계·감성 분석 결과 조회(`/analytics`)
+- **방송·영상·상품 운영**: 방송 생성, 스튜디오 송출(WHIP) 및 공지 전송·내리기, 숏클립·다시보기 조회, 상품 등록·방송 연결·해제·대표 상품 지정
+- **데이터 파이프라인·통계**: Hadoop/YARN/Spark 상태 확인(`/pipeline`) 및 종료 방송 집계(`/analytics`)
+- **ML·보안** — 학습 데이터 준비 상태와 감성 분석 결과(`/ml`), 패시브 IDS 탐지 집계(`/security`)
 
 > 현재 백엔드는 `user`·`admin`·`video`·`live` 4개 독립 FastAPI 서비스와 서비스별 전용 MariaDB 스키마(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`)로 구성되어 있으며,
 > 상세 API·DB 계약과 운영 확인 상태는 [SPEC.md](SPEC.md)와 [docs/changes/](docs/changes/README.md)([PLAN.md](PLAN.md) 인덱스)에서 관리합니다.
@@ -62,7 +65,7 @@ Enshora(`v2`)는 이용자와 관리자 각각에게 필요한 핵심 흐름에 
 | 실시간 | 채팅(Live REST + WebSocket, 공지 브로드캐스트), 영상(MediaMTX WebRTC WHIP/WHEP) |
 | Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 |
 | Data Pipeline | Debezium CDC, Kafka 4.4 (KRaft), Spark Structured Streaming, Spark Batch, HDFS |
-| Data Governance | 엔코아 DATAWARE™ META# (도입 예정 · 엔코아 제공 서버·학생 계정 이용, [도입 계획](docs/11-dataware-meta-sharp.md)) |
+| Data Governance | 엔코아 DATAWARE™ META# (스키마 등록 및 6단계 완료 · [17단계 수행 및 표준 사전 구축 계획](docs/11-dataware-meta-sharp.md)) |
 | Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
 | 협업 | GitHub, Discord 알림 |
 
@@ -89,7 +92,7 @@ mlo-03-p3-team2/
 ├── docs/             # 번호순 프로젝트 문서, 변경별 SDLC(changes/), Kafka 가이드(kafka/), 증거물(evidence/)
 ├── meetings/         # 데일리 회의록
 ├── INTENT.md         # 프로젝트 의도 · 우선순위 · 범위
-├── SPEC.md           # 현재 v2 구현 vs 목표 아키텍처 명세
+├── SPEC.md           # 현재 main 구현 vs 목표 아키텍처 명세
 ├── PLAN.md           # 팀 역할 분담 및 진행 중인 변경 인덱스
 └── AGENTS.md         # 개발 규칙 (저장소 헌법)
 ```

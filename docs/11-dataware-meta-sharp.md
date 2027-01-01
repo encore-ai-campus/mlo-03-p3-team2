@@ -1,8 +1,10 @@
 # 엔코아 DATAWARE™ META# 메타데이터 관리 솔루션 도입 계획
 
+> 목표는 17단계 전체 수행과 팀 표준 사전 구축입니다. 2027-01-04에 후속 진행 가능 여부를 확인합니다.
+>
 > 기준일: `2026-12-31` · 상태: **스키마 등록 완료 · 6단계(형태소 분석)까지 완료** · 공식 제품 안내: [엔코아 - DATAWARE™ - META#](https://www.en-core.com/product/meta)
 
-Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전반에 체계적인 데이터 표준·메타데이터 거버넌스를 적용하기 위해, 엔코아(en-core)의 **DATAWARE™ META#** 도입 배경·제공 방식·제품 개요·적용 방향 및 등록 현황을 정리한 문서입니다.
+Enshora의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전반에 체계적인 데이터 표준·메타데이터 거버넌스를 적용하기 위해, 엔코아(en-core)의 **DATAWARE™ META#** 도입 배경·제공 방식·제품 개요·적용 방향 및 등록 현황을 정리한 문서입니다.
 
 > 도입 계획과 등록 현황을 함께 정리합니다. 표준 용어의 뜻은 [12-data-standard-terms.md](12-data-standard-terms.md)를 따릅니다.
 
@@ -15,7 +17,7 @@ Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전�
 - **제공 및 이용 방식**: 본 팀은 **엔코아(플레이데이터) 교육 과정 교육생**으로, **엔코아 측에서 프로젝트 학생들을 위해 META# 서비스 서버를 열어주고, 팀원들이 발급받은 학생 계정으로 웹 포탈에 접속해 서비스를 사용하는 방식**으로 제공받았습니다.
 
 ### 왜 Enshora에 메타데이터 관리 도구가 필요한가
-- **분산된 4개 MSA 논리 DB 관리**: Enshora(`v2`)는 `db-01`(MariaDB 10.11) 내에 `enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin` 4개 서비스 논리 DB와 Hive Metastore 백엔드 DB(`metastore`)를 함께 운영하며, 별도 검증용 DB(`testdb-01`)도 운용 중입니다([01-service-rdb-boundaries.md](01-service-rdb-boundaries.md), [08-infra-hardware.md](08-infra-hardware.md)).
+- **분산된 4개 MSA 논리 DB 관리**: Enshora는 `db-01`(MariaDB 10.11) 내에 `enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin` 4개 서비스 논리 DB와 Hive Metastore 백엔드 DB(`metastore`)를 함께 운영하며, 별도 검증용 DB(`testdb-01`)도 운용 중입니다([01-service-rdb-boundaries.md](01-service-rdb-boundaries.md), [08-infra-hardware.md](08-infra-hardware.md)).
 - **CDC·로컬 조회본·분석 파이프라인 정합성 유지**: Debezium CDC → Kafka → 서비스별 로컬 조회본·MongoDB·Elasticsearch·HDFS(Bronze/Silver/Gold)로 데이터가 복제·가공되므로([kafka/README.md](kafka/README.md), [SPEC.md](../SPEC.md)), 공통 식별자(`product_id`, `broadcast_id`, `order_id` 등)와 컬럼 정의·타입 변경의 영향도를 체계적으로 추적할 필요가 있습니다.
 - **수동 문서 관리의 한계 보완**: 현재는 `AGENTS.md` 네이밍 규칙, 각 서비스 `sql/*.sql` DDL, `docs/01-service-rdb-boundaries.md`, `SPEC.md` 등 텍스트 문서와 SQL 파일 중심으로 스키마를 관리하고 있어, 표준 준수율 점검이나 표준·모델·실DB 간 갭(Gap) 분석을 자동화하기 어렵습니다.
 
@@ -84,4 +86,4 @@ Enshora(`v2`)의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전�
 - Enshora 서비스별 RDB 설계 기준: [01-service-rdb-boundaries.md](01-service-rdb-boundaries.md)
 - 팀 인프라 하드웨어 및 VM 배치 현황: [08-infra-hardware.md](08-infra-hardware.md)
 - Kafka 토픽 및 CDC 계약 가이드: [kafka/README.md](kafka/README.md)
-- 시스템 명세 (`v2` 기준선): [SPEC.md](../SPEC.md)
+- 시스템 명세 (`main` 기준선): [SPEC.md](../SPEC.md)

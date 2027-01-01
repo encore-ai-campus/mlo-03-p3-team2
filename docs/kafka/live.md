@@ -11,7 +11,7 @@
 - **내가 발행(원본 DB → Debezium CDC / 런타임 지표)**:
   - 방송 상태(`broadcasts`)와 스튜디오 세션(`studio_sessions`)
   - 방송-상품 연결(`broadcast_products`)
-  - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 시청 기록(`broadcast_watches`), 동시 시청자 수(런타임 측정값)
+  - 실시간 채팅(`chat_messages`), 좋아요(`broadcast_likes`), 시청 기록(`broadcast_watches`). 동시 시청자 수는 런타임 측정값이며 Kafka 발행은 계획 단계입니다.
 - **내가 구독(읽기 전용 조회본)**:
   - 상품 정보 로컬 조회본(`product_catalog`) — 방송에 상품을 붙일 때 `user` DB를 직접 조인하지 않기 위해 사용
 
@@ -26,7 +26,7 @@
 | `enshora.live.broadcast-product.v1` | `broadcast_products` (CDC) | `broadcast_id` | 1 | `delete` (7일) | `user`, Spark |
 | `enshora.live.chat.v1` | `chat_messages` (CDC) | `message_id` (`id`) | 3 | `delete` (24시간) | Spark, Admin 실시간 |
 | `enshora.live.like.v1` | `broadcast_likes` (CDC) | `broadcast_id:user_id` | 3 | `delete` (48시간) | Admin 실시간, Spark |
-| `enshora.live.watch.v1` | `broadcast_watches` (CDC) | `watch_id` (`id`) | 2 | `delete` (7일) | Admin 누적 시청 수 *(소비자 구현 예정)* |
+| `enshora.live.watch.v1` | `broadcast_watches` (CDC) | `watch_id` (`id`) | 2 | `delete` (7일) | Spark Gold → 관리자 통계 `watch_count` |
 | `enshora.live.viewer.v1` | **라이브 서버 직접 발행 *(계획)*** | `broadcast_id:shard_id` | 2 | `delete` (24시간) | *(미구현 — 추후 Spark/Admin 확장)* |
 
 > **Debezium `message.key.columns` 설정 포인트**

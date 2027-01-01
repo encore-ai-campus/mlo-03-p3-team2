@@ -11,7 +11,7 @@
 ### 왜 IDS 수집부터 도입했는가
 - **기존 인프라와 높은 정합성**: Enshora는 이미 Kafka 4.4.0(KRaft), Spark 4.1.4(HDFS/YARN), Elasticsearch 9.6, Prometheus/Grafana를 운영 중이어서 별도 DB나 새 플랫폼 없이 패시브 IDS 수집 파이프라인을 바로 붙일 수 있습니다.
 - **서비스 코드 무침투**: FDS(이상거래 탐지)는 인증 실패·결제 시도 텔레메트리 추가와 도메인별 라벨 설계가 선행되어야 하지만, 패시브 IDS는 기존 `user`·`admin`·`video`·`live` 백엔드 코드와 HAProxy 라우팅을 수정하지 않고 안전하게 도입할 수 있습니다.
-- **단계적 검증 전략**: 1차로 **패시브 탐지(`alert`) + 연결 요약(`conn`) → Kafka 실시간 적재**까지 검증한 뒤, 추론기(ONNX)·Spark 피처 집계·대시보드는 후속 단계로 분리합니다.
+- **현재 범위** — 패시브 탐지(`alert`)와 연결 요약(`conn`)을 Kafka로 수집하고 Spark로 분석해 관리자 보안 탭에 표시합니다.
 
 ### 현재 구현 현황 vs 남은 범위
 - **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
@@ -150,5 +150,5 @@ sudo systemctl daemon-reload
 ## 7. 현재 진행 및 후속 확장 방향
 
 1. **보안 타이머 확인 (`#361` · `#364`)**: Admin DB 적재, API·화면, 타이머를 운영에 적용했습니다. 자동 실행 결과 확인과 Grafana 2번 대시보드 반영이 남아 있습니다([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
-2. **ONNX 추론 워커 (`ai_ready/`)**: 축적된 Silver/Gold 데이터로 이상 탐지 모델을 학습해 Python `onnxruntime` 워커로 실시간 이상 점수 계산.
-3. **모니터링 확장**: Grafana 5번 대시보드(`enshora-passive-ids`) 운영 중이며, 추후 ONNX 추론 워커 도입 시 `/metrics`를 동일 대시보드에 추가하고 필요 시 `alert` 이벤트를 기존 `es-01`과 연동.
+2. **관리자 조회** — `/security`에서 [Admin API](../backend/admin/security/router.py)의 `GET /api/admin/security/overview`로 집계 결과를 조회합니다.
+3. **모니터링** — Grafana의 `enshora-passive-ids` 대시보드에서 수집 상태를 확인합니다.

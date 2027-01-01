@@ -54,12 +54,11 @@
 
 ---
 
-## 4. 현재 `v2` → MSA 분리 시 주의사항
+## 4. Live와 Video의 소유권
 
-1. **현재 `broadcasts` 테이블과의 경계 정리**
-   - 현재 `001_schema.sql`의 `broadcasts` 테이블에는 라이브 정보와 함께 `video_url`, `video_title`, `duration_sec`, `broadcast_type ('live'|'clip'|'replay')`가 섞여 있습니다.
-   - MSA 분리 시 **`live`는 방송 생명주기(예정·진행·종료)**만 소유하고, **`video`는 녹화 완료된 다시보기·쇼츠 자산 메타데이터**만 소유하도록 단일 쓰기 주체(Single Writer)를 지킵니다.
-   - 같은 방송 ID(`broadcast_id`)를 연결 키로 유지해 두 서비스가 서로 충돌하지 않게 합니다.
+1. **방송과 영상 자산**
+   - [Live](../../backend/live/sql/001_schema.sql)는 방송의 생성·송출·종료를 관리합니다. [Video](../../backend/video/sql/001_schema.sql)는 다시보기와 쇼츠 메타데이터를 `video_assets`에 저장합니다.
+   - 방송과 연결된 영상은 `broadcast_id`로 로컬 `broadcast_catalog`를 참조합니다.
 2. **두꺼운(Fat) → 얇은(Thin) 전환에 가장 적합한 영역**
    - 제목·썸네일·길이·공개 상태 같은 검색/목록 메타데이터는 Fat으로 발행하고,
    - 추후 시간 제한이 있는 재생 서명 URL(Presigned URL)이나 접근 권한 확인이 필요해지면 `asset_id`만 전달하는 **Thin 방식**으로 재생 시점에 `video` API에서 발급받도록 분리합니다.

@@ -31,12 +31,14 @@ npm run dev
 | `/` | Enshora 홈 (라이브·숏클립·다시보기·카테고리·인기 검색어) | `GET /api/live/broadcasts`, `GET /api/video/clips`, `GET /api/video/replays`, `GET /api/categories`, `GET /api/popular-keywords` |
 | `/search?q=검색어` | 상품·방송 검색 | `GET /api/products/search`, `GET /api/live/broadcasts/search` |
 | `/products/{상품 번호}` | 상품 정보·재고 안내·연결 방송·회원 장바구니 | `GET /api/products/{상품 번호}`, `/api/cart*` |
-| `/orders` | 회원 주문 내역 조회 | `GET /api/orders` |
+| `/orders` | 회원 주문 조회·취소·환불 | `GET /api/orders`, `POST /api/orders/{order_id}/cancellations`, `POST /api/orders/{order_id}/refunds` |
 | `/live/{방송 키}` | 라이브 시청, 실시간 채팅·공지, 좋아요, 장바구니 | WHEP `/media/{방송 키}/whep`, `GET /api/live/broadcasts/{방송 키}`, WS `/api/live/broadcasts/{방송 키}/chat` |
 | `/shorts/{영상 키}` | 숏클립 재생 | `GET /api/video/clips/{영상 키}`, `/media/shorts/*` |
-| `/replays/{영상 키}` | 다시보기 재생 | `GET /api/video/replays/{영상 키}`, `/media/replays/*` |
+| `/replays/{영상 키}` | 다시보기 재생 | `GET /api/video/replays/{영상 키}`, `POST /api/video/replays/{영상 키}/views`, `/media/replays/*` |
 | `/login` | 로그인 | `POST /api/login`, 이후 `GET /api/me` |
 | `/signup` | 회원가입 | `POST /api/signup` |
+
+장바구니에서 `POST /api/orders/test-payments`로 테스트 결제합니다. 배송비와 주문 상태별 처리는 [주문 연동 가이드](../docs/07-user-api-frontend-handoff.md)를 참고하세요.
 
 ### 관리자 콘솔 (`admin.enshora.kro.kr`)
 
@@ -45,11 +47,13 @@ npm run dev
 | 관리자 주소 | 동작 | 연결 |
 | --- | --- | --- |
 | `/` | 관리자 홈·실시간 대시보드·방송 목록·생성 | `GET /api/admin/me`, `GET /api/admin/dashboard`, `GET/POST /api/live/broadcasts` |
-| `/broadcasts/{방송 키}` | 방송 상세·스튜디오 송출(WHIP)·실시간 채팅·공지 | `/api/live/broadcasts/{방송 키}*`, `/api/live/studio/*`, `/media/{방송 키}/whip` |
+| `/broadcasts/{방송 키}` | 방송 상품 연결·해제·대표 상품 지정, 스튜디오 송출(WHIP)·실시간 채팅·공지 | `/api/live/broadcasts/{방송 키}*`, `/api/live/studio/*`, `/media/{방송 키}/whip` |
 | `/shorts`, `/replays` | 숏클립·다시보기 목록 조회 및 미리보기 | `GET /api/video/clips`, `GET /api/video/replays` |
 | `/products` | 상품 목록 조회 및 신규 등록 | `GET /api/admin/products`, `POST /api/products` |
 | `/pipeline` | 데이터 처리 흐름, 저장 공간, HDFS·YARN·Spark 상태 | `GET /api/admin/pipeline/overview`, `GET /api/admin/pipeline/status` |
 | `/analytics` | 핵심 지표, 일별 결제금액 및 방송별 집계 | `GET /api/admin/analytics/results`, `GET /api/admin/broadcasts` |
+| `/ml` | 학습 데이터 준비 상태·채팅 감성 분석 | `GET /api/admin/analytics/results` |
+| `/security` | 패시브 IDS 탐지·분석 | `GET /api/admin/security/overview` |
 | `/login` | 관리자 로그인 | `POST /api/admin` |
 | `/signup` | 가입키로 관리자 계정 생성 (성공 시 `/login` 이동) | `POST /api/admin/signup` |
 

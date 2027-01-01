@@ -31,7 +31,7 @@
 | 실시간 영상 | 관리자 송출(WHIP)과 이용자 시청(WHEP)을 MediaMTX로 연결 ([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 종료 방송 자동 녹화·다시보기 등록 ([022](docs/changes/022-live-recording-replay/REVIEW.md)), 방송별 녹화 끄기 ([060](docs/changes/060-broadcast-recording-option/REVIEW.md)) | `연동` · 운영 중 (내부망 전용) | 누적 시청 수 집계(Admin) |
 | 실시간 채팅 | Live REST·WebSocket과 관리자 공지 전송·내리기 구현 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현` · 운영 중 | 운영 모니터링 강화 |
 | 데이터 파이프라인 | Debezium MariaDB CDC + Kafka Connect MongoDB/ES 9.6 Sink 연동 ([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold 구현 ([단계별 폴더](pipeline/README.md#단계별-폴더)), 예약 실행 ([pipeline/script/](pipeline/script/README.md)) | `구현` · 운영 적재 확인 | 관리자 화면 수치 확인 |
-| 크롤러 | 상품·이미지는 User API, 방송 연결은 Live API. 미완료 작업을 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
+| 크롤러 | 식품 카테고리 상품은 User API, 이미지는 MinIO. 미완료 상품 배치를 로컬에 기록 ([scripts/crawlers/](scripts/crawlers/README.md)) | `구현` | 내부 라우팅·CDC 운영 검증 |
 | 배포 (CI/CD) | HAProxy + Nginx/FastAPI Blue/Green + 5개 서비스별 Jenkins 파이프라인 (`backend`·`frontend`·`admin`·`video`·`live`) | `구현` | PR 자동 CI 및 운영 배포 정착 |
 
 ---
@@ -69,7 +69,7 @@
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
 - User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.
 - `GET /api/products?category=<코드>`는 선택한 카테고리 상품을 기존 커서 방식으로 반환합니다. 상세 응답에는 `category_code`와 `category_name`이 포함되며, 관련 상품은 같은 카테고리에서 최대 8개를 고릅니다. 분류되지 않은 상품의 상세에는 두 필드가 null이고 관련 상품이 비어 있습니다.
-- `GET /api/products/search`는 상품명 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 ID 오름차순으로 `{items, next_after_id, total_count}`를 반환합니다. 기본값은 각각 0, 20, 0입니다. `offset`은 `after_id` 뒤의 결과에서 건너뛸 개수이며, `total_count`는 검색어에 맞는 전체 건수입니다.
+- `GET /api/products/search`는 상품명 검색어 `q`와 선택 값 `category`(카테고리 코드), `after_id`, `limit`, `offset`을 받아 ID 오름차순으로 `{items, next_after_id, total_count}`를 반환합니다. `after_id`, `limit`, `offset`의 기본값은 각각 0, 20, 0입니다. `offset`은 `after_id` 뒤의 결과에서 건너뛸 개수이며, `total_count`는 검색어와 카테고리에 맞는 전체 건수입니다.
 - 관리자 상품 등록·수정은 선택 필드 `category_id`를 받습니다. 수정에서 생략하면 기존 분류를 보존하고, 명시적 null을 보내면 분류를 해제합니다. 없는 ID는 `422 INVALID_CATEGORY`를 반환합니다. 기존 User DB에는 [카테고리 컬럼 마이그레이션](backend/user/sql/006_add_product_category.sql)을 API 배포 전에 적용합니다.
 
 ---
@@ -85,8 +85,9 @@
 - `GET /api/live/broadcasts/search`는 방송·영상 제목 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 라이브·다시보기를 ID 오름차순으로 반환합니다. 기본값은 각각 0, 20, 0입니다. `{items, next_after_id, total_count}`의 전체 건수는 `after_id`와 `offset`에 관계없이 검색어에 맞는 건수입니다. 각 항목은 방송 목록 필드와 `broadcast_key`, `broadcast_title`, `playback_type`을 제공하며, 영상 제목이 비어 있으면 `video_title`에 방송 제목을 담습니다.
 - `POST /api/live/broadcasts`는 `title`·`category_id`가 필수이며 생성한 방송 상세를 201로 반환합니다. 신규 방송의 `route_key`는 하이픈 없는 UUID v4(소문자 16진수 32자리)입니다. 기존 숫자 문자열도 유지하므로 화면 경로에는 응답의 `route_key`를 그대로 사용합니다. `thumbnail_url`은 선택 항목입니다. `is_recording_enabled`는 선택 항목이고 기본값은 `true`입니다. `false`면 녹화하지 않아 다시보기가 생기지 않으며, 만든 뒤에는 바꿀 수 없습니다. 이 값은 방송 상세 응답에 포함됩니다.
 - `POST /api/live/broadcasts/{route_key}/products`는 Admin 토큰을 확인한 뒤 `{product_ids}`를 방송에 연결하고 `[{product_id, display_order}]`를 반환합니다. 처음 연결한 상품이 순서 `0`인 대표 상품이고, 이미 연결된 상품은 기존 순서를 유지합니다. 종료된 방송과 삭제된 상품은 `409`, Live에 아직 반영되지 않은 상품은 `503 PRODUCT_CATALOG_PENDING`을 반환합니다. 관리자 상품 화면은 상품을 저장한 뒤 이 API를 호출합니다([049](docs/changes/049-file-live-prerequisites/REVIEW.md)).
+- `DELETE /api/live/broadcasts/{route_key}/products/{product_id}`는 방송에서 상품을 빼고, `PUT /api/live/broadcasts/{route_key}/products/{product_id}/representative`는 기존 대표와 자리를 맞바꿔 대표 상품으로 지정합니다. 둘 다 Admin 토큰을 확인하고 `204`를 반환합니다. 대표 상품을 빼면 다음 순서의 상품이 대표가 됩니다. 종료된 방송은 `409`, 연결되지 않은 상품은 `404`입니다([075](docs/changes/075-broadcast-product-manage/REVIEW.md)).
 - `/api/live/broadcasts/{route_key}` 아래에서 상세 GET, `/likes` GET·POST, `/chat` GET·POST·WebSocket, `/notice` PUT·DELETE를 제공합니다. 채팅 GET은 최근 60개를 주고, `after_id`를 넣으면 그 뒤 채팅을 1,000개까지 줍니다. 녹화 업로더는 이것으로 채팅을 모아 재생 위치와 함께 `/media/replays/{route_key}.json`에 저장하고, 다시보기 화면이 이 파일을 읽습니다([034](docs/changes/034-replay-chat/REVIEW.md)). 좋아요 POST는 계정당 1개를 등록·취소하고, GET은 비로그인도 조회할 수 있습니다. 둘 다 `is_liked`와 계정 수인 `like_count`를 반환합니다. 좋아요와 채팅 작성은 User JWT를, 공지 전송·내리기는 Admin 토큰을 검증합니다. 공지는 방송당 하나이며 `broadcasts.notice_text`에 저장합니다.
-- WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를, `notice`로 현재 공지를 알립니다. `{body}` 저장 후 같은 방송에 `message` 이벤트를, 공지 변경 후 `notice` 이벤트(`body`, 내리면 null)를 전송합니다. 단일 워커 기준입니다.
+- WebSocket 첫 메시지는 `{access_token}`(비회원은 null)입니다. `ready`의 `can_send`로 작성 가능 여부를, `notice`로 현재 공지를 알립니다. `{body}` 저장 후 같은 방송에 `message` 이벤트를, 공지 변경 후 `notice` 이벤트(`body`, 내리면 null)를 전송합니다. 관리자가 방송 상품을 추가하거나 빼거나 대표를 바꾸면 내용 없는 `products` 이벤트를 보내고, 시청 화면은 방송 상세를 다시 읽습니다. 단일 워커 기준입니다.
 - Live의 방송 생성과 스튜디오 세션 제어는 관리자 사이트(`admin.enshora.kro.kr`)의 Admin 토큰만 허용하며, Live가 `GET /api/admin/me`로 확인합니다. 세션 제어에는 `/api/live/studio/*`를 사용합니다. 송출 시작 API는 방송의 송출 세션을 만듭니다. 이미 송출을 시작한 방송이면 새로 만들지 않고 기존 세션을 이어서 사용합니다. 영상이 들어오면 세션 상태가 `publishing`으로 바뀌고, 송출을 종료한 방송은 다시 시작할 수 없어 409를 반환합니다. 영상은 `/media/{route_key}/whip`으로 보내고 `/whep`으로 봅니다. 같은 내부망에서만 되고, 시청에는 로그인이 필요 없습니다. 영상 서버는 송출자의 관리자 토큰을 확인하지 않습니다.
 
 ### 4.2. Live 데이터 계약
@@ -135,7 +136,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
-- **크롤러 API**: User 내부 API가 채널 입력 없이 `enshora_user.products`를 저장하고, Live 내부 API가 방송·상품 ID로 `enshora_live.broadcast_products`를 갱신합니다. 연결만 실패하면 크롤러는 로컬 작업 기록의 상품 ID로 연결을 재시도합니다. 일반 적재·이미지 갱신에는 서비스 DB 계정이 필요 없습니다. [계약 및 전환 계획](docs/changes/008-crawler-user-api/PLAN.md)
+- **크롤러 API**: User 내부 API는 수집처와 상품번호를 키로 상품을 저장하고 식품 카테고리 코드를 `enshora_user.categories`에서 조회합니다. 크롤러는 `enshora-media/products/crawler/`에 이미지를 올린 뒤 `/media/products/crawler/파일명`을 저장합니다. 방송에 노출할 상품은 기존 관리자 연결 API에서 선택합니다. [카테고리 크롤러 계획](docs/changes/074-crawler-food-categories/PLAN.md)
 - **스키마 초기화 기준**: 서비스별 논리 DB 경계와 초기화 순서는 [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/README.md](scripts/db/README.md)를 기준으로 합니다.
 
 ---

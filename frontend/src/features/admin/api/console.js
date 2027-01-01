@@ -1,5 +1,17 @@
 import { requestJson } from '../../../shared/api.js'
 
+export async function fetchProducts({ q = '', category, afterId = 0 }, signal) {
+  const keyword = q.trim()
+  const path = keyword ? '/products/search' : '/products'
+  const params = new URLSearchParams({ limit: 20, after_id: afterId })
+  if (keyword) params.set('q', keyword)
+  if (category) params.set('category', category)
+  const { ok, data } = await requestJson(`${path}?${params}`, { signal })
+    .catch(() => ({ ok: false }))
+  if (!ok || !Array.isArray(data?.items)) throw new Error('상품 목록을 불러오지 못했어요.')
+  return { items: data.items, next_after_id: data.next_after_id ?? null }
+}
+
 export async function createProduct(product, accessToken, signal) {
   const { status, data } = await requestJson('/products', {
     method: 'POST',

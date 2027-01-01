@@ -1,7 +1,20 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, linkProduct, removeBroadcast, saveNotice, setRepresentativeProduct, unlinkProduct } from './console.js'
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchProducts, fetchRecentChat, linkProduct, removeBroadcast, saveNotice, setRepresentativeProduct, unlinkProduct } from './console.js'
+
+test('방송 상품은 검색어 유무에 따라 목록이나 검색에 카테고리와 커서를 보낸다', async (t) => {
+  const page = { items: [{ id: 7 }], next_after_id: 7 }
+  const { mock } = t.mock.method(globalThis, 'fetch', async () => Response.json({ ...page, total_count: 30 }))
+  assert.deepEqual(await fetchProducts({ category: 'meat' }), page)
+  await fetchProducts({ q: '한우', category: 'meat', afterId: 7 })
+  await fetchProducts({ q: '한우', category: '' })
+  assert.deepEqual(mock.calls.map(call => decodeURIComponent(call.arguments[0])), [
+    '/api/products?limit=20&after_id=0&category=meat',
+    '/api/products/search?limit=20&after_id=7&q=한우&category=meat',
+    '/api/products/search?limit=20&after_id=0&q=한우',
+  ])
+})
 
 test('숏클립은 기본 개수로 조회하고 다음 커서가 없으면 null을 반환한다', async (t) => {
   const items = [{ route_key: 'clip-1' }]

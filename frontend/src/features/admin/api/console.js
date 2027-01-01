@@ -48,6 +48,26 @@ export async function linkProduct(routeKey, productId, accessToken, signal, wait
   }
 }
 
+export function unlinkProduct(routeKey, productId, accessToken) {
+  return changeProduct(routeKey, productId, accessToken, 'DELETE')
+}
+
+export function setRepresentativeProduct(routeKey, productId, accessToken) {
+  return changeProduct(routeKey, productId, accessToken, 'PUT')
+}
+
+async function changeProduct(routeKey, productId, accessToken, method) {
+  const path = `/live/broadcasts/${encodeURIComponent(routeKey)}/products/${productId}`
+  const { status } = await requestJson(method === 'PUT' ? path + '/representative' : path, {
+    method, headers: { Authorization: `Bearer ${accessToken}` },
+  }).catch(() => ({}))
+  if (status === 204) return
+  if (status === 401) throw new Error('관리자 계정으로 다시 로그인해 주세요.')
+  if (status === 409) throw new Error('종료된 방송의 상품은 바꿀 수 없습니다.')
+  if (status === 404) throw new Error('이미 방송에서 빠진 상품입니다.')
+  throw new Error('상품을 변경하지 못했어요. 잠시 후 다시 시도해 주세요.')
+}
+
 export async function createBroadcast(broadcast, accessToken, signal) {
   const { status, data } = await requestJson('/live/broadcasts', {
     method: 'POST',

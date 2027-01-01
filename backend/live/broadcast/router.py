@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from live.auth.dependencies import CurrentUser, OptionalUser, require_admin
 from live.db import Conn, Cursor, Keyword, Limit, require_writable
@@ -115,14 +116,59 @@ def remove(route_key: str, conn: Conn) -> None:
     response_model=list[ProductLink],
     dependencies=[Depends(require_writable), Depends(require_admin)],
 )
-def add_products(route_key: str, payload: ProductIds, conn: Conn) -> list[ProductLink]:
-    room = lock_broadcast(conn, route_key)
-    if room["ended_at"] is not None:
-        raise AppError(
-            409, "BROADCAST_ENDED", "종료된 방송에는 상품을 연결할 수 없습니다."
-        )
-    batch = LinkBatch(broadcast_id=room["id"], product_ids=payload.product_ids)
-    return link_products(batch, conn)
+async def add_products(
+    route_key: str, payload: ProductIds, request: Request
+) -> list[ProductLink]:
+    def save() -> tuple[int, list[ProductLink]]:
+        with request.app.state.database.connect() as conn:
+            room = lock_broadcast(conn, route_key)
+            if room["ended_at"] is not None:
+                raise AppError(
+                    409, "BROADCAST_ENDED", "종료된 방송에는 상품을 연결할 수 없습니다."
+                )
+            batch = LinkBatch(broadcast_id=room["id"], product_ids=payload.product_ids)
+            return room["id"], link_products(batch, conn)
+
+    room_id, links = await run_in_threadpool(save)
+    await notify_products(request, room_id)
+    return links
+
+
+@router.delete(
+    "/{route_key}/products/{product_id}",
+    status_code=204,
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+async def unlink_product(route_key: str, product_id: int, request: Request) -> None:
+    await change_product(request, route_key, product_id, is_removal=True)
+
+
+@router.put(
+    "/{route_key}/products/{product_id}/representative",
+    status_code=204,
+    dependencies=[Depends(require_writable), Depends(require_admin)],
+)
+async def set_representative(route_key: str, product_id: int, request: Request) -> None:
+    await change_product(request, route_key, product_id, is_removal=False)
+
+
+async def change_product(
+    request: Request, route_key: str, product_id: int, is_removal: bool
+) -> None:
+    def save() -> int | None:
+        with request.app.state.database.connect() as conn:
+            return repository.change_product(conn, route_key, product_id, is_removal)
+
+    room_id = await run_in_threadpool(save)
+    if room_id is not None:
+        await notify_products(request, room_id)
+
+
+async def notify_products(request: Request, room_id: int) -> None:
+    room = request.app.state.rooms.get(room_id)
+    if room:
+        async with room.lock:
+            await room.send_all({"type": "products"})
 
 
 @router.get("/{route_key}/likes", response_model=Likes)

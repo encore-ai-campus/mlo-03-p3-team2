@@ -10,7 +10,10 @@ const CLOSE_NOT_ALLOWED = 1008
 // 이 접속은 시청자 수에서 뺀다.
 export function connectChat(
   broadcastKey,
-  { onStatus, onMessage, onNotice = () => {}, onReady = () => {}, onDisconnect = () => {}, onViewers = () => {} },
+  {
+    onStatus, onMessage, onNotice = () => {}, onProducts = () => {},
+    onReady = () => {}, onDisconnect = () => {}, onViewers = () => {},
+  },
   { isReadOnly = false } = {},
 ) {
   const url = webSocketUrl(`/live/broadcasts/${encodeURIComponent(broadcastKey)}/chat`)
@@ -39,6 +42,8 @@ export function connectChat(
         onMessage(event)
       } else if (event.type === 'notice') {
         onNotice(event.body)
+      } else if (event.type === 'products') {
+        onProducts()
       } else if (event.type === 'viewers') {
         onViewers(event.count)
       }

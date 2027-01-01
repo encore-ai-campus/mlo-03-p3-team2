@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchProducts, fetchRecentChat, linkProduct, removeBroadcast, saveNotice } from './console.js'
+import { createBroadcast, createProduct, fetchAdminVideos, fetchBroadcastOptions, fetchBroadcastDetail, fetchBroadcastList, fetchProducts, fetchRecentChat, linkProduct, removeBroadcast, saveNotice, setRepresentativeProduct, unlinkProduct } from './console.js'
 
 test('방송 상품은 검색어 유무에 따라 목록이나 검색에 카테고리와 커서를 보낸다', async (t) => {
   const page = { items: [{ id: 7 }], next_after_id: 7 }
@@ -84,6 +84,26 @@ test('상품 연결은 Live 반영을 기다려 다시 시도하고 다른 실�
   await assert.rejects(link(), /다시 로그인/)
   await assert.rejects(link(), /연결하지 못했습니다/)
   assert.equal(mock.callCount(), 10)
+})
+
+test('관리자 토큰으로 상품을 빼거나 대표로 지정하고 실패 이유를 알린다', async (t) => {
+  const statuses = [204, 204, 401, 409, 404, 500]
+  const { mock } = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: statuses.shift() }))
+  const remove = () => unlinkProduct('live/1', 7, 'test-admin')
+  const promote = () => setRepresentativeProduct('live/1', 7, 'test-admin')
+  await remove()
+  await promote()
+  const path = '/api/live/broadcasts/live%2F1/products/7'
+  assert.deepEqual(mock.calls.map(({ arguments: [url, options] }) => [
+    url, options.method, options.headers.Authorization,
+  ]), [
+    [path, 'DELETE', 'Bearer test-admin'],
+    [path + '/representative', 'PUT', 'Bearer test-admin'],
+  ])
+  await assert.rejects(remove(), { message: '관리자 계정으로 다시 로그인해 주세요.' })
+  await assert.rejects(promote(), { message: '종료된 방송의 상품은 바꿀 수 없습니다.' })
+  await assert.rejects(remove(), { message: '이미 방송에서 빠진 상품입니다.' })
+  await assert.rejects(promote(), { message: '상품을 변경하지 못했어요. 잠시 후 다시 시도해 주세요.' })
 })
 
 test('공지는 관리자 토큰으로 저장하거나 내리고 실패를 알린다', async (t) => {

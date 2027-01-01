@@ -1,0 +1,7 @@
+[Timer]
+Unit=enshora-search@bronze-search.service
+OnCalendar=*-*-* *:0/2:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

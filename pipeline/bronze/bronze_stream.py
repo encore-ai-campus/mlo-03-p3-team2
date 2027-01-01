@@ -1,4 +1,4 @@
-"""Kafka CDC를 checkpoint 기반으로 HDFS Bronze Parquet에 적재합니다."""
+"""Kafka 이벤트를 checkpoint 기반으로 HDFS Bronze Parquet에 적재합니다."""
 
 from __future__ import annotations
 
@@ -12,15 +12,23 @@ from pyspark.sql.functions import (
     col,
     current_timestamp,
     from_json,
+    length,
     to_date,
     udf,
 )
-from pyspark.sql.types import LongType, StringType, StructField, StructType
+from pyspark.sql.types import (
+    LongType,
+    StringType,
+    StructField,
+    StructType,
+    TimestampType,
+)
 from topics import (
     LIVE_CHAT_TOPIC,
     LIVE_STUDIO_SESSION_TOPIC,
     RAW_TOPICS,
     USER_ORDER_TOPIC,
+    USER_SEARCH_EVENT_TOPIC,
 )
 
 CHAT_ROW = StructType(
@@ -38,16 +46,24 @@ CDC_ENVELOPE = StructType(
         StructField("after", CHAT_ROW),
     ]
 )
+SEARCH_EVENT = StructType(
+    [
+        StructField("event_id", StringType()),
+        StructField("keyword", StringType()),
+        StructField("received_at", TimestampType()),
+    ]
+)
 
 
 def arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--mode", choices=("raw", "chat"), required=True)
+    parser.add_argument("--mode", choices=("raw", "chat", "search"), required=True)
     parser.add_argument(
         "--bootstrap-servers", default=os.getenv("KAFKA_BOOTSTRAP_SERVERS")
     )
     parser.add_argument("--bronze-root", default=os.getenv("HDFS_BRONZE_ROOT"))
     parser.add_argument("--chat-root", default=os.getenv("HDFS_CHAT_BRONZE_ROOT"))
+    parser.add_argument("--search-root", default=os.getenv("HDFS_SEARCH_BRONZE_ROOT"))
     parser.add_argument("--checkpoint-root", default=os.getenv("HDFS_CHECKPOINT_ROOT"))
     parser.add_argument(
         "--starting-offsets", default=os.getenv("KAFKA_STARTING_OFFSETS", "earliest")
@@ -67,10 +83,14 @@ def require_settings(args: argparse.Namespace) -> None:
 
 
 def source(spark: SparkSession, args: argparse.Namespace) -> DataFrame:
-    topic = LIVE_CHAT_TOPIC if args.mode == "chat" else ",".join(RAW_TOPICS)
+    topics = {
+        "raw": ",".join(RAW_TOPICS),
+        "chat": LIVE_CHAT_TOPIC,
+        "search": USER_SEARCH_EVENT_TOPIC,
+    }
     options = {
         "kafka.bootstrap.servers": args.bootstrap_servers,
-        "subscribe": topic,
+        "subscribe": topics[args.mode],
         "startingOffsets": args.starting_offsets,
         "failOnDataLoss": "true",
         "groupIdPrefix": f"enshora-spark-bronze-{args.mode}-v1",
@@ -130,12 +150,28 @@ def chat_events(events: DataFrame) -> DataFrame:
     ).where(col("broadcast_id").isNotNull() & col("message_id").isNotNull())
 
 
+def search_events(events: DataFrame) -> DataFrame:
+    decoded = events.select(
+        from_json(col("value").cast("string"), SEARCH_EVENT).alias("event")
+    ).select("event.*")
+    return decoded.where(
+        col("event_id").rlike(
+            r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        )
+        & length("keyword").between(1, 80)
+        & col("received_at").isNotNull()
+    ).withColumn("event_date", to_date("received_at"))
+
+
 def main() -> None:
     args = arguments()
     require_settings(args)
     spark = (
         SparkSession.builder.appName(f"Enshora Bronze {args.mode}")
-        .config("spark.sql.session.timeZone", "Asia/Seoul")
+        .config(
+            "spark.sql.session.timeZone",
+            "UTC" if args.mode == "search" else "Asia/Seoul",
+        )
         .getOrCreate()
     )
     try:
@@ -144,6 +180,10 @@ def main() -> None:
             frame = chat_events(events)
             output = args.chat_root or f"{args.bronze_root.rstrip('/')}/chat"
             partition_columns = ["broadcast_id", "ingest_date"]
+        elif args.mode == "search":
+            frame = search_events(events)
+            output = args.search_root or f"{args.bronze_root.rstrip('/')}/search-events"
+            partition_columns = ["event_date"]
         else:
             frame = raw_events(events)
             output = f"{args.bronze_root.rstrip('/')}/cdc"

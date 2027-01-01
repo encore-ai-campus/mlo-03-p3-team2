@@ -9,6 +9,7 @@
 ## 1. 한눈에 보는 내 서비스의 Kafka 역할
 
 - **내가 발행(원본 DB → Debezium CDC)**: 상품(`products`), 상품 조회(`product_views`), 주문(`orders`), 주문 상품(`order_items`)
+- **내가 직접 발행(User API → Kafka)**: 검색 이벤트(`enshora.catalog.search-event.v1`)
 - **내가 구독(읽기 전용 조회본·검색/상세)**:
   - 방송 목록·검색용 로컬 조회본(`broadcast_catalog`)
   - MongoDB 상품 상세 동기화, Elasticsearch 상품·방송 검색 색인
@@ -18,7 +19,7 @@
 
 ## 2. 내가 소유·발행하는 토픽 (Debezium CDC)
 
-FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋 → Debezium CDC**로 자동 발행합니다.
+아래 원본 테이블의 변경은 **MariaDB 커밋 → Debezium CDC**로 발행합니다.
 크롤러의 내부 User API는 `enshora_user.products`에 커밋합니다. 기존 `enshora-mariadb-source`는 v1을, `enshora-user-mariadb-source`는 `enshora_user`의 v2를 발행합니다. [User 커넥터 예시](../../backend/user/sync/connector.example.json)는 v2 계약이며, 적용 절차는 아래에 있습니다.
 
 | 토픽명 | 원본 테이블 | 메시지 키 | 파티션 | 정리 정책 | 누구에게 가나 |

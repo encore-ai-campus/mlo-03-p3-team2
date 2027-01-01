@@ -14,6 +14,7 @@ SELECT_ASSET = """
            , bc.category_id
            , bc.started_at
            , bc.ended_at
+           , CASE WHEN bc.ended_at IS NULL THEN 0 ELSE bc.final_like_count END AS like_count
     FROM     video_assets va
     LEFT JOIN broadcast_catalog bc
     ON       bc.broadcast_id = va.broadcast_id

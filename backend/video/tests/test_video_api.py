@@ -1,12 +1,12 @@
 from collections.abc import Iterator
 
-import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from video.application import create_app
 from video.config import Settings
+from video.sync.broadcast_catalog import apply_broadcast_event
 
 
 @pytest.fixture
@@ -174,37 +174,24 @@ def test_detail(client: TestClient, kind: str) -> None:
     assert item["created_at"]
 
 
-def test_video_likes_after_broadcast(client: TestClient) -> None:
-    calls = []
-    count = 7
-
-    def likes(request: httpx.Request) -> httpx.Response:
-        calls.append(request.url.path)
-        return httpx.Response(200, json={"like_count": count})
-
-    client.app.state.live_api = httpx.Client(
-        base_url="http://live/api/live", transport=httpx.MockTransport(likes)
-    )
+def test_final_like_count(client: TestClient) -> None:
+    engine = client.app.state.database.get_engine()
+    row = {"route_key": "live-a", "title": "과일 방송", "final_like_count": 7}
     clip = "/api/video/clips/clip-a"
     replay = "/api/video/replays/replay-a"
+    with engine.begin() as conn:
+        apply_broadcast_event(conn, 11, {"op": "u", "after": row}, 0, 1)
     assert client.get(clip).json()["like_count"] == 0
     assert client.get(replay).json()["like_count"] == 0
-    assert calls == []
 
-    with client.app.state.database.get_engine().begin() as conn:
-        conn.execute(text("""
-            UPDATE broadcast_catalog SET ended_at = '2026-01-01 12:00:00'
-            WHERE broadcast_id = 11
-        """))
-        conn.execute(text("UPDATE video_assets SET broadcast_id = 11 WHERE id = 4"))
-
-    items = client.get("/api/video/clips").json()["items"]
-    assert [item["like_count"] for item in items] == [0, 7, 7]
-    assert calls == ["/api/live/broadcasts/live-a/likes"]
+    row["ended_at"] = "2026-01-01 12:00:00"
+    with engine.begin() as conn:
+        apply_broadcast_event(conn, 11, {"op": "u", "after": row}, 0, 2)
+    assert client.get(clip).json()["like_count"] == 7
     assert client.get(replay).json()["like_count"] == 7
-    count = 8
-    assert client.get(clip).json()["like_count"] == 8
-    assert client.get(replay).json()["like_count"] == 8
+    for path in ("/api/video/clips", "/api/video/replays"):
+        items = client.get(path).json()["items"]
+        assert [item["like_count"] for item in items] == [0, 0, 7]
 
 
 def test_replay_views(client: TestClient) -> None:

@@ -28,6 +28,7 @@ CREATE TABLE broadcast_catalog (
   , category_id      BIGINT UNSIGNED NULL
   , started_at       DATETIME(6) NULL
   , ended_at         DATETIME(6) NULL
+  , final_like_count INT UNSIGNED NOT NULL DEFAULT 0
   , is_deleted       TINYINT(1) NOT NULL DEFAULT 0
   , source_partition INT NOT NULL DEFAULT 0
   , source_offset    BIGINT NOT NULL DEFAULT -1

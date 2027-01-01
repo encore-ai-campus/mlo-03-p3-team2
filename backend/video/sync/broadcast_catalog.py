@@ -57,6 +57,7 @@ def apply_broadcast_event(
             category_id=row.get("category_id"),
             started_at=_timestamp(row.get("started_at")),
             ended_at=_timestamp(row.get("ended_at")),
+            final_like_count=row.get("final_like_count") or 0,
         )
         fields = """
                , route_key        = :route_key
@@ -64,7 +65,8 @@ def apply_broadcast_event(
                , broadcast_type   = :broadcast_type
                , category_id      = :category_id
                , started_at       = :started_at
-               , ended_at         = :ended_at"""
+               , ended_at         = :ended_at
+               , final_like_count = :final_like_count"""
     params["deleted"] = int(op == "d")
     sql = f"""
         UPDATE   broadcast_catalog

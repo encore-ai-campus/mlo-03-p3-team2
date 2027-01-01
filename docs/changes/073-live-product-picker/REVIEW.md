@@ -1,6 +1,6 @@
 # 방송 화면에서 기존 상품 추가하기 — REVIEW
 
-- 상태: 구현 완료, 배포 전 | [PLAN](PLAN.md)
+- 상태: 운영 배포 완료 ([PR 386](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/386), 2027-01-01) | [PLAN](PLAN.md)
 
 ## 1. 변경 내용
 - `BroadcastProductPicker.vue`(신규): 상품명 검색, 더 보기, 방송에 추가.

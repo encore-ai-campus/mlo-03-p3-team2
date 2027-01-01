@@ -6,7 +6,7 @@
 
 Enshora의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전반에 체계적인 데이터 표준·메타데이터 거버넌스를 적용하기 위해, 엔코아(en-core)의 **DATAWARE™ META#** 도입 배경·제공 방식·제품 개요·적용 방향 및 등록 현황을 정리한 문서입니다.
 
-> 도입 계획과 등록 현황을 함께 정리합니다. 표준 용어의 뜻은 [12-data-standard-terms.md](12-data-standard-terms.md)를 따릅니다.
+> 도입 계획과 등록 현황을 함께 정리합니다. 표준 용어의 뜻은 [12-data-standard-terms.md](data-standard/12-data-standard-terms.md)를 따릅니다.
 
 ---
 

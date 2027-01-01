@@ -3,7 +3,7 @@
 - 위험도: R2 | 담당: 이자연 | 상태: [구현·로컬 검증 완료](REVIEW.md)(작업자 요청, 2026-12-31) | 공유: 이세훈(최대 동시 시청자 기록), 전희정·조경호(DB 후속 항목)
 
 ## 1. 목적과 범위
-- 목적: META# 등록 전에 같은 이름은 같은 뜻으로, 같은 뜻은 같은 이름으로 맞춘다. 기준은 [12-data-standard-terms.md](../../12-data-standard-terms.md)에 둔다.
+- 목적: META# 등록 전에 같은 이름은 같은 뜻으로, 같은 뜻은 같은 이름으로 맞춘다. 기준은 [12-data-standard-terms.md](../../data-standard/12-data-standard-terms.md)에 둔다.
 - 방송 키 규칙(2026-12-31 확정): 자기 자신의 주소 키는 `route_key`, 다른 데이터에서 방송을 가리키면 `broadcast_key`. 이 작업은 규칙만 문서화한다.
 - 담당자 처리: Video 응답 `broadcast_route_key` → `broadcast_key`(Video API, 프론트, 테스트, `SPEC.md`). 이 작업에서 고치지 않는다.
 - 제외 범위: DB 컬럼 이름·길이 변경(R3, 별도 승인), 누적 시청 수·상품 조회수 집계(PR #309에서 진행 중), 전환율 표시(#309 이후), 감성 분석(보류)

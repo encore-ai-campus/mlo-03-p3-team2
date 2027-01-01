@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { effectScope } from 'vue'
-import { searchProducts } from '../api/catalog.js'
+import { recordSearch, searchProducts } from '../api/catalog.js'
 import { normalizeSearchBroadcast, useBroadcastSearch } from './useBroadcastSearch.js'
 
 const live = {
@@ -9,6 +9,19 @@ const live = {
   started_at: '2026-01-01T00:00:00Z',
 }
 const now = Date.parse('2026-01-02T00:00:00Z')
+
+test('검색 이벤트는 UUID와 입력값을 별도 POST로 전송한다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 204 }))
+  await recordSearch('사과')
+  const [path, request] = fetch.mock.calls[0].arguments
+  const { event_id, keyword } = JSON.parse(request.body)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(path, '/api/search-events')
+  assert.equal(request.method, 'POST')
+  assert.equal(request.keepalive, true)
+  assert.match(event_id, /^[a-f0-9-]{36}$/)
+  assert.equal(keyword, '사과')
+})
 
 test('진행 중·상시·시작 전·종료 방송을 검색 카드 상태로 변환한다', () => {
   assert.equal(normalizeSearchBroadcast(live, now).type, 'live')

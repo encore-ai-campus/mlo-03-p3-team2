@@ -9,6 +9,7 @@ LIVE_BROADCAST_PRODUCT_TOPIC = "enshora.live.broadcast-product.v1"
 USER_ORDER_TOPIC = "enshora.commerce.order.v2"
 USER_ORDER_ITEM_TOPIC = "enshora.commerce.order-item.v2"
 USER_PRODUCT_VIEW_TOPIC = "enshora.catalog.product-view.v2"
+USER_SEARCH_EVENT_TOPIC = "enshora.catalog.search-event.v1"
 VIDEO_ASSET_TOPIC = "enshora.video.asset.v1"
 SECURITY_NETWORK_TOPIC = "enshora.security.network.v1"
 

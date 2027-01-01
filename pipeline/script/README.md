@@ -11,6 +11,8 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 | `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산·좋아요·방송 상품 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh gold-batch` | Silver를 갱신하고 채팅·감성·주문의 통합 Gold를 HDFS에 공개한 뒤 공개본을 읽어 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
+| `./submit.sh bronze-search` | User 검색 이벤트를 UTC 날짜별 HDFS Bronze Parquet으로 적재 | 전용 타이머가 2분마다 YARN 앱 확인·재제출 |
+| `./submit.sh gold-keywords` | HDFS 검색 이벤트를 집계해 최근 24시간 상위 8개를 User DB에 반영 | 전용 타이머로 매시 0분·30분 실행 |
 
 일반 CDC와 채팅 Bronze는 1분 간격으로 저장합니다. `RAW_TOPICS`에서 토픽을 빼면 기존 체크포인트로는 앱이 실패하고, 다시 넣어도 복구되지 않으므로 토픽을 빼지 않습니다.
 
@@ -50,6 +52,16 @@ hdfs dfs -mkdir -p /bronze/enshora/cdc /bronze/enshora/chat /checkpoints/enshora
 hdfs dfs -chmod 750 /bronze/enshora/cdc /checkpoints/enshora
 hdfs dfs -chmod 700 /bronze/enshora/chat /apps/security
 ```
+
+## 인기 검색어 파이프라인
+
+1. 배포 승인 후 Kafka 호스트에서 `bash infra/kafka/create-topics.sh search`로 `enshora.catalog.search-event.v1` 토픽을 만듭니다. 메시지 키는 이벤트 UUID이고, 보존 기간은 7일입니다.
+2. [검색 순위 환경 예시](search.env.example)를 `gw-01`의 `/etc/enshora-search-keywords/pipeline.env`에 배치합니다. User DB 계정은 `popular_keywords`의 `SELECT`, `INSERT`, `UPDATE` 권한을 사용하며 비밀번호는 전용 JCEKS에 저장합니다.
+3. 배포된 `pipeline/` 폴더 구조를 유지하고 `enshora-search@.service`, `enshora-search-bronze.timer`, `enshora-search-keywords.timer`를 `/etc/systemd/system/`에 설치한 뒤 `sudo systemctl daemon-reload`를 실행합니다.
+4. `sudo systemctl enable --now enshora-search-bronze.timer`로 수집을 시작하고 User API의 `SEARCH_EVENTS_ENABLED=true`를 적용합니다. 검색 이벤트 1건이 HDFS Parquet에 적재되는지 확인합니다.
+5. 기존 순위의 활성 상태와 표시 순서를 백업한 뒤 `sudo systemctl enable --now enshora-search-keywords.timer`로 순위 반영을 시작합니다. 각 배치는 `[기준 시각 - 24시간, 기준 시각)`을 집계합니다. 유효한 초기 Parquet이 없거나 이후 읽기·쓰기 오류가 발생하면 배치가 실패하고 직전 순위를 보존합니다.
+
+롤백할 때는 순위 타이머와 실행 중인 Gold YARN 앱을 중지한 뒤 기존 DB 순위를 복원합니다. 수집도 되돌릴 경우 User의 검색 이벤트 설정을 끄고 Bronze 타이머와 해당 YARN 앱을 중지합니다. 재기동에 사용할 체크포인트는 보존합니다.
 
 ## JDBC 자격 증명
 

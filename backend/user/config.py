@@ -39,6 +39,7 @@ class Settings(BaseSettings):
     test_payment_enabled: bool = False
     kafka_bootstrap_servers: str = "192.168.0.180:9092"
     kafka_broadcast_group_id: str = "enshora-user-broadcast-catalog-v1"
+    search_events_enabled: bool = False
 
     def get_database_url(self) -> URL:
         if self.database_url is not None:

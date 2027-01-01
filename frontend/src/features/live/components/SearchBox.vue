@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { queryText } from '../../../shared/query'
+import { recordSearch } from '../api/catalog'
 import { catalogState, keywords, loadKeywords } from '../data/broadcastCatalog'
 
 loadKeywords()
@@ -31,6 +32,8 @@ function search(query) {
   const q = query.trim()
   isPanelOpen.value = false
   if (!q) return
+  // 기록 요청과 검색 화면 이동은 서로 기다리지 않는다.
+  void recordSearch(q).catch(() => {})
   text.value = q
   input.value.blur()
   isExpanded.value = false

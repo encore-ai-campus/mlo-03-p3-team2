@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from user.auth.router import router as auth_router
 from user.catalog.router import router as catalog_router
+from user.catalog.search_events import SearchEventPublisher
 from user.commerce.router import router as commerce_router
 from user.config import DeploymentColor, Settings
 from user.db import Database
@@ -27,6 +28,7 @@ class HealthResponse(BaseModel):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings()
     database = Database(settings)
+    search_events = SearchEventPublisher(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -37,11 +39,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 app.state.admin_api = client
                 yield
         finally:
+            await run_in_threadpool(search_events.close)
             await run_in_threadpool(database.dispose)
 
     app = FastAPI(title=f"Enshora API [{settings.deployment_color}]", lifespan=lifespan)
     app.state.settings = settings
     app.state.database = database
+    app.state.search_events = search_events
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

@@ -4,9 +4,9 @@ set -euo pipefail
 
 JOB="${1:-}"
 case "${JOB}" in
-    bronze-raw|bronze-chat|gold-batch) ;;
+    bronze-raw|bronze-chat|bronze-search|gold-batch|gold-keywords) ;;
     *)
-        echo "사용법: $0 {bronze-raw|bronze-chat|gold-batch}" >&2
+        echo "사용법: $0 {bronze-raw|bronze-chat|bronze-search|gold-batch|gold-keywords}" >&2
         exit 2
         ;;
 esac
@@ -20,6 +20,7 @@ MARIADB_JDBC_JAR="${MARIADB_JDBC_JAR:-}"
 KAFKA_BOOTSTRAP_SERVERS="${KAFKA_BOOTSTRAP_SERVERS:-192.168.0.180:9092}"
 HDFS_BRONZE_ROOT="${HDFS_BRONZE_ROOT:-/bronze/enshora}"
 HDFS_CHAT_BRONZE_ROOT="${HDFS_CHAT_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/chat}"
+HDFS_SEARCH_BRONZE_ROOT="${HDFS_SEARCH_BRONZE_ROOT:-${HDFS_BRONZE_ROOT}/search-events}"
 if [[ "${GOLD_PREVIEW:-0}" == 1 ]]; then
     HDFS_SILVER_ROOT="${HDFS_SILVER_ROOT:-/test/enshora-gold-preview/silver}"
     HDFS_CHAT_GOLD_ROOT="${HDFS_CHAT_GOLD_ROOT:-/test/enshora-gold-preview/gold/chat-daily}"
@@ -36,7 +37,7 @@ if [[ ! -x "${SPARK_SUBMIT}" ]]; then
     exit 1
 fi
 
-if [[ "${JOB}" == "bronze-raw" || "${JOB}" == "bronze-chat" ]]; then
+if [[ "${JOB}" == bronze-* || "${JOB}" == gold-keywords ]]; then
     app_tag="enshora-${JOB}-v1"
     exec 9>"${HOME}/.${app_tag}.lock"
     flock -n 9 || exit 1
@@ -44,7 +45,8 @@ if [[ "${JOB}" == "bronze-raw" || "${JOB}" == "bronze-chat" ]]; then
     grep -q 'Total number of applications' <<<"${running}" || exit 1
     if grep -q 'application_' <<<"${running}"; then
         echo "이미 실행 중인 YARN 작업이 있습니다 (${app_tag})."
-        exit 0
+        [[ "${JOB}" != gold-keywords ]] && exit 0
+        exit 1
     fi
 fi
 
@@ -82,10 +84,8 @@ common+=(--conf "spark.driver.extraClassPath=./${jdbc_jar_name}")
 common+=(--conf "spark.executor.extraClassPath=./${jdbc_jar_name}")
 
 case "${JOB}" in
-    bronze-raw|bronze-chat)
-        mode="raw"
-        [[ "${JOB}" == "bronze-chat" ]] && mode="chat"
-        app_tag="enshora-${JOB}-v1"
+    bronze-raw|bronze-chat|bronze-search)
+        mode="${JOB#bronze-}"
         "${SPARK_SUBMIT}" "${common[@]}" \
             --name "Enshora ${JOB}" \
             --conf spark.dynamicAllocation.enabled=false \
@@ -97,8 +97,33 @@ case "${JOB}" in
             --bootstrap-servers "${KAFKA_BOOTSTRAP_SERVERS}" \
             --bronze-root "${HDFS_BRONZE_ROOT}" \
             --chat-root "${HDFS_CHAT_BRONZE_ROOT}" \
+            --search-root "${HDFS_SEARCH_BRONZE_ROOT}" \
             --checkpoint-root "${HDFS_CHECKPOINT_ROOT}" \
             --starting-offsets "${KAFKA_STARTING_OFFSETS:-earliest}"
+        ;;
+    gold-keywords)
+        for key in USER_JDBC_URL USER_DB_USER HADOOP_CREDENTIAL_PROVIDER_PATH; do
+            if [[ -z "${!key:-}" ]]; then
+                echo "[오류] ${key} 설정이 필요합니다." >&2
+                exit 1
+            fi
+        done
+        search_apps="$("${YARN_BIN}" application -list -appStates RUNNING -appTags enshora-bronze-search-v1)"
+        if ! grep -Eq '^[[:space:]]*application_' <<<"${search_apps}"; then
+            echo "검색 이벤트 Bronze 실행 대기 중입니다." >&2
+            exit 1
+        fi
+        "${SPARK_SUBMIT}" "${common[@]}" \
+            --name "Enshora Gold popular keywords" \
+            --conf spark.yarn.submit.waitAppCompletion=true \
+            --conf "spark.yarn.tags=${app_tag}" \
+            --conf "spark.hadoop.hadoop.security.credential.provider.path=${HADOOP_CREDENTIAL_PROVIDER_PATH}" \
+            --conf spark.hadoop.hadoop.security.credential.clear-text-fallback=false \
+            "${PIPELINE_DIR}/gold/popular_keywords.py" \
+            --search-root "${HDFS_SEARCH_BRONZE_ROOT}" \
+            --jdbc-url "${USER_JDBC_URL}" \
+            --db-user "${USER_DB_USER}" \
+            --password-alias "${USER_DB_PASSWORD_ALIAS:-enshora.user.keywords.db.password}"
         ;;
     gold-batch)
         exec 9>"${HOME}/.enshora-gold-batch.lock"

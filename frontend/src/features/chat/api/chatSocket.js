@@ -12,7 +12,7 @@ export function connectChat(
   broadcastKey,
   {
     onStatus, onMessage, onNotice = () => {}, onProducts = () => {},
-    onReady = () => {}, onDisconnect = () => {}, onViewers = () => {},
+    onReady = () => {}, onDisconnect = () => {}, onViewers = () => {}, onLikes = () => {},
   },
   { isReadOnly = false } = {},
 ) {
@@ -38,6 +38,7 @@ export function connectChat(
         onStatus(canSend ? '채팅을 입력해주세요' : '로그인 후 채팅할 수 있어요', canSend)
         onNotice(event.notice)
         onReady()
+        onLikes({ type: 'ready', like_count: event.like_count })
       } else if (event.type === 'message') {
         onMessage(event)
       } else if (event.type === 'notice') {
@@ -46,6 +47,8 @@ export function connectChat(
         onProducts(event.products)
       } else if (event.type === 'viewers') {
         onViewers(event.count)
+      } else if (event.type === 'like') {
+        onLikes(event)
       }
     }
     connection.onclose = ({ code }) => {

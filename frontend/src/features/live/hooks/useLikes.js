@@ -1,50 +1,76 @@
 import { ref, watch } from 'vue'
-import { readSession } from '../../auth/data/session'
-import { useToast } from '../../../shared/hooks/useToast'
-import { useSession } from '../../auth/hooks/useSession'
-import { fetchBroadcastLikes, toggleBroadcastLike } from '../api/liveBroadcasts'
+import { readSession } from '../../auth/data/session.js'
+import { useToast } from '../../../shared/hooks/useToast.js'
+import { useSession } from '../../auth/hooks/useSession.js'
+import { fetchBroadcastLikes, toggleBroadcastLike } from '../api/liveBroadcasts.js'
 
 const EMOJIS = ['❤️', '💖', '💗', '💜', '🧡', '💛']
 const MAX_HEARTS = 36
 const random = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
+const isLikeCount = (count) => Number.isInteger(count) && count >= 0
 
 export function useLikes(item) {
   const { showToast } = useToast()
   const { user } = useSession()
   const routeKey = item.broadcastRouteKey || item.routeId
+  const clientId = item.type === 'live' && !item.isEnded
+    ? globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
+    : undefined
   const likes = ref(null)
   const isLiked = ref(false)
   const hearts = ref([])
   let nextId = 0
   let isSaving = false
+  let hasLikeState = false
+  let socketVersion = 0
+  let stateController
 
-  function applyLikes(result) {
+  function applyLikes(result, versionAtRequest) {
     if (!result.ok || typeof result.data?.is_liked !== 'boolean'
-      || !Number.isInteger(result.data.like_count) || result.data.like_count < 0) return false
-    likes.value = result.data.like_count
+      || !isLikeCount(result.data.like_count)) return false
+    if (socketVersion === versionAtRequest) likes.value = result.data.like_count
     isLiked.value = result.data.is_liked
+    hasLikeState = true
     return true
+  }
+
+  function onLikes({ type, like_count, client_ids }) {
+    if (!clientId || (type !== 'ready' && type !== 'like') || !isLikeCount(like_count)) return
+    socketVersion += 1
+    likes.value = like_count
+    if (type !== 'like' || !Array.isArray(client_ids)) return
+    for (const id of client_ids) {
+      if (hearts.value.length >= MAX_HEARTS) break
+      if (typeof id === 'string' && id.length > 0 && id.length <= 64 && id !== clientId) {
+        spawnHeart(false)
+      }
+    }
   }
 
   watch(() => user.value?.login_id, async (_, __, onCleanup) => {
     const controller = new AbortController()
+    stateController = controller
     onCleanup(() => controller.abort())
-    likes.value = null
+    if (socketVersion === 0) likes.value = null
     isLiked.value = false
+    hasLikeState = false
     const token = readSession()?.access_token
+    const versionAtRequest = socketVersion
     try {
       const result = await fetchBroadcastLikes(routeKey, token, controller.signal)
-      if (!controller.signal.aborted && readSession()?.access_token === token) applyLikes(result)
+      if (!controller.signal.aborted && readSession()?.access_token === token) {
+        applyLikes(result, versionAtRequest)
+      }
     } catch {
       // 기존 서버 응답이나 조회 실패 시 클릭 누적 API를 호출하지 않는다.
     }
   }, { immediate: true, flush: 'sync' })
 
-  function spawnHeart() {
-    if (hearts.value.length > MAX_HEARTS) return
+  function spawnHeart(isMine) {
+    if (hearts.value.length >= MAX_HEARTS) return
     hearts.value.push({
       id: nextId++,
-      isMine: true,
+      isMine,
       emoji: EMOJIS[random(0, EMOJIS.length - 1)],
       style: {
         '--x': `${random(-46, 30)}px`,
@@ -63,20 +89,24 @@ export function useLikes(item) {
     const token = readSession()?.access_token
     const loginMessage = '로그인 후 좋아요를 누를 수 있어요.'
     if (!token) return showToast(loginMessage)
-    if (likes.value === null) return showToast('좋아요 상태를 불러오지 못했어요.')
+    if (!hasLikeState) return showToast('좋아요 상태를 불러오지 못했어요.')
     isSaving = true
+    const { signal } = stateController
+    const versionAtRequest = socketVersion
     try {
-      const result = await toggleBroadcastLike(routeKey, token)
-      if (readSession()?.access_token !== token) return
+      const result = await toggleBroadcastLike(routeKey, token, clientId)
+      if (signal.aborted || readSession()?.access_token !== token) return
       if (result.status === 401) return showToast(loginMessage)
-      if (!applyLikes(result)) throw new Error()
-      if (isLiked.value) spawnHeart()
+      if (!applyLikes(result, versionAtRequest)) throw new Error()
+      if (isLiked.value) spawnHeart(true)
     } catch {
-      showToast('좋아요를 반영하지 못했어요.')
+      if (!signal.aborted && readSession()?.access_token === token) {
+        showToast('좋아요를 반영하지 못했어요.')
+      }
     } finally {
       isSaving = false
     }
   }
 
-  return { likes, isLiked, hearts, like, removeHeart }
+  return { likes, isLiked, hearts, like, removeHeart, onLikes }
 }

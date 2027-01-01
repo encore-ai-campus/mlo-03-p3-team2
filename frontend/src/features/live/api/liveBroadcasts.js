@@ -19,11 +19,14 @@ export async function fetchBroadcastDetail(routeKey, signal) {
   return data
 }
 
-export function toggleBroadcastLike(routeKey, token) {
-  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}` },
-  })
+export function toggleBroadcastLike(routeKey, token, clientId) {
+  const headers = { Authorization: `Bearer ${token}` }
+  const options = { method: 'POST', headers }
+  if (clientId) {
+    headers['Content-Type'] = 'application/json'
+    options.body = JSON.stringify({ client_id: clientId })
+  }
+  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, options)
 }
 
 export function fetchBroadcastLikes(routeKey, token, signal) {

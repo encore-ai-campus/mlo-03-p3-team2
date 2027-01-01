@@ -1,9 +1,9 @@
 import { onMounted, onUnmounted, reactive } from 'vue'
-import { useEventListener } from '../../../shared/hooks/useEventListener'
-import { connectChat } from '../api/chatSocket'
-import { fetchRecentChat, mergeMessages } from '../api/recentChat'
+import { useEventListener } from '../../../shared/hooks/useEventListener.js'
+import { connectChat } from '../api/chatSocket.js'
+import { fetchRecentChat, mergeMessages } from '../api/recentChat.js'
 
-export function useChatMessages(broadcastKey, onNotice, onProducts) {
+export function useChatMessages(broadcastKey, onNotice, onProducts, onLikes) {
   const chat = reactive({ messages: [], status: '', canSend: false, isLoading: true, viewers: 0 })
   let connection
 
@@ -23,6 +23,7 @@ export function useChatMessages(broadcastKey, onNotice, onProducts) {
       },
       onNotice,
       onProducts,
+      onLikes,
       onViewers: (count) => { chat.viewers = count },
       onMessage: (message) => add([message]),
       // 처음 들어오거나 다시 연결되면 앞선 채팅을 채운다.

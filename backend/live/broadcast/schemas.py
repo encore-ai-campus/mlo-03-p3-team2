@@ -96,6 +96,10 @@ class Watch(BaseModel):
     browser_id: UUID
 
 
+class LikeInput(BaseModel):
+    client_id: str | None = Field(default=None, min_length=1, max_length=64)
+
+
 class Likes(BaseModel):
     is_liked: bool
     like_count: int

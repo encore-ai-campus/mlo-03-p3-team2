@@ -7,14 +7,17 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from live.auth.dependencies import Member, get_current_user
 from live.broadcast import repository
 from live.chat.router import Room
 
 BASE = "/api/live/broadcasts"
 STUDIO = "/api/live/studio"
 CHAT = BASE + "/101/chat"
+LIKES = BASE + "/101/likes"
 NOTICE = BASE + "/101/notice"
 
 
@@ -296,6 +299,82 @@ def test_product_gap_and_deleted_catalog_item(client: TestClient) -> None:
     assert client.get(url).json()["representative_product"]["id"] == 3
 
 
+def check_join_events(ws: WebSocketTestSession, viewers: int) -> None:
+    events = [ws.receive_json(), ws.receive_json()]
+    assert {"type": "viewers", "count": viewers} in events
+    assert {"type": "like", "like_count": 0, "client_ids": []} in events
+
+
+def test_like_and_cancel_reach_guest_and_member(client: TestClient, token: str) -> None:
+    with (
+        client.websocket_connect(CHAT) as guest,
+        client.websocket_connect(CHAT) as member,
+    ):
+        guest.send_json({"access_token": None})
+        member.send_json({"access_token": token})
+        for ws in (guest, member):
+            assert ws.receive_json()["like_count"] == 0
+            check_join_events(ws, 2)
+
+        client.headers["Authorization"] = "Bearer " + token
+        for count, ids in [(1, ["screen"]), (0, [])]:
+            assert client.post(LIKES, json={"client_id": "screen"}).status_code == 200
+            expected = {"type": "like", "like_count": count, "client_ids": ids}
+            assert guest.receive_json() == member.receive_json() == expected
+
+
+def test_like_without_body_and_reconnect(client: TestClient, token: str) -> None:
+    client.headers["Authorization"] = "Bearer " + token
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["like_count"] == 0
+        check_join_events(ws, 1)
+        assert client.post(LIKES).json() == {"is_liked": True, "like_count": 1}
+        assert ws.receive_json() == {"type": "like", "like_count": 1, "client_ids": []}
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["like_count"] == 1
+
+
+def test_likes_in_one_second_exclude_cancelled_client(client: TestClient) -> None:
+    def current_user() -> Member:
+        return Member(user_id, "reader")
+
+    client.app.dependency_overrides[get_current_user] = current_user
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        check_join_events(ws, 1)
+        for user_id in (1, 2, 3, 2):
+            assert (
+                client.post(LIKES, json={"client_id": str(user_id)}).status_code == 200
+            )
+        assert client.get(LIKES).json()["like_count"] == 2
+        assert ws.receive_json() == {
+            "type": "like",
+            "like_count": 2,
+            "client_ids": ["1", "3"],
+        }
+        # 다음 변경보다 먼저 중복 이벤트가 오지 않아야 한다.
+        assert client.post(LIKES).json()["like_count"] == 3
+        assert ws.receive_json() == {"type": "like", "like_count": 3, "client_ids": []}
+
+
+def test_like_without_room(client: TestClient, token: str) -> None:
+    client.headers["Authorization"] = "Bearer " + token
+    for value in ("", "a" * 65):
+        assert client.post(LIKES, json={"client_id": value}).status_code == 422
+    assert client.post(LIKES, json={"client_id": "a" * 64}).json() == {
+        "is_liked": True,
+        "like_count": 1,
+    }
+    assert client.post("/api/broadcasts/101/likes").json() == {
+        "is_liked": False,
+        "like_count": 0,
+    }
+    assert client.app.state.rooms == {}
+
+
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
     path = BASE + "/101/likes"
     # 예전 누적 행도 한 명으로 센다.
@@ -360,7 +439,7 @@ def test_chat(client: TestClient, token: str) -> None:
         client.websocket_connect(CHAT) as member,
     ):
         notice = client.get(BASE + "/101").json()["notice_text"]
-        ready = {"type": "ready", "notice": notice}
+        ready = {"type": "ready", "notice": notice, "like_count": 0}
         guest.send_json({"access_token": None})
         assert guest.receive_json() == {**ready, "can_send": False}
         member.send_json({"access_token": token})
@@ -423,8 +502,8 @@ def test_viewer_count(client: TestClient) -> None:
         with client.websocket_connect(CHAT) as viewer:
             viewer.send_json({"access_token": None})
             assert viewer.receive_json()["type"] == "ready"
-            assert viewer.receive_json() == {"type": "viewers", "count": 1}
-            assert admin.receive_json() == {"type": "viewers", "count": 1}
+            check_join_events(viewer, 1)
+            check_join_events(admin, 1)
             assert listed() == searched() == 1
         assert admin.receive_json() == {"type": "viewers", "count": 0}
         assert listed() == searched() == 0

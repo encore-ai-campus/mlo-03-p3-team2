@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date
 from typing import Annotated, Literal
 
@@ -19,6 +20,7 @@ from .schemas import (
     BroadcastOptions,
     BroadcastType,
     History,
+    LikeInput,
     Likes,
     Product,
     SearchPage,
@@ -192,8 +194,26 @@ def likes(route_key: str, user: OptionalUser, conn: Conn, response: Response) ->
 @router.post(
     "/{route_key}/likes", response_model=Likes, dependencies=[Depends(require_writable)]
 )
-def like(route_key: str, user: CurrentUser, conn: Conn) -> dict:
-    return repository.toggle_like(conn, route_key, user.id)
+async def like(
+    route_key: str,
+    user: CurrentUser,
+    request: Request,
+    payload: LikeInput | None = None,
+) -> dict:
+    def save() -> tuple[int, dict]:
+        with request.app.state.database.connect() as conn:
+            room_id = repository.broadcast_id(conn, route_key)
+            return room_id, repository.toggle_like(conn, room_id, user.id)
+
+    room_id, result = await run_in_threadpool(save)
+    room = request.app.state.rooms.get(room_id)
+    if room:
+        if not result["is_liked"]:
+            room.liked_by.pop(user.id, None)
+        elif payload and payload.client_id:
+            room.liked_by[user.id] = payload.client_id
+        asyncio.create_task(room.send_likes(request.app.state.database, room_id))
+    return result
 
 
 @router.post(

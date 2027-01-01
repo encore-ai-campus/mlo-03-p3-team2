@@ -5,7 +5,10 @@ import { useRoute, useRouter } from 'vue-router'
 import AdminBroadcastStats from '../features/admin/components/AdminBroadcastStats.vue'
 import AdminTopbar from '../features/admin/components/AdminTopbar.vue'
 import BroadcastProductPicker from '../features/admin/components/BroadcastProductPicker.vue'
-import { fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, removeBroadcast, saveNotice } from '../features/admin/api/console.js'
+import {
+  fetchBroadcastDetail, fetchBroadcastList, fetchRecentChat, removeBroadcast, saveNotice,
+  setRepresentativeProduct, unlinkProduct,
+} from '../features/admin/api/console.js'
 import { readSession } from '../features/auth/data/session.js'
 import { connectChat } from '../features/chat/api/chatSocket.js'
 import { categoryName, loadCategories } from '../features/live/data/broadcastCatalog.js'
@@ -38,6 +41,9 @@ const chatDraft = ref('')
 const chatStatus = ref('')
 const chatError = ref('')
 const isNoticeSaving = ref(false)
+const canEditProducts = computed(() => detail.value?.broadcast_type === 'live' && !detail.value.ended_at)
+const isChangingProduct = ref(false)
+const productError = ref('')
 const chatList = useTemplateRef('chatList')
 const status = computed(() => detail.value?.ended_at
   ? '종료'
@@ -124,6 +130,7 @@ watch(() => props.routeKey, async (routeKey, _, onCleanup) => {
   error.value = ''
   listError.value = ''
   notice.value = ''
+  productError.value = ''
   listLoading.value = false
   chatDraft.value = ''
   chatError.value = ''
@@ -162,6 +169,21 @@ async function remove() {
     router.replace('/')
   } catch (cause) {
     notice.value = cause.message
+  }
+}
+
+async function changeProduct(product, action) {
+  if (action === unlinkProduct && !window.confirm(`'${product.name}' 상품을 방송에서 뺄까요?`)) return
+  const routeKey = props.routeKey
+  isChangingProduct.value = true
+  productError.value = ''
+  try {
+    await action(routeKey, product.id, readSession()?.access_token)
+    if (routeKey === props.routeKey) await refreshDetail()
+  } catch (cause) {
+    if (routeKey === props.routeKey) productError.value = cause.message
+  } finally {
+    isChangingProduct.value = false
   }
 }
 
@@ -307,15 +329,28 @@ async function refreshDetail() {
           <aside class="admin-card admin-products-card" :class="{ 'admin-products-card--live': detail.broadcast_type === 'live', 'admin-products-card--replay': detail.broadcast_type === 'replay' }">
             <div class="admin-card-heading"><div><p class="admin-card-kicker">CATALOG</p><h2>방송 상품 <span>{{ detail.products.length }}</span></h2></div></div>
             <p class="admin-product-hint">대표 상품은 목록의 첫 번째 상품입니다.</p>
+            <p v-if="productError" class="admin-chat-error" role="alert">{{ productError }}</p>
             <div v-if="detail.products.length" class="admin-product-list">
               <article v-for="(product, index) in detail.products" :key="product.id" class="admin-product-row">
                 <div class="admin-product-thumb"><span v-if="index === 0" class="admin-product-badge">대표</span><ProductThumb :product="product" :size="144" :alt="`${product.name} 이미지`"><span>상품</span></ProductThumb></div>
                 <div class="admin-product-copy"><strong>{{ product.name }}</strong><b>{{ formatNumber(product.sale_price) }}원</b><span>재고 {{ product.stock_qty.toLocaleString('ko-KR') }}개</span></div>
+                <div v-if="canEditProducts" class="admin-product-actions">
+                  <button
+                    v-if="index > 0" type="button" class="admin-detail-button"
+                    :disabled="isChangingProduct" :aria-label="`${product.name} 대표로 지정`"
+                    @click="changeProduct(product, setRepresentativeProduct)"
+                  >대표로 지정</button>
+                  <button
+                    type="button" class="admin-detail-button admin-detail-button--danger"
+                    :disabled="isChangingProduct" :aria-label="`${product.name} 빼기`"
+                    @click="changeProduct(product, unlinkProduct)"
+                  >빼기</button>
+                </div>
               </article>
             </div>
             <p v-else class="admin-products-empty">연결된 상품이 없습니다.</p>
             <BroadcastProductPicker
-              v-if="detail.broadcast_type === 'live' && !detail.ended_at"
+              v-if="canEditProducts"
               :key="routeKey"
               :route-key="routeKey"
               :products="detail.products"
@@ -434,6 +469,7 @@ async function refreshDetail() {
 .admin-product-copy > strong { overflow: hidden; color: var(--text-2); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
 .admin-product-copy b { font-size: 13px; }
 .admin-product-copy span { color: var(--text-muted); font-size: 12px; }
+.admin-product-actions { display: flex; flex: none; gap: 8px; margin-left: auto; }
 .admin-stats { padding: clamp(16px, 3vw, 24px); min-width: 0; }
 .admin-stats-link { margin-top: 16px; }
 .admin-detail-state { margin: 48px auto; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--text-muted); text-align: center; }
@@ -462,6 +498,9 @@ async function refreshDetail() {
   .admin-detail-grid--live .admin-chat-card { width: min(100%, 480px); justify-self: end; }
 }
 @media (max-width: 600px) {
+  .admin-product-row { flex-wrap: wrap; }
+  .admin-product-copy { flex: 1; }
+  .admin-product-actions { flex-basis: 100%; justify-content: flex-end; flex-wrap: wrap; }
   .admin-detail-main { width: calc(100% - 28px); padding-top: 32px; }
   .admin-detail-main--live { width: calc(100% - 28px); }
   .admin-detail-grid--live .admin-chat-card { width: 100%; }

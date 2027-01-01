@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 import { linkProduct } from '../api/console.js'
 import { readSession } from '../../auth/data/session.js'
 import { useSession } from '../../auth/hooks/useSession'
@@ -22,6 +22,10 @@ const searching = ref(false)
 const searchError = ref('')
 const addingId = ref(null)
 const addedIds = ref([])
+watch(() => props.products, (products, previous) => {
+  addedIds.value = []
+  if (products.length < previous.length) success.value = ''
+})
 const linkedIds = computed(() => new Set([...props.products.map(product => product.id), ...addedIds.value]))
 const addError = ref('')
 const success = ref('')

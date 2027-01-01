@@ -10,7 +10,7 @@ import jwt
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.pool import StaticPool
 
 from user.application import create_app
@@ -593,6 +593,27 @@ def test_product_update_preserves_broadcast_links(
     assert detail["broadcast_key"] == "116"
     assert [item["id"] for item in detail["related_products"]] == [1, 4]
     assert all("channel_id" not in item for item in detail["related_products"])
+
+
+def test_cart_rejects_omni_product(member: TestClient) -> None:
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.execute(
+            text("""
+                UPDATE   products
+                SET      product_key = :product_key
+                WHERE    id          = :product_id
+            """),
+            {"product_key": "omni-42", "product_id": 2},
+        )
+
+    path = "/api/cart/items"
+    result = member.post(path, json={"product_id": 2, "quantity": 1})
+    assert result.status_code == 409
+    assert result.json()["error"]["code"] == "EXTERNAL_PRODUCT"
+
+    result = member.post(path, json={"product_id": 1, "quantity": 1})
+    assert result.status_code == 200
+    assert [item["product_id"] for item in result.json()["items"]] == [1]
 
 
 @pytest.mark.parametrize("source_broadcast_id", [None, 116])

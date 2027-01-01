@@ -58,6 +58,16 @@ def cart(conn: Connection, user_id: int, lock: bool = False) -> Cart:
 
 
 def add(conn: Connection, user_id: int, item: AddItem) -> Cart:
+    product_key = conn.execute(
+        text("""
+            SELECT   product_key
+            FROM     products
+            WHERE    id = :product_id
+        """),
+        {"product_id": item.product_id},
+    ).scalar()
+    if product_key and product_key.startswith("omni-"):
+        raise AppError(409, "EXTERNAL_PRODUCT", "OMNI 쇼핑몰에서 구매해 주세요.")
     if (
         item.source_broadcast_id is not None
         and not conn.execute(

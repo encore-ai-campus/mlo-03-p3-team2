@@ -23,7 +23,7 @@ class AssetCreate(BaseModel):
 class Asset(AssetCreate):
     id: int
     broadcast_type: AssetType
-    broadcast_key: str | None = None
+    broadcast_key: str | None
     broadcast_title: str | None
     view_count: int
     category_id: int | None

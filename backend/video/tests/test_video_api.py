@@ -63,6 +63,7 @@ def test_list_and_cursor(client: TestClient, kind: str) -> None:
         [6, 4, 1] if kind == "clip" else [7, 5, 2]
     )
     assert [item["route_key"] for item in items] == [f"{kind}-{key}" for key in "cba"]
+    assert [item["broadcast_key"] for item in items] == ["live-c", "live-b", "live-a"]
     assert all(item["broadcast_type"] == kind for item in items)
     assert items[1]["like_count"] == 0
     first = client.get(path, params={"limit": 2}).json()
@@ -96,6 +97,8 @@ def test_shuffled_clips(client: TestClient) -> None:
     first = client.get(path).json()
     ids = [item["id"] for item in first["items"]]
     assert ids[:3] == [8, 1, 10]
+    keys = [item["broadcast_key"] for item in first["items"]]
+    assert keys[:3] == ["live-a", "live-a", "live-b"]
     assert sorted(ids[3:]) == [6, 9]
     assert first["next_after_id"] == 1
 
@@ -164,6 +167,7 @@ def test_detail(client: TestClient, kind: str) -> None:
     assert item["like_count"] == 0
     assert item["status"] == "published"
     assert item["broadcast_id"] == 11
+    assert item["broadcast_key"] == "live-a"
     assert item["broadcast_title"] == "과일 방송"
     assert item["description"] is None
     assert item["created_at"]

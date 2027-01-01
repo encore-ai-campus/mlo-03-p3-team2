@@ -176,7 +176,7 @@ def test_detail(client: TestClient, kind: str) -> None:
 
 def test_final_like_count(client: TestClient) -> None:
     engine = client.app.state.database.get_engine()
-    row = {"route_key": "live-a", "title": "과일 방송", "final_like_count": 7}
+    row = {"id": 11, "route_key": "live-a", "title": "과일 방송"}
     clip = "/api/video/clips/clip-a"
     replay = "/api/video/replays/replay-a"
     with engine.begin() as conn:
@@ -184,9 +184,14 @@ def test_final_like_count(client: TestClient) -> None:
     assert client.get(clip).json()["like_count"] == 0
     assert client.get(replay).json()["like_count"] == 0
 
-    row["ended_at"] = "2026-01-01 12:00:00"
+    # Debezium은 DATETIME(6)을 마이크로초로 전달한다.
+    ended = dict(row, ended_at=1767268800000000, final_like_count=7)
+    event = {"op": "u", "before": row, "after": ended}
     with engine.begin() as conn:
-        apply_broadcast_event(conn, 11, {"op": "u", "after": row}, 0, 2)
+        apply_broadcast_event(conn, 11, event, 0, 2)
+    with engine.connect() as conn:
+        query = text("SELECT final_like_count FROM broadcast_catalog WHERE broadcast_id = 11")
+        assert conn.scalar(query) == 7
     assert client.get(clip).json()["like_count"] == 7
     assert client.get(replay).json()["like_count"] == 7
     for path in ("/api/video/clips", "/api/video/replays"):

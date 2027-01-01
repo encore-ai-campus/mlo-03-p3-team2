@@ -3,7 +3,10 @@ import { isBroadcastEnded, recordWatch } from '../api/liveBroadcasts.js'
 import { playerSound } from '../data/playerSound.js'
 import { exchangeSdp } from '../webrtc/sdp.js'
 
-const RETRY_MS = 2500
+// 2.5초, 5초, 10초로 늘리고, 시청자마다 ±20% 다르게 한다.
+export function retryDelay(retryCount, random) {
+  return 2500 * 2 ** Math.min(retryCount, 2) * (0.8 + random * 0.4)
+}
 
 // 라이브 영상을 받고, 끊기면 방송이 종료될 때까지 다시 연결한다.
 export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
@@ -12,6 +15,7 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
   })
   let peer
   let timer
+  let retryCount = 0
   let isWatchRecorded = isPreview
 
   function play(stream) {
@@ -27,19 +31,22 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
 
   function close() {
     clearTimeout(timer)
+    timer = null
     peer?.close()
     peer = null
   }
 
-  async function retry() {
+  function retry() {
     close()
     // 미리보기는 연결에 실패하면 표지만 보여 준다.
     Object.assign(viewer, { status: '다시 연결 중', isLive: false, isBuffering: !isPreview })
-    timer = setTimeout(connect, RETRY_MS)
-    if (await isBroadcastEnded(routeKey)) {
-      clearTimeout(timer)
-      Object.assign(viewer, { status: '방송 종료', isBuffering: false })
-    }
+    const pending = setTimeout(async () => {
+      const isEnded = await isBroadcastEnded(routeKey)
+      if (timer !== pending) return
+      if (isEnded) Object.assign(viewer, { status: '방송 종료', isBuffering: false })
+      else connect()
+    }, retryDelay(retryCount++, Math.random()))
+    timer = pending
   }
 
   async function connect() {
@@ -50,7 +57,10 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
       stream.addTrack(current.addTransceiver(kind, { direction: 'recvonly' }).receiver.track)
     }
     current.onconnectionstatechange = () => {
-      if (current.connectionState === 'connected') play(stream)
+      if (current.connectionState === 'connected') {
+        retryCount = 0
+        play(stream)
+      }
       if (['disconnected', 'failed'].includes(current.connectionState)) retry()
     }
     try {

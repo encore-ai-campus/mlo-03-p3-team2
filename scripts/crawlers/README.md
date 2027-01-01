@@ -33,6 +33,8 @@ python -m scripts.crawlers.import_oasis --dry-run
 
 세 크롤러 모두 `--local`로 적재 후보를 확인합니다. `--local --apply`는 `CRAWLER_INITIAL_DB_URL`의 `enshora_user`에 Raw SQL로 신규 상품을 저장합니다. 운영에서 실행하기 전에 해당 DB와 MinIO 접근 권한을 확인합니다.
 
+목록에 정가와 일반 할인율이 함께 표시되면 `list_price`와 `discount_rate`에 저장합니다. 할인율이 표시되지 않거나 정가를 확인할 수 없으면 판매가와 할인율 `0`을 저장합니다. `--local` 미리보기에서 두 값을 확인할 수 있습니다.
+
 ```powershell
 python -m scripts.crawlers.import_cjthemarket --category 0048 --start-page 2 --pages 1 --local --limit 5 --stock-qty 10
 ```

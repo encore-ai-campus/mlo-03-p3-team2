@@ -72,8 +72,8 @@ async function load(query = filters.value) {
     if (signal.aborted) return
     failedShows.value = shows === null
     broadcasts.value = shows ?? []
-    current.value = dashboard(rows, broadcasts.value, period)
-    previous.value = oldRows && dashboard(oldRows, broadcasts.value, prior)
+    current.value = dashboard(rows, shows, period)
+    previous.value = oldRows && dashboard(oldRows, shows, prior)
   } catch (err) {
     if (!signal.aborted) {
       error.value = err.message || '통계를 불러오지 못했습니다.'

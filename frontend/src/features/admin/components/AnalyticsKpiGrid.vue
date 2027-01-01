@@ -94,8 +94,8 @@ function cardValue(card) {
               <span v-if="card.key === 'orders'"> · 평균 주문액 {{ now.average == null ? '—' : format(now.average, '원') }}</span>
             </small>
             <small v-if="card.key === 'likes'">종료 방송 기준</small>
-            <small v-if="card.key === 'count' && now.count === 0">진행 시간 —</small>
-            <small v-else-if="card.key === 'count'">진행 시간 {{ format(now.duration, '시간') }} ({{ delta('duration') }})</small>
+            <small v-if="card.key === 'count' && now.count === 0">집계 완료 방송 기준 · 진행 시간 —</small>
+            <small v-else-if="card.key === 'count'">집계 완료 방송 기준 · 진행 시간 {{ format(now.duration, '시간') }} ({{ delta('duration') }})</small>
           </template>
         </article>
       </div>

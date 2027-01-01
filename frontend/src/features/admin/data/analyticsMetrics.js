@@ -121,11 +121,14 @@ function status(show, results) {
 
 export function dashboard(results, broadcasts, period) {
   const { broadcast_key, start_date, end_date } = period
-  const rows = results.filter(row => !broadcast_key || row.broadcast_key === broadcast_key)
+  const broadcastKeys = broadcasts && new Set(broadcasts.map(show => show.route_key))
+  const rows = results.filter(row =>
+    (!broadcast_key || row.broadcast_key === broadcast_key) &&
+    (!broadcastKeys || broadcastKeys.has(row.broadcast_key)))
   const byKey = groupBy(rows, row => row.broadcast_key)
   const shows = new Map()
   const finished = []
-  for (const show of broadcasts) {
+  for (const show of broadcasts ?? []) {
     const key = show.route_key
     if (broadcast_key && key !== broadcast_key) continue
     const start = timestamp(show.started_at)
@@ -134,7 +137,7 @@ export function dashboard(results, broadcasts, period) {
     const inPeriod = date >= start_date && date <= end_date
     if (!inPeriod && !byKey.has(key)) continue
     const duration = start != null && end != null && end >= start ? end - start : null
-    if (inPeriod && show.ended_at) finished.push({ duration })
+    if (inPeriod && show.ended_at && byKey.has(key)) finished.push({ duration })
     shows.set(key, { ...show, start, duration })
     if (!byKey.has(key)) byKey.set(key, [])
   }

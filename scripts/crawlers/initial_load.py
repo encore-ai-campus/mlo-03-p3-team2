@@ -48,12 +48,13 @@ def import_initial_products(
         preview = items[: args.limit]
         for code, item in preview:
             LOGGER.info(
-                "%s:%s | %s | %s | %s원 | 재고 %s",
+                "%s:%s | %s | %s | 정가 %s원 | 할인율 %s%% | 재고 %s",
                 source,
                 item.source_id,
                 code,
                 item.name,
-                item.price,
+                item.list_price,
+                item.discount_rate,
                 stock_qty,
             )
         LOGGER.info("초기 적재 후보 %s개. 저장하지 않았습니다.", len(preview))
@@ -121,7 +122,8 @@ def _save_initial_products(
                     rows[key] = {
                         "product_key": key,
                         "name": item.name,
-                        "list_price": item.price,
+                        "list_price": item.list_price,
+                        "discount_rate": item.discount_rate,
                         "category_id": category_ids[code],
                         "image_url": image,
                         "stock_qty": stock_qty,
@@ -131,8 +133,8 @@ def _save_initial_products(
                 try:
                     result = conn.execute(
                         text("""
-                        INSERT INTO products (product_key, name, list_price, category_id, image_url, stock_qty)
-                        VALUES      (:product_key, :name, :list_price, :category_id, :image_url, :stock_qty)
+                        INSERT INTO products (product_key, name, list_price, discount_rate, category_id, image_url, stock_qty)
+                        VALUES      (:product_key, :name, :list_price, :discount_rate, :category_id, :image_url, :stock_qty)
                         """),
                         rows[key],
                     )

@@ -87,6 +87,14 @@ test('방송 상품 변경을 전달한다', () => {
   viewer.close()
 })
 
+test('방송 종료를 전달한다', () => {
+  const onEnded = mock.fn()
+  const viewer = connectChat('101', { onStatus() {}, onMessage() {}, onEnded })
+  sockets.at(-1).receive({ type: 'ended' })
+  assert.equal(onEnded.mock.callCount(), 1)
+  viewer.close()
+})
+
 test('시청자 수가 바뀌면 전달한다', () => {
   const counts = []
   const viewer = connectChat('101', {

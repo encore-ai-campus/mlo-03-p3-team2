@@ -25,6 +25,15 @@ export const fetchVideoReplays = (signal, options) => fetchAssets('replays', sig
 export const fetchVideoClipDetail = (key, signal) => fetchAsset('clips', key, signal)
 export const fetchVideoReplayDetail = (key, signal) => fetchAsset('replays', key, signal)
 
+export function requestVideoLikes(type, routeKey, token, { method = 'GET', signal } = {}) {
+  const kind = type === 'replay' ? 'replays' : 'clips'
+  return requestJson(`/video/${kind}/${encodeURIComponent(routeKey)}/likes`, {
+    method,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    signal,
+  })
+}
+
 export async function recordReplayView(routeKey) {
   try {
     const path = `/video/replays/${encodeURIComponent(routeKey)}/views`

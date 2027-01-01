@@ -555,6 +555,7 @@ button.chip:hover { color: var(--brand-strong); }
 .act--like .act__icon { color: #b5b5b5; }
 .act--like.is-liked .act__icon { color: #ff4d6d; }
 .act--like.is-pop .act__icon { animation: pop .3s ease; }
+.act--like[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .hearts { position: absolute; right: 2px; bottom: 30px; width: 44px; height: 0; pointer-events: none; }
 .heart-fly { position: absolute; bottom: 0; left: 10px; font-size: 20px; animation: fly var(--d, 2.2s) ease-out forwards; }
 .heart-fly.is-mine { font-size: 28px; }

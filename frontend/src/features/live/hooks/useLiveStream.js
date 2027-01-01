@@ -12,10 +12,10 @@ export function retryDelay(retryCount, random) {
 export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
   const viewer = reactive({
     status: '방송 연결 중', isLive: false, isBuffering: true, isMuted: isPreview || playerSound.isMuted,
+    isEnded: false,
   })
   let peer
   let timer
-  let isEnded = false
   let retryCount = 0
   let isWatchRecorded = isPreview
 
@@ -38,21 +38,21 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
   }
 
   function finish() {
-    isEnded = true
+    viewer.isEnded = true
     close()
     Object.assign(viewer, { status: '방송 종료', isLive: false, isBuffering: false })
   }
 
   function end() {
-    if (isEnded) return
-    isEnded = true
+    if (viewer.isEnded) return
+    viewer.isEnded = true
     clearTimeout(timer)
     // 마지막 장면이 재생될 시간을 준다.
     timer = setTimeout(finish, 1000)
   }
 
   function retry() {
-    if (isEnded) return
+    if (viewer.isEnded) return
     close()
     // 미리보기는 연결에 실패하면 표지만 보여 준다.
     Object.assign(viewer, { status: '다시 연결 중', isLive: false, isBuffering: !isPreview })
@@ -93,14 +93,14 @@ export function useLiveStream(routeKey, video, { isPreview = false } = {}) {
     viewer,
     end,
     handlePlaying: () => {
-      if (isEnded) return
+      if (viewer.isEnded) return
       Object.assign(viewer, { status: 'LIVE', isLive: true, isBuffering: false })
       // 다시 연결되어 재생될 때는 기록하지 않는다.
       if (isWatchRecorded) return
       isWatchRecorded = true
       recordWatch(routeKey)
     },
-    handleWaiting: () => { if (!isEnded) viewer.isBuffering = true },
+    handleWaiting: () => { if (!viewer.isEnded) viewer.isBuffering = true },
     toggleAudio: () => {
       viewer.isMuted = !viewer.isMuted
       playerSound.isMuted = viewer.isMuted

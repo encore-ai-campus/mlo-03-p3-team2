@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { createRenderer } from 'vue'
+import { createRenderer, ref } from 'vue'
 
 globalThis.window = Object.assign(new EventTarget(), {
   location: { origin: 'http://example.test', hostname: 'example.test' },
@@ -16,6 +16,7 @@ const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove
 function mount(t, { type = 'live', isEnded = false } = {}) {
   const requests = []
   const sockets = []
+  const hasStreamEnded = ref(false)
   let session
   function setAccount(loginId) {
     session = JSON.stringify({
@@ -49,7 +50,7 @@ function mount(t, { type = 'live', isEnded = false } = {}) {
   const app = renderer.createApp({
     setup() {
       const routeId = type === 'live' ? 'broadcast' : 'asset'
-      player = useLikes({ type, isEnded, broadcastRouteKey: 'broadcast', routeId })
+      player = useLikes({ type, isEnded, broadcastRouteKey: 'original', routeId }, () => hasStreamEnded.value)
       if (type === 'live') {
         useChatMessages(routeId, undefined, undefined, isEnded ? undefined : player.onLikes)
       }
@@ -61,7 +62,7 @@ function mount(t, { type = 'live', isEnded = false } = {}) {
     app.unmount()
     useSession().logout()
   })
-  return { player, requests, sockets, setAccount }
+  return { player, requests, sockets, setAccount, hasStreamEnded }
 }
 
 test('채팅 접속과 재접속 시 ready의 숫자를 적용하고 하트를 띄우지 않는다', async (t) => {
@@ -99,12 +100,14 @@ test('다른 화면의 등록만 하트를 띄우고 취소 시에는 숫자만 
 test('늦은 GET과 POST는 실시간 숫자를 유지하고 내 하트는 한 번만 뜬다', async (t) => {
   t.mock.method(globalThis.crypto, 'randomUUID', () => 'this-player')
   const { player, requests, sockets: [socket] } = mount(t)
+  assert.equal(requests[0].url, '/api/live/broadcasts/broadcast/likes')
   socket.receive({ type: 'ready', like_count: 4 })
   requests[0].respond({ is_liked: false, like_count: 2 })
   await setImmediate()
   assert.equal(player.likes.value, 4)
 
   const pending = player.like()
+  assert.equal(requests[1].url, requests[0].url)
   assert.equal(requests[1].options.headers['Content-Type'], 'application/json')
   assert.deepEqual(JSON.parse(requests[1].options.body), { client_id: 'this-player' })
   socket.receive({ type: 'like', like_count: 6, client_ids: ['this-player', 'other'] })
@@ -168,15 +171,16 @@ test('계정이 바뀌면 실시간 숫자를 유지하고 새 계정 상태를 
   assert.match(useToast().toast.message, /상태를 불러오지 못했어요/)
 })
 
-for (const { label, type, isEnded } of [
-  { label: '숏클립', type: 'clip' },
-  { label: '다시보기', type: 'replay' },
-  { label: '종료된 방송', type: 'live', isEnded: true },
+for (const [label, type, kind] of [
+  ['숏클립', 'clip', 'clips'],
+  ['다시보기', 'replay', 'replays'],
 ]) {
-  test(`${label} 좋아요는 기존 방송 키와 본문 없는 POST로 등록·취소한다`, async (t) => {
-    const { player, requests, sockets } = mount(t, { type, isEnded })
-    assert.equal(sockets.length, type === 'live' ? 1 : 0)
-    assert.equal(requests[0].url, '/api/live/broadcasts/broadcast/likes')
+  test(`${label} 좋아요는 영상 키로 조회하고 본문 없는 POST로 등록·취소한다`, async (t) => {
+    const { player, requests, sockets } = mount(t, { type, isEnded: type === 'replay' })
+    assert.equal(sockets.length, 0)
+    assert.equal(player.isLikeDisabled.value, false)
+    assert.equal(requests[0].url, `/api/video/${kind}/asset/likes`)
+    assert.equal(requests[0].options.method, 'GET')
     requests[0].respond({ is_liked: false, like_count: 2 })
     await setImmediate()
     player.onLikes({ type: 'like', like_count: 20, client_ids: ['other'] })
@@ -197,5 +201,35 @@ for (const { label, type, isEnded } of [
       assert.equal(player.isLiked.value, isLiked)
       assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [true])
     }
+  })
+}
+
+test('영상 좋아요가 429를 받으면 숫자와 상태를 유지하고 안내한다', async (t) => {
+  const { player, requests } = mount(t, { type: 'clip' })
+  requests[0].respond({ is_liked: true, like_count: 2 })
+  await setImmediate()
+  const pending = player.like()
+  requests[1].respond({ is_liked: false, like_count: 1 }, 429)
+  await pending
+  assert.equal(player.likes.value, 2)
+  assert.equal(player.isLiked.value, true)
+  assert.deepEqual(player.hearts.value, [])
+  assert.equal(useToast().toast.message, '잠시 후 다시 눌러 주세요.')
+})
+
+for (const isEnded of [true, false]) {
+  test(isEnded ? '이미 종료된 라이브의 좋아요를 막는다' : '시청 중 종료된 라이브의 좋아요를 막는다', async (t) => {
+    const { player, requests, hasStreamEnded } = mount(t, { isEnded })
+    assert.equal(player.isLikeDisabled.value, isEnded)
+    requests[0].respond({ is_liked: false, like_count: 2 })
+    await setImmediate()
+
+    if (!isEnded) hasStreamEnded.value = true
+    assert.equal(player.isLikeDisabled.value, true)
+    await player.like()
+    assert.equal(requests.length, 1)
+    assert.equal(player.likes.value, 2)
+    assert.deepEqual(player.hearts.value, [])
+    assert.equal(useToast().toast.message, '방송이 끝나 좋아요를 누를 수 없어요.')
   })
 }

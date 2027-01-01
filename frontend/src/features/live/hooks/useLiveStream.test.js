@@ -45,7 +45,9 @@ function mountStream(t) {
 test('종료 알림 뒤 연결이 끊겨도 1초 동안 마지막 장면을 유지하고 종료한다', (t) => {
   const { stream, peers } = mountStream(t)
   stream.handlePlaying()
+  assert.equal(stream.viewer.isEnded, false)
   stream.end()
+  assert.equal(stream.viewer.isEnded, true)
   peers[0].disconnect()
   t.mock.timers.tick(999)
   assert.equal(stream.viewer.status, 'LIVE')

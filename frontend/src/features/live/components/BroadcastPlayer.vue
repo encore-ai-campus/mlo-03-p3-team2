@@ -73,15 +73,6 @@ function updateProducts(products) {
   item.products = products.map(normalizeProduct)
 }
 
-// 실시간 채팅은 라이브 방송에서만 연결한다.
-const { likes, isLiked, hearts, like: addLike, removeHeart, onLikes } = useLikes(item)
-const { chat, sendMessage } = isLive
-  ? useChatMessages(
-    item.routeId, (body) => { item.notice = body ?? '' }, updateProducts,
-    item.isEnded ? undefined : onLikes,
-    item.isStudio ? () => stream.value?.end() : undefined,
-  )
-  : {}
 const stream = useTemplateRef('stream')
 const isOnAir = item.isStudio || item.isLoop
 const viewer = ref({
@@ -90,6 +81,17 @@ const viewer = ref({
   isBuffering: isOnAir,
   isMuted: playerSound.isMuted,
 })
+const { likes, isLiked, isLikeDisabled, hearts, like: addLike, removeHeart, onLikes } =
+  useLikes(item, () => viewer.value.isEnded)
+
+// 실시간 채팅은 라이브 방송에서만 연결한다.
+const { chat, sendMessage } = isLive
+  ? useChatMessages(
+    item.routeId, (body) => { item.notice = body ?? '' }, updateProducts,
+    item.isEnded ? undefined : onLikes,
+    item.isStudio ? () => stream.value?.end() : undefined,
+  )
+  : {}
 
 let isAdvancingClip = false
 async function advanceClip(replace = false) {
@@ -152,7 +154,7 @@ const notice = computed(() => {
 const likeButton = useTemplateRef('likeButton')
 function like() {
   addLike()
-  pop(likeButton.value)
+  if (!isLikeDisabled.value) pop(likeButton.value)
 }
 function handleDoubleClick({ target }) {
   if (!target.closest('button, input, form, .stage__chat')) like()
@@ -336,6 +338,7 @@ useEventListener(() => document, 'keydown', (event) => {
                 class="act act--like"
                 :class="{ 'is-liked': isLiked }"
                 :aria-pressed="isLiked"
+                :aria-disabled="isLikeDisabled || undefined"
                 type="button"
                 aria-label="좋아요"
                 @click="like"

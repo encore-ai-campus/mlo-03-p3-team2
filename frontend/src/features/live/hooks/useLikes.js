@@ -1,18 +1,21 @@
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { readSession } from '../../auth/data/session.js'
 import { useToast } from '../../../shared/hooks/useToast.js'
 import { useSession } from '../../auth/hooks/useSession.js'
 import { fetchBroadcastLikes, toggleBroadcastLike } from '../api/liveBroadcasts.js'
+import { requestVideoLikes } from '../api/videoAssets.js'
 
 const EMOJIS = ['❤️', '💖', '💗', '💜', '🧡', '💛']
 const MAX_HEARTS = 36
 const random = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
 const isLikeCount = (count) => Number.isInteger(count) && count >= 0
 
-export function useLikes(item) {
+export function useLikes(item, hasStreamEnded = () => false) {
   const { showToast } = useToast()
   const { user } = useSession()
-  const routeKey = item.broadcastRouteKey || item.routeId
+  const { type, routeId } = item
+  const isLive = type === 'live'
+  const isLikeDisabled = computed(() => isLive && Boolean(item.isEnded || hasStreamEnded()))
   const clientId = item.type === 'live' && !item.isEnded
     ? globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random()}`
     : undefined
@@ -57,7 +60,9 @@ export function useLikes(item) {
     const token = readSession()?.access_token
     const versionAtRequest = socketVersion
     try {
-      const result = await fetchBroadcastLikes(routeKey, token, controller.signal)
+      const result = isLive
+        ? await fetchBroadcastLikes(routeId, token, controller.signal)
+        : await requestVideoLikes(type, routeId, token, { signal: controller.signal })
       if (!controller.signal.aborted && readSession()?.access_token === token) {
         applyLikes(result, versionAtRequest)
       }
@@ -85,6 +90,7 @@ export function useLikes(item) {
   }
 
   async function like() {
+    if (isLikeDisabled.value) return showToast('방송이 끝나 좋아요를 누를 수 없어요.')
     if (isSaving) return
     const token = readSession()?.access_token
     const loginMessage = '로그인 후 좋아요를 누를 수 있어요.'
@@ -94,9 +100,12 @@ export function useLikes(item) {
     const { signal } = stateController
     const versionAtRequest = socketVersion
     try {
-      const result = await toggleBroadcastLike(routeKey, token, clientId)
+      const result = isLive
+        ? await toggleBroadcastLike(routeId, token, clientId)
+        : await requestVideoLikes(type, routeId, token, { method: 'POST' })
       if (signal.aborted || readSession()?.access_token !== token) return
       if (result.status === 401) return showToast(loginMessage)
+      if (result.status === 429) return showToast('잠시 후 다시 눌러 주세요.')
       if (!applyLikes(result, versionAtRequest)) throw new Error()
       if (isLiked.value) spawnHeart(true)
     } catch {
@@ -108,5 +117,5 @@ export function useLikes(item) {
     }
   }
 
-  return { likes, isLiked, hearts, like, removeHeart, onLikes }
+  return { likes, isLiked, isLikeDisabled, hearts, like, removeHeart, onLikes }
 }

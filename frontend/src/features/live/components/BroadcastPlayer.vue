@@ -74,8 +74,12 @@ function updateProducts(products) {
 }
 
 // 실시간 채팅은 라이브 방송에서만 연결한다.
+const { likes, isLiked, hearts, like: addLike, removeHeart, onLikes } = useLikes(item)
 const { chat, sendMessage } = isLive
-  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' }, updateProducts)
+  ? useChatMessages(
+    item.routeId, (body) => { item.notice = body ?? '' }, updateProducts,
+    item.isEnded ? undefined : onLikes,
+  )
   : {}
 const stream = useTemplateRef('stream')
 const isOnAir = item.isStudio || item.isLoop
@@ -144,7 +148,6 @@ const notice = computed(() => {
   return item.notice ? { label: '공지', text: item.notice } : null
 })
 
-const { likes, isLiked, hearts, like: addLike, removeHeart } = useLikes(item)
 const likeButton = useTemplateRef('likeButton')
 function like() {
   addLike()

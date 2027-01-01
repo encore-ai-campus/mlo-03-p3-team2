@@ -78,6 +78,7 @@ CREATE TABLE orders (
     refunded_at   DATETIME(6)     DEFAULT NULL,
     payment_kind  VARCHAR(20)     DEFAULT NULL,
     payment_request_id CHAR(36)   DEFAULT NULL,
+    is_stock_deducted BOOLEAN      NOT NULL DEFAULT 0,
     created_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
     updated_at    DATETIME(6)     NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     UNIQUE KEY uq_orders_number (order_number),

@@ -61,8 +61,9 @@
 | 커머스 | `backend/user/commerce/router.py` | `GET /api/cart`, `POST /api/cart/items`, `PATCH/DELETE /api/cart/items/{product_id}`, `GET/POST /api/orders`, `POST /api/orders/test-payments`, `POST /api/orders/{order_id}/cancellations`, `POST /api/orders/{order_id}/refunds` |
 
 - [배송비](backend/user/commerce/repository.py)는 유료 배송 상품이 있고 상품 소계가 30,000원 미만이면 3,000원입니다. 결제 금액은 소계와 배송비의 합입니다.
-- 회원 테스트 결제는 `TEST_PAYMENT_ENABLED=true`일 때 `{request_id, total_amount}`를 받습니다. 서버가 장바구니 금액을 확인하고 주문·품목 저장, `paid`·`paid_at` 기록, 장바구니 비우기를 한 트랜잭션으로 처리합니다. 같은 회원의 동일 요청 ID와 금액으로 재시도하면 기존 주문을 반환합니다.
+- 회원 테스트 결제는 `TEST_PAYMENT_ENABLED=true`일 때 `{request_id, total_amount}`를 받습니다. 서버가 장바구니 금액과 최신 재고를 확인하고 재고 차감, 주문·품목 저장, `paid`·`paid_at` 기록, 장바구니 비우기를 한 트랜잭션으로 처리합니다. 같은 회원의 동일 요청 ID와 금액으로 재시도하면 기존 주문을 반환합니다.
 - 회원은 본인의 `pending` 주문 전체를 취소하거나 `paid` 테스트 주문 전체를 환불할 수 있습니다. 주문 응답은 `payment_kind`, `paid_at`, `cancelled_at`, `refunded_at`을 제공하고 시각은 UTC입니다. 환불 후에도 `paid_at`을 보존합니다.
+- 결제 대기 주문 생성과 취소는 재고를 유지합니다. 테스트 결제로 차감한 수량은 해당 주문의 첫 전액 환불에서만 복구합니다. 기존 DB에는 [008_order_stock_deduction.sql](backend/user/sql/008_order_stock_deduction.sql)을 User API 배포 전에 적용합니다. 기존 주문의 차감 기록은 기본값 `0`입니다.
 - 비회원도 `POST /api/product-views`에 `{view_id, product_id, broadcast_id}`를 보내 방송별 조회를 기록할 수 있습니다. 방송 화면의 상품 링크로 상세를 열면 프론트가 이 API를 호출하며, 네트워크 재시도는 같은 조회 UUID를 사용합니다. 기존 상품 상세 GET에는 기록을 추가하지 않았습니다.
 - 검색창 제출·인기 검색어 선택 시 `POST /api/search-events`에 `{event_id, keyword}`를 보냅니다. 비회원도 호출할 수 있으며, 정규화된 검색어 1~80자와 UUID를 받습니다. Kafka 발행 확인 시 `204`, 입력 오류는 `422`, 발행 실패는 `503 SEARCH_EVENT_UNAVAILABLE`입니다. 수집을 끄면 유효한 요청에 `204`를 반환합니다.
 - 매시 0분·30분 회차의 방송 Gold 성공 후 Spark가 검색 이벤트를 HDFS Bronze에 적재하고 종료합니다. 적재에 성공하면 검색 Gold가 같은 기준 시각의 직전 24시간 데이터를 이벤트 ID로 중복 제거해 상위 8개를 `enshora_user.popular_keywords`에 반영합니다. [검색 배치 계획](docs/changes/089-popular-keyword-batch/PLAN.md)

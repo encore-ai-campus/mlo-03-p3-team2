@@ -69,7 +69,7 @@
 - 채널 제거 2단계의 User 상품 API는 `POST /api/products`, `PUT /api/products/{product_id}`의 요청 계약에서 `channel_id`를 제거했습니다. 신규 상품은 채널 없이 저장하고, 기존 상품 수정은 채널 컬럼을 갱신하지 않습니다.
 - User 상품 목록·검색·상세·관련 상품·등록·수정 응답에서 `channel_id`를 제거하고 장바구니 항목 응답에서 `channel_name`을 제거했습니다. 운영 반영 전 상품 컬럼의 NULL 허용, Live·Admin 워커 호환성, 프론트의 장바구니 채널 표시 제거를 확인합니다.
 - `GET /api/products?category=<코드>`는 선택한 카테고리 상품을 기존 커서 방식으로 반환합니다. 상세 응답에는 `category_code`와 `category_name`이 포함되며, 관련 상품은 같은 카테고리에서 최대 8개를 고릅니다. 분류되지 않은 상품의 상세에는 두 필드가 null이고 관련 상품이 비어 있습니다.
-- `GET /api/products/search`는 상품명 검색어 `q`와 선택 값 `after_id`, `limit`, `offset`을 받아 ID 오름차순으로 `{items, next_after_id, total_count}`를 반환합니다. 기본값은 각각 0, 20, 0입니다. `offset`은 `after_id` 뒤의 결과에서 건너뛸 개수이며, `total_count`는 검색어에 맞는 전체 건수입니다.
+- `GET /api/products/search`는 상품명 검색어 `q`와 선택 값 `category`(카테고리 코드), `after_id`, `limit`, `offset`을 받아 ID 오름차순으로 `{items, next_after_id, total_count}`를 반환합니다. `after_id`, `limit`, `offset`의 기본값은 각각 0, 20, 0입니다. `offset`은 `after_id` 뒤의 결과에서 건너뛸 개수이며, `total_count`는 검색어와 카테고리에 맞는 전체 건수입니다.
 - 관리자 상품 등록·수정은 선택 필드 `category_id`를 받습니다. 수정에서 생략하면 기존 분류를 보존하고, 명시적 null을 보내면 분류를 해제합니다. 없는 ID는 `422 INVALID_CATEGORY`를 반환합니다. 기존 User DB에는 [카테고리 컬럼 마이그레이션](backend/user/sql/006_add_product_category.sql)을 API 배포 전에 적용합니다.
 
 ---

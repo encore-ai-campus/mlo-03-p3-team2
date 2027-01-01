@@ -6,7 +6,7 @@
 
 Enshora의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전반에 체계적인 데이터 표준·메타데이터 거버넌스를 적용하기 위해, 엔코아(en-core)의 **DATAWARE™ META#** 도입 배경·제공 방식·제품 개요·적용 방향 및 등록 현황을 정리한 문서입니다.
 
-> 도입 계획과 등록 현황을 함께 정리합니다. 표준 용어의 뜻은 [12-data-standard-terms.md](data-standard/12-data-standard-terms.md)를 따릅니다.
+> 도입 계획과 등록 현황을 함께 정리합니다. 표준 용어의 뜻은 [01-데이터-표준-용어.md](data-standard/01-데이터-표준-용어.md)를 따릅니다.
 
 ---
 
@@ -74,9 +74,9 @@ Enshora의 4개 MSA 서비스 논리 DB와 데이터 파이프라인 전반에 �
 
 | 엑셀 | 용도 |
 | --- | --- |
-| [표준 엑셀 초안](data-standard/standard-word-list.xlsx) | 팀이 정리한 단어·용어·동의어·공통코드·컬럼 연결 |
-| [META# 업로드용 엑셀](data-standard/meta-sharp-table-column.xlsx) | META#에 등록한 테이블·컬럼 목록 |
-| [형태소 분석 결과](data-standard/META_team2_형태소분석_검토전_20261231.xlsx) | META# 자동 분석 결과와 고칠 이름 목록(검토 전) |
+| [표준 엑셀 초안](data-standard/02-표준-단어-사전.xlsx) | 팀이 정리한 단어·용어·동의어·공통코드·컬럼 연결 |
+| [META# 업로드용 엑셀](data-standard/03-META-테이블-컬럼-목록.xlsx) | META#에 등록한 테이블·컬럼 목록 |
+| [형태소 분석 결과](data-standard/04-META-형태소-분석-결과-검토전.xlsx) | META# 자동 분석 결과와 고칠 이름 목록(검토 전) |
 
 ---
 

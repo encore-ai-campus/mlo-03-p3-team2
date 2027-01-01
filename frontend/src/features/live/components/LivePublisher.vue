@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { readSession } from '../../auth/data/session.js'
 import { endSession, startSession } from '../api/studio.js'
@@ -10,6 +10,7 @@ const props = defineProps({
   routeKey: { type: String, required: true },
   startedAt: { type: String, default: null },
   endedAt: { type: String, default: null },
+  isRecordingEnabled: Boolean,
 })
 // 방송 상태가 바뀌면 알린다. 상위 화면에서 방송 정보를 다시 조회한다.
 const emit = defineEmits(['change'])
@@ -17,6 +18,7 @@ const emit = defineEmits(['change'])
 const labels = {
   idle: '연결 전',
   opening: '카메라와 마이크를 여는 중',
+  loading: '영상 파일을 여는 중',
   ready: '아직 시청자에게 보이지 않습니다',
   connecting: '송출 연결 중',
   live: '송출 중',
@@ -28,6 +30,9 @@ const labels = {
 
 const state = ref(props.endedAt ? 'ended' : 'idle')
 const stream = shallowRef(null)
+const fileInput = ref(null)
+const video = ref(null)
+const fileUrl = ref('')
 const isMuted = ref(false)
 const micLevel = ref(0)
 const isEnding = ref(false)
@@ -51,7 +56,7 @@ function accessToken() {
   return session.access_token
 }
 
-function closeCamera() {
+function closeSource() {
   startId += 1
   publisher?.stop()
   publisher = undefined
@@ -60,7 +65,25 @@ function closeCamera() {
     track.stop()
   }
   stream.value = null
+  video.value?.pause()
+  URL.revokeObjectURL(fileUrl.value)
+  fileUrl.value = ''
   isMuted.value = false
+}
+
+function selectFile(event) {
+  const file = event.target.files[0]
+  if (!file) return
+  event.target.value = ''
+  closeSource()
+  error.value = ''
+  state.value = 'loading'
+  fileUrl.value = URL.createObjectURL(file)
+}
+
+function fileError() {
+  disconnect()
+  error.value = '이 영상은 재생할 수 없습니다. Chrome에서 열리는 mp4 파일을 골라 주세요.'
 }
 
 function handleState(next) {
@@ -69,7 +92,10 @@ function handleState(next) {
     hasStarted.value = true
     emit('change')
   }
-  if (next === 'occupied') publisher = undefined
+  if (next === 'occupied') {
+    video.value?.pause()
+    publisher = undefined
+  }
 }
 
 async function openCamera() {
@@ -114,18 +140,21 @@ async function connect() {
 }
 
 function disconnect() {
-  closeCamera()
+  closeSource()
   state.value = 'idle'
 }
 
 async function start() {
   const current = ++startId
+  const file = video.value
   error.value = ''
   state.value = 'connecting'
   try {
     await startSession(props.routeKey, accessToken())
     if (current !== startId) return
-    publisher = publishStream(props.routeKey, stream.value, handleState)
+    await file?.play()
+    if (current !== startId) return
+    publisher = publishStream(props.routeKey, file?.captureStream() ?? stream.value, handleState)
   } catch (cause) {
     if (current !== startId) return
     state.value = 'ready'
@@ -133,9 +162,12 @@ async function start() {
   }
 }
 
+function confirmEnd() {
+  if (window.confirm('송출을 종료할까요?\n종료한 방송은 다시 송출할 수 없습니다.')) end()
+}
+
 async function end() {
   if (isEnding.value) return
-  if (!window.confirm('송출을 종료할까요?\n종료한 방송은 다시 송출할 수 없습니다.')) return
   isEnding.value = true
   error.value = ''
   try {
@@ -143,7 +175,7 @@ async function end() {
     // 새로고침한 뒤에도 종료할 수 있도록 진행 중인 세션을 다시 받아온다.
     const session = await startSession(props.routeKey, token)
     await endSession(session.id, token)
-    closeCamera()
+    closeSource()
     state.value = 'ended'
     emit('change')
   } catch (cause) {
@@ -155,6 +187,10 @@ async function end() {
 
 function toggleMute() {
   isMuted.value = !isMuted.value
+  if (video.value) {
+    video.value.muted = isMuted.value
+    return
+  }
   for (const track of stream.value?.getAudioTracks() ?? []) track.enabled = !isMuted.value
 }
 
@@ -199,10 +235,10 @@ onMounted(() => {
   window.addEventListener('beforeunload', confirmLeave)
   window.addEventListener('pagehide', handlePageHide)
 })
-onUnmounted(() => {
+onBeforeUnmount(() => {
   window.removeEventListener('beforeunload', confirmLeave)
   window.removeEventListener('pagehide', handlePageHide)
-  closeCamera()
+  closeSource()
   sharedIsSending.value = false
 })
 </script>
@@ -211,7 +247,10 @@ onUnmounted(() => {
   <div class="publisher">
     <div class="publisher-screen">
       <video v-show="stream" :srcObject="stream" aria-label="카메라 미리보기" autoplay muted playsinline />
-      <p v-if="!stream">{{ state === 'ended' ? '송출이 끝난 방송입니다.' : '카메라를 연결하면 화면이 표시됩니다.' }}</p>
+      <video v-if="fileUrl" :key="fileUrl" ref="video" :src="fileUrl" :controls="!isSending" playsinline
+        aria-label="영상 파일 미리보기" @loadedmetadata="state = 'ready'" @error="fileError"
+        @volumechange="isMuted = $event.target.muted" @ended="isSending && end()" />
+      <p v-if="!stream && !fileUrl">{{ state === 'ended' ? '송출이 끝난 방송입니다.' : '카메라를 연결하거나 영상 파일을 선택해 주세요.' }}</p>
       <span v-else class="publisher-badge" :class="{ 'is-live': state === 'live' }">{{ state === 'live' ? 'LIVE' : '미리보기' }}</span>
     </div>
     <dl v-if="stream" class="publisher-devices">
@@ -220,17 +259,27 @@ onUnmounted(() => {
       <dd class="publisher-meter" role="meter" aria-label="마이크 입력 크기" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(micLevel * 100)"><i :style="{ transform: `scaleX(${micLevel})` }" /></dd>
     </dl>
     <p class="publisher-status" :class="{ 'is-live': state === 'live' }" role="status">
-      {{ labels[state] }}<template v-if="isMuted"> · 마이크 꺼짐</template>
+      {{ labels[state] }}<template v-if="stream && isMuted"> · 마이크 꺼짐</template>
     </p>
     <p v-if="error" class="publisher-error" role="alert">{{ error }}</p>
     <div v-if="state !== 'ended'" class="publisher-actions">
+      <input ref="fileInput" type="file" accept="video/mp4,video/webm" hidden @change="selectFile" />
       <button v-if="['idle', 'opening'].includes(state)" class="is-dark" type="button" :disabled="isEnding || state === 'opening'" @click="connect">{{ state === 'opening' ? '연결하는 중…' : '카메라·마이크 연결' }}</button>
+      <button v-if="state === 'idle'" class="is-dark" type="button" :disabled="isEnding" @click="fileInput.click()">영상 파일 선택</button>
       <button v-if="!isSending" class="is-primary" type="button" :disabled="isEnding || !canStart" @click="start">{{ startLabel }}</button>
       <button v-if="stream" type="button" :aria-pressed="isMuted" @click="toggleMute">{{ isMuted ? '마이크 켜기' : '마이크 끄기' }}</button>
-      <button v-if="canStart" type="button" :disabled="isEnding" @click="disconnect">연결 해제</button>
-      <button v-if="hasStarted || isSending" type="button" :disabled="isEnding" @click="end">{{ isEnding ? '종료하는 중' : '송출 종료' }}</button>
+      <button v-if="fileUrl && isSending" type="button" :aria-pressed="isMuted" @click="toggleMute">{{ isMuted ? '내 화면 소리 켜기' : '내 화면 음소거' }}</button>
+      <button v-if="fileUrl && canStart" type="button" :disabled="isEnding" @click="fileInput.click()">다른 파일 선택</button>
+      <button v-else-if="canStart" type="button" :disabled="isEnding" @click="disconnect">연결 해제</button>
+      <button v-if="hasStarted || isSending" type="button" :disabled="isEnding" @click="confirmEnd">{{ isEnding ? '종료하는 중' : '송출 종료' }}</button>
     </div>
-    <p v-if="state === 'idle'" class="publisher-hint">화면과 마이크를 확인한 뒤 송출을 시작할 수 있습니다.</p>
+    <p v-if="state === 'idle'" class="publisher-hint">카메라로 방송하거나, PC에 있는 영상을 골라 방송할 수 있습니다. 영상 파일은 PC의 Chrome에서 사용해 주세요.</p>
+    <p v-if="fileUrl && canStart" class="publisher-hint">지금 보이는 위치부터 송출합니다.</p>
+    <template v-if="fileUrl && isSending">
+      <p class="publisher-hint">영상이 끝나면 방송도 바로 종료됩니다.</p>
+      <p class="publisher-hint">창을 내리거나 다른 탭을 봐도 됩니다. 이 탭을 닫거나 새로고침하면 송출이 끊기고, PC가 절전에 들어가도 끊깁니다.</p>
+      <p v-if="isRecordingEnabled" class="publisher-hint">종료하고 몇 분 뒤 다시보기에 등록됩니다. 1분보다 짧은 영상은 등록되지 않습니다.</p>
+    </template>
   </div>
 </template>
 

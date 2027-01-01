@@ -5,7 +5,7 @@
 ## 1. 바뀐 점
 - 실시간 `paid_order_count`가 일별 집계처럼 환불된 주문을 포함한다. 금액과 상품 수는 계속 환불을 뺀다.
 - 송출 중 최대 동시 시청자 수를 `studio_sessions.peak_viewer_connections`에 기록한다.
-- 관리자 지표 이름을 [표준 용어](../../12-data-standard-terms.md)로 통일했다.
+- 관리자 지표 이름을 [표준 용어](../../data-standard/12-data-standard-terms.md)로 통일했다.
 - `docs/01`의 테이블 목록을 운영 DB와 맞췄다.
 
 ## 2. 검증

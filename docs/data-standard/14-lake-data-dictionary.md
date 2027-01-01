@@ -2,7 +2,7 @@
 
 > 기준일: `2027-01-01` · HDFS Silver·Gold 표와 그 결과가 들어가는 DB 표의 컬럼 설명입니다. `pipeline/silver/`와 `pipeline/gold/` 코드를 기준으로 정리했습니다. 2027-01-01에 운영 HDFS의 17개 표와 컬럼 이름·형식·키 중복을 대조했고 차이가 없었습니다.
 >
-> 지표의 이름과 뜻은 [12-data-standard-terms.md](12-data-standard-terms.md)를 따릅니다. 서비스 DB의 컬럼은 [META# 등록 엑셀](data-standard/meta-sharp-table-column.xlsx), 실행 방법은 [Spark 잡 안내](../pipeline/script/README.md)에서 찾습니다.
+> 지표의 이름과 뜻은 [12-data-standard-terms.md](12-data-standard-terms.md)를 따릅니다. 서비스 DB의 컬럼은 [META# 등록 엑셀](meta-sharp-table-column.xlsx), 실행 방법은 [Spark 잡 안내](../../pipeline/script/README.md)에서 찾습니다.
 
 ## 1. 한눈에 보기
 

@@ -817,6 +817,38 @@ def add_broadcast(client: TestClient, key: str, **values: str) -> None:
         )
 
 
+def test_active_broadcasts(client: TestClient) -> None:
+    start = "2026-01-01 12:00:00"
+    add_broadcast(client, "waiting")
+    add_broadcast(client, "active", started_at=start)
+    add_broadcast(client, "ended", started_at=start, ended_at="2026-01-01 13:00:00")
+    add_broadcast(client, "loop", started_at=start, video_url="/media/live-loops/a.mp4")
+    items = client.get(BASE + "?is_live=true").json()["items"]
+    assert [item["route_key"] for item in items] == ["active"]
+    items = client.get(BASE + "?limit=100").json()["items"]
+    keys = {item["route_key"] for item in items}
+    assert {"waiting", "active", "ended", "loop"} <= keys
+
+
+def test_active_filter_before_limit(client: TestClient) -> None:
+    start, end = "2026-01-01 12:00:00", "2026-01-01 13:00:00"
+    for i in range(101):
+        add_broadcast(client, f"ended-{i}", started_at=start, ended_at=end)
+    with client.app.state.database.connect() as conn:
+        sql = "UPDATE broadcasts SET view_count = 1 WHERE ended_at IS NOT NULL"
+        conn.execute(text(sql))
+    add_broadcast(client, "new", started_at=start)
+    items = client.get(BASE + "?is_live=true&limit=100").json()["items"]
+    assert [item["route_key"] for item in items] == ["new"]
+
+
+def test_no_active_items(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("attach_tags", "attach_products"):
+        mock = MagicMock(side_effect=AssertionError(name))
+        monkeypatch.setattr(repository, name, mock)
+    assert client.get(BASE + "?is_live=true").json() == {"items": []}
+
+
 def test_history(client: TestClient) -> None:
     # KST로 1월 1일의 처음과 마지막, 1월 2일의 처음에 시작한 방송이다.
     add_broadcast(client, "first", started_at="2020-12-31 15:00:00")

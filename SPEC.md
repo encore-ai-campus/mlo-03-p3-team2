@@ -80,7 +80,7 @@
 ### 4.1. Live 독립 API 계약 ([005 Phase 2](docs/changes/005-msa-live-service/PLAN.md))
 
 - Live 서버에서 `/health`, `/api/health`, `/api/live/health`로 상태를 확인합니다. 쓰기 인계 전에는 기본값 `DB_READ_ONLY=true`로 API 쓰기 요청에 503을 반환합니다.
-- `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회합니다. 진행 중인 방송은 `started_at`이 있고 `ended_at`이 없는 방송입니다. 영상이 잠시 끊겨도 값은 바뀌지 않습니다. `viewer_count`는 채팅 연결로 센 동시 시청자 수이며 관리자 화면은 제외합니다.
+- `GET /api/live/broadcasts`는 `type`(기본 `live`)·`category`·`featured`·`limit`·`offset`을 받아 `{items}`를 반환합니다. 방송 유형 기준으로 조회합니다. 진행 중인 방송은 `started_at`이 있고 `ended_at`이 없는 방송입니다. 영상이 잠시 끊겨도 값은 바뀌지 않습니다. `viewer_count`는 채팅 연결로 센 동시 시청자 수이며 관리자 화면은 제외합니다. `is_live=true`(기본 `false`)면 진행 중인 방송만 반환하고 상시 반복 영상은 제외하며, 홈은 이 값을 사용합니다.
 - Live는 1초 동안 시청자 연결 변화를 모아 현재 인원을 전송합니다. 이 값이 송출 중인 세션의 최대 동시 시청자 수(`studio_sessions.peak_viewer_connections`)보다 클 때만 저장합니다. 읽기 전용 서버에서는 기록을 건너뜁니다.
 - `GET /api/live/broadcasts/history`는 `title`(부분 일치)·`start_date`·`end_date`(시작 시각 기준 KST 날짜, 양 끝 포함)·`limit`(기본 20, 최대 100)·`offset`을 받아 `{total, items}`를 최근 시작 순으로 반환합니다. 시작 전 방송과 상시 반복 라이브는 제외하고, 로그인은 필요 없습니다.
 - `POST /api/live/broadcasts/{route_key}/watches`는 라이브 영상이 처음 재생될 때 `{browser_id}`(UUID)를 받아 시청 1건을 저장하고 `204`를 반환합니다. 진행 중인 방송만 저장하며, 같은 브라우저의 5분 안 재접속과 상시 반복 라이브는 저장하지 않습니다. 기록은 `browser_id`를 뺀 채 `enshora.live.watch.v1`로 발행됩니다. [작업 계획](docs/changes/037-live-watch/PLAN.md)

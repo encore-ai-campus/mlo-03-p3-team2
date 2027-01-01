@@ -30,6 +30,7 @@ def broadcasts(
     limit: int | None = None,
     offset: int = 0,
     sort: str = "views",
+    is_live: bool = False,
 ) -> list[dict]:
     order = "b.id DESC" if sort == "latest" else "b.view_count DESC, b.id"
     sql = (
@@ -38,6 +39,11 @@ def broadcasts(
             WHERE    (:kind IS NULL OR b.broadcast_type = :kind)
             AND      (:category IS NULL OR c.code = :category)
             AND      (:featured IS NULL OR b.is_featured = :featured)
+            AND      (:is_live = 0 OR (
+                         b.started_at IS NOT NULL
+                AND      b.ended_at IS NULL
+                AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
+            ))
             ORDER BY {order}
         """
     )
@@ -50,10 +56,14 @@ def broadcasts(
         "kind": kind,
         "category": None if category == "all" else category,
         "featured": featured,
+        "is_live": is_live,
+        "loops": LOOPS,
         "size": limit,
         "offset": offset,
     }
     items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
+    if not items:
+        return []
     attach_tags(conn, items)
     attach_products(conn, items, False)
     return items

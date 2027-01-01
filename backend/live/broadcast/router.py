@@ -49,9 +49,10 @@ def broadcasts(
     limit: Limit = 20,
     offset: Cursor = 0,
     sort: Literal["views", "latest"] = "views",
+    is_live: bool = False,
 ) -> dict:
     items = repository.broadcasts(
-        conn, broadcast_type, category, featured, limit, offset, sort
+        conn, broadcast_type, category, featured, limit, offset, sort, is_live
     )
     attach_viewer_counts(request, items)
     return {"items": items}

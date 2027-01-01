@@ -137,6 +137,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
 - **크롤러 API**: User 내부 API는 수집처와 상품번호를 키로 상품을 저장하고 식품 카테고리 코드를 `enshora_user.categories`에서 조회합니다. 크롤러는 `enshora-media/products/crawler/`에 이미지를 올린 뒤 `/media/products/crawler/파일명`을 저장합니다. 방송에 노출할 상품은 기존 관리자 연결 API에서 선택합니다. [카테고리 크롤러 계획](docs/changes/074-crawler-food-categories/PLAN.md)
+- **크롤러 초기 적재**: 컬리·CJ더마켓·오아시스의 `--local --apply`는 지정한 `enshora_user`에 바인딩된 Raw SQL로 신규 상품과 초기 재고를 저장합니다. 초기 재고의 기본값은 `0`이며, 기존 상품 키는 건너뜁니다. [로컬 초기 적재 계획](docs/changes/078-crawler-initial-load/PLAN.md)
 - **스키마 초기화 기준**: 서비스별 논리 DB 경계와 초기화 순서는 [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/README.md](scripts/db/README.md)를 기준으로 합니다.
 
 ---

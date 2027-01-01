@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
+from .initial_load import import_initial_products, initial_load_args
 from .storage import Product, clean_image_url
 from .user_api import import_products, resume_product_batches
 
@@ -176,7 +177,7 @@ def main() -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="DB 연결 없이 수집 결과 확인"
     )
-    args = parser.parse_args()
+    args = initial_load_args(parser)
     for name in ("start_page", "pages", "copies"):
         value = getattr(args, name)
         if value is not None and value < 1:
@@ -187,6 +188,10 @@ def main() -> int:
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
         categories = list(dict.fromkeys(args.category or CATEGORIES))
+        if args.local:
+            products = collect_products(categories, args.start_page, args.pages)
+            import_initial_products("oasis", products, args)
+            return 0
         if args.images_only:
             update_images(
                 "oasis",

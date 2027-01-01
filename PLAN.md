@@ -34,6 +34,7 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [078-crawler-initial-load](docs/changes/078-crawler-initial-load/PLAN.md) | 세 크롤러의 로컬 초기 적재·재고 설정과 CJ더마켓 시작 페이지 | R3 | [구현·격리 검증 완료](docs/changes/078-crawler-initial-load/REVIEW.md) | 전희정 · 인프라 협업 |
 | [074-crawler-food-categories](docs/changes/074-crawler-food-categories/PLAN.md) | 크롤러 식품 10종 분류와 방송에 의존하지 않는 User 상품 적재 | R3 | [구현·격리 검증 완료 · 운영 전환 대기](docs/changes/074-crawler-food-categories/REVIEW.md) | 전희정 · Live·인프라 협업 |
 | [072-home-replay-hero](docs/changes/072-home-replay-hero/PLAN.md) | 방송이 없을 때 홈을 다시보기로 채우기 | R2 | [운영 배포 완료](docs/changes/072-home-replay-hero/REVIEW.md) | 이세훈 |
 | [071-admin-ml-feature-stats](docs/changes/071-admin-ml-feature-stats/PLAN.md) | ML 탭 통계에서 목록에 없는 방송과 100%를 넘는 비율 제외 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/071-admin-ml-feature-stats/REVIEW.md) | 이자연 |

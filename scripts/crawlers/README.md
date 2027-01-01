@@ -29,6 +29,16 @@ python -m scripts.crawlers.import_oasis --dry-run
 
 `--images-only`는 기존 수집 상품의 이미지만 갱신합니다. 컬리·CJ더마켓은 목록을 다시 읽고, 오아시스는 상품번호로 원본 주소를 만듭니다. `--images-only --dry-run`은 User API로 대상만 조회합니다.
 
+## 로컬 초기 적재
+
+세 크롤러 모두 `--local`로 적재 후보를 확인합니다. `--local --apply`는 `CRAWLER_INITIAL_DB_URL`의 `enshora_user`에 Raw SQL로 신규 상품을 저장합니다. 운영에서 실행하기 전에 해당 DB와 MinIO 접근 권한을 확인합니다.
+
+```powershell
+python -m scripts.crawlers.import_cjthemarket --category 0048 --start-page 2 --pages 1 --local --limit 5 --stock-qty 10
+```
+
+`--start-page`의 기본값은 `1`이고 `--pages`는 시작 페이지부터 읽을 최대 페이지 수입니다. `--limit`은 신규 등록 상한, `--stock-qty`는 신규 상품당 초기 재고입니다. 초기 재고의 기본값은 `0`입니다. 기존 상품은 건너뜁니다. `--apply`를 추가할 때만 이미지를 업로드하고 DB에 저장합니다. `--dry-run`을 함께 지정하면 쓰기 없이 확인합니다. [078 초기 적재 계획](../../docs/changes/078-crawler-initial-load/PLAN.md)
+
 ## 운영 전환
 
 [074 계획](../../docs/changes/074-crawler-food-categories/PLAN.md)에 따라 스케줄러를 중지하고 구버전 배치를 처리합니다. 기존 상품 키와 새 키로 수집할 상품을 대조한 뒤 User 내부 API와 새 크롤러를 같은 전환에서 적용합니다. 수집처 이미지 이용 조건과 MinIO 권한을 확인한 뒤 재개합니다.

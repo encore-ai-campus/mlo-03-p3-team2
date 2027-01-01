@@ -1,4 +1,4 @@
-# 082 — 관리자 화면 숫자 어긋남 수정 — PLAN
+# 084 — 관리자 화면 숫자 어긋남 수정 — PLAN
 
 - 위험도: R2 | 담당: 이자연 | 관련: [077](../077-admin-dashboard-layout/PLAN.md), [065 전환율](../065-admin-conversion-rate/PLAN.md)
 

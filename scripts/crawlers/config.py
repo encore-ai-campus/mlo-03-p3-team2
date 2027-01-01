@@ -24,7 +24,9 @@ class Settings(BaseSettings):
     db_user: str | None = None
     db_password: SecretStr | None = None
     user_api_base_url: HttpUrl | None = None
-    live_api_base_url: HttpUrl | None = None
+    minio_endpoint: HttpUrl | None = None
+    minio_access_key: str | None = None
+    minio_secret_key: SecretStr | None = None
     crawler_journal_path: Path = Path.home() / ".enshora-crawler" / "pending.sqlite3"
     crawler_test_db_url: SecretStr | None = None
 

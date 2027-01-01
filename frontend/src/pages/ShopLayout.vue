@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
+import { hideLive } from '../features/live/data/broadcastCatalog'
 import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
 import AppIcon from '../shared/components/AppIcon.vue'
@@ -16,6 +17,7 @@ const MENU = [
   { id: 'clip', name: '숏클립' },
   { id: 'replay', name: '다시보기' },
 ]
+const menu = computed(() => MENU.filter(({ id }) => id !== 'live' || !hideLive.value))
 const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 
 const route = useRoute()
@@ -95,7 +97,7 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
       <AppLogo />
       <nav class="gnb" aria-label="주요 메뉴">
         <RouterLink
-          v-for="{ id, name } in MENU"
+          v-for="{ id, name } in menu"
           :key="id"
           :to="menuTarget(id)"
           :class="{ 'is-active': activeId === id }"

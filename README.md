@@ -7,6 +7,7 @@
 >
 > ![tmi. × Enshora × OMNI 실시간 연동 데모](docs/evidence/omni-collab-realtime-demo.webp)
 >
+> - **기획 배경 · 아이디어**: 3팀([@jinsan02](https://github.com/jinsan02))이 2팀 Enshora([@hun117](https://github.com/hun117))에게 광고를 요청해 광고 콘텐츠를 제작하던 과정에서 영감을 받아, **tmi. × Enshora × OMNI** 세 팀 플랫폼의 실시간 연동으로 발전시켰습니다.
 > - **고화질 원본 MP4 (1060×780, 90초, 7.46 MB)**: [▶ 파일 열기](docs/evidence/omni-collab-realtime-demo.mp4) · [바로 다운로드](https://github.com/encore-ai-campus/mlo-03-p3-team2/raw/feat/tmi-x-enshora-x-omni/docs/evidence/omni-collab-realtime-demo.mp4)
 > - **시연 흐름**: Team 3(**tmi.**) `enshora` 광고 미리보기 → **Enshora `× OMNI` 샵인샵 탭(`/omni`, 라이브·다시보기)** → `Enshora × OMNI 뷰티관 LIVE` 입장(`상품페이지`) → 상품 상세(`OMNI에서 구매하기` · 실시간 재고 `100개 남음`) → Team 1(**OMNI**) 2개 결제 완료 → Enshora 재고 즉시 차감(`100 → 98`) → 공용 백본(Kafka · Debezium CDC 5/5 · HDFS · Spark 3.5.5 · MinIO) 확인
 > - **이 브랜치의 Enshora 변경 범위**: `× OMNI` 전용 탭(`/omni`, OMNI 그린 테마), 라이브·다시보기 `상품페이지` 이동 및 상품 상세 `OMNI에서 구매하기` 외부 결제 분기, 외부 상품(`omni-*`) 장바구니 차단(`409 EXTERNAL_PRODUCT`), 파비콘 추가 (`VITE_OMNI_SHOP_URL`로 대상 쇼핑몰 설정 가능)

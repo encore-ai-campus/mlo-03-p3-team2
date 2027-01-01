@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from itertools import islice
 
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from pydantic import ValidationError
@@ -7,7 +8,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import State
 
 from live.auth.dependencies import CurrentUser, Member, authenticate, require_admin
-from live.broadcast.repository import broadcast_id
+from live.broadcast.repository import broadcast_id, like_count
 from live.db import Conn, Cursor, Database, require_writable
 from live.errors import AppError
 from live.studio.repository import update_peak_viewer_connections
@@ -24,6 +25,8 @@ class Room:
         self.clients: set[WebSocket] = set()
         self.viewers: set[WebSocket] = set()
         self.is_count_pending = False
+        self.is_like_pending = False
+        self.liked_by: dict[int, str] = {}
         self.lock = asyncio.Lock()
 
     async def publish(
@@ -55,6 +58,26 @@ class Room:
             await run_in_threadpool(update_peak_viewer_connections, db, room_id, count)
         except Exception:
             logger.exception("최대 동시 시청자 수 기록 실패 (방송 ID: %s)", room_id)
+
+    async def send_likes(self, db: Database, room_id: int) -> None:
+        if self.is_like_pending:
+            return
+        self.is_like_pending = True
+        await asyncio.sleep(1)
+        self.is_like_pending = False
+        async with self.lock:
+            client_ids = list(islice(self.liked_by.values(), 36))
+            self.liked_by.clear()
+            if not self.clients:
+                return
+            try:
+                count = await run_in_threadpool(get_like_count, db, room_id)
+            except Exception:
+                logger.exception("좋아요 수 조회 실패 (방송 ID: %s)", room_id)
+                return
+            await self.send_all(
+                {"type": "like", "like_count": count, "client_ids": client_ids}
+            )
 
     async def send_all(self, event: dict) -> None:
         for client in self.clients.copy():
@@ -121,9 +144,14 @@ async def change_notice(state: State, route_key: str, body: str | None) -> None:
     await room.set_notice(state.database, room_id, body)
 
 
-def get_notice(db: Database, room_id: int) -> str | None:
+def get_like_count(db: Database, room_id: int) -> int:
     with db.connect() as conn:
-        return repository.notice(conn, room_id)
+        return like_count(conn, room_id)
+
+
+def get_room_state(db: Database, room_id: int) -> tuple[str | None, int]:
+    with db.connect() as conn:
+        return repository.notice(conn, room_id), like_count(conn, room_id)
 
 
 def get_room_id(db: Database, route_key: str) -> int:
@@ -143,12 +171,18 @@ async def chat(websocket: WebSocket, route_key: str) -> None:
             await run_in_threadpool(authenticate, state, token)
         room_id = await run_in_threadpool(get_room_id, db, route_key)
         can_send = token is not None and not db.settings.db_read_only
-        notice = await run_in_threadpool(get_notice, db, room_id)
+        notice, count = await run_in_threadpool(get_room_state, db, room_id)
         await websocket.send_json(
-            {"type": "ready", "can_send": can_send, "notice": notice}
+            {
+                "type": "ready",
+                "can_send": can_send,
+                "notice": notice,
+                "like_count": count,
+            }
         )
         room = state.rooms.setdefault(room_id, Room())
         room.clients.add(websocket)
+        asyncio.create_task(room.send_likes(db, room_id))
         if join.is_viewer:
             room.viewers.add(websocket)
         asyncio.create_task(room.send_viewer_count(db, room_id))

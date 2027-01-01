@@ -18,7 +18,7 @@ from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
 from .initial_load import import_initial_products, initial_load_args
-from .storage import Product, clean_image_url
+from .storage import Product, clean_image_url, parse_discount
 from .user_api import existing_ids, import_products, resume_product_batches
 
 if TYPE_CHECKING:
@@ -58,12 +58,19 @@ CARD_DATA = """cards => cards.map(card => {
         name: card.querySelector("h4").innerText,
         prices: [...new Set(prices.map(span => span.innerText.trim()))],
         image: card.querySelector("img[src^='https://']")?.src ?? "",
+        original: card.querySelector(".css-1wts3mx > .css-te4943")?.innerText ?? "",
+        rate: card.querySelector(".css-1wts3mx .css-1ijq3vz")?.innerText ?? "",
     };
 })"""
 
 
 def parse_card(
-    path: str, name: str, prices: list[str], image_url: str = ""
+    path: str,
+    name: str,
+    prices: list[str],
+    image_url: str = "",
+    original: str = "",
+    rate: str = "",
 ) -> Product | None:
     product_id = PRODUCT_PATH.fullmatch(path)
     name = " ".join(name.split())
@@ -78,7 +85,16 @@ def parse_card(
                 amounts.append(amount)
     if not amounts:
         return None
-    return Product(product_id[1], name[:160], min(amounts), clean_image_url(image_url))
+    price = min(amounts)
+    original_price, discount_rate = parse_discount(price, original, rate)
+    return Product(
+        product_id[1],
+        name[:160],
+        price,
+        clean_image_url(image_url),
+        original_price,
+        discount_rate,
+    )
 
 
 def read_robots() -> RobotFileParser:
@@ -140,7 +156,12 @@ def read_category_page(
             )
             return products, True
         product = parse_card(
-            record["path"], record["name"], record["prices"], record.get("image", "")
+            record["path"],
+            record["name"],
+            record["prices"],
+            record.get("image", ""),
+            record.get("original", ""),
+            record.get("rate", ""),
         )
         if product is not None:
             products.append(product)

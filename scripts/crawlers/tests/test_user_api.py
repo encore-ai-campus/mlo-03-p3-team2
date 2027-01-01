@@ -69,7 +69,7 @@ def test_cli_uploads_and_saves_only_to_user(
         Mock(
             return_value={
                 code: [
-                    Product("123", "상품", 3000, IMAGE),
+                    Product("123", "상품", 3000, IMAGE, 4000, 25),
                     Product("456", "이미지 없음", 1000),
                 ],
             }

@@ -101,6 +101,8 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
         ("POST", BASE),
         ("DELETE", BASE + "/101"),
         ("POST", BASE + "/101/products"),
+        ("DELETE", BASE + "/101/products/1"),
+        ("PUT", BASE + "/101/products/1/representative"),
         ("PUT", NOTICE),
         ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
@@ -200,6 +202,74 @@ def test_add_products(client: TestClient) -> None:
     ended = client.post(url + "/products", json=body)
     assert ended.status_code == 409
     assert ended.json()["error"]["code"] == "BROADCAST_ENDED"
+    for response in (
+        client.delete(f"{url}/products/{first}"),
+        client.put(f"{url}/products/{second}/representative"),
+    ):
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "BROADCAST_ENDED"
+
+
+@pytest.mark.usefixtures("admin")
+def test_manage_products(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    room = client.post(BASE, json={"title": "상품 변경", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    products = url + "/products"
+    with client.app.state.database.connect() as conn:
+        sqlite = conn.connection.driver_connection
+    send_all = Room.send_all
+
+    async def check_commit(self: Room, event: dict) -> None:
+        if event["type"] == "products":
+            assert not sqlite.in_transaction
+        await send_all(self, event)
+
+    monkeypatch.setattr(Room, "send_all", check_commit)
+    with client.websocket_connect(url + "/chat") as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        assert client.post(products, json={"product_ids": [1, 2, 3]}).status_code == 200
+        assert ws.receive_json() == {"type": "products"}
+        assert client.put(products + "/3/representative").status_code == 204
+        assert ws.receive_json() == {"type": "products"}
+        detail = client.get(url).json()
+        assert [p["id"] for p in detail["products"]] == [3, 2, 1]
+        assert detail["representative_product"]["id"] == 3
+        assert client.put(products + "/3/representative").status_code == 204
+        for product_id, remaining in [(3, [2, 1]), (1, [2]), (2, [])]:
+            assert client.delete(f"{products}/{product_id}").status_code == 204
+            assert ws.receive_json() == {"type": "products"}
+            detail = client.get(url).json()
+            assert [p["id"] for p in detail["products"]] == remaining
+            first = detail["products"][0] if remaining else None
+            assert detail["representative_product"] == first
+
+    for response in (
+        client.delete(products + "/1"),
+        client.put(products + "/1/representative"),
+    ):
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.usefixtures("admin")
+def test_product_gap_and_deleted_catalog_item(client: TestClient) -> None:
+    room = client.post(BASE, json={"title": "대표 변경", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    client.post(url + "/products", json={"product_ids": [1, 2, 3]})
+    with client.app.state.database.connect() as conn:
+        conn.execute(text("UPDATE product_catalog SET is_deleted = 1 WHERE id = 2"))
+        sql = """
+            UPDATE   broadcast_products
+            SET      display_order = 4
+            WHERE    broadcast_id  = :id
+            AND      display_order = 0
+        """
+        conn.execute(text(sql), {"id": room["id"]})
+    assert client.put(url + "/products/1/representative").status_code == 204
+    assert client.get(url).json()["representative_product"]["id"] == 1
+    assert client.delete(url + "/products/1").status_code == 204
+    assert client.get(url).json()["representative_product"]["id"] == 3
 
 
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:

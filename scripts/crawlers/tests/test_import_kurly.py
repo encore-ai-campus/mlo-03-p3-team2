@@ -2,10 +2,9 @@ import sys
 from unittest.mock import Mock
 
 import pytest
-from sqlalchemy import Connection, text
 
 from scripts.crawlers import import_kurly
-from scripts.crawlers.import_kurly import Product, parse_card, save_products
+from scripts.crawlers.import_kurly import Product, parse_card
 
 
 def test_parses_fixed_and_starting_sale_prices() -> None:
@@ -24,29 +23,15 @@ def test_parses_fixed_and_starting_sale_prices() -> None:
         ("", None),
         ("data:image/gif;base64,AAAA", None),
         ("https://image.test/" + "a" * 2048, None),
+        ("https:///1.jpg", None),
+        ("https://image.test/1 2.jpg", None),
+        ("https://[invalid/1.jpg", None),
     ],
 )
 def test_keeps_only_storable_image_url(image_url: str, expected: str | None) -> None:
     product = parse_card("/goods/123", "감자", ["3,900원"], image_url)
     assert product is not None
     assert product.image_url == expected
-
-
-def test_saves_source_image_and_falls_back_to_broadcast_image(conn: Connection) -> None:
-    source_image = "https://image.test/1.jpg"
-    save_products(
-        conn,
-        {
-            "907": [
-                Product("1", "감자", 3900, source_image),
-                Product("2", "양파", 4900),
-            ],
-            "908": [Product("3", "사과", 5000)],
-        },
-    )
-    assert conn.execute(
-        text("SELECT image_url FROM products ORDER BY id")
-    ).scalars().all() == [source_image, "https://image.test/1", None]
 
 
 def test_uses_lowest_valid_sale_price() -> None:
@@ -88,12 +73,6 @@ def test_newest_page_stops_at_first_existing_product(
     )
 
 
-def test_no_sql_insert_when_every_category_stops_immediately() -> None:
-    connection = Mock()
-    save_products(connection, {"907": [], "912": []})
-    connection.execute.assert_not_called()
-
-
 def test_empty_page_stops_category_without_error(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -131,7 +110,7 @@ def test_cli_uses_requested_start_and_page_count(
 
     assert import_kurly.main() == 0
     collect_products.assert_called_once_with(
-        list(import_kurly.CATEGORY_KEYS), 3, start_page=2, continue_past_existing=True
+        list(import_kurly.CATEGORIES), 3, {}, start_page=2, continue_past_existing=True
     )
 
 
@@ -152,34 +131,3 @@ def test_full_page_range_skips_existing_and_keeps_following_product(
 
     assert products == [Product("2", "대파", 2900)]
     assert not reached_existing
-
-
-def test_reimport_preserves_source_image_and_display_order(conn: Connection) -> None:
-    save_products(
-        conn, {"907": [Product("123", "감자", 3900, "https://image.test/source")]}
-    )
-    save_products(
-        conn, {"907": [Product("456", "양파", 4900), Product("123", "햇감자", 4100)]}
-    )
-    assert conn.execute(
-        text("""
-        SELECT   p.product_key
-               , p.name
-               , p.list_price
-               , p.image_url
-               , bp.display_order
-        FROM     products p
-        JOIN     broadcast_products bp
-        ON       bp.product_id   = p.id
-        WHERE    bp.broadcast_id = 1
-        ORDER BY bp.display_order
-    """)
-    ).all() == [
-        ("kurly:1:123", "햇감자", 4100, "https://image.test/source", 1),
-        ("kurly:1:456", "양파", 4900, "https://image.test/1", 2),
-    ]
-
-
-def test_missing_broadcast_raises(conn: Connection) -> None:
-    with pytest.raises(ValueError, match="KURLY_909_SEAFOOD"):
-        save_products(conn, {"909": [Product("1", "생선", 3900)]})

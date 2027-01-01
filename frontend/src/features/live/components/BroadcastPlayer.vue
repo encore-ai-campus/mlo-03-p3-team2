@@ -12,7 +12,8 @@ import { queryText } from '../../../shared/query'
 import { changeQuery, closeOverlay, playerOrigin } from '../../../shared/routeState'
 import { useEventListener } from '../../../shared/hooks/useEventListener'
 import { useToast } from '../../../shared/hooks/useToast'
-import { broadcasts, catalogState, loadMoreClips } from '../data/broadcastCatalog'
+import { fetchBroadcastDetail } from '../api/liveBroadcasts'
+import { broadcasts, catalogState, loadMoreClips, normalizeLive } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import { playerSound } from '../data/playerSound'
 import { useLikes } from '../hooks/useLikes'
@@ -69,9 +70,19 @@ function go(delta) {
   else showToast(delta < 0 ? '첫 번째 방송이에요' : '마지막 방송이에요')
 }
 
+let productRequest
+async function refreshProducts() {
+  productRequest?.abort()
+  productRequest = new AbortController()
+  const { signal } = productRequest
+  const detail = await fetchBroadcastDetail(item.routeId, signal).catch(() => null)
+  if (detail && !signal.aborted) item.products = normalizeLive(detail).products
+}
+onUnmounted(() => productRequest?.abort())
+
 // 실시간 채팅은 라이브 방송에서만 연결한다.
 const { chat, sendMessage } = isLive
-  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' })
+  ? useChatMessages(item.routeId, (body) => { item.notice = body ?? '' }, refreshProducts)
   : {}
 const stream = useTemplateRef('stream')
 const isOnAir = item.isStudio || item.isLoop

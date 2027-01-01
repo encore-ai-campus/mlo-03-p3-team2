@@ -104,6 +104,61 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
             item["representative_product"] = product
 
 
+def change_product(
+    conn: Connection, route_key: str, product_id: int, is_removal: bool
+) -> int | None:
+    room = lock_broadcast(conn, route_key)
+    if room["ended_at"] is not None:
+        raise AppError(409, "BROADCAST_ENDED", "종료된 방송의 상품은 바꿀 수 없습니다.")
+    params = {"broadcast_id": room["id"], "product_id": product_id}
+    sql = """
+        SELECT   bp.product_id
+               , bp.display_order
+               , COALESCE(p.is_deleted, 1) AS is_deleted
+        FROM     broadcast_products bp
+        LEFT JOIN product_catalog p
+        ON       p.id            = bp.product_id
+        WHERE    bp.broadcast_id = :broadcast_id
+        ORDER BY is_deleted, bp.display_order
+    """
+    links = {row.product_id: row for row in conn.execute(text(sql), params)}
+    target = links.pop(product_id, None)
+    if target is None or (not is_removal and target.is_deleted):
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+
+    def move(old: int, new: int) -> None:
+        sql = """
+            UPDATE   broadcast_products
+            SET      display_order = :new
+            WHERE    broadcast_id  = :broadcast_id
+            AND      display_order = :old
+        """
+        conn.execute(text(sql), {**params, "old": old, "new": new})
+
+    order = target.display_order
+    orders = [row.display_order for row in links.values()]
+    if is_removal:
+        sql = """
+            DELETE FROM broadcast_products
+            WHERE       broadcast_id = :broadcast_id
+            AND         product_id   = :product_id
+        """
+        conn.execute(text(sql), params)
+        if order == 0 and orders:
+            move(orders[0], 0)
+    elif order == 0:
+        return None
+    elif 0 in orders:
+        # 순서가 중복되지 않도록 기존 대표를 빈 번호에 잠시 옮긴다.
+        free = max(order, max(orders)) + 1
+        move(0, free)
+        move(order, 0)
+        move(free, order)
+    else:
+        move(order, 0)
+    return room["id"]
+
+
 def detail(conn: Connection, route_key: str) -> dict:
     row = (
         conn.execute(

@@ -22,6 +22,7 @@
 11. **[11-dataware-meta-sharp.md](11-dataware-meta-sharp.md)** — 엔코아 상용 메타데이터 관리 솔루션 **DATAWARE™ META#** 도입 계획, Enshora 스키마 등록 현황과 다음 작업
 12. **[12-data-standard-terms.md](12-data-standard-terms.md)** — META#에 등록할 결제·시청 지표의 표준 이름, 정의, 데이터 형식
 13. **[13-spark-yarn-resource-allocation.md](13-spark-yarn-resource-allocation.md)** — Spark·YARN 자원 기준값, 장애 확인 순서, 변경 검증과 이력
+14. **[14-lake-data-dictionary.md](14-lake-data-dictionary.md)** — HDFS Silver·Gold 표의 컬럼 설명, 한 행의 단위, 원본과 계산 방법
 
 ## 하위 폴더
 

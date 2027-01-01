@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
 
+import httpx
 from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -30,7 +31,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.database = Database(settings)
         logger.info("영상 서비스 시작 (%s)", settings.deployment_color)
         try:
-            yield
+            with httpx.Client(base_url=settings.user_api_base_url, timeout=3) as user_api:
+                app.state.user_api = user_api
+                yield
         finally:
             await run_in_threadpool(app.state.database.dispose)
             logger.info("영상 서비스 종료")

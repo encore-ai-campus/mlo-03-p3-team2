@@ -21,6 +21,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
 
+    user_api_base_url: str = "http://127.0.0.1:8000/api"
     database_url: SecretStr | None = None
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)
@@ -29,6 +30,7 @@ class Settings(BaseSettings):
     db_password: SecretStr | None = None
 
     kafka_bootstrap_servers: str = "192.168.0.180:9092"
+    kafka_like_topic: str = "enshora.live.like.v1"
     kafka_broadcast_topic: str = "enshora.live.broadcast.v1"
     kafka_broadcast_group_id: str = "enshora-video-broadcast-catalog-v1"
 

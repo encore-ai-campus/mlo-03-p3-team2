@@ -41,3 +41,8 @@ class AssetPage(BaseModel):
 
 class ViewCount(BaseModel):
     view_count: int
+
+
+class Likes(BaseModel):
+    like_count: int
+    is_liked: bool

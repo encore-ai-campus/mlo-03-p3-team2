@@ -1,12 +1,14 @@
 from collections.abc import Iterator
 
+import httpx
 import pytest
+from cachetools import TTLCache
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from video.application import create_app
 from video.config import Settings
-from video.sync.broadcast_catalog import apply_broadcast_event
+from video.sync.broadcast_catalog import apply_broadcast_event, apply_like_event
 
 
 @pytest.fixture
@@ -174,29 +176,71 @@ def test_detail(client: TestClient, kind: str) -> None:
     assert item["created_at"]
 
 
-def test_final_like_count(client: TestClient) -> None:
+def test_video_likes(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    now = 0
+    monkeypatch.setattr(
+        "video.auth.recent_likes", TTLCache(10, ttl=1, timer=lambda: now)
+    )
+    monkeypatch.setattr(
+        client.app.state.user_api,
+        "get",
+        lambda *a, **kw: httpx.Response(
+            200, json={"id": 1}, request=httpx.Request("GET", "http://user/api/me")
+        ),
+    )
     engine = client.app.state.database.get_engine()
-    row = {"id": 11, "route_key": "live-a", "title": "과일 방송"}
-    clip = "/api/video/clips/clip-a"
-    replay = "/api/video/replays/replay-a"
+    clip = "/api/video/clips/clip-a/likes"
+    replay = "/api/video/replays/replay-a/likes"
+    assert client.post(clip).status_code == 401
+    assert client.get(replay).json() == {"like_count": 0, "is_liked": False}
+    client.headers["Authorization"] = "Bearer test"
+    assert client.post(replay).status_code == 409
+
+    def source(pos: int) -> dict:
+        return {"file": "bin.000001", "pos": pos}
+
+    def event(user: int, pos: int, op: str = "c") -> dict:
+        row = {"id": user, "broadcast_id": 11, "user_id": user}
+        return {"op": op, "source": source(pos), "before": row, "after": row}
+
     with engine.begin() as conn:
-        apply_broadcast_event(conn, 11, {"op": "u", "after": row}, 0, 1)
-    assert client.get(clip).json()["like_count"] == 0
+        apply_like_event(conn, event(2, 10))
+        apply_like_event(conn, event(2, 20, "d"))
+        apply_like_event(conn, event(3, 30))
+        apply_like_event(conn, event(3, 60, "d"))
     assert client.get(replay).json()["like_count"] == 0
 
-    # Debezium은 DATETIME(6)을 마이크로초로 전달한다.
-    ended = dict(row, ended_at=1767268800000000, final_like_count=7)
-    event = {"op": "u", "before": row, "after": ended}
+    ended = {
+        "route_key": "live-a",
+        "title": "과일",
+        "ended_at": 1767268800000000,
+        "final_like_count": 2,
+    }
     with engine.begin() as conn:
-        apply_broadcast_event(conn, 11, event, 0, 2)
+        update = {"op": "u", "after": ended, "source": source(50)}
+        apply_broadcast_event(conn, 11, update, 0, 2)
+        # 종료 전 등록이 늦게 도착하거나 중복 수신돼도 한 번만 반영한다.
+        apply_like_event(conn, event(1, 40))
+        apply_like_event(conn, event(1, 40))
+        apply_like_event(conn, event(4, 70))
+        apply_broadcast_event(conn, 11, dict(update, source=source(80)), 0, 3)
+
     with engine.connect() as conn:
-        query = text("SELECT final_like_count FROM broadcast_catalog WHERE broadcast_id = 11")
-        assert conn.scalar(query) == 7
-    assert client.get(clip).json()["like_count"] == 7
-    assert client.get(replay).json()["like_count"] == 7
-    for path in ("/api/video/clips", "/api/video/replays"):
-        items = client.get(path).json()["items"]
-        assert [item["like_count"] for item in items] == [0, 0, 7]
+        assert conn.scalar(
+            text("SELECT final_like_count FROM broadcast_catalog WHERE broadcast_id = 11")
+        ) == 2
+    now = 1
+    assert client.get(replay).json() == {"like_count": 2, "is_liked": True}
+    assert client.get(clip).json() == {"like_count": 0, "is_liked": False}
+    assert client.post(replay).json() == {"like_count": 1, "is_liked": False}
+    assert client.post(clip).json() == {"like_count": 1, "is_liked": True}
+    assert client.post(clip).status_code == 429
+    now = 2
+    assert client.post(clip).json() == {"like_count": 0, "is_liked": False}
+    assert client.post(replay).json() == {"like_count": 2, "is_liked": True}
+    for kind, count in (("clips", 0), ("replays", 2)):
+        items = client.get(f"/api/video/{kind}").json()["items"]
+        assert [item["like_count"] for item in items] == [0, 0, count]
 
 
 def test_replay_views(client: TestClient) -> None:

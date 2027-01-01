@@ -14,7 +14,7 @@ SELECT_ASSET = """
            , bc.category_id
            , bc.started_at
            , bc.ended_at
-           , CASE WHEN bc.ended_at IS NULL THEN 0 ELSE bc.final_like_count END AS like_count
+           , (SELECT COUNT(*) FROM video_like_users WHERE asset_id = va.id) AS like_count
     FROM     video_assets va
     LEFT JOIN broadcast_catalog bc
     ON       bc.broadcast_id = va.broadcast_id
@@ -159,3 +159,45 @@ def create(conn: Connection, asset: AssetCreate) -> dict:
                 409, "DUPLICATE_ROUTE_KEY", "이미 사용 중인 영상 경로입니다."
             ) from exc
         raise
+
+
+def is_liked(conn: Connection, asset_id: int, user_id: int | None) -> bool:
+    sql = "SELECT 1 FROM video_like_users WHERE asset_id = :id AND user_id = :user"
+    return bool(conn.scalar(text(sql), {"id": asset_id, "user": user_id}))
+
+
+def likes(
+    conn: Connection, kind: AssetType, route_key: str, user_id: int | None
+) -> dict:
+    asset = detail(conn, kind, route_key)
+    return {
+        "like_count": asset["like_count"],
+        "is_liked": is_liked(conn, asset["id"], user_id),
+    }
+
+
+def toggle_like(
+    conn: Connection, kind: AssetType, route_key: str, user_id: int
+) -> dict:
+    with conn.begin():
+        if conn.dialect.name != "sqlite":
+            conn.execute(
+                text("SELECT id FROM video_assets WHERE route_key = :key FOR UPDATE"),
+                {"key": route_key},
+            )
+        asset = detail(conn, kind, route_key)
+        if kind == "replay" and asset["broadcast_id"] and not asset["ended_at"]:
+            raise AppError(409, "BROADCAST_NOT_ENDED", "방송 종료 후 눌러 주세요.")
+
+        liked = not is_liked(conn, asset["id"], user_id)
+        conn.execute(
+            text("""
+                REPLACE INTO video_likes (asset_id, user_id, is_liked)
+                VALUES (:id, :user, :liked)
+            """),
+            {"id": asset["id"], "user": user_id, "liked": liked},
+        )
+        return {
+            "is_liked": liked,
+            "like_count": asset["like_count"] + (1 if liked else -1),
+        }

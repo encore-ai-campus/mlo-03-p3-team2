@@ -20,6 +20,35 @@ def _timestamp(value: int | str | None) -> datetime | str | None:
     return value
 
 
+def source_position(payload: dict) -> str:
+    # 두 토픽의 Kafka offset 대신 같은 Live DB의 binlog 파일과 위치를 비교한다.
+    source = payload["source"]
+    return f"{source['file']}:{source['pos']:020d}"
+
+
+def apply_like_event(conn: Connection, payload: dict | None) -> None:
+    if not payload or payload["op"] == "u":
+        return
+    position = source_position(payload)
+    if payload["op"] == "d":
+        conn.execute(
+            text("UPDATE live_likes SET removed_position = :pos WHERE id = :id"),
+            {"id": payload["before"]["id"], "pos": position},
+        )
+        return
+
+    row = payload["after"]
+    conn.execute(
+        text("""
+            INSERT INTO live_likes (id, broadcast_id, user_id, liked_position)
+            SELECT :id, :broadcast_id, :user_id, :pos
+            FROM   (SELECT 1) AS seed
+            WHERE  NOT EXISTS (SELECT 1 FROM live_likes WHERE id = :id)
+        """),
+        dict(row, pos=position),
+    )
+
+
 def apply_broadcast_event(
     conn: Connection,
     key_broadcast_id: int,
@@ -57,6 +86,7 @@ def apply_broadcast_event(
             category_id=row.get("category_id"),
             started_at=_timestamp(row.get("started_at")),
             ended_at=_timestamp(row.get("ended_at")),
+            end_position=source_position(payload) if row.get("ended_at") else None,
             final_like_count=row.get("final_like_count") or 0,
         )
         fields = """
@@ -66,6 +96,8 @@ def apply_broadcast_event(
                , category_id      = :category_id
                , started_at       = :started_at
                , ended_at         = :ended_at
+               , end_position     = CASE WHEN :ended_at IS NULL THEN NULL
+                                         ELSE COALESCE(end_position, :end_position) END
                , final_like_count = :final_like_count"""
     params["deleted"] = int(op == "d")
     sql = f"""
@@ -91,6 +123,7 @@ def run_consumer() -> None:
     database = Database(settings)
     consumer = KafkaConsumer(
         settings.kafka_broadcast_topic,
+        settings.kafka_like_topic,
         bootstrap_servers=settings.kafka_bootstrap_servers.split(","),
         group_id=settings.kafka_broadcast_group_id,
         enable_auto_commit=False,
@@ -100,13 +133,16 @@ def run_consumer() -> None:
     )
     try:
         for message in consumer:
-            key = message.key
-            if isinstance(key, dict):
-                key = key.get("id", key.get("broadcast_id"))
             with database.get_engine().begin() as conn:
-                apply_broadcast_event(
-                    conn, int(key), message.value, message.partition, message.offset
-                )
+                if message.topic == settings.kafka_like_topic:
+                    apply_like_event(conn, message.value)
+                else:
+                    key = message.key
+                    if isinstance(key, dict):
+                        key = key.get("id", key.get("broadcast_id"))
+                    apply_broadcast_event(
+                        conn, int(key), message.value, message.partition, message.offset
+                    )
             # DB 커밋 후 처리한 파티션의 다음 위치만 기록합니다.
             tp = TopicPartition(message.topic, message.partition)
             consumer.commit({tp: OffsetAndMetadata(message.offset + 1, "")})

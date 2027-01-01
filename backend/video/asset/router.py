@@ -1,9 +1,10 @@
 from fastapi import APIRouter, Query
 
+from video.auth import CurrentUser, OptionalUser
 from video.db import Conn, Cursor, Keyword, Limit
 
 from . import repository
-from .schemas import Asset, AssetCreate, AssetPage, ViewCount
+from .schemas import Asset, AssetCreate, AssetPage, Likes, ViewCount
 
 router = APIRouter(tags=["영상"])
 
@@ -64,3 +65,23 @@ def get_asset(asset_id: int, conn: Conn) -> dict:
 @router.post("/assets", response_model=Asset, status_code=201)
 def create_asset(asset: AssetCreate, conn: Conn) -> dict:
     return repository.create(conn, asset)
+
+
+@router.get("/clips/{route_key}/likes", response_model=Likes)
+def clip_likes(route_key: str, user_id: OptionalUser, conn: Conn) -> dict:
+    return repository.likes(conn, "clip", route_key, user_id)
+
+
+@router.post("/clips/{route_key}/likes", response_model=Likes)
+def like_clip(route_key: str, user_id: CurrentUser, conn: Conn) -> dict:
+    return repository.toggle_like(conn, "clip", route_key, user_id)
+
+
+@router.get("/replays/{route_key}/likes", response_model=Likes)
+def replay_likes(route_key: str, user_id: OptionalUser, conn: Conn) -> dict:
+    return repository.likes(conn, "replay", route_key, user_id)
+
+
+@router.post("/replays/{route_key}/likes", response_model=Likes)
+def like_replay(route_key: str, user_id: CurrentUser, conn: Conn) -> dict:
+    return repository.toggle_like(conn, "replay", route_key, user_id)

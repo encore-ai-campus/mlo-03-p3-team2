@@ -11,7 +11,7 @@ const CLOSE_NOT_ALLOWED = 1008
 export function connectChat(
   broadcastKey,
   {
-    onStatus, onMessage, onNotice = () => {}, onProducts = () => {},
+    onStatus, onMessage, onNotice = () => {}, onProducts = () => {}, onEnded = () => {},
     onReady = () => {}, onDisconnect = () => {}, onViewers = () => {}, onLikes = () => {},
   },
   { isReadOnly = false } = {},
@@ -49,6 +49,8 @@ export function connectChat(
         onViewers(event.count)
       } else if (event.type === 'like') {
         onLikes(event)
+      } else if (event.type === 'ended') {
+        onEnded()
       }
     }
     connection.onclose = ({ code }) => {

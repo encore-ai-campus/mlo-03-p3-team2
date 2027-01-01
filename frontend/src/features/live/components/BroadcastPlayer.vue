@@ -79,6 +79,7 @@ const { chat, sendMessage } = isLive
   ? useChatMessages(
     item.routeId, (body) => { item.notice = body ?? '' }, updateProducts,
     item.isEnded ? undefined : onLikes,
+    item.isStudio ? () => stream.value?.end() : undefined,
   )
   : {}
 const stream = useTemplateRef('stream')

@@ -234,26 +234,31 @@ def test_product_reads(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> N
         assert one.receive_json() == two.receive_json()
 
 
-@pytest.mark.usefixtures("admin")
-def test_manage_products(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
-    room = client.post(BASE, json={"title": "상품 변경", "category_id": 2}).json()
-    url = f"{BASE}/{room['route_key']}"
-    products = url + "/products"
+@pytest.fixture
+def check_event_commit(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     with client.app.state.database.connect() as conn:
         sqlite = conn.connection.driver_connection
     send_all = Room.send_all
 
     async def check_commit(self: Room, event: dict) -> None:
-        if event["type"] == "products":
+        if event["type"] in ("products", "ended"):
             assert not sqlite.in_transaction
         await send_all(self, event)
+
+    monkeypatch.setattr(Room, "send_all", check_commit)
+
+
+@pytest.mark.usefixtures("admin", "check_event_commit")
+def test_manage_products(client: TestClient) -> None:
+    room = client.post(BASE, json={"title": "상품 변경", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    products = url + "/products"
 
     def check_products() -> dict:
         detail = client.get(url).json()
         assert ws.receive_json() == {"type": "products", "products": detail["products"]}
         return detail
 
-    monkeypatch.setattr(Room, "send_all", check_commit)
     with client.websocket_connect(url + "/chat") as ws:
         ws.send_json({"access_token": None})
         assert ws.receive_json()["type"] == "ready"
@@ -719,6 +724,18 @@ def test_studio_resumes_until_ended(client: TestClient) -> None:
     assert online(client, first) == 404
     assert client.get(f"{BASE}/{second}").json()["ended_at"] is None
     assert client.post(f"{STUDIO}/{second}/sessions/start").json() == other
+
+
+@pytest.mark.usefixtures("admin", "check_event_commit")
+def test_studio_end_notifies_chat_after_commit(client: TestClient) -> None:
+    key = new_broadcast(client)
+    session = client.post(f"{STUDIO}/{key}/sessions/start").json()
+    assert online(client, key) == 204
+    with client.websocket_connect(f"{BASE}/{key}/chat") as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        assert client.post(f"{STUDIO}/sessions/{session['id']}/end").json()["ended_at"]
+        assert ws.receive_json() == {"type": "ended"}
 
 
 @pytest.mark.usefixtures("admin")

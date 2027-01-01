@@ -3,7 +3,7 @@ import { useEventListener } from '../../../shared/hooks/useEventListener.js'
 import { connectChat } from '../api/chatSocket.js'
 import { fetchRecentChat, mergeMessages } from '../api/recentChat.js'
 
-export function useChatMessages(broadcastKey, onNotice, onProducts, onLikes) {
+export function useChatMessages(broadcastKey, onNotice, onProducts, onLikes, onEnded) {
   const chat = reactive({ messages: [], status: '', canSend: false, isLoading: true, viewers: 0 })
   let connection
 
@@ -24,6 +24,7 @@ export function useChatMessages(broadcastKey, onNotice, onProducts, onLikes) {
       onNotice,
       onProducts,
       onLikes,
+      onEnded,
       onViewers: (count) => { chat.viewers = count },
       onMessage: (message) => add([message]),
       // 처음 들어오거나 다시 연결되면 앞선 채팅을 채운다.

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, Depends, Request
+from starlette.concurrency import run_in_threadpool
 
 from live.auth.dependencies import require_admin
 from live.broadcast.repository import broadcasts
@@ -45,5 +46,14 @@ def update(session_id: int, changes: SessionUpdate, conn: Conn) -> dict:
     response_model=Session,
     dependencies=[Depends(require_writable), Depends(require_admin)],
 )
-def end(session_id: int, conn: Conn) -> dict:
-    return repository.end(conn, session_id)
+async def end(session_id: int, request: Request) -> dict:
+    def save() -> dict:
+        with request.app.state.database.connect() as conn:
+            return repository.end(conn, session_id)
+
+    session = await run_in_threadpool(save)
+    room = request.app.state.rooms.get(session["broadcast_id"])
+    if room is not None:
+        async with room.lock:
+            await room.send_all({"type": "ended"})
+    return session

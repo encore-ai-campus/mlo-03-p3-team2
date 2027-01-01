@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { recordWatch } from './liveBroadcasts.js'
+import { fetchLiveBroadcasts, recordWatch } from './liveBroadcasts.js'
+
+test('홈은 진행 중인 방송만 최대 100개 요청한다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ items: [] }))
+  await fetchLiveBroadcasts()
+  assert.equal(fetch.mock.calls[0].arguments[0], '/api/live/broadcasts?is_live=true&limit=100')
+})
 
 function mockStorage(t) {
   const items = new Map()

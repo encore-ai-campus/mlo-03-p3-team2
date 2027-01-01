@@ -11,8 +11,7 @@ Spark `4.1.4`를 사용하는 `gw-01`에서 제출하고, driver와 executor는 
 | `./submit.sh bronze-raw` | 방송·세션·User 주문 v2·주문품목 v2·영상 자산·좋아요·방송 상품 CDC를 HDFS `/bronze/enshora/cdc`에 적재 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh bronze-chat` | 채팅 CDC에서 필요한 필드만 뽑아 방송별 파티션으로 저장 | YARN 앱 상주, `gw-01`의 systemd 타이머가 2분마다 상태를 확인해 앱이 없으면 재제출 |
 | `./submit.sh gold-batch` | Silver를 갱신하고 채팅·감성·주문의 통합 Gold를 HDFS에 공개한 뒤 공개본을 읽어 Admin DB에 upsert | `gw-01`의 systemd 타이머로 매시 0분·30분 실행 |
-| `./submit.sh bronze-search` | User 검색 이벤트를 UTC 날짜별 HDFS Bronze Parquet으로 적재 | 전용 타이머가 2분마다 YARN 앱 확인·재제출 |
-| `./submit.sh gold-keywords` | HDFS 검색 이벤트를 집계해 최근 24시간 상위 8개를 User DB에 반영 | 전용 타이머로 매시 0분·30분 실행 |
+| `python3 run_search_cycle.py` | 방송 Gold 성공 후 검색 Bronze를 HDFS에 적재하고 검색 Gold 상위 8개를 User DB에 반영 | 전용 systemd 타이머가 매시 01분·31분에 회차 확인 |
 
 일반 CDC와 채팅 Bronze는 1분 간격으로 저장합니다. `RAW_TOPICS`에서 토픽을 빼면 기존 체크포인트로는 앱이 실패하고, 다시 넣어도 복구되지 않으므로 토픽을 빼지 않습니다.
 
@@ -57,11 +56,15 @@ hdfs dfs -chmod 700 /bronze/enshora/chat /apps/security
 
 1. 배포 승인 후 Kafka 호스트에서 `bash infra/kafka/create-topics.sh search`로 `enshora.catalog.search-event.v1` 토픽을 만듭니다. 메시지 키는 이벤트 UUID이고, 보존 기간은 7일입니다.
 2. [검색 순위 환경 예시](search.env.example)를 `gw-01`의 `/etc/enshora-search-keywords/pipeline.env`에 배치합니다. User DB 계정은 `popular_keywords`의 `SELECT`, `INSERT`, `UPDATE` 권한을 사용하며 비밀번호는 전용 JCEKS에 저장합니다.
-3. 배포된 `pipeline/` 폴더 구조를 유지하고 `enshora-search@.service`, `enshora-search-bronze.timer`, `enshora-search-keywords.timer`를 `/etc/systemd/system/`에 설치한 뒤 `sudo systemctl daemon-reload`를 실행합니다.
-4. `sudo systemctl enable --now enshora-search-bronze.timer`로 수집을 시작하고 User API의 `SEARCH_EVENTS_ENABLED=true`를 적용합니다. 검색 이벤트 1건이 HDFS Parquet에 적재되는지 확인합니다.
-5. 기존 순위의 활성 상태와 표시 순서를 백업한 뒤 `sudo systemctl enable --now enshora-search-keywords.timer`로 순위 반영을 시작합니다. 각 배치는 `[기준 시각 - 24시간, 기준 시각)`을 집계합니다. 유효한 초기 Parquet이 없거나 이후 읽기·쓰기 오류가 발생하면 배치가 실패하고 직전 순위를 보존합니다.
+3. 전환 시 기존 `enshora-search-bronze.timer`와 `enshora-search-keywords.timer`를 끄고, 템플릿 서비스 `enshora-search@bronze-search.service`·`enshora-search@gold-keywords.service`와 기존 검색 YARN 앱의 종료를 확인합니다. 활성 앱은 `enshora-bronze-search-v1`·`enshora-gold-keywords-v1` 태그로 확인합니다. 기존 검색 HDFS 경로와 체크포인트를 보존합니다.
+4. `/home/hadoop/enshora-search-keywords/` 아래에 `pipeline/` 구조를 유지해 배치합니다. 새 `enshora-search-keywords.service`와 `enshora-search-keywords.timer`를 시스템 유닛 위치에 설치하고 `sudo systemctl daemon-reload`를 실행합니다.
+5. 기존 순위를 백업하고 `sudo systemctl enable --now enshora-search-keywords.timer`를 실행합니다. User API의 `SEARCH_EVENTS_ENABLED=true`에서 발행한 이벤트가 첫 성공 회차에 HDFS와 인기 검색어에 반영되는지 확인합니다.
 
-롤백할 때는 순위 타이머와 실행 중인 Gold YARN 앱을 중지한 뒤 기존 DB 순위를 복원합니다. 수집도 되돌릴 경우 User의 검색 이벤트 설정을 끄고 Bronze 타이머와 해당 YARN 앱을 중지합니다. 재기동에 사용할 체크포인트는 보존합니다.
+검색 타이머는 00분·30분 기준 회차의 방송 Gold 성공과 해당 방송 YARN 앱 종료를 확인합니다. 완료 후 검색 Bronze가 기존 체크포인트부터 Kafka 이벤트를 읽고 적재에 성공하면 종료합니다. 이어 검색 Gold가 고정된 `[기준 시각 - 24시간, 기준 시각)`을 집계합니다.
+
+다음 방송 회차 2분 전이 검색 배치 실행 시한입니다. 시작 시한은 그보다 90초 빠릅니다. 방송 Gold가 실패하거나 검색 Bronze·Gold가 완료되지 않으면 직전 순위를 보존합니다. 중단 시 검색 회차 태그(`enshora-search-keywords-<기준 epoch>`)로 해당 YARN 앱만 정리합니다.
+
+롤백할 때는 새 검색 타이머와 서비스를 중지하고 해당 검색 YARN 앱 종료를 확인합니다. HDFS Parquet, 체크포인트와 현재 순위를 보존합니다. 이전 상시 수집 복귀는 방송 Gold에 필요한 YARN 자원이 확보된 경우에 진행합니다.
 
 ## JDBC 자격 증명
 

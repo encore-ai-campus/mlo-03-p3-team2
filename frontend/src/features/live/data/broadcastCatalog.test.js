@@ -51,6 +51,36 @@ test('첫 라이브 조회 전에는 배너를 비우고 실패하거나 방송�
   assert.deepEqual(bannerItems(), broadcasts.replay.slice(0, 5))
 })
 
+test('첫 라이브 조회 전에는 지난번 방송 유무대로 라이브 영역을 보이거나 숨긴다', async (t) => {
+  const saved = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const storage = {
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, String(value)),
+  }
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  let items = [live]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+
+  const first = await import('./broadcastCatalog.js?visit=1')
+  assert.equal(first.hideLive.value, true)
+  await first.loadLiveBroadcasts()
+  assert.equal(first.hideLive.value, false)
+
+  const second = await import('./broadcastCatalog.js?visit=2')
+  assert.equal(second.hideLive.value, false)
+  items = []
+  await second.loadLiveBroadcasts()
+  assert.equal(second.hideLive.value, true)
+
+  const third = await import('./broadcastCatalog.js?visit=3')
+  assert.equal(third.hideLive.value, true)
+})
+
 test('다시보기 배너 상품은 실패해도 한 번만 조회하고 목록에 넣지 않는다', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
     if (path.includes('/replays')) return Response.json({ items: [

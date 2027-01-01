@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
-import { hideLive } from '../features/live/data/broadcastCatalog'
+import { hideLive, loadLiveBroadcasts } from '../features/live/data/broadcastCatalog'
 import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
 import AppIcon from '../shared/components/AppIcon.vue'
@@ -65,6 +65,8 @@ function releaseSection() {
 }
 
 onMounted(() => {
+  // 홈은 주기적으로 조회하므로, 다른 화면으로 바로 들어왔을 때만 메뉴에 쓸 방송 유무를 확인한다.
+  if (route.name !== 'home') loadLiveBroadcasts()
   syncScroll()
   observer = new ResizeObserver(() => {
     const section = initialSection && document.getElementById(initialSection)

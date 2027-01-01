@@ -1,5 +1,5 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
@@ -27,8 +27,22 @@ const category = computed({
   get: () => categories.find(item => item.code === categoryCode.value)?.code ?? 'all',
   set: (code) => changeQuery(router, { category: code === 'all' ? null : code }),
 })
-// 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
-const CHIP_WIDTHS = [75, 88, 88, 88, 116, 119, 119, 128, 88, 103, 100]
+const categoryArt = import.meta.glob('../assets/categories/*.png', { eager: true, import: 'default' })
+const artFor = (code) => categoryArt[`../assets/categories/${code}.png`]
+const failedArt = ref([])
+const categoryRow = ref(null)
+
+// 직접 진입과 뒤로 가기에도 세로 위치를 유지하며 선택 항목을 보여준다.
+watch([category, categoryRow, () => categories.length], () => {
+  const row = categoryRow.value?.track
+  const selected = row?.querySelector('.is-active')
+  if (!selected || row.scrollWidth <= row.clientWidth) return
+  const offset = selected.getBoundingClientRect().left - row.getBoundingClientRect().left
+  if (offset < 0 || offset + selected.offsetWidth > row.clientWidth) {
+    row.scrollLeft += offset - (row.clientWidth - selected.offsetWidth) / 2
+  }
+}, { flush: 'post' })
+
 const isAll = computed(() => category.value === 'all')
 watch(categoryCode, async (code, _, onCleanup) => {
   let isCurrent = true
@@ -63,29 +77,35 @@ function handleClipsEnd() {
       </div>
     </Transition>
     <p v-if="catalogState.categories.error" role="alert">{{ catalogState.categories.error }}</p>
-    <div class="chips" role="tablist" aria-label="카테고리">
+    <ScrollRow ref="categoryRow" class="chips" :arrow-top="36" role="group" aria-label="카테고리">
       <button
         v-for="{ code, icon, name } in categories"
         :key="code"
         class="chip"
         :class="{ 'is-active': category === code }"
         type="button"
-        role="tab"
-        :aria-selected="category === code"
+        :aria-pressed="category === code"
         @click="category = code"
       >
-        <span>{{ icon }}</span>{{ name }}
+        <span class="chip__art" aria-hidden="true">
+          <span v-if="code === 'all'" class="chip__all">ALL</span>
+          <img
+            v-else-if="artFor(code) && !failedArt.includes(code)"
+            :src="artFor(code)"
+            alt=""
+            @error="failedArt.push(code)"
+          />
+          <span v-else>{{ icon }}</span>
+        </span>
+        {{ name }}
       </button>
       <template v-if="!categories.length && !catalogState.categories.error">
-        <span
-          v-for="(width, index) in CHIP_WIDTHS"
-          :key="index"
-          class="chip skeleton-box"
-          :style="{ width: `${width}px` }"
-          aria-hidden="true"
-        />
+        <span v-for="index in 11" :key="index" class="chip" aria-hidden="true">
+          <span class="chip__art skeleton-box" />
+          <span class="skeleton-line" />
+        </span>
       </template>
-    </div>
+    </ScrollRow>
     <Transition name="slide">
       <div v-if="!hideLive" class="live-slide">
         <div>

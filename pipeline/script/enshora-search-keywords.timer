@@ -1,6 +1,7 @@
 [Timer]
-Unit=enshora-search@gold-keywords.service
-OnCalendar=*-*-* *:0/30:00
+Unit=enshora-search-keywords.service
+OnCalendar=*-*-* *:01,31:00
+AccuracySec=1s
 Persistent=true
 
 [Install]

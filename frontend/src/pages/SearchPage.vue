@@ -1,11 +1,12 @@
 <script setup>
-import { computed, nextTick, watch, watchEffect } from 'vue'
+import { computed, nextTick, ref, watch, watchEffect } from 'vue'
 import { useRouter } from 'vue-router'
 import { SEARCH_PAGE_SIZE, searchProducts } from '../features/live/api/catalog'
+import { fetchBroadcastDetail } from '../features/live/api/liveBroadcasts'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
 import ProductGrid from '../features/live/components/ProductGrid.vue'
-import { catalogState, categories, loadCategories } from '../features/live/data/broadcastCatalog'
+import { broadcasts as catalog, catalogState, categories, loadCategories } from '../features/live/data/broadcastCatalog'
 import { useBroadcastSearch } from '../features/live/hooks/useBroadcastSearch'
 import { useSearchResults } from '../features/live/hooks/useSearchResults'
 import PageNav from '../shared/components/PageNav.vue'
@@ -56,6 +57,13 @@ watch(route, (current, previous) => {
   if (searchAgain || broadcastPage.value !== readPage(previous.query.broadcast_page)) loadBroadcastPage()
 }, { immediate: true })
 
+// 방송 목록에는 대표 상품만 있어, 켜진 방송의 상세에서 판매 상품을 모은다.
+const liveIds = ref(new Set())
+watch(() => catalog.live, async (lives) => {
+  const details = await Promise.all(lives.map(({ routeId }) => fetchBroadcastDetail(routeId).catch(() => null)))
+  liveIds.value = new Set(details.flatMap((detail) => detail?.products.map(({ id }) => id) ?? []))
+}, { immediate: true })
+
 watchEffect(() => {
   if (route.value.name !== 'search') return
   const patch = {}
@@ -88,7 +96,7 @@ async function goToPage(key, page, titleId) {
           상품 검색 결과 <span class="search-count">{{ countLabel(products) }}</span>
         </h2>
       </div>
-      <ProductGrid :products="products" idle-message="검색어를 입력해 주세요." />
+      <ProductGrid :products="products" :live-ids="liveIds" idle-message="검색어를 입력해 주세요." />
       <PageNav
         :page="productPage" :total-pages="totalPages(products)" label="상품 검색 결과 페이지"
         @change="goToPage('product_page', $event, 'product-results-title')"

@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -34,6 +35,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.database = Database(settings)
+        app.state.db_slots = asyncio.Semaphore(10)
         logger.info("라이브 서비스 시작 (%s)", settings.deployment_color)
         with (
             httpx.Client(base_url=settings.user_api_base_url) as user_api,

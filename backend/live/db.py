@@ -1,4 +1,4 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
 from threading import Lock
 from typing import Annotated
@@ -80,7 +80,15 @@ def require_writable(request: Request) -> None:
         raise AppError(503, "DATABASE_READ_ONLY", "현재 조회만 가능합니다.")
 
 
-def get_conn(request: Request) -> Iterator[Connection]:
+async def db_slot(request: Request) -> AsyncIterator[None]:
+    # 연결을 쥔 요청은 스레드를, 모든 스레드는 연결을 기다리는 교착을 막는다.
+    async with request.app.state.db_slots:
+        yield
+
+
+def get_conn(
+    request: Request, _: Annotated[None, Depends(db_slot, scope="function")]
+) -> Iterator[Connection]:
     with request.app.state.database.connect() as conn:
         yield conn
 

@@ -219,8 +219,7 @@ def likes(conn: Connection, route_key: str, user_id: int | None) -> dict:
     return {"is_liked": row is not None, "like_count": like_count(conn, item_id)}
 
 
-def toggle_like(conn: Connection, route_key: str, user_id: int) -> dict:
-    item_id = broadcast_id(conn, route_key)
+def toggle_like(conn: Connection, item_id: int, user_id: int) -> dict:
     params = {"id": item_id, "user": user_id}
     # 등록부터 시도해 행을 잠그고, 이미 누른 행(2 이상)이면 취소로 지운다.
     # 삭제나 INSERT IGNORE를 먼저 하면 동시 요청끼리 교착된다.

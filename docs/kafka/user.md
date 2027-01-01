@@ -8,7 +8,7 @@
 
 ## 1. 한눈에 보는 내 서비스의 Kafka 역할
 
-- **내가 발행(원본 DB → Debezium CDC)**: 상품(`products`), 주문(`orders`), 주문 상품(`order_items`)
+- **내가 발행(원본 DB → Debezium CDC)**: 상품(`products`), 상품 조회(`product_views`), 주문(`orders`), 주문 상품(`order_items`)
 - **내가 구독(읽기 전용 조회본·검색/상세)**:
   - 방송 목록·검색용 로컬 조회본(`broadcast_catalog`)
   - MongoDB 상품 상세 동기화, Elasticsearch 상품·방송 검색 색인
@@ -28,11 +28,12 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 | `enshora.commerce.order.v1` | 기존 User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order-item.v1` | 기존 User source `order_items` | `order_id` | 1 | `delete` (7일) | 이전 Admin 릴리스 롤백용 |
 | `enshora.commerce.order.v2` | MSA User source `orders` | `order_id` (`id`) | 2 | `delete` (7일) | Spark Gold, Admin 실시간·목록 |
+| `enshora.catalog.product-view.v2` | MSA User source `product_views` | `id` | 1 | `delete` (7일) | Spark 방송별 상품 조회 집계 |
 | `enshora.commerce.order-item.v2` | MSA User source `order_items` | `order_id` | 1 | `delete` (7일) | Spark Gold, Admin 실시간 |
 
 ### 키를 이렇게 잡은 이유
 - **`product_id`**: 같은 상품의 가격/재고 수정이 항상 같은 파티션에 들어가 **구버전 가격이 최신 가격을 덮어쓰는 사고**를 막습니다.
-- **`order_id`**: 각 토픽 내부에서 주문 단위로 순서가 지켜집니다(`order.v2`에서는 `pending` → `paid` → `cancelled` 순서, `order-item.v2`에서는 동일 주문 품목이 한 파티션에 모임). 단, **서로 다른 두 토픽(`order.v2` vs `order-item.v2`) 간 도착 순서는 보장되지 않으므로** 컨슈머(Admin·Spark)는 어느 쪽이 먼저 와도 처리할 수 있어야 합니다.
+- **`order_id`**: 각 토픽 내부에서 주문 단위로 순서가 지켜집니다(`order.v2`에서는 `pending` → `cancelled` 또는 `paid` → `refunded` 순서, `order-item.v2`에서는 동일 주문 품목이 한 파티션에 모임). 단, **서로 다른 두 토픽(`order.v2` vs `order-item.v2`) 간 도착 순서는 보장되지 않으므로** 컨슈머(Admin·Spark)는 어느 쪽이 먼저 와도 처리할 수 있어야 합니다.
   - `order_items`는 테이블 PK가 아니라 **`order_id`를 키**로 쓰도록 Debezium `message.key.columns`를 지정합니다(예: `.*order_items:order_id` — 단일 `enshora`에서 `enshora_user`로 DB가 바뀌어도 키 컬럼은 동일하게 유지).
 
 ### User 운영 전환 · v2 토픽과 커넥터
@@ -41,10 +42,11 @@ FastAPI에서 Kafka 프로듀서를 직접 호출하지 않고, **MariaDB 커밋
 | --- | --- | --- | ---: | --- |
 | `enshora.catalog.product.v2` | `products` | `id` | 2 | `compact`, 삭제표시 7일 |
 | `enshora.commerce.order.v2` | `orders` | `id` | 2 | `delete`, 7일 |
+| `enshora.catalog.product-view.v2` | `product_views` | `id` | 1 | `delete`, 7일 |
 | `enshora.commerce.order-item.v2` | `order_items` | `order_id` | 1 | `delete`, 7일 |
 
-- `bash infra/kafka/create-topics.sh user-v2`는 `kafka-01`에서 저장소 루트를 기준으로 RF 1의 세 토픽을 생성하는 명령입니다. 적용 후 파티션·보관 정책을 대조합니다.
-- [Debezium 소스](../../backend/user/sync/connector.example.json)는 `enshora_user`의 세 테이블만 읽고 키·스키마·삭제 이벤트를 유지합니다. 전용 테이블 0건과 복제 서버 ID 미사용을 확인한 뒤 `no_data`로 먼저 시작할 수 있습니다. 기존 발행을 비운 뒤 공용 소스의 `table.include.list`에서 `enshora.products`, `enshora.orders`, `enshora.order_items`만 제거합니다.
+- `bash infra/kafka/create-topics.sh user-v2`는 `kafka-01`에서 저장소 루트를 기준으로 RF 1의 네 토픽을 생성하는 명령입니다. 적용 후 파티션·보관 정책을 대조합니다.
+- [Debezium 소스](../../backend/user/sync/connector.example.json)는 `enshora_user`의 네 테이블만 읽고 키·스키마·삭제 이벤트를 유지합니다. 전용 테이블 0건과 복제 서버 ID 미사용을 확인한 뒤 `no_data`로 먼저 시작할 수 있습니다. 기존 발행을 비운 뒤 공용 소스의 `table.include.list`에서 `enshora.products`, `enshora.orders`, `enshora.order_items`만 제거합니다.
 - [Elasticsearch Sink](../../backend/user/sync/product-es-sink.example.json)는 새 상품 토픽을 동명 인덱스 `enshora.catalog.product.v2`에 씁니다. 검색 읽기 경로는 새 인덱스에서 상품 생성·수정·삭제 검증을 마친 뒤 전환합니다.
   - 커넥터 등록 전에 [색인 예시](../../backend/user/sync/product-es-index.example.json)로 `enshora.catalog.product.v2`를 먼저 만듭니다. 이미 만든 색인의 필드 형식은 바꿀 수 없습니다.
   - Cast는 `is_free_shipping`의 숫자와 참/거짓 값을 `boolean`으로 맞춥니다. `products` 재생성 후에는 Kafka 값 형식과 커넥터 task 상태를 확인합니다.

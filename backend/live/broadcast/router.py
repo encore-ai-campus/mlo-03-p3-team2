@@ -1,3 +1,4 @@
+import asyncio
 from datetime import date
 from typing import Annotated, Literal
 
@@ -19,7 +20,9 @@ from .schemas import (
     BroadcastOptions,
     BroadcastType,
     History,
+    LikeInput,
     Likes,
+    Product,
     SearchPage,
     Watch,
 )
@@ -165,10 +168,21 @@ async def change_product(
 
 
 async def notify_products(request: Request, room_id: int) -> None:
+    def read_products() -> list[dict]:
+        item: dict = {"id": room_id}
+        with request.app.state.database.connect() as conn:
+            repository.attach_products(conn, [item], include_all=True)
+        return [
+            Product.model_validate(p).model_dump(mode="json") for p in item["products"]
+        ]
+
     room = request.app.state.rooms.get(room_id)
-    if room:
-        async with room.lock:
-            await room.send_all({"type": "products"})
+    if room is None:
+        return
+    async with room.lock:
+        if room.clients:
+            products = await run_in_threadpool(read_products)
+            await room.send_all({"type": "products", "products": products})
 
 
 @router.get("/{route_key}/likes", response_model=Likes)
@@ -180,8 +194,26 @@ def likes(route_key: str, user: OptionalUser, conn: Conn, response: Response) ->
 @router.post(
     "/{route_key}/likes", response_model=Likes, dependencies=[Depends(require_writable)]
 )
-def like(route_key: str, user: CurrentUser, conn: Conn) -> dict:
-    return repository.toggle_like(conn, route_key, user.id)
+async def like(
+    route_key: str,
+    user: CurrentUser,
+    request: Request,
+    payload: LikeInput | None = None,
+) -> dict:
+    def save() -> tuple[int, dict]:
+        with request.app.state.database.connect() as conn:
+            room_id = repository.broadcast_id(conn, route_key)
+            return room_id, repository.toggle_like(conn, room_id, user.id)
+
+    room_id, result = await run_in_threadpool(save)
+    room = request.app.state.rooms.get(room_id)
+    if room:
+        if not result["is_liked"]:
+            room.liked_by.pop(user.id, None)
+        elif payload and payload.client_id:
+            room.liked_by[user.id] = payload.client_id
+        asyncio.create_task(room.send_likes(request.app.state.database, room_id))
+    return result
 
 
 @router.post(

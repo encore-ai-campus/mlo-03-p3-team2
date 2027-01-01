@@ -80,8 +80,10 @@ test('읽기 전용은 세션이 있어도 토큰 없이 접속하고 공지를 
 test('방송 상품 변경을 전달한다', () => {
   const onProducts = mock.fn()
   const viewer = connectChat('101', { onStatus() {}, onMessage() {}, onProducts })
-  sockets.at(-1).receive({ type: 'products' })
-  assert.equal(onProducts.mock.callCount(), 1)
+  const products = [{ id: 3, sale_price: 900 }]
+  sockets.at(-1).receive({ type: 'products', products })
+  sockets.at(-1).receive({ type: 'products', products: [] })
+  assert.deepEqual(onProducts.mock.calls.map((call) => call.arguments[0]), [products, []])
   viewer.close()
 })
 

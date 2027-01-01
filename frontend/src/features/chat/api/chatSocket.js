@@ -42,8 +42,8 @@ export function connectChat(
         onMessage(event)
       } else if (event.type === 'notice') {
         onNotice(event.body)
-      } else if (event.type === 'products') {
-        onProducts()
+      } else if (event.type === 'products' && Array.isArray(event.products)) {
+        onProducts(event.products)
       } else if (event.type === 'viewers') {
         onViewers(event.count)
       }

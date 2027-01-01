@@ -27,7 +27,7 @@
 
 ```text
 [기존 User source]  enshora.products       ─▶ Debezium (+ SMT) ─▶ product/order v1 ─▶ 기존 소비자
-[User MSA source]   enshora_user.*          ─▶ Debezium (+ SMT) ─▶ product/order v2 ─▶ 신규 소비자·Spark Gold
+[User MSA source]   enshora_user.*          ─▶ Debezium (+ SMT) ─▶ product/product-view/order/order-item v2 ─▶ 신규 소비자·Spark Gold
 ```
 
 > **호환성 필수 규칙 3가지**
@@ -50,10 +50,11 @@
 | `enshora.live.broadcast-product.v1` | `live` | `broadcast_id` | 1 | `delete` (7일) | `U`, `S` |
 | `enshora.live.chat.v1` | `live` | `message_id` | 3 | `delete` (24시간) | `C`, `A` |
 | `enshora.live.like.v1` | `live` | `broadcast_id:user_id` | 3 | `delete` (48시간) | `A`, `S` |
-| `enshora.live.watch.v1` | `live` | `watch_id` | 2 | `delete` (7일) | — (Admin 예정) |
+| `enshora.live.watch.v1` | `live` | `watch_id` | 2 | `delete` (7일) | `S` (방송별 누적 시청) |
 | `enshora.live.viewer.v1` | `live` | `broadcast_id:shard_id` | 2 | `delete` (24시간) | — |
 | `enshora.commerce.order.v1` | `user` (기존) | `order_id` | 2 | `delete` (7일) | — |
 | `enshora.commerce.order-item.v1` | `user` (기존) | `order_id` | 1 | `delete` (7일) | — |
+| `enshora.catalog.product-view.v2` | `user` | `id` | 1 | `delete` (7일) | `S` |
 | `enshora.commerce.order.v2` | `user` | `order_id` | 2 | `delete` (7일) | `S`, `A` |
 | `enshora.commerce.order-item.v2` | `user` | `order_id` | 1 | `delete` (7일) | `S`, `A` |
 | `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S` |

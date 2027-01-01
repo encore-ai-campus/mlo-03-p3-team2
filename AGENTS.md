@@ -11,8 +11,8 @@
 
 1. **[AGENTS.md](AGENTS.md)** (이 문서) — 항상 지켜야 할 개발·검증·작업 안전 규칙
 2. **[INTENT.md](INTENT.md)** — 프로젝트 목적, 우선순위, 현재 범위 vs 제외 범위
-3. **[SPEC.md](SPEC.md)** — 현재 `v2` 실제 구현과 목표 아키텍처, API/DB 계약, 미해결 과제
-4. **[PLAN.md](PLAN.md)** — 팀 역할 분담 및 진행 중인 변경(`docs/changes/`) 인덱스
+3. **[SPEC.md](SPEC.md)** — 현재 `main` 실제 구현과 목표 아키텍처, API/DB 계약, 미해결 과제
+4. **[PLAN.md](PLAN.md)** — 팀 역할 분담과 작업 절차
 5. **`docs/changes/<번호>-<작업명>/`** — 개별 기능·구조 변경의 `PLAN.md`(구현 전) · `REVIEW.md`(구현 후)
 
 - **역할 맞춤 협업 안내 (비차단)**: 작업 속도를 늦추지 않도록 역할 확인을 이유로 작업을 멈추지 않습니다. 작업 시작 시 로컬 `git config user.name`·`user.email`을 [PLAN.md](PLAN.md) 팀원 표와 먼저 대조해 현재 작업자를 파악하고, Git 설정이 없거나 모호할 때만 요청 맥락으로 추정해 바로 진행합니다. 우리 팀은 별도의 외부 리뷰어·타인 승인 절차 없이 각자 담당 영역을 자율적으로 구현·배포하며, 다른 담당자 영역과 겹치거나 문제가 생겼을 때 공유·협업할 내용을 함께 안내합니다.
@@ -80,7 +80,7 @@ LIMIT    1
 
 ## 4. DB 스키마 · API · 환경변수 변경 규칙
 
-- **User DB 스키마(`v2` 기준)**: `enshora_user`는 `backend/user/sql/003_user_schema.sql`과 테스트 시드 `004_user_demo_seed.sql`을 사용합니다. `001_schema.sql`·`002_demo_seed.sql`은 기존 공유 DB의 호환 테스트 기준입니다. 테이블 변경 시 `id`(`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at`(`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 지키고, 데이터 호환성·CDC·크롤러 API 계약의 영향을 함께 확인합니다.
+- **User DB 스키마(`main` 기준)**: `enshora_user`는 `backend/user/sql/003_user_schema.sql`과 테스트 시드 `004_user_demo_seed.sql`을 사용합니다. `001_schema.sql`·`002_demo_seed.sql`은 기존 공유 DB의 호환 테스트 기준입니다. 테이블 변경 시 `id`(`AUTO_INCREMENT PRIMARY KEY`)·`created_at`·`updated_at`(`ON UPDATE CURRENT_TIMESTAMP(6)`) 규칙을 지키고, 데이터 호환성·CDC·크롤러 API 계약의 영향을 함께 확인합니다.
 - **API 계약 변경**: 요청/응답 형식을 바꿀 때는 제공자(백엔드) 테스트와 소비자(프론트엔드/워커) 영향을 같이 확인하고, 완료 후 [SPEC.md](SPEC.md)를 갱신합니다.
 - **환경변수 변경**: 새 키를 추가·변경하면 해당 서비스의 `.env.example`(`backend/<서비스>/.env.example`, `frontend/.env.example`, `scripts/crawlers/.env.example`)에 키와 설명을 함께 반영합니다.
 
@@ -95,6 +95,7 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합�
 | **백엔드** (`backend/`) | `backend/` | `python -m ruff format --check user admin video live`<br>`python -m ruff check user admin video live`<br>`python -m pytest user/tests -q`<br>`python -m pytest admin/tests -q`<br>`python -m pytest video/tests -q`<br>`python -m pytest live/tests -q` |
 | **프론트엔드** (`frontend/`) | `frontend/` | `npm run test`<br>`npm run build` |
 | **크롤러** (`scripts/crawlers/`) | 저장소 루트 | `python -m ruff format --check scripts/crawlers`<br>`python -m ruff check scripts/crawlers`<br>`python -m pytest scripts/crawlers/tests -q` |
+| **파이프라인** (`pipeline/`) | 작업별 선택 | 작업자가 변경 범위와 실행 환경에 맞는 검증을 선택합니다. 검증 방법·결과와 미실행 사유는 해당 작업의 `REVIEW.md`에 기록합니다. |
 | **인프라 셸** (`infra/`) | 저장소 루트 | `bash -n <수정한_스크립트.sh>` (실행 금지, 문법 검증만) |
 
 - **개발 서버 실행**: `backend/`에서 `python -m uvicorn user.main:app --reload --port 8000` / `frontend/`에서 `npm run dev`
@@ -116,7 +117,7 @@ Windows PowerShell 5.1과 Bash 모두 호환되도록 **한 줄씩** 실행합�
 - **커밋**: `타입(범위): 한국어 설명` 형식을 따릅니다.
   - 타입: `feat|fix|refactor|style|docs|test|chore`
   - 범위: `user|admin|video|live|auth|broadcast|catalog|chat|commerce|product|studio|frontend|pipeline|crawler|infra|docs`
-- **PR**: `.github/PULL_REQUEST_TEMPLATE.md`를 작성하고, 변경이 `docs/changes/` 작업이면 해당 `PLAN.md`·`REVIEW.md` 링크를 함께 적습니다. 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)은 운영(`main`) 배포가 필요할 때만 붙입니다(경로 기반 자동 라벨링 적용).
+- **PR**: `.github/PULL_REQUEST_TEMPLATE.md`를 작성하고, 변경이 `docs/changes/` 작업이면 해당 `PLAN.md`·`REVIEW.md` 링크를 함께 적습니다. 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)은 운영(`main`) 배포가 필요할 때만 붙입니다([자동 배포 기준](infra/jenkins/README.md)에 따라 문서·테스트만 바뀐 서비스는 자동 라벨링 제외).
 
 ---
 

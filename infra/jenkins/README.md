@@ -17,7 +17,12 @@ infra/jenkins/
 
 ## 1. 공통 흐름 (`backend/Jenkinsfile`, `frontend/Jenkinsfile`)
 
-같은 저장소에서 `main`을 대상으로 열린 PR은 변경 경로에 따라 GitHub 배포 라벨을 받습니다. 머지 때 경로를 다시 계산해 기존 서비스 라벨과 합쳐 태그를 만듭니다.
+같은 저장소에서 `main`을 대상으로 열린 PR은 변경 경로에 따라 GitHub 배포 라벨을 받습니다. 머지 때 경로를 다시 계산해 수동 서비스 라벨과 합쳐 태그를 만듭니다.
+
+- 서비스별로 `.md`·`.mdx`·`.rst` 문서와 `docs/`, `test/`, `tests/`, `__tests__/` 폴더를 자동 배포 판정에서 제외합니다. Python의 `test_*.py`·`*_test.py`·`conftest.py`와 JS·TS의 `*.test.*`·`*.spec.*`도 제외합니다.
+- 예를 들어 `frontend/README.md`와 `backend/user/product/router.py`가 함께 바뀌면 `backend`만 선택합니다. 파일 이동은 이전·이후 경로를 모두 확인합니다.
+- PR 갱신으로 서비스 변경이 사라지면 마지막으로 `github-actions[bot]`이 붙인 해당 라벨을 제거합니다. 머지 시에도 이런 자동 라벨은 무시합니다. 자동 라벨을 수동으로 유지하려면 제거 후 직접 다시 붙입니다.
+- 문서·테스트만 변경해도 수동 서비스 라벨은 적용됩니다. 배포 대상이 없으면 `none` 태그를 남기고 Jenkins가 배포를 건너뜁니다.
 
 | 변경 경로 | 라벨 | Jenkins 배포 대상 |
 | --- | --- | --- |

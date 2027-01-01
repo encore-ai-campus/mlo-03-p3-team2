@@ -29,6 +29,21 @@ class Settings(BaseSettings):
     minio_secret_key: SecretStr | None = None
     crawler_journal_path: Path = Path.home() / ".enshora-crawler" / "pending.sqlite3"
     crawler_test_db_url: SecretStr | None = None
+    crawler_initial_db_url: SecretStr | None = None
+
+    def for_initial_load(self) -> "Settings":
+        if self.crawler_initial_db_url is None:
+            raise CrawlerError("초기 적재에는 CRAWLER_INITIAL_DB_URL이 필요합니다.")
+        try:
+            url = make_url(self.crawler_initial_db_url.get_secret_value())
+        except ArgumentError as exc:
+            raise CrawlerError("CRAWLER_INITIAL_DB_URL 형식을 확인해 주세요.") from exc
+        if url.database != "enshora_user" or url.get_backend_name() not in (
+            "mysql",
+            "mariadb",
+        ):
+            raise CrawlerError("초기 적재에는 MariaDB의 enshora_user를 지정해 주세요.")
+        return self.model_copy(update={"db_url": self.crawler_initial_db_url})
 
     def for_test_copies(self) -> "Settings":
         if self.crawler_test_db_url is None:

@@ -20,6 +20,7 @@ from .schemas import (
     BroadcastType,
     History,
     Likes,
+    Product,
     SearchPage,
     Watch,
 )
@@ -165,10 +166,21 @@ async def change_product(
 
 
 async def notify_products(request: Request, room_id: int) -> None:
+    def read_products() -> list[dict]:
+        item: dict = {"id": room_id}
+        with request.app.state.database.connect() as conn:
+            repository.attach_products(conn, [item], include_all=True)
+        return [
+            Product.model_validate(p).model_dump(mode="json") for p in item["products"]
+        ]
+
     room = request.app.state.rooms.get(room_id)
-    if room:
-        async with room.lock:
-            await room.send_all({"type": "products"})
+    if room is None:
+        return
+    async with room.lock:
+        if room.clients:
+            products = await run_in_threadpool(read_products)
+            await room.send_all({"type": "products", "products": products})
 
 
 @router.get("/{route_key}/likes", response_model=Likes)

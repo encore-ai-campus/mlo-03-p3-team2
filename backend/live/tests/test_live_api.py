@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 from starlette.websockets import WebSocketDisconnect
 
+from live.broadcast import repository
 from live.chat.router import Room
 
 BASE = "/api/live/broadcasts"
@@ -211,6 +212,26 @@ def test_add_products(client: TestClient) -> None:
 
 
 @pytest.mark.usefixtures("admin")
+def test_product_reads(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    room = client.post(BASE, json={"title": "상품 조회", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    chat = url + "/chat"
+    read = MagicMock(wraps=repository.attach_products)
+    monkeypatch.setattr(repository, "attach_products", read)
+    added = client.post(url + "/products", json={"product_ids": [1, 2]})
+    assert added.status_code == 200
+    read.assert_not_called()
+
+    with client.websocket_connect(chat) as one, client.websocket_connect(chat) as two:
+        for ws in (one, two):
+            ws.send_json({"access_token": None})
+            assert ws.receive_json()["type"] == "ready"
+        assert client.delete(url + "/products/1").status_code == 204
+        read.assert_called_once()
+        assert one.receive_json() == two.receive_json()
+
+
+@pytest.mark.usefixtures("admin")
 def test_manage_products(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
     room = client.post(BASE, json={"title": "상품 변경", "category_id": 2}).json()
     url = f"{BASE}/{room['route_key']}"
@@ -224,22 +245,25 @@ def test_manage_products(client: TestClient, monkeypatch: pytest.MonkeyPatch) ->
             assert not sqlite.in_transaction
         await send_all(self, event)
 
+    def check_products() -> dict:
+        detail = client.get(url).json()
+        assert ws.receive_json() == {"type": "products", "products": detail["products"]}
+        return detail
+
     monkeypatch.setattr(Room, "send_all", check_commit)
     with client.websocket_connect(url + "/chat") as ws:
         ws.send_json({"access_token": None})
         assert ws.receive_json()["type"] == "ready"
         assert client.post(products, json={"product_ids": [1, 2, 3]}).status_code == 200
-        assert ws.receive_json() == {"type": "products"}
+        check_products()
         assert client.put(products + "/3/representative").status_code == 204
-        assert ws.receive_json() == {"type": "products"}
-        detail = client.get(url).json()
+        detail = check_products()
         assert [p["id"] for p in detail["products"]] == [3, 2, 1]
         assert detail["representative_product"]["id"] == 3
         assert client.put(products + "/3/representative").status_code == 204
         for product_id, remaining in [(3, [2, 1]), (1, [2]), (2, [])]:
             assert client.delete(f"{products}/{product_id}").status_code == 204
-            assert ws.receive_json() == {"type": "products"}
-            detail = client.get(url).json()
+            detail = check_products()
             assert [p["id"] for p in detail["products"]] == remaining
             first = detail["products"][0] if remaining else None
             assert detail["representative_product"] == first

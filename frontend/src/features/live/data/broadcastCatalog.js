@@ -36,7 +36,7 @@ function mediaFields(item) {
   }
 }
 
-function normalizeProduct(p) {
+export function normalizeProduct(p) {
   return {
     id: p.id, name: p.name, price: p.sale_price ?? p.price ?? p.list_price,
     list_price: p.list_price, discount_rate: p.discount_rate, stock: p.stock_qty,

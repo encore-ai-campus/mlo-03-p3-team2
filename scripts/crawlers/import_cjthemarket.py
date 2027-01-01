@@ -12,41 +12,17 @@ from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from pydantic import ValidationError
-from sqlalchemy import Connection
 
+from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
-from .db import Database
-from .image_update import product_images, update_images
+from .image_update import update_images
 from .storage import Product, clean_image_url
-from .storage import save_products as save_category_products
-from .user_api import resume_product_batches, save_product_batches
+from .user_api import import_products, resume_product_batches
 
 ORIGIN = "https://www.cjthemarket.com"
 CATEGORY_PATH = "/the/product/category-product-list"
 USER_AGENT = "EnshoraProductImporter"
-BROADCAST_IDS = dict(
-    zip(
-        (
-            "0036",
-            "0040",
-            "0057",
-            "0038",
-            "0041",
-            "0043",
-            "0042",
-            "0044",
-            "0048",
-            "0049",
-            "0045",
-            "0047",
-            "0061",
-            "0006",
-            "0062",
-        ),
-        range(17, 32),
-        strict=True,
-    )
-)
+CATEGORIES = CATEGORY_CODES["cjthemarket"]
 CARDS = ".product__wrap--category .product__item[data-product-id]"
 PAGE_BUTTON = ".btn__paging-no"
 CARD_DATA = """cards => cards.map(card => [
@@ -162,24 +138,9 @@ def collect_products(categories: list[str], pages: int) -> dict[str, list[Produc
     return result
 
 
-def save_products(
-    connection: Connection,
-    categories: dict[str, list[Product]],
-    *,
-    copies: int | None = None,
-) -> int:
-    return save_category_products(
-        connection,
-        categories,
-        copies=copies,
-        category_keys=BROADCAST_IDS,
-        source="cjthemarket",
-    )
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--category", action="append", choices=BROADCAST_IDS)
+    parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument(
         "--pages", type=int, default=1, help="카테고리별 최대 페이지 수"
     )
@@ -201,55 +162,32 @@ def main() -> int:
         parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        categories = list(dict.fromkeys(args.category or BROADCAST_IDS))
+        categories = list(dict.fromkeys(args.category or CATEGORIES))
         if args.images_only:
             update_images(
                 "cjthemarket",
                 categories,
-                lambda code, _: product_images(
-                    collect_products([code], args.pages)[code]
-                ),
-                category_keys=BROADCAST_IDS,
+                lambda code, _: {
+                    item.source_id: item.image_url
+                    for item in collect_products([code], args.pages)[code]
+                    if item.image_url
+                },
                 dry_run=args.dry_run,
             )
             return 0
-        resumed = 0
-        if not args.dry_run and args.copies is None:
-            resumed = resume_product_batches(load_settings(), "cjthemarket")
-        products = collect_products(categories, args.pages)
-        if args.dry_run:
-            if args.copies is not None:
-                count = sum(map(len, products.values()))
-                LOGGER.info(
-                    "상품 %s개 × %s = 테스트 행 %s개 적재 예정",
-                    count,
-                    args.copies,
-                    count * args.copies,
-                )
-            for code, items in products.items():
-                for product in items[:2]:
-                    LOGGER.info(
-                        "%s | 방송 %s | %s | %s원",
-                        code,
-                        BROADCAST_IDS[code],
-                        product.name,
-                        product.price,
-                    )
-            return 0
 
-        settings = load_settings()
-        if args.copies is None:
-            count = resumed + save_product_batches(
-                settings, "cjthemarket", products, BROADCAST_IDS
-            )
-        else:
-            database = Database(settings.for_test_copies())
-            try:
-                with database.connect() as connection, connection.begin():
-                    count = save_products(connection, products, copies=args.copies)
-            finally:
-                database.dispose()
-        LOGGER.info("상품 %s개 적재 완료", count)
+        settings = load_settings() if not args.dry_run and args.copies is None else None
+        resumed = resume_product_batches(settings, "cjthemarket") if settings else 0
+        products = collect_products(categories, args.pages)
+        count = import_products(
+            "cjthemarket",
+            products,
+            dry_run=args.dry_run,
+            copies=args.copies,
+            settings=settings,
+        )
+        if not args.dry_run:
+            LOGGER.info("상품 %s개 적재 완료", resumed + count)
     except ValidationError:
         LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1

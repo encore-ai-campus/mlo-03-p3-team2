@@ -34,6 +34,7 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [071-crawler-food-categories](docs/changes/071-crawler-food-categories/PLAN.md) | 크롤러 식품 10종 분류와 방송에 의존하지 않는 User 상품 적재 | R3 | [구현·격리 검증 완료 · 운영 전환 대기](docs/changes/071-crawler-food-categories/REVIEW.md) | 전희정 · Live·인프라 협업 |
 | [070-admin-ml-tab-refine](docs/changes/070-admin-ml-tab-refine/PLAN.md) | 관리자 ML 탭을 모델 준비 상태와 피처 품질 중심으로 재구성 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/070-admin-ml-tab-refine/REVIEW.md) | 이자연 |
 | [065-admin-security-tab](docs/changes/065-admin-security-tab/PLAN.md) | 관리자 보안 탭(`/security`) UI 통합 및 기존 Gold 파이프라인 싱크 (#364) | R3 | [운영 배포·타이머 적용 완료 · 자동 실행 확인 대기](docs/changes/065-admin-security-tab/REVIEW.md) | 이자연 · 조경호 |
 | [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [운영 배포 완료 · 실제 송출 확인 대기](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |

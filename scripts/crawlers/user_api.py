@@ -1,17 +1,18 @@
 import json
 import logging
 import sqlite3
-from collections.abc import Mapping
 from contextlib import closing
-from itertools import islice
 from time import sleep
 from typing import Any
 
 import httpx
 from pydantic import HttpUrl
 
-from .config import CrawlerError, Settings
-from .storage import Product
+from .categories import category_options
+from .config import CrawlerError, Settings, load_settings
+from .db import Database
+from .media import open_image_client, open_storage, upload_image
+from .storage import Product, classified, save_copies
 
 LOGGER = logging.getLogger(__name__)
 BATCH_SIZE = 1000
@@ -51,114 +52,70 @@ def request(client: httpx.Client, method: str, path: str, **kwargs: Any) -> Any:
     raise CrawlerError(f"{path}: {failure}")
 
 
-def broadcast(client: httpx.Client, key: str | int) -> dict:
-    selector = "broadcast_id" if isinstance(key, int) else "broadcast_key"
+def stored_products(client: httpx.Client, source: str) -> list[dict]:
     return request(
-        client, "GET", "/api/internal/crawler-broadcasts", params={selector: key}
+        client, "GET", "/api/internal/crawler-products", params={"source": source}
     )
-
-
-def stored_products(
-    user: httpx.Client, live: httpx.Client, source: str, key: str | int
-) -> tuple[int, dict[str, str | None]]:
-    info = broadcast(live, key)
-    broadcast_id = info["broadcast_id"]
-    linked = set(info["product_ids"])
-    rows = request(
-        user,
-        "GET",
-        "/api/internal/crawler-products",
-        params={"source": source, "broadcast_id": broadcast_id},
-    )
-    return broadcast_id, {
-        row["source_id"]: row["image_url"]
-        if row["image_url"] != info["thumbnail_url"]
-        else None
-        for row in rows
-        if row["product_id"] in linked
-    }
 
 
 def existing_ids(
-    settings: Settings, source: str, category_keys: Mapping[str, str | int]
+    settings: Settings, source: str, categories: list[str]
 ) -> dict[str, set[str]]:
-    with (
-        open_api(settings.user_api_base_url) as user,
-        open_api(settings.live_api_base_url) as live,
-    ):
-        return {
-            code: set(stored_products(user, live, source, key)[1])
-            for code, key in category_keys.items()
-        }
+    with open_api(settings.user_api_base_url) as user:
+        rows = stored_products(user, source)
+    options_by_code = {code: category_options(source, code) for code in categories}
+    return {
+        code: {row["source_id"] for row in rows if row["category_code"] in options}
+        for code, options in options_by_code.items()
+    }
 
 
 def open_journal(settings: Settings) -> sqlite3.Connection:
     settings.crawler_journal_path.parent.mkdir(parents=True, exist_ok=True)
     journal = sqlite3.connect(settings.crawler_journal_path)
-    journal.execute("""
+    journal.executescript("""
         CREATE TABLE IF NOT EXISTS batches (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             source TEXT NOT NULL,
             payload TEXT NOT NULL,
             links TEXT
-        )
+        );
+        CREATE TABLE IF NOT EXISTS catalog_batches (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source TEXT NOT NULL,
+            payload TEXT NOT NULL
+        );
     """)
     return journal
 
 
-def finish_batches(
-    journal: sqlite3.Connection, user: httpx.Client, live: httpx.Client, source: str
-) -> int:
+def finish_batches(journal: sqlite3.Connection, user: httpx.Client, source: str) -> int:
+    legacy = journal.execute(
+        "SELECT id FROM batches WHERE source = ? ORDER BY id LIMIT 1", (source,)
+    ).fetchone()
+    if legacy:
+        raise CrawlerError(
+            f"{source} 이전 방송 배치 {legacy[0]}를 구버전에서 먼저 처리해 주세요."
+        )
     count = 0
     rows = journal.execute(
-        "SELECT id, payload, links FROM batches WHERE source = ? ORDER BY id", (source,)
+        "SELECT id, payload FROM catalog_batches WHERE source = ? ORDER BY id",
+        (source,),
     ).fetchall()
-    for batch_id, payload_json, links_json in rows:
+    for batch_id, payload_json in rows:
         payload = json.loads(payload_json)
-        step = "방송 연결"
-        try:
-            if links_json is None:
-                step = "상품 저장"
-                # 전환 전에 저장된 미완료 배치도 새 API로 재시도한다.
-                payload.pop("channel_id", None)
-                saved = request(
-                    user, "POST", "/api/internal/crawler-product-batches", json=payload
-                )
-                product_ids = [item["product_id"] for item in saved["items"]]
-                if (
-                    saved["broadcast_id"] != payload["broadcast_id"]
-                    or [item["source_id"] for item in saved["items"]]
-                    != [item["source_id"] for item in payload["items"]]
-                    or len(set(product_ids)) != len(product_ids)
-                ):
-                    raise CrawlerError("상품 저장 응답이 요청과 일치하지 않습니다.")
-                links_json = json.dumps(product_ids)
-                with journal:
-                    journal.execute(
-                        "UPDATE batches SET links = ? WHERE id = ?",
-                        (links_json, batch_id),
-                    )
-            step = "방송 연결"
-            product_ids = json.loads(links_json)
-            links = request(
-                live,
-                "POST",
-                "/api/internal/crawler-broadcast-products",
-                json={
-                    "broadcast_id": payload["broadcast_id"],
-                    "product_ids": product_ids,
-                },
-            )
-            if [link["product_id"] for link in links] != product_ids:
-                raise CrawlerError("방송 연결 응답이 요청과 일치하지 않습니다.")
-        except (CrawlerError, KeyError, TypeError) as exc:
+        saved = request(
+            user, "POST", "/api/internal/crawler-product-batches", json=payload
+        )
+        if [row["source_id"] for row in saved["items"]] != [
+            row["source_id"] for row in payload["items"]
+        ]:
             raise CrawlerError(
-                f"{source} 방송 {payload['broadcast_id']} 배치 {batch_id} {step} 실패 "
-                f"(완료 {count}건, {exc})"
-            ) from exc
+                f"{source} 배치 {batch_id} 저장 응답이 요청과 일치하지 않습니다."
+            )
         with journal:
-            journal.execute("DELETE FROM batches WHERE id = ?", (batch_id,))
-        count += len(product_ids)
+            journal.execute("DELETE FROM catalog_batches WHERE id = ?", (batch_id,))
+        count += len(saved["items"])
     return count
 
 
@@ -168,49 +125,88 @@ def resume_product_batches(settings: Settings, source: str) -> int:
     with (
         closing(open_journal(settings)) as journal,
         open_api(settings.user_api_base_url) as user,
-        open_api(settings.live_api_base_url) as live,
     ):
-        return finish_batches(journal, user, live, source)
+        return finish_batches(journal, user, source)
 
 
 def save_product_batches(
-    settings: Settings,
-    source: str,
-    products: dict[str, list[Product]],
-    category_keys: Mapping[str, str | int],
+    settings: Settings, source: str, products: list[tuple[str, Product]]
 ) -> int:
-    if not any(products.values()):
+    if not products:
         return 0
+    storage = open_storage(settings)
     with (
         closing(open_journal(settings)) as journal,
         open_api(settings.user_api_base_url) as user,
-        open_api(settings.live_api_base_url) as live,
+        open_image_client() as images,
     ):
-        broadcasts = {
-            code: broadcast(live, category_keys[code])
-            for code, items in products.items()
-            if items
-        }
-        with journal:
-            for code, info in broadcasts.items():
-                rows = iter(products[code])
-                while batch := list(islice(rows, BATCH_SIZE)):
-                    payload = {
-                        "source": source,
-                        "broadcast_id": info["broadcast_id"],
-                        "thumbnail_url": info["thumbnail_url"],
-                        "items": [
-                            {
-                                "source_id": item.source_id,
-                                "name": item.name,
-                                "list_price": item.price,
-                                "image_url": item.image_url,
-                            }
-                            for item in batch
-                        ],
-                    }
-                    journal.execute(
-                        "INSERT INTO batches (source, payload) VALUES (?, ?)",
-                        (source, json.dumps(payload, ensure_ascii=False)),
-                    )
-        return finish_batches(journal, user, live, source)
+        count = finish_batches(journal, user, source)
+        pending = []
+        for code, product in products:
+            path = upload_image(
+                images, storage, source, product.source_id, product.image_url or ""
+            )
+            if not path:
+                LOGGER.info(
+                    "%s 상품 %s 이미지 없음 또는 형식 오류", source, product.source_id
+                )
+                continue
+            pending.append(
+                {
+                    "source_id": product.source_id,
+                    "name": product.name,
+                    "list_price": product.price,
+                    "category_code": code,
+                    "image_url": path,
+                }
+            )
+            if len(pending) == BATCH_SIZE:
+                count += submit_batch(journal, user, source, pending)
+                pending = []
+        if pending:
+            count += submit_batch(journal, user, source, pending)
+    return count
+
+
+def submit_batch(
+    journal: sqlite3.Connection, user: httpx.Client, source: str, items: list[dict]
+) -> int:
+    with journal:
+        journal.execute(
+            "INSERT INTO catalog_batches (source, payload) VALUES (?, ?)",
+            (
+                source,
+                json.dumps({"source": source, "items": items}, ensure_ascii=False),
+            ),
+        )
+    return finish_batches(journal, user, source)
+
+
+def import_products(
+    source: str,
+    products: dict[str, list[Product]],
+    *,
+    dry_run: bool,
+    copies: int | None,
+    settings: Settings | None = None,
+) -> int:
+    items = classified(source, products)
+    if dry_run:
+        for code, product in items[:5]:
+            LOGGER.info("%s | %s | %s원", code, product.name, product.price)
+        LOGGER.info(
+            "분류 %s개, 제외 또는 중복 %s개, 적재 예정 %s개",
+            len(items),
+            sum(map(len, products.values())) - len(items),
+            len(items) * (copies or 1),
+        )
+        return 0
+    settings = settings or load_settings()
+    if copies is None:
+        return save_product_batches(settings, source, items)
+    database = Database(settings.for_test_copies())
+    try:
+        with database.connect() as conn, conn.begin():
+            return save_copies(conn, items, copies)
+    finally:
+        database.dispose()

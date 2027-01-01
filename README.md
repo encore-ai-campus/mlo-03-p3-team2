@@ -14,7 +14,7 @@ Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중
 - **이용자** — 끊김 없는 라이브·숏클립·다시보기 시청, 실시간 채팅·좋아요, 상품 검색·상세 확인, 장바구니·주문까지 한 흐름으로 이용합니다.
 - **관리자** — 라이브 중 시청자 증감, 채팅 반응, 상품 판매량을 파악해 방송과 판매 전략에 활용합니다. 핵심 지표의 갱신 지연 목표는 5초 이내입니다.
 
-> 프로젝트 의도와 우선순위는 [INTENT.md](INTENT.md), 현재 `main` 구현과 목표 아키텍처 대조표는 [SPEC.md](SPEC.md), 팀 역할과 진행 중인 변경 기록은 [PLAN.md](PLAN.md)에서 관리합니다.
+> 프로젝트 의도와 우선순위는 [INTENT.md](INTENT.md), 현재 `main` 구현과 목표 아키텍처 대조표는 [SPEC.md](SPEC.md), 팀 역할과 작업 절차는 [PLAN.md](PLAN.md)에서 관리합니다.
 
 <br>
 
@@ -39,7 +39,7 @@ Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중
 - **ML·보안** — 학습 데이터 준비 상태와 감성 분석 결과(`/ml`), 패시브 IDS 탐지 집계(`/security`)
 
 > 현재 백엔드는 `user`·`admin`·`video`·`live` 4개 독립 FastAPI 서비스와 서비스별 전용 MariaDB 스키마(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`)로 구성되어 있으며,
-> 상세 API·DB 계약과 운영 확인 상태는 [SPEC.md](SPEC.md)와 [docs/changes/](docs/changes/README.md)([PLAN.md](PLAN.md) 인덱스)에서 관리합니다.
+> 상세 API·DB 계약과 운영 확인 상태는 [SPEC.md](SPEC.md)와 [개별 변경 기록](docs/changes/)에서 관리합니다.
 
 <br>
 
@@ -54,7 +54,7 @@ Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중
 - **변경 데이터와 조회용 저장소** — Debezium이 3개 서비스 MariaDB(`user`·`video`·`live`, 집계 재순환 방지를 위해 `admin` 제외)의 binlog를 Kafka로 발행합니다. Kafka Connect Sink는 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송·영상 검색 색인을 갱신하며, 각 서비스의 로컬 조회본과 관리자 실시간 대시보드는 독립 컨슈머 그룹으로 토픽을 구독합니다.
 - **데이터 적재와 집계** — Spark Structured Streaming(YARN cluster)이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. PySpark Batch(YARN cluster)가 데이터를 검증·중복 제거해 Silver를 만들고, Gold로 집계해 `enshora_admin` 통계 테이블에 반영합니다. Hive Metastore 등록은 목표 구조입니다.
 - **라이브와 다시보기** — MediaMTX가 송출 영상과 음성을 받아 시청 브라우저에 WebRTC로 전달하는 구조입니다. 녹화 영상은 업로더를 거쳐 MinIO에 저장하고 다시보기·쇼츠에 활용합니다.
-- **Blue/Green 배포** — 변경 경로에 따라 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)이 붙은 GitHub PR이 병합되면 Jenkins가 해당 서비스의 비활성 슬롯에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다(`live`는 단독 서버 롤백 배포).
+- **Blue/Green 배포** — [서비스별 변경 경로](infra/jenkins/README.md)에 따라 문서·테스트를 제외하고 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)이 붙은 GitHub PR이 병합되면 Jenkins가 해당 서비스의 비활성 슬롯에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다(`live`는 단독 서버 롤백 배포).
 
 ### 기술 스택
 
@@ -93,7 +93,7 @@ mlo-03-p3-team2/
 ├── meetings/         # 데일리 회의록
 ├── INTENT.md         # 프로젝트 의도 · 우선순위 · 범위
 ├── SPEC.md           # 현재 main 구현 vs 목표 아키텍처 명세
-├── PLAN.md           # 팀 역할 분담 및 진행 중인 변경 인덱스
+├── PLAN.md           # 팀 역할 분담 및 작업 절차
 └── AGENTS.md         # 개발 규칙 (저장소 헌법)
 ```
 
@@ -117,4 +117,4 @@ mlo-03-p3-team2/
 - `main`에 직접 커밋하지 않고 브랜치를 만들어 PR로 합칩니다.
 - 브랜치: `타입/kebab-case` (예: `feat/broadcast-list-api`)
 - 커밋: `타입(범위): 한국어 설명` (예: `feat(broadcast): 홈 라이브 방송 목록 API 연동`)
-- 개발 규칙은 [AGENTS.md](AGENTS.md), 프로젝트 의도·명세·로드맵은 [INTENT.md](INTENT.md) · [SPEC.md](SPEC.md) · [PLAN.md](PLAN.md), 회의록은 [meetings/](meetings/)에 있습니다.
+- 개발 규칙은 [AGENTS.md](AGENTS.md), 프로젝트 의도·명세·작업 절차는 [INTENT.md](INTENT.md) · [SPEC.md](SPEC.md) · [PLAN.md](PLAN.md), 회의록은 [meetings/](meetings/)에 있습니다.

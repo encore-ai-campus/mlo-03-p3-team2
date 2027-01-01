@@ -11,7 +11,7 @@
 
 ## 1. 기준 버전과 출발점
 
-- **기준 브랜치** — `main`. 이용자·관리자 웹과 4개 백엔드는 운영 환경에 배포해 개발·검증 중입니다. 개별 기능의 검증 결과는 [변경 기록](PLAN.md)을 참고하세요.
+- **기준 브랜치** — `main`. 이용자·관리자 웹과 4개 백엔드는 운영 환경에 배포해 개발·검증 중입니다. 개별 기능의 검증 결과는 [개별 변경 기록](docs/changes/)을 참고하세요.
 - **서비스별 DB 기준선**: 4개 서비스가 각각 독립 논리 DB 스키마를 관리합니다(`enshora_user`: [003_user_schema.sql](backend/user/sql/003_user_schema.sql) 원본 9개 + 방송 조회본 2개, `enshora_live`: [001_schema.sql](backend/live/sql/001_schema.sql), `enshora_video`: [001_schema.sql](backend/video/sql/001_schema.sql), `enshora_admin`: [backend/admin/sql/](backend/admin/sql/)). [001_schema.sql](backend/user/sql/001_schema.sql)은 과거 공용 `enshora` DB 호환 테스트 기준입니다.
 - **레거시(`v1`) 종료 선언**: 과거 `v1`의 6테이블 구조(`live_products`, `live_broadcasts`, `live_videos`, `short_videos`)와 `v1` 기반 이관 스크립트([scripts/db/002_migrate_legacy_enshora.sql](scripts/db/002_migrate_legacy_enshora.sql))는 **더 이상 기준이 아닙니다**.
 

@@ -2,7 +2,7 @@
 
 이 문서는 Enshora 라이브 홈쇼핑의 블루-그린 무중단 배포 구조와 WebSocket/WebRTC 장기 연결 환경에서의 운영 원칙·단계별 개선 기준을 정리합니다. 기본 Jenkins 파이프라인 및 HAProxy 설정은 [infra/jenkins/README.md](../infra/jenkins/README.md)를 따릅니다.
 
-## 1. 현재 블루-그린 배포 구조 (`v2`)
+## 1. 현재 블루-그린 배포 구조 (`main`)
 
 1. **환경변수 주입 (`.env`)**
    - Jenkins `mlo-02` 폴더의 `Secret file` 자격증명(`enshora-backend-env`)을 단일 원본으로 사용합니다.

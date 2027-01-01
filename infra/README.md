@@ -9,9 +9,10 @@
 ## 구축·운영 순서
 
 1. **[1단계: VM 초기 세팅 (`vm-bootstrap/`)](vm-bootstrap/README.md)**
-   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `01-haproxy.sh` ~ `18-grafana.sh`(및 Windows용 `08-minio-win.ps1`)로 역할별 서비스를 자동 설치·설정합니다.
+   - 기본 VM 이미지(`basevm.ovf`) 임포트 후 `00-common.sh`(고정 IP·호스트명·SSH)와 `01-haproxy.sh` ~ `19-ids-sensor.sh`(및 Windows용 `08-minio-win.ps1`)로 역할별 서비스를 자동 설치·설정합니다.
    - Windows 호스트에서 [bootstrap-vm.ps1](vm-bootstrap/bootstrap-vm.ps1)로 실행하거나, 리눅스 VM 내부에서 셸 스크립트를 직접 실행할 수 있습니다.
 2. **2단계: 네트워크 · 웹 · 미디어 · 모니터링 설정**
+   - [Prometheus](monitoring/prometheus/README.md)와 [Grafana](monitoring/grafana/README.md)로 장애를 감지하고 Discord에 알립니다. 자동 복구 정책은 미정입니다.
    - **[haproxy/](haproxy/haproxy.cfg)**: HTTPS 종단 및 `/api/{admin,video,live}/*` ↔ `user`·프론트엔드 Blue/Green 맵 라우팅 설정 스냅샷 (`01-haproxy.sh`가 자동 반영)
    - **[nginx/](nginx/nginx.conf)**: 프론트엔드 정적 파일, MinIO 다시보기·상시 라이브 프록시 및 쇼츠 SMB 마운트 서빙 설정 스냅샷 ([sites-available/default](nginx/sites-available/default), `02-nginx.sh`가 자동 반영)
    - **[mediamtx/](mediamtx/mediamtx.yml)**: 라이브 WebRTC 송출(WHIP)·시청(WHEP)·자동 녹화 설정 및 systemd 유닛 ([mediamtx.service](mediamtx/mediamtx.service))
@@ -27,12 +28,12 @@
 ```text
 infra/
 ├── README.md                 # 이 안내 문서
-├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh ~ 18-grafana.sh, 08-minio-win.ps1)
+├── vm-bootstrap/             # 1단계: VM 자동 초기 세팅 (00-common.sh ~ 19-ids-sensor.sh, 08-minio-win.ps1)
 ├── haproxy/                  # 2단계: HAProxy 블루-그린 라우팅 설정 스냅샷
 ├── nginx/                    # 2단계: Nginx 정적·MinIO·쇼츠 미디어 설정 스냅샷
 ├── mediamtx/                 # 2단계: MediaMTX WebRTC 송출·시청·녹화 설정 및 systemd 유닛
 ├── kafka/                    # Kafka 토픽 생성 스크립트 (create-topics.sh)
-├── monitoring/               # Prometheus 모니터링 설정
+├── monitoring/               # Prometheus·Grafana 모니터링 설정
 ├── security/                 # 패시브 IDS(Snort 3 + Fluent Bit) 설정 스냅샷
 └── jenkins/                  # 3단계: 5개 서비스별 Jenkins 배포 파이프라인 및 switch.sh
 ```

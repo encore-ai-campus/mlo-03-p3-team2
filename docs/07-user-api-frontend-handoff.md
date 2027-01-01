@@ -8,13 +8,17 @@
 | --- | --- | --- |
 | `GET /api/categories` | 불필요 | `200` 카테고리 배열 |
 | `GET /api/popular-keywords` | 불필요 | `200` 인기 검색어 배열 |
-| `GET /api/products`, `/api/products/search` | 불필요 | `200` 상품 페이지 (`{items, next_after_id}`) |
+| `GET /api/products`, `/api/products/search` | 불필요 | `200` 상품 페이지 (`items`, `next_after_id`), 검색은 `total_count` 포함 |
 | `GET /api/products/{product_id}` | 불필요 | `200` 상품 상세 객체 (연결 방송 요약 포함) |
 | `POST /api/products`, `PUT /api/products/{product_id}` | **Admin Bearer 필수** | `201` / `200` 상품 객체 (`channel_id` 없음) |
 | `GET /api/cart` | User JWT 필수 | `200` 장바구니 객체 |
 | `POST /api/cart/items` | User JWT 필수 | `200` 장바구니 객체 |
 | `PATCH /api/cart/items/{product_id}` | User JWT 필수 | `200` 장바구니 객체 |
 | `DELETE /api/cart/items/{product_id}` | User JWT 필수 | `200` 장바구니 객체 |
+| `POST /api/product-views` | 불필요 | `204` 방송별 상품 조회 기록 |
+| `POST /api/orders/test-payments` | User JWT 필수 | `201` 테스트 결제 주문 |
+| `POST /api/orders/{order_id}/cancellations` | User JWT 필수 | `200` 취소 주문 |
+| `POST /api/orders/{order_id}/refunds` | User JWT 필수 | `200` 환불 주문 |
 | `POST /api/orders` | User JWT 필수 | `201` 주문 객체 |
 | `GET /api/orders` | User JWT 필수 | `200` 주문 배열 |
 
@@ -22,7 +26,16 @@
 
 ---
 
-## 1. 주문 (`POST /api/orders`, `GET /api/orders`)
+## 1. 장바구니와 주문
+
+### 장바구니 결제와 주문 내역
+
+1. 장바구니는 `subtotal`, `shipping_fee`, `total_amount`를 표시합니다. 유료 배송 상품이 하나라도 있고 소계가 30,000원 미만이면 배송비는 3,000원입니다. 그 외에는 무료입니다.
+2. [장바구니](../frontend/src/features/live/components/CartDrawer.vue)는 [주문 클라이언트](../frontend/src/features/live/api/orders.js)를 통해 `POST /api/orders/test-payments`에 `request_id`(UUID)와 배송비 포함 `total_amount`를 보냅니다. `TEST_PAYMENT_ENABLED`가 꺼져 있으면 `404`를 반환합니다.
+3. 서버는 금액을 확인한 뒤 `paid` 주문을 저장하고 장바구니를 비웁니다. 응답을 받지 못하면 같은 회원·요청 ID·금액으로 재시도해 기존 주문을 확인합니다.
+4. 주문 내역에서 `pending`은 `cancellations`로 취소하고 `paid` 테스트 주문은 `refunds`로 환불합니다. 각각 `cancelled`, `refunded`로 바뀝니다. 외부 PG와 정산은 보류 중입니다.
+
+### 일반 주문 저장과 조회
 
 ```http
 POST /api/orders
@@ -36,6 +49,10 @@ Authorization: Bearer <user_access_token>
   "id": 101,
   "order_number": "5aca1142d120472b89796dbb2f10e5f4",
   "status": "pending",
+  "payment_kind": null,
+  "paid_at": null,
+  "cancelled_at": null,
+  "refunded_at": null,
   "shipping_fee": 0,
   "total_amount": 18000,
   "created_at": "2026-12-27T04:10:00.000000",
@@ -59,8 +76,8 @@ Authorization: Bearer <user_access_token>
 
 `200` 응답은 위와 같은 주문 객체의 배열입니다. 현재 회원의 주문만 ID 내림차순으로 반환하며, 주문이 없으면 `[]`입니다. 주문 내역 화면에서는 `items`의 `*_snapshot` 필드를 표시합니다.
 
-- 주문 API 클라이언트(`createOrder`)는 [orders.js](../frontend/src/features/live/api/orders.js)에 준비되어 있습니다. 현재 장바구니 결제 화면(`CartDrawer.vue`)은 로컬 테스트 결제 흐름(`025-cart-checkout-flow`)으로 동작하며, 백엔드 `POST /api/orders` 실호출 연결 시 성공 후 `GET /api/cart`로 빈 장바구니를 다시 조회합니다.
-- 실호출 연결 시 요청 중 재제출을 막고, 네트워크 오류로 응답을 받지 못했다면 재제출 전에 주문 내역과 장바구니를 먼저 확인합니다.
+- 방송 상품 링크로 상세 화면을 열 때 `POST /api/product-views`에 `view_id`(UUID), `product_id`, `broadcast_id`를 보냅니다. 재시도 시 같은 `view_id`를 사용합니다.
+- 상세 조회 `GET /api/products/{product_id}` 자체는 조회 기록을 생성하지 않습니다.
 
 ---
 
@@ -122,4 +139,6 @@ Authorization: Bearer <user_access_token>
 | `401` | `LOGIN_REQUIRED`, `INVALID_TOKEN` | 로그인 페이지(`/login`) 이동 또는 토큰 재확인 |
 | `403` | `ADMIN_REQUIRED` | 관리자 권한 필요 안내 |
 | `404` | `NOT_FOUND` | 존재하지 않는 상품·리소스 안내 |
+| `409` | `PAYMENT_AMOUNT_CHANGED`, `INSUFFICIENT_STOCK` | 장바구니를 다시 조회해 금액·재고 확인 |
+| `409` | `PAYMENT_REQUEST_CONFLICT`, `ORDER_STATUS_CONFLICT` | 요청 정보와 최신 주문 상태 확인 |
 | `503` | `ADMIN_UNAVAILABLE`, `DATABASE_UNAVAILABLE` | 일시적 서비스 오류 안내 (목업 데이터로 덮지 않음) |

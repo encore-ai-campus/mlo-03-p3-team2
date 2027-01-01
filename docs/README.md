@@ -2,6 +2,11 @@
 
 이 폴더의 문서는 **번호 순서대로 읽으면 Enshora의 데이터 모델·배포·미디어 파이프라인·디자인 시스템·부하테스트 결과를 한 번에 파악**할 수 있도록 정리되어 있습니다.
 
+## 현재 기준과 과거 기록
+
+- 프로젝트 범위는 [INTENT](../INTENT.md), `main` 구현과 목표는 [SPEC](../SPEC.md), 서비스별 연동은 [API 표](06-user-api-integration.md)에서 확인합니다.
+- [변경 인덱스](../PLAN.md)의 상태는 각 작업 당시 기록입니다. `changes/`의 계획·리뷰, `evidence/`의 측정값과 회의록은 당시 경로와 내용을 유지합니다. 배포 이후 동작을 판단할 때는 현행 명세와 코드를 먼저 확인합니다.
+
 ## 읽는 순서
 
 1. **[01-service-rdb-boundaries.md](01-service-rdb-boundaries.md)** — 동일 MariaDB 서버 안에서 4개 서비스별 논리 DB(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`)를 나누는 RDB 설계 기준 (초기화 안내: [scripts/db/README.md](../scripts/db/README.md))

@@ -72,8 +72,8 @@ const select = (cardIndex) => (cardIndex === index.value ? open() : go(cardIndex
 const cardLayouts = computed(() => items.value.map((_, cardIndex) => {
   const count = items.value.length
   const offset = (cardIndex - index.value + count) % count
-  // 지나간 카드는 왼쪽으로 사라진다.
-  const isPast = offset === count - 1 && count > 2
+  // 한 화면에 4장까지 보이고, 5장일 때만 지나간 카드가 왼쪽으로 사라진다.
+  const isPast = offset === count - 1 && count > 4
   const isVisible = !isPast && offset <= 3
   const position = Math.min(offset, 4)
   const x = cardWidth.value * (isPast ? -0.35 : OFFSETS[position])

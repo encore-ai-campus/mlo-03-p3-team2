@@ -129,12 +129,15 @@ onUnmounted(() => request?.abort())
   <section class="core-metrics" aria-label="핵심 지표">
     <p class="ops-muted">{{ periodLabel }} · {{ broadcastName }}</p>
     <AnalyticsKpiGrid core :now="current" :before="previous" :period="applied" :is-loading="isLoading"
-                      :failed-shows="!isLoading && (failedShows || Boolean(error))"
                       :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" />
   </section>
-  <section class="ops-panel analytics" aria-labelledby="analytics-heading">
+  <section class="ops-panel analytics query-panel" aria-labelledby="analytics-heading">
     <div class="ops-panel-heading">
       <h2 id="analytics-heading">통계 조회</h2>
+      <div v-if="!error" class="query-updated" :class="{ 'is-skeleton': isLoading }"
+           :aria-hidden="isLoading" :inert="isLoading">
+        <p class="ops-muted skeleton-text">마지막 집계 {{ current.updated == null ? '수집 전' : formatDateTime(current.updated) }}</p>
+      </div>
     </div>
     <form class="ops-form" @submit.prevent="submit">
       <label>시작일 <input v-model="filters.start_date" type="date" required :max="filters.end_date"></label>
@@ -164,22 +167,29 @@ onUnmounted(() => request?.abort())
       <p class="ops-error">통계 조회 실패 · {{ error }}</p>
       <button class="ops-button" @click="load(applied)">다시 시도</button>
     </div>
-    <div v-else :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" :inert="isLoading">
-      <p class="ops-muted skeleton-text">마지막 집계 {{ current.updated == null ? '수집 전' : formatDateTime(current.updated) }}</p>
-      <p v-if="!isLoading && !previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
-      <p v-if="!isLoading && failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
-      <p v-if="!isLoading && !current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
-      <AnalyticsKpiGrid :now="current" :before="previous" :period="applied" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
-      <div v-if="applied.metric !== 'chat'" class="analytics-charts">
-        <AnalyticsDailyChart :days="days" />
-        <LoadingSpinner v-if="isLoading" />
-      </div>
-      <AnalyticsBroadcastTable :period="applied" :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
+    <div v-else-if="!isLoading && (!previous || failedShows || !current.rows.length)">
+      <p v-if="!previous" class="ops-error">직전 기간 조회에 실패해 증감을 표시할 수 없습니다.</p>
+      <p v-if="failedShows" class="ops-error">방송 목록 조회 실패 · 방송 키로 표시하며 방송 건수와 진행 시간을 확인할 수 없습니다.</p>
+      <p v-if="!current.rows.length" role="status">선택한 기간과 방송에 적재된 통계가 없습니다.</p>
     </div>
+  </section>
+  <section v-if="!error" class="ops-panel analytics" aria-label="상세 통계"
+           :class="{ 'is-skeleton': isLoading }" :aria-hidden="isLoading" :inert="isLoading">
+    <AnalyticsKpiGrid :now="current" :before="previous" :period="applied" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
+    <div v-if="applied.metric !== 'chat'" class="analytics-charts">
+      <AnalyticsDailyChart :days="days" />
+      <LoadingSpinner v-if="isLoading" />
+    </div>
+    <AnalyticsBroadcastTable :period="applied" :rows="current.table" :metric="applied.metric" :failed-shows="failedShows" :is-loading="isLoading" />
   </section>
 </template>
 
 <style scoped>
+.query-panel { padding-block: 16px; }
+.query-panel .ops-panel-heading { flex-wrap: nowrap; margin-bottom: 10px; }
+.query-updated { text-align: right; }
+.query-updated .ops-muted { margin-block: 0; }
+.query-panel .ops-form { padding-block: 12px; margin-bottom: 0; }
 .core-metrics { overflow-wrap: anywhere; }
 .query-actions { display: flex; align-items: center; gap: 12px; }
 @media (min-width: 768px) {

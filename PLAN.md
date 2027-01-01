@@ -34,6 +34,7 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
+| [073-admin-dashboard-layout](docs/changes/073-admin-dashboard-layout/PLAN.md) | 관리자 대시보드 조회 조건·지표 배치 변경 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/073-admin-dashboard-layout/REVIEW.md) | 이자연 |
 | [072-home-replay-hero](docs/changes/072-home-replay-hero/PLAN.md) | 방송이 없을 때 홈을 다시보기로 채우기 | R2 | [구현·로컬 검증 완료 · 배포 전](docs/changes/072-home-replay-hero/REVIEW.md) | 이세훈 |
 | [071-admin-ml-feature-stats](docs/changes/071-admin-ml-feature-stats/PLAN.md) | ML 탭 통계에서 목록에 없는 방송과 100%를 넘는 비율 제외 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/071-admin-ml-feature-stats/REVIEW.md) | 이자연 |
 | [070-admin-ml-tab-refine](docs/changes/070-admin-ml-tab-refine/PLAN.md) | 관리자 ML 탭을 모델 준비 상태와 피처 품질 중심으로 재구성 | R2 | [운영 배포 완료](docs/changes/070-admin-ml-tab-refine/REVIEW.md) | 이자연 |

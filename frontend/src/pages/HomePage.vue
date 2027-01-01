@@ -6,7 +6,7 @@ import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import {
-  broadcasts, categories, catalogState, loadCategories, loadClips, loadMoreClips,
+  broadcasts, categories, catalogState, hideLive, loadCategories, loadClips, loadMoreClips,
   loadReplays, loadMoreReplays,
 } from '../features/live/data/broadcastCatalog'
 import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
@@ -28,7 +28,7 @@ const category = computed({
   set: (code) => changeQuery(router, { category: code === 'all' ? null : code }),
 })
 // 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
-const CHIP_WIDTHS = [83, 96, 96, 96, 124, 127, 127, 136, 96, 111, 108]
+const CHIP_WIDTHS = [75, 88, 88, 88, 116, 119, 119, 128, 88, 103, 100]
 const isAll = computed(() => category.value === 'all')
 watch(categoryCode, async (code, _, onCleanup) => {
   let isCurrent = true
@@ -54,8 +54,14 @@ function handleClipsEnd() {
 
 <template>
   <HeroCarousel />
-  <section id="live" class="section container">
-    <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
+  <section :id="hideLive ? null : 'live'" class="section container home-live" :class="{ 'is-hidden': hideLive }">
+    <Transition name="slide">
+      <div v-if="!hideLive" class="live-slide">
+        <div>
+          <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
+        </div>
+      </div>
+    </Transition>
     <p v-if="catalogState.categories.error" role="alert">{{ catalogState.categories.error }}</p>
     <div class="chips" role="tablist" aria-label="카테고리">
       <button
@@ -80,14 +86,23 @@ function handleClipsEnd() {
         />
       </template>
     </div>
-    <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
-    <div v-else-if="!catalogState.live.isReady && !broadcasts.live.length" class="row__track">
-      <BroadcastSkeleton type="live" />
-    </div>
-    <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
-    <ScrollRow v-if="lives.length" :arrow-top="202" :reset-key="category">
-      <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
-    </ScrollRow>
+    <Transition name="slide">
+      <div v-if="!hideLive" class="live-slide">
+        <div>
+          <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
+          <div v-else-if="(catalogState.live.isStarting && lives.length) || !catalogState.live.isReady" class="row__track">
+            <BroadcastSkeleton type="live" />
+          </div>
+          <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요"
+            :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
+          <Transition name="live-cards">
+            <ScrollRow v-if="!catalogState.live.isStarting && lives.length" :arrow-top="202" :reset-key="category">
+              <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
+            </ScrollRow>
+          </Transition>
+        </div>
+      </div>
+    </Transition>
   </section>
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />

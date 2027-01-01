@@ -34,10 +34,12 @@
 
 | 변경 폴더 | 요약 | 위험도 | 상태 | 담당 |
 | --- | --- | :---: | :---: | --- |
-| [071-crawler-food-categories](docs/changes/071-crawler-food-categories/PLAN.md) | 크롤러 식품 10종 분류와 방송에 의존하지 않는 User 상품 적재 | R3 | [구현·격리 검증 완료 · 운영 전환 대기](docs/changes/071-crawler-food-categories/REVIEW.md) | 전희정 · Live·인프라 협업 |
-| [070-admin-ml-tab-refine](docs/changes/070-admin-ml-tab-refine/PLAN.md) | 관리자 ML 탭을 모델 준비 상태와 피처 품질 중심으로 재구성 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/070-admin-ml-tab-refine/REVIEW.md) | 이자연 |
+| [074-crawler-food-categories](docs/changes/074-crawler-food-categories/PLAN.md) | 크롤러 식품 10종 분류와 방송에 의존하지 않는 User 상품 적재 | R3 | [구현·격리 검증 완료 · 운영 전환 대기](docs/changes/074-crawler-food-categories/REVIEW.md) | 전희정 · Live·인프라 협업 |
+| [072-home-replay-hero](docs/changes/072-home-replay-hero/PLAN.md) | 방송이 없을 때 홈을 다시보기로 채우기 | R2 | [운영 배포 완료](docs/changes/072-home-replay-hero/REVIEW.md) | 이세훈 |
+| [071-admin-ml-feature-stats](docs/changes/071-admin-ml-feature-stats/PLAN.md) | ML 탭 통계에서 목록에 없는 방송과 100%를 넘는 비율 제외 | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/071-admin-ml-feature-stats/REVIEW.md) | 이자연 |
+| [070-admin-ml-tab-refine](docs/changes/070-admin-ml-tab-refine/PLAN.md) | 관리자 ML 탭을 모델 준비 상태와 피처 품질 중심으로 재구성 | R2 | [운영 배포 완료](docs/changes/070-admin-ml-tab-refine/REVIEW.md) | 이자연 |
 | [065-admin-security-tab](docs/changes/065-admin-security-tab/PLAN.md) | 관리자 보안 탭(`/security`) UI 통합 및 기존 Gold 파이프라인 싱크 (#364) | R3 | [운영 배포·타이머 적용 완료 · 자동 실행 확인 대기](docs/changes/065-admin-security-tab/REVIEW.md) | 이자연 · 조경호 |
-| [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [운영 배포 완료 · 실제 송출 확인 대기](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |
+| [068-admin-session-480](docs/changes/068-admin-session-480/PLAN.md) | 관리자 로그인 480분 연장과 만료 시 송출 유지 (#360) | R3 | [운영 배포 완료 · 실제 송출 확인 완료](docs/changes/068-admin-session-480/REVIEW.md) | 이자연 |
 | [066-gold-batch-split](docs/changes/066-gold-batch-split/PLAN.md) | `gold_batch.py`를 공통·Silver·Gold로 나누고 `pipeline/spark/` 정리 (#347) | R3 | [구현·로컬 검증 완료 · 서버 반영 전](docs/changes/066-gold-batch-split/REVIEW.md) | 이자연 · 전희정 |
 | [067-admin-ml-tab](docs/changes/067-admin-ml-tab/PLAN.md) | 관리자 ML 탭에 피처 데이터 준비 상태와 채팅 감성 결과 표시 | R2 | [운영 배포 완료](docs/changes/067-admin-ml-tab/REVIEW.md) | 이자연 |
 | [065-admin-conversion-rate](docs/changes/065-admin-conversion-rate/PLAN.md) | 관리자 대시보드 전환율 계산·표시 (#245) | R2 | [구현·로컬 확인 완료 · 배포 전](docs/changes/065-admin-conversion-rate/REVIEW.md) | 이자연 |

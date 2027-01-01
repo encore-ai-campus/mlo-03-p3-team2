@@ -220,3 +220,121 @@ groups:
           description: '외부 HTTPS 헬스체크가 1분 이상 실패하고 있습니다.'
         labels: { team: team02, severity: critical }
         isPaused: false
+      - uid: enshora-down-minio
+        title: "[Enshora] MinIO 노드·쿼럼 장애"
+        condition: C
+        data:
+          - refId: A
+            queryType: ""
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: bg7hzghzaibcwd
+            model:
+              datasource:
+                type: prometheus
+                uid: bg7hzghzaibcwd
+              expr: '1 - probe_success{job="team02", scope="minio_health"}'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            queryType: ""
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "MinIO 장애: {{ $labels.host }} / {{ $labels.check }} ({{ $labels.instance }})"
+          description: "MinIO 노드 생존 또는 쓰기(cluster)/읽기(read) 쿼럼 헬스체크가 1분 이상 실패하고 있습니다."
+        labels:
+          team: team02
+          severity: critical
+        isPaused: false
+      - uid: enshora-down-kafka-connect
+        title: "[Enshora] Kafka Connect 장애"
+        condition: C
+        data:
+          - refId: A
+            queryType: ""
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: bg7hzghzaibcwd
+            model:
+              datasource:
+                type: prometheus
+                uid: bg7hzghzaibcwd
+              expr: 'max(1 - enshora_kafka_connect_up{job="team02"}) + (max(enshora_kafka_connect_tasks_failed{job="team02"}) or vector(0))'
+              instant: true
+              intervalMs: 1000
+              maxDataPoints: 43200
+              range: false
+              refId: A
+          - refId: C
+            queryType: ""
+            relativeTimeRange:
+              from: 300
+              to: 0
+            datasourceUid: __expr__
+            model:
+              conditions:
+                - evaluator:
+                    params:
+                      - 0
+                    type: gt
+                  operator:
+                    type: and
+                  query:
+                    params:
+                      - C
+                  reducer:
+                    params: []
+                    type: last
+                  type: query
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              intervalMs: 1000
+              maxDataPoints: 43200
+              refId: C
+              type: threshold
+        noDataState: OK
+        execErrState: Error
+        for: 1m
+        annotations:
+          summary: "Kafka Connect 장애 (응답 없음 또는 FAILED task 발생)"
+          description: "Kafka Connect(192.168.0.180:8083)가 응답하지 않거나 실패(FAILED) 상태인 커넥터 task가 1분 이상 감지되었습니다."
+        labels:
+          team: team02
+          severity: critical
+        isPaused: false

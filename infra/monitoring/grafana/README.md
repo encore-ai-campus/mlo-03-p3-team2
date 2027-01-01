@@ -18,6 +18,6 @@
 
 ## 장애 알림 규칙 (`alerting/`)
 
-- [alerting/enshora-down-alerts.yml](alerting/enshora-down-alerts.yml): `team02` 폴더(`Enshora-DOWN-Alerts`, 1분 평가 주기)에 등록하는 다운(DOWN) 감지 핵심 Alert Rule 6종(VM 15대, 핵심 인프라 Exporter 7종, 데이터스토어 DB·Mongo·ES·Kafka, 라이브·미디어 서버, 웹·API Blue·Green 슬롯 2분 지속, 외부 HTTPS 웹).
+- [alerting/enshora-down-alerts.yml](alerting/enshora-down-alerts.yml): `team02` 폴더(`Enshora-DOWN-Alerts`, 1분 평가 주기)에 등록하는 다운(DOWN) 감지 통합 Alert Rule 8종(VM 15대, 핵심 인프라 Exporter 7종, 데이터스토어 DB·Mongo·ES·Kafka, 라이브·미디어 서버, 웹·API Blue·Green 슬롯 2분 지속, 외부 HTTPS 웹, MinIO 노드·쿼럼, Kafka Connect).
 - 모든 규칙은 `team=team02`, `severity=critical` 라벨을 포함하며, `18-grafana.sh`(`bootstrap-vm.ps1 -Role grafana`) 실행 시 `/etc/grafana/provisioning/alerting/enshora-down-alerts.yml`로 자동 프로비저닝됩니다.
 - Discord 웹훅(Contact point)은 비밀값이므로 저장소에 포함하지 않고 Grafana UI 또는 서버 전용 환경에서 별도 등록합니다.

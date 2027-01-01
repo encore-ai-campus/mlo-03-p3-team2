@@ -24,12 +24,13 @@ test('일별 행을 방송별로 합친 뒤 피처를 계산하고 방송별 단
   assert.equal(data.updated, Date.parse('2026-12-31T00:00:00Z'))
   assert.equal(feature(data, 'chats').avg, 6)
   const viewRate = feature(data, 'viewRate')
-  assert.deepEqual([viewRate.min, viewRate.avg, viewRate.max], [10, 75, 140])
+  assert.deepEqual([viewRate.min, viewRate.avg, viewRate.max], [0.1, 0.75, 1.4])
   assert.equal(feature(data, 'conversion').avg, 16)
   assert.equal(feature(data, 'likeRate').max, 40)
   assert.equal(feature(data, 'average').avg, 1334)
   assert.ok(Math.abs(feature(data, 'refundRate').max - 100 / 3) < 1e-10)
-  assert.equal(mlValue(viewRate.max, '%'), '140.0%')
+  assert.equal(viewRate.unit, '회')
+  assert.equal(mlValue(1.333, viewRate.unit), '1.3회')
 })
 
 test('분자가 없거나 분모가 없거나 0인 비율은 비워 두고 실제 0을 보존한다', () => {
@@ -58,6 +59,7 @@ test('피처의 분류와 단위에 따른 데이터 타입을 표시한다', ()
   }
   assert.deepEqual(metadata('positiveRate'), ['감성', '비율'])
   assert.deepEqual(metadata('likes'), ['행동', '정수'])
+  assert.deepEqual(metadata('viewRate'), ['행동', '비율'])
   assert.deepEqual(metadata('conversion'), ['전환', '비율'])
   assert.deepEqual(metadata('average'), ['전환', '금액'])
 })
@@ -105,6 +107,57 @@ test('요구 피처가 모두 있는 방송만 세고 실제 0은 포함한다',
   assert.equal(countUsableBroadcasts([], ['likes']), 0)
 })
 
+test('전환율과 좋아요율은 100%까지 사용하고 초과 값은 결측으로 세지 않는다', () => {
+  const broadcasts = [
+    { conversion: 0, likeRate: 0, refundRate: 101 },
+    { conversion: 100, likeRate: 100 },
+    { conversion: 101, likeRate: 150 },
+    { conversion: null, likeRate: null },
+  ]
+  for (const key of ['conversion', 'likeRate']) {
+    assert.deepEqual(featureStats(broadcasts, key), {
+      state: 'check', min: 0, avg: 50, max: 100, std: Math.sqrt(5000), missingRate: 0.25,
+    })
+    assert.deepEqual(featureStats(broadcasts.slice(2, 3), key), {
+      state: 'check', min: null, avg: null, max: null, std: null, missingRate: 0,
+    })
+  }
+  assert.equal(countUsableBroadcasts(broadcasts, ['conversion', 'likeRate']), 2)
+  assert.equal(featureStats(broadcasts, 'refundRate').max, 101)
+  assert.equal(countUsableBroadcasts(broadcasts, ['refundRate']), 1)
+})
+
+test('목록 밖 방송은 집계 시각에만 반영하고 목록 조회 실패 시에는 포함한다', () => {
+  const included = {
+    broadcast_key: 'a', chat_count: 2, analyzed_chat_count: 2, total_chat_count: 3,
+    model_name: 'included', model_run_at: '2026-12-29T00:00:00Z',
+  }
+  const excluded = {
+    broadcast_key: 'b', chat_count: 8, analyzed_chat_count: 8, total_chat_count: 10,
+    model_name: 'excluded', model_run_at: '2026-12-30T00:00:00Z',
+    gold_updated_at: '2026-12-31T00:00:00Z',
+  }
+  const rows = [included, excluded, excluded]
+  const filtered = mlSummary(rows, [{ route_key: 'a', title: '방송 A' }])
+  assert.equal(filtered.broadcastCount, 1)
+  assert.equal(filtered.rowCount, 1)
+  assert.equal(filtered.excludedCount, 1)
+  assert.equal(filtered.updated, Date.parse(excluded.gold_updated_at))
+  assert.equal(feature(filtered, 'chats').avg, 2)
+  assert.equal(filtered.sentiment.modelName, 'included')
+  assert.equal(filtered.sentiment.analyzed, 2)
+  assert.deepEqual(filtered.sentiment.byBroadcast.map(show => show.title), ['방송 A'])
+  assert.equal(mlSummary(rows, []).rowCount, 0)
+  assert.equal(mlSummary(rows, []).excludedCount, 2)
+
+  const fallback = mlSummary(rows, null)
+  assert.equal(fallback.broadcastCount, 2)
+  assert.equal(fallback.rowCount, 3)
+  assert.equal(fallback.excludedCount, 0)
+  assert.equal(fallback.sentiment.modelName, 'excluded')
+  assert.equal(fallback.sentiment.byBroadcast[0].title, 'b')
+})
+
 test('최근 모델의 이름과 버전이 같은 감성만 합산한다', () => {
   const daily = (key, positive, neutral, negative, extra = {}) => ({
     broadcast_key: key, model_name: 'model', model_version: 'new', model_run_at: '2026-12-30T00:00:00.123456Z',
@@ -122,13 +175,18 @@ test('최근 모델의 이름과 버전이 같은 감성만 합산한다', () =>
     daily('b', 10, 1, 29),
     daily('c', 0, 0, 29),
     daily('d', 999, 0, 0, { analyzed_chat_count: null }),
-  ])
+  ], [{ route_key: 'a', title: '방송 A' }, ...['old', 'b', 'c', 'd'].map(route_key => ({ route_key }))])
   const { sentiment } = data
   assert.equal(sentiment.modelName, 'model')
   assert.equal(sentiment.modelVersion, 'new')
   assert.equal(sentiment.modelRun, Date.parse('2026-12-30T00:00:00.123Z'))
   assert.equal(sentiment.analyzed, 99)
   assert.equal(sentiment.total, 198)
+  assert.deepEqual(sentiment.byBroadcast.map(({ key, title, analyzed, smallSample }) =>
+    [key, title, analyzed, smallSample]), [
+    ['b', 'b', 40, false], ['a', '방송 A', 30, false], ['c', 'c', 29, true],
+  ])
+  assert.deepEqual(sentiment.byBroadcast[2].rates, [0, 0, 100])
   assert.equal(feature(data, 'negativeRate').min, 10 / 30 * 100)
   assert.equal(feature(data, 'negativeRate').max, 100)
   assert.ok(Math.abs(feature(data, 'positiveRate').missingRate - 2 / 5) < 1e-10)
@@ -141,6 +199,9 @@ test('분석 결과 0건과 미분석 상태를 구분한다', () => {
   }])
   assert.equal(data.sentiment.analyzed, 0)
   assert.equal(data.sentiment.total, 0)
+  assert.deepEqual(data.sentiment.byBroadcast, [
+    { key: 'a', title: 'a', analyzed: 0, rates: [null, null, null], smallSample: true },
+  ])
   assert.equal(feature(data, 'positiveRate').avg, null)
 })
 
@@ -148,9 +209,11 @@ test('빈 배열에서 집계된 방송과 행은 0, 미측정 지표는 null이
   const data = mlSummary([])
   assert.equal(data.broadcastCount, 0)
   assert.equal(data.rowCount, 0)
+  assert.equal(data.excludedCount, 0)
   assert.equal(data.updated, null)
   assert.equal(data.sentiment.analyzed, null)
   assert.equal(data.sentiment.total, null)
+  assert.deepEqual(data.sentiment.byBroadcast, [])
   assert.deepEqual(data.broadcasts, [])
   assert.equal(data.features.length, 12)
   assert.ok(data.features.every(item => item.missingRate === null && item.std === null && item.state === 'missing'))

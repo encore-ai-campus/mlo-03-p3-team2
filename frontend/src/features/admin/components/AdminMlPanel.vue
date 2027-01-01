@@ -4,12 +4,13 @@ import { useRoute, useRouter } from 'vue-router'
 import InfoTooltip from '../../../shared/components/InfoTooltip.vue'
 import { queryText } from '../../../shared/query.js'
 import { changeQuery } from '../../../shared/routeState.js'
-import { fetchAllAnalyticsResults } from '../api/analytics.js'
+import { fetchAllAnalyticsResults, fetchAllBroadcasts } from '../api/analytics.js'
 import { formatDate, formatDateTime } from '../data/adminTime.js'
 import {
   FEATURE_STATES, PERIODS, TARGET_BROADCASTS, countUsableBroadcasts, mlPeriod, mlSummary, mlValue,
 } from '../data/mlFeatures.js'
 import MlFeatureTable from './MlFeatureTable.vue'
+import MlSentiment from './MlSentiment.vue'
 
 const areas = [
   {
@@ -31,6 +32,7 @@ const areas = [
 const filters = [{ key: '', title: '전체' }, ...areas]
 const trainingHelp = ['필요한 피처가 모두 채워진 방송 수입니다.', '목표 100개는 화면용 임시 기준입니다.']
 const stateHelp = [
+  '확인 필요: 100%를 넘는 방송이 있어 통계에서 제외함',
   '사용 가능: 값이 80% 이상 채워짐',
   '일부 비어 있음: 채워진 값이 80% 미만',
   '대부분 0: 채워진 값의 80% 이상이 0',
@@ -45,6 +47,7 @@ const period = ref(mlPeriod(days.value))
 const summary = ref(mlSummary([]))
 const loading = ref(true)
 const error = ref(null)
+const failedShows = ref(false)
 const retry = ref(0)
 
 const byFeature = computed(() => Object.fromEntries(summary.value.features.map(feature => [feature.key, feature])))
@@ -85,9 +88,13 @@ watch([days, retry], async ([count], _, onCleanup) => {
   loading.value = true
   error.value = null
   try {
-    const rows = await fetchAllAnalyticsResults(period.value, signal)
+    const [rows, shows] = await Promise.all([
+      fetchAllAnalyticsResults(period.value, signal),
+      fetchAllBroadcasts(signal).catch(() => null),
+    ])
     if (signal.aborted) return
-    summary.value = mlSummary(rows)
+    failedShows.value = shows === null
+    summary.value = mlSummary(rows, shows)
   } catch (err) {
     if (signal.aborted) return
     error.value = err.message
@@ -164,6 +171,8 @@ watch([days, retry], async ([count], _, onCleanup) => {
         </div>
       </section>
 
+      <MlSentiment :rows="summary.sentiment.byBroadcast" :loading="loading" :failed-shows="failedShows" />
+
       <section class="ops-panel" aria-labelledby="ml-features-heading">
         <div class="ops-panel-heading">
           <h2 id="ml-features-heading">피처 목록 <InfoTooltip label="피처 상태 안내" :lines="stateHelp" /></h2>
@@ -183,7 +192,9 @@ watch([days, retry], async ([count], _, onCleanup) => {
           <div class="ops-source">
             <dt>후보 데이터</dt>
             <dd><span class="skeleton-text">{{ mlValue(summary.rowCount, '행') }}</span></dd>
-            <dd><small class="skeleton-text">방송 {{ mlValue(summary.broadcastCount, '개') }}</small></dd>
+            <dd>
+              <small class="skeleton-text">방송 {{ mlValue(summary.broadcastCount, '개') }}<template v-if="summary.excludedCount > 0">{{ ' · 목록에 없는 방송 ' + mlValue(summary.excludedCount, '개') + ' 제외' }}</template></small>
+            </dd>
           </div>
           <div class="ops-source">
             <dt>마지막 집계</dt>
@@ -207,6 +218,7 @@ watch([days, retry], async ([count], _, onCleanup) => {
 .ml-card-title h3 { margin: 0; }
 .ml-content :deep(.ml-badge) { display: inline-block; padding: 2px 7px; border-radius: 6px; color: var(--text-muted); background: var(--bg-soft); font-size: 12px; font-weight: 650; white-space: nowrap; }
 .ml-content :deep(.ml-badge[data-tone="success"]) { color: var(--success); background: var(--success-bg); }
+.ml-content :deep(.ml-badge[data-tone="info"]) { color: var(--info); background: var(--info-bg); }
 .ml-content :deep(.ml-badge[data-tone="warning"]) { color: var(--warning); background: var(--warning-bg); }
 .ml-content.is-skeleton :deep(.skeleton-text) { color: transparent; }
 .ml-card-title .ml-badge { padding: 3px 8px; font-size: 13px; }

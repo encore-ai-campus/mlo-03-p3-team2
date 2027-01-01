@@ -31,4 +31,4 @@ python -m scripts.crawlers.import_oasis --dry-run
 
 ## 운영 전환
 
-[071 계획](../../docs/changes/071-crawler-food-categories/PLAN.md)에 따라 스케줄러를 중지하고 구버전 배치를 처리합니다. 기존 상품 키와 새 키로 수집할 상품을 대조한 뒤 User 내부 API와 새 크롤러를 같은 전환에서 적용합니다. 수집처 이미지 이용 조건과 MinIO 권한을 확인한 뒤 재개합니다.
+[074 계획](../../docs/changes/074-crawler-food-categories/PLAN.md)에 따라 스케줄러를 중지하고 구버전 배치를 처리합니다. 기존 상품 키와 새 키로 수집할 상품을 대조한 뒤 User 내부 API와 새 크롤러를 같은 전환에서 적용합니다. 수집처 이미지 이용 조건과 MinIO 권한을 확인한 뒤 재개합니다.

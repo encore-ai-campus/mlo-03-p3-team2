@@ -9,6 +9,7 @@
 | [enshora-service-exporters.json](enshora-service-exporters.json) | HAProxy(`:9101`), MariaDB(`:9104`), Elasticsearch(`:9114`), MongoDB(`:9216`) | `/etc/prometheus/targets/team02/enshora-service-exporters.json` |
 | [enshora-pipeline-exporters.json](enshora-pipeline-exporters.json) | Kafka(`:9308`), HDFS·YARN·Spark History·Kafka Connect(`:9105`) | `/etc/prometheus/targets/team02/enshora-pipeline-exporters.json` |
 | [enshora-security-exporters.json](enshora-security-exporters.json) | 패시브 IDS Fluent Bit(`haproxy-01:2020/api/v1/metrics/prometheus`) | `/etc/prometheus/targets/team02/enshora-security-exporters.json` |
+| [enshora-minio-health.json](enshora-minio-health.json) | MinIO `.161`·`.162` 생존·쓰기/읽기 쿼럼 Blackbox 프로브(`scope="minio_health"`) | `/etc/prometheus/targets/team02/enshora-minio-health.json` |
 
 위 JSON을 `/etc/prometheus/targets/team02/` 바로 아래에 둡니다. 기존 `team02` 작업이 `*.json`을 자동으로 읽습니다. 웹 헬스체크 타깃은 공유 서버의 Blackbox Exporter(`127.0.0.1:9115`)에 `/probe`를 요청합니다. `__param_target`에 실제 헬스체크 URL을, `__param_module`에 `http_2xx`를 지정합니다. 내부 FastAPI Blue·Green 6개 슬롯 상태는 공용 `web` 대시보드 오염을 막기 위해 Blackbox 대신 HAProxy Exporter(`:9101`)의 `haproxy_server_status`·`haproxy_server_check_duration_seconds`로 수집합니다.
 

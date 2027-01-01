@@ -301,8 +301,9 @@ def search(conn: Connection, q: str, after_id: int, limit: int, offset: int) -> 
         WHERE    b.broadcast_type IN ('live', 'replay')
         AND      (b.title LIKE :pattern OR b.video_title LIKE :pattern)
         AND      (b.ended_at IS NULL OR b.is_recording_enabled)
+        AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
     """
-    pattern = {"pattern": f"%{q.strip()}%"}
+    pattern = {"pattern": f"%{q.strip()}%", "loops": LOOPS}
     total_count = conn.execute(
         text("SELECT COUNT(*)" + BROADCAST_FROM + filters), pattern
     ).scalar_one()

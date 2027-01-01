@@ -135,7 +135,7 @@ User의 원본과 조회본은 [003_user_schema.sql](backend/user/sql/003_user_s
 | 채팅 | `chat_messages` | `enshora_live` |
 | 커머스 | `carts`, `cart_items`, `orders`, `order_items` | `enshora_user` |
 
-- **크롤러 API**: User 내부 API는 수집처와 상품번호를 키로 상품을 저장하고 식품 카테고리 코드를 `enshora_user.categories`에서 조회합니다. 크롤러는 `enshora-media/products/crawler/`에 이미지를 올린 뒤 `/media/products/crawler/파일명`을 저장합니다. 방송에 노출할 상품은 기존 관리자 연결 API에서 선택합니다. [카테고리 크롤러 계획](docs/changes/071-crawler-food-categories/PLAN.md)
+- **크롤러 API**: User 내부 API는 수집처와 상품번호를 키로 상품을 저장하고 식품 카테고리 코드를 `enshora_user.categories`에서 조회합니다. 크롤러는 `enshora-media/products/crawler/`에 이미지를 올린 뒤 `/media/products/crawler/파일명`을 저장합니다. 방송에 노출할 상품은 기존 관리자 연결 API에서 선택합니다. [카테고리 크롤러 계획](docs/changes/074-crawler-food-categories/PLAN.md)
 - **스키마 초기화 기준**: 서비스별 논리 DB 경계와 초기화 순서는 [docs/01-service-rdb-boundaries.md](docs/01-service-rdb-boundaries.md)와 [scripts/db/README.md](scripts/db/README.md)를 기준으로 합니다.
 
 ---

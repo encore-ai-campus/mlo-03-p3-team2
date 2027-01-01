@@ -61,6 +61,14 @@ def test_search(client: TestClient) -> None:
     assert client.get(url).status_code == 422
 
 
+def test_search_excludes_loops(client: TestClient) -> None:
+    add_broadcast(client, "search-studio", started_at="2026-01-01 12:00:00")
+    add_broadcast(client, "search-loop", video_url="/media/live-loops/a.mp4")
+    result = client.get(BASE + "/search", params={"q": "조회 search"}).json()
+    assert result["total_count"] == 1
+    assert [item["route_key"] for item in result["items"]] == ["search-studio"]
+
+
 def test_search_offset(client: TestClient) -> None:
     url = BASE + "/search"
     params = {"q": "한우", "limit": 1}
@@ -80,7 +88,7 @@ def test_search_offset(client: TestClient) -> None:
         assert item["broadcast_key"] == item["route_key"]
         assert item["viewer_count"] == 0
         assert {"thumbnail_url", "representative_product"} <= item.keys()
-    card = next(item for item in items if item["route_key"] == "115")
+    card = next(item for item in items if item["route_key"] == "106")
     assert card["thumbnail_url"]
     assert card["representative_product"]["name"]
     for offset in (total_count + 1, 10**20):

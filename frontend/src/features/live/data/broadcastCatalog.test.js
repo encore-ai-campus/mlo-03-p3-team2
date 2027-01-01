@@ -3,9 +3,9 @@ import { test } from 'node:test'
 import { toggleBroadcastLike } from '../api/liveBroadcasts.js'
 import { fetchVideoClips } from '../api/videoAssets.js'
 import {
-  bannerLives, broadcasts, catalogState, categories, keywords, loadCategories, loadKeywords,
+  bannerItems, broadcasts, catalogState, categories, keywords, loadCategories, loadKeywords,
   loadLiveBroadcasts, loadClips, loadMoreClips, loadReplays, loadMoreReplays,
-  resolveBroadcastByRoute,
+  loadReplayProduct, normalizeLive, replayProducts, resolveBroadcastByRoute,
 } from './broadcastCatalog.js'
 
 const product = { id: 12, name: '사과', sale_price: 0, list_price: 1000, stock_qty: 3 }
@@ -28,16 +28,93 @@ test('전체 카테고리를 한 번만 표시하고 인기 검색어를 조회�
   assert.deepEqual(keywords, ['과일'])
 })
 
-test('진행 중인 스튜디오와 상시 방송만 남기고 대표 상품을 연결한다', async (t) => {
+test('첫 라이브 조회 전에는 배너를 비우고 실패하거나 방송이 없으면 최근 다시보기 5개를 쓴다', async (t) => {
+  let isFailed = true
+  Object.assign(catalogState.live, { isReady: false, error: '' })
+  broadcasts.live = []
+  const items = Array.from({ length: 6 }, (_, id) => ({
+    id, route_key: String(id), asset_type: 'replay',
+  }))
+  t.mock.method(globalThis, 'fetch', async (path) => {
+    if (path.includes('/replays')) return Response.json({ items })
+    if (isFailed) return new Response(null, { status: 503 })
+    return Response.json({ items: [] })
+  })
+  await loadReplays()
+  assert.deepEqual(bannerItems(), [])
+  await loadLiveBroadcasts()
+  assert.ok(catalogState.live.error)
+  isFailed = false
+  assert.deepEqual(bannerItems(), broadcasts.replay.slice(0, 5))
+  await loadLiveBroadcasts()
+  assert.equal(catalogState.live.error, '')
+  assert.deepEqual(bannerItems(), broadcasts.replay.slice(0, 5))
+})
+
+test('첫 라이브 조회 전에는 지난번 방송 유무대로 라이브 영역을 보이거나 숨긴다', async (t) => {
+  const saved = new Map()
+  const original = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+  const storage = {
+    getItem: (key) => saved.get(key) ?? null,
+    setItem: (key, value) => saved.set(key, String(value)),
+  }
+  Object.defineProperty(globalThis, 'localStorage', { value: storage, configurable: true })
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, 'localStorage', original)
+    else delete globalThis.localStorage
+  })
+  let items = [live]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+
+  const first = await import('./broadcastCatalog.js?visit=1')
+  assert.equal(first.hideLive.value, true)
+  await first.loadLiveBroadcasts()
+  assert.equal(first.hideLive.value, false)
+
+  const second = await import('./broadcastCatalog.js?visit=2')
+  assert.equal(second.hideLive.value, false)
+  items = []
+  await second.loadLiveBroadcasts()
+  assert.equal(second.hideLive.value, true)
+
+  const third = await import('./broadcastCatalog.js?visit=3')
+  assert.equal(third.hideLive.value, true)
+})
+
+test('다시보기 배너 상품은 실패해도 한 번만 조회하고 목록에 넣지 않는다', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (path) => {
+    if (path.includes('/replays')) return Response.json({ items: [
+      { id: 1, route_key: 'a', asset_type: 'replay', broadcast_key: 'fruit' },
+      { id: 2, route_key: 'b', asset_type: 'replay', broadcast_key: 'missing' },
+      { id: 3, route_key: 'c', asset_type: 'replay', broadcast_key: 'empty' },
+    ] })
+    if (path === '/api/live/broadcasts/fruit') return Response.json(live)
+    if (path === '/api/live/broadcasts/empty') return Response.json({ route_key: 'empty', products: [] })
+    return new Response(null, { status: 503 })
+  })
+  await loadReplays()
+  const items = broadcasts.replay
+  assert.equal(fetch.mock.callCount(), 1)
+  await Promise.all([...items, ...items].map(loadReplayProduct))
+  await Promise.all(items.map(loadReplayProduct))
+  assert.equal(fetch.mock.callCount(), 4)
+  assert.equal(replayProducts.get('a').price, 0)
+  assert.equal(replayProducts.get('b'), null)
+  assert.equal(replayProducts.get('c'), null)
+  assert.ok(items.every(item => !item.products.length))
+})
+
+test('진행 중인 스튜디오만 남기고 상시 방송의 직접 재생 정보는 유지한다', async (t) => {
   const loop = { id: 9, route_key: 'loop', video_url: '/media/live-loops/a.mp4',
     representative_product: product, is_featured: true }
   t.mock.method(globalThis, 'fetch', async () => Response.json({
     items: [live, { ...live, ended_at: live.started_at }, loop, { id: 10 }],
   }))
   await loadLiveBroadcasts()
-  const [studio, item] = broadcasts.live
-  assert.equal(broadcasts.live.length, 2)
+  const [studio] = broadcasts.live
+  assert.equal(broadcasts.live.length, 1)
   assert.equal(studio.isStudio, true)
+  const item = normalizeLive(loop)
   assert.equal(item.featured, true)
   assert.equal(item.video, null)
   assert.equal(item.loopVideo, loop.video_url)
@@ -51,14 +128,28 @@ test('배너는 송출 중인 방송을 추천, 최근 시작 순으로 앞에 �
   const loop = (id, featured) => ({
     ...studio(id, 9, featured), video_url: '/media/live-loops/a.mp4',
   })
+  broadcasts.replay = [{ type: 'replay' }]
   let items = [loop(1, true), loop(2, false), studio(3, 1), studio(4, 3), studio(5, 2, true)]
   t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
   await loadLiveBroadcasts()
-  assert.deepEqual(bannerLives().map(({ dbId }) => dbId), [5, 4, 3, 1])
+  assert.deepEqual(bannerItems().map(({ dbId }) => dbId), [5, 4, 3])
 
   items = [...items, studio(6, 4), studio(7, 5), studio(8, 6)]
   await loadLiveBroadcasts()
-  assert.deepEqual(bannerLives().map(({ dbId }) => dbId), [5, 8, 7, 6, 4])
+  assert.deepEqual(bannerItems().map(({ dbId }) => dbId), [5, 8, 7, 6, 4])
+})
+
+test('라이브 시작 중에는 최근 다시보기 5개를 유지하고 없으면 바로 라이브를 보여 준다', () => {
+  broadcasts.live = [normalizeLive(live)]
+  broadcasts.replay = Array.from({ length: 6 }, (_, id) => ({ id, type: 'replay' }))
+  catalogState.live.isStarting = true
+  assert.deepEqual(bannerItems(), broadcasts.replay.slice(0, 5))
+  catalogState.live.isStarting = false
+  assert.deepEqual(bannerItems(), broadcasts.live)
+  catalogState.live.isStarting = true
+  broadcasts.replay = []
+  assert.deepEqual(bannerItems(), broadcasts.live)
+  catalogState.live.isStarting = false
 })
 
 test('클립 기본 조회는 무작위 정렬 없이 12개를 요청한다', async (t) => {

@@ -188,8 +188,8 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
     } `
     -SwitchToBridged
 ```
-> `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 16개 운영 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
-> `v2` 기본 운영 구성은 위 6대 VM(`haproxy-01`, `nginx-01/02`, `fastapi-01/02`, `db-01`)만 필요하며, `es`/`kafka`/`mongo`/`minio` 역할 스크립트는 필요 시 선택적으로 사용합니다.
+> `-Role "db"` 실행 시 `backend/user/sql/001_schema.sql`이 함께 전송되어, 대상 DB가 비어 있을 때만 과거 공용 DB 테이블을 자동 생성합니다(기존 테이블이 있으면 보존하고 건너뜀). `002_demo_seed.sql`은 테스트 전용이므로 운영 DB에는 자동 적용하지 않습니다.
+> 위 6대는 웹·API·DB 구성 예시입니다. 현재 4개 서비스의 전체 배치는 [VM 배치표](../../docs/08-infra-hardware.md)를, 서비스별 DB 구축은 [DB 초기화 안내](../../scripts/db/README.md)를 따릅니다.
 
 **MediaMTX + Live API (`mediamtx-01`)**
 ```powershell

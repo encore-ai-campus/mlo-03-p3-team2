@@ -1,7 +1,7 @@
 import { requestJson } from '../../../shared/api.js'
 
 export async function fetchLiveBroadcasts(signal) {
-  const { ok, data } = await requestJson('/live/broadcasts?limit=100', { signal })
+  const { ok, data } = await requestJson('/live/broadcasts?is_live=true&limit=100', { signal })
   if (!ok || !Array.isArray(data?.items)) throw new Error('라이브 목록을 불러오지 못했어요.')
   return data.items
 }
@@ -20,11 +20,13 @@ export async function fetchBroadcastDetail(routeKey, signal) {
 }
 
 export function toggleBroadcastLike(routeKey, token, clientId) {
-  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ client_id: clientId }),
-  })
+  const headers = { Authorization: `Bearer ${token}` }
+  const options = { method: 'POST', headers }
+  if (clientId) {
+    headers['Content-Type'] = 'application/json'
+    options.body = JSON.stringify({ client_id: clientId })
+  }
+  return requestJson(`/live/broadcasts/${encodeURIComponent(routeKey)}/likes`, options)
 }
 
 export function fetchBroadcastLikes(routeKey, token, signal) {

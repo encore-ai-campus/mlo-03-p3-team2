@@ -8,6 +8,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['reach-end'])
 const track = useTemplateRef('track')
+defineExpose({ track })
 const canGoBack = ref(false)
 const canGoNext = ref(false)
 let resizeObserver

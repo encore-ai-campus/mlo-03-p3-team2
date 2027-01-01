@@ -13,14 +13,13 @@ from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
 
 from pydantic import ValidationError
-from sqlalchemy import Connection
 
+from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
-from .db import Database
-from .image_update import product_images, update_images
-from .storage import Product, clean_image_url
-from .storage import save_products as save_category_products
-from .user_api import existing_ids, resume_product_batches, save_product_batches
+from .image_update import update_images
+from .initial_load import import_initial_products, initial_load_args
+from .storage import Product, clean_image_url, parse_discount
+from .user_api import existing_ids, import_products, resume_product_batches
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -28,24 +27,7 @@ if TYPE_CHECKING:
 CATEGORY_URL = "https://www.kurly.com/categories/"
 ROBOTS_URL = "https://www.kurly.com/robots.txt"
 USER_AGENT = "EnshoraProductImporter"
-CATEGORY_KEYS = {
-    "907": "KURLY_907_VEGETABLE",
-    "908": "KURLY_908_FRUIT_GRAIN",
-    "909": "KURLY_909_SEAFOOD",
-    "910": "KURLY_910_MEAT_EGG",
-    "911": "KURLY_911_SOUP_SIDE",
-    "912": "KURLY_912_MEALKIT_SALAD",
-    "913": "KURLY_913_NOODLE_OIL",
-    "914": "KURLY_914_WATER_DRINK",
-    "383": "KURLY_383_COFFEE_TEA",
-    "249": "KURLY_249_SNACK_RICE_CAKE",
-    "915": "KURLY_915_BAKERY",
-    "018": "KURLY_018_DAIRY",
-    "032": "KURLY_032_HEALTH_FOOD",
-    "722": "KURLY_722_WINE_WHISKY",
-    "251": "KURLY_251_TRADITIONAL_LIQUOR",
-    "919008": "KURLY_919008_BABY_FOOD_INGR",
-}
+CATEGORIES = CATEGORY_CODES["kurly"]
 CARD_SELECTOR = 'a[href^="/goods/"]:has(h4)'
 PRODUCT_PATH = re.compile(r"/goods/([0-9]{1,20})/?")
 SALE_PRICE = re.compile(r"([0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3})\s*원\s*~?")
@@ -76,12 +58,19 @@ CARD_DATA = """cards => cards.map(card => {
         name: card.querySelector("h4").innerText,
         prices: [...new Set(prices.map(span => span.innerText.trim()))],
         image: card.querySelector("img[src^='https://']")?.src ?? "",
+        original: card.querySelector(".css-1wts3mx > .css-te4943")?.innerText ?? "",
+        rate: card.querySelector(".css-1wts3mx .css-1ijq3vz")?.innerText ?? "",
     };
 })"""
 
 
 def parse_card(
-    path: str, name: str, prices: list[str], image_url: str = ""
+    path: str,
+    name: str,
+    prices: list[str],
+    image_url: str = "",
+    original: str = "",
+    rate: str = "",
 ) -> Product | None:
     product_id = PRODUCT_PATH.fullmatch(path)
     name = " ".join(name.split())
@@ -96,7 +85,16 @@ def parse_card(
                 amounts.append(amount)
     if not amounts:
         return None
-    return Product(product_id[1], name[:160], min(amounts), clean_image_url(image_url))
+    price = min(amounts)
+    original_price, discount_rate = parse_discount(price, original, rate)
+    return Product(
+        product_id[1],
+        name[:160],
+        price,
+        clean_image_url(image_url),
+        original_price,
+        discount_rate,
+    )
 
 
 def read_robots() -> RobotFileParser:
@@ -158,7 +156,12 @@ def read_category_page(
             )
             return products, True
         product = parse_card(
-            record["path"], record["name"], record["prices"], record.get("image", "")
+            record["path"],
+            record["name"],
+            record["prices"],
+            record.get("image", ""),
+            record.get("original", ""),
+            record.get("rate", ""),
         )
         if product is not None:
             products.append(product)
@@ -233,24 +236,9 @@ def collect_products(
     return categories_products
 
 
-def save_products(
-    connection: Connection,
-    products: dict[str, list[Product]],
-    *,
-    copies: int | None = None,
-) -> None:
-    save_category_products(
-        connection,
-        products,
-        copies=copies,
-        category_keys=CATEGORY_KEYS,
-        source="kurly",
-    )
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--category", action="append", choices=CATEGORY_KEYS)
+    parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument(
         "--start-page", type=int, default=1, help="수집을 시작할 페이지"
     )
@@ -276,7 +264,7 @@ def main() -> int:
         "--dry-run", action="store_true", help="DB에 연결하지 않고 수집 결과 확인"
     )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
-    args = parser.parse_args()
+    args = initial_load_args(parser)
     if args.copies is not None and args.copies < 1:
         parser.error("--copies는 1 이상이어야 합니다.")
     if args.pages < 1:
@@ -288,73 +276,51 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
 
     try:
-        requested = args.category or CATEGORY_KEYS
-        categories = [code for code in CATEGORY_KEYS if code in requested]
+        categories = list(dict.fromkeys(args.category or CATEGORIES))
+        if args.local:
+            products = collect_products(
+                categories, args.pages, start_page=args.start_page
+            )
+            import_initial_products("kurly", products, args)
+            return 0
         if args.images_only:
-
-            def read_images(code: str, _: set[str]) -> dict[str, str]:
-                products = collect_products(
-                    [code], args.pages, start_page=args.start_page
-                )
-                return product_images(products[code])
-
             update_images(
                 "kurly",
                 categories,
-                read_images,
-                category_keys={code: CATEGORY_KEYS[code] for code in categories},
+                lambda code, _: {
+                    item.source_id: item.image_url
+                    for item in collect_products(
+                        [code], args.pages, start_page=args.start_page
+                    )[code]
+                    if item.image_url
+                },
                 dry_run=args.dry_run,
             )
-        elif args.dry_run:
-            products = collect_products(
-                categories,
-                args.pages,
-                start_page=args.start_page,
-                continue_past_existing=args.continue_past_existing,
-            )
-            if args.copies is not None:
-                count = sum(map(len, products.values()))
-                LOGGER.info(
-                    "상품 %s개 × %s = 테스트 행 %s개 적재 예정",
-                    count,
-                    args.copies,
-                    count * args.copies,
-                )
-            for code, items in products.items():
-                for product in items[:2]:
-                    LOGGER.info("%s | %s | %s원", code, product.name, product.price)
-        else:
-            settings = load_settings()
-            existing_by_category = {}
-            resumed = 0
-            if args.copies is None:
-                resumed = resume_product_batches(settings, "kurly")
-                if not args.update_existing:
-                    existing_by_category = existing_ids(
-                        settings,
-                        "kurly",
-                        {code: CATEGORY_KEYS[code] for code in categories},
-                    )
-            products = collect_products(
-                categories,
-                args.pages,
-                existing_by_category,
-                start_page=args.start_page,
-                continue_past_existing=args.continue_past_existing,
-            )
-            if args.copies is None:
-                count = resumed + save_product_batches(
-                    settings, "kurly", products, CATEGORY_KEYS
-                )
-            else:
-                count = sum(map(len, products.values())) * args.copies
-                database = Database(settings.for_test_copies())
-                try:
-                    with database.connect() as connection, connection.begin():
-                        save_products(connection, products, copies=args.copies)
-                finally:
-                    database.dispose()
-            LOGGER.info("상품 %s건 적재 완료", count)
+            return 0
+
+        settings = load_settings() if not args.dry_run and args.copies is None else None
+        resumed = resume_product_batches(settings, "kurly") if settings else 0
+        existing = (
+            existing_ids(settings, "kurly", categories)
+            if settings is not None and not args.update_existing
+            else {}
+        )
+        products = collect_products(
+            categories,
+            args.pages,
+            existing,
+            start_page=args.start_page,
+            continue_past_existing=args.continue_past_existing,
+        )
+        count = import_products(
+            "kurly",
+            products,
+            dry_run=args.dry_run,
+            copies=args.copies,
+            settings=settings,
+        )
+        if not args.dry_run:
+            LOGGER.info("상품 %s개 적재 완료", resumed + count)
     except ValidationError:
         LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1

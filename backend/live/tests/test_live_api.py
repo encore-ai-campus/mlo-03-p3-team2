@@ -7,13 +7,17 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from starlette.testclient import WebSocketTestSession
 from starlette.websockets import WebSocketDisconnect
 
+from live.auth.dependencies import Member, get_current_user
+from live.broadcast import repository
 from live.chat.router import Room
 
 BASE = "/api/live/broadcasts"
 STUDIO = "/api/live/studio"
 CHAT = BASE + "/101/chat"
+LIKES = BASE + "/101/likes"
 NOTICE = BASE + "/101/notice"
 
 
@@ -61,6 +65,14 @@ def test_search(client: TestClient) -> None:
     assert client.get(url).status_code == 422
 
 
+def test_search_excludes_loops(client: TestClient) -> None:
+    add_broadcast(client, "search-studio", started_at="2026-01-01 12:00:00")
+    add_broadcast(client, "search-loop", video_url="/media/live-loops/a.mp4")
+    result = client.get(BASE + "/search", params={"q": "조회 search"}).json()
+    assert result["total_count"] == 1
+    assert [item["route_key"] for item in result["items"]] == ["search-studio"]
+
+
 def test_search_offset(client: TestClient) -> None:
     url = BASE + "/search"
     params = {"q": "한우", "limit": 1}
@@ -80,7 +92,7 @@ def test_search_offset(client: TestClient) -> None:
         assert item["broadcast_key"] == item["route_key"]
         assert item["viewer_count"] == 0
         assert {"thumbnail_url", "representative_product"} <= item.keys()
-    card = next(item for item in items if item["route_key"] == "115")
+    card = next(item for item in items if item["route_key"] == "106")
     assert card["thumbnail_url"]
     assert card["representative_product"]["name"]
     for offset in (total_count + 1, 10**20):
@@ -93,6 +105,8 @@ def test_admin_required(client: TestClient, admin_api: MagicMock) -> None:
         ("POST", BASE),
         ("DELETE", BASE + "/101"),
         ("POST", BASE + "/101/products"),
+        ("DELETE", BASE + "/101/products/1"),
+        ("PUT", BASE + "/101/products/1/representative"),
         ("PUT", NOTICE),
         ("DELETE", NOTICE),
         ("POST", STUDIO + "/101/sessions/start"),
@@ -192,6 +206,178 @@ def test_add_products(client: TestClient) -> None:
     ended = client.post(url + "/products", json=body)
     assert ended.status_code == 409
     assert ended.json()["error"]["code"] == "BROADCAST_ENDED"
+    for response in (
+        client.delete(f"{url}/products/{first}"),
+        client.put(f"{url}/products/{second}/representative"),
+    ):
+        assert response.status_code == 409
+        assert response.json()["error"]["code"] == "BROADCAST_ENDED"
+
+
+@pytest.mark.usefixtures("admin")
+def test_product_reads(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    room = client.post(BASE, json={"title": "상품 조회", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    chat = url + "/chat"
+    read = MagicMock(wraps=repository.attach_products)
+    monkeypatch.setattr(repository, "attach_products", read)
+    added = client.post(url + "/products", json={"product_ids": [1, 2]})
+    assert added.status_code == 200
+    read.assert_not_called()
+
+    with client.websocket_connect(chat) as one, client.websocket_connect(chat) as two:
+        for ws in (one, two):
+            ws.send_json({"access_token": None})
+            assert ws.receive_json()["type"] == "ready"
+        assert client.delete(url + "/products/1").status_code == 204
+        read.assert_called_once()
+        assert one.receive_json() == two.receive_json()
+
+
+@pytest.fixture
+def check_event_commit(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    with client.app.state.database.connect() as conn:
+        sqlite = conn.connection.driver_connection
+    send_all = Room.send_all
+
+    async def check_commit(self: Room, event: dict) -> None:
+        if event["type"] in ("products", "ended"):
+            assert not sqlite.in_transaction
+        await send_all(self, event)
+
+    monkeypatch.setattr(Room, "send_all", check_commit)
+
+
+@pytest.mark.usefixtures("admin", "check_event_commit")
+def test_manage_products(client: TestClient) -> None:
+    room = client.post(BASE, json={"title": "상품 변경", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    products = url + "/products"
+
+    def check_products() -> dict:
+        detail = client.get(url).json()
+        assert ws.receive_json() == {"type": "products", "products": detail["products"]}
+        return detail
+
+    with client.websocket_connect(url + "/chat") as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        assert client.post(products, json={"product_ids": [1, 2, 3]}).status_code == 200
+        check_products()
+        assert client.put(products + "/3/representative").status_code == 204
+        detail = check_products()
+        assert [p["id"] for p in detail["products"]] == [3, 2, 1]
+        assert detail["representative_product"]["id"] == 3
+        assert client.put(products + "/3/representative").status_code == 204
+        for product_id, remaining in [(3, [2, 1]), (1, [2]), (2, [])]:
+            assert client.delete(f"{products}/{product_id}").status_code == 204
+            detail = check_products()
+            assert [p["id"] for p in detail["products"]] == remaining
+            first = detail["products"][0] if remaining else None
+            assert detail["representative_product"] == first
+
+    for response in (
+        client.delete(products + "/1"),
+        client.put(products + "/1/representative"),
+    ):
+        assert response.status_code == 404
+        assert response.json()["error"]["code"] == "NOT_FOUND"
+
+
+@pytest.mark.usefixtures("admin")
+def test_product_gap_and_deleted_catalog_item(client: TestClient) -> None:
+    room = client.post(BASE, json={"title": "대표 변경", "category_id": 2}).json()
+    url = f"{BASE}/{room['route_key']}"
+    client.post(url + "/products", json={"product_ids": [1, 2, 3]})
+    with client.app.state.database.connect() as conn:
+        conn.execute(text("UPDATE product_catalog SET is_deleted = 1 WHERE id = 2"))
+        sql = """
+            UPDATE   broadcast_products
+            SET      display_order = 4
+            WHERE    broadcast_id  = :id
+            AND      display_order = 0
+        """
+        conn.execute(text(sql), {"id": room["id"]})
+    assert client.put(url + "/products/1/representative").status_code == 204
+    assert client.get(url).json()["representative_product"]["id"] == 1
+    assert client.delete(url + "/products/1").status_code == 204
+    assert client.get(url).json()["representative_product"]["id"] == 3
+
+
+def check_join_events(ws: WebSocketTestSession, viewers: int) -> None:
+    events = [ws.receive_json(), ws.receive_json()]
+    assert {"type": "viewers", "count": viewers} in events
+    assert {"type": "like", "like_count": 0, "client_ids": []} in events
+
+
+def test_like_and_cancel_reach_guest_and_member(client: TestClient, token: str) -> None:
+    with (
+        client.websocket_connect(CHAT) as guest,
+        client.websocket_connect(CHAT) as member,
+    ):
+        guest.send_json({"access_token": None})
+        member.send_json({"access_token": token})
+        for ws in (guest, member):
+            assert ws.receive_json()["like_count"] == 0
+            check_join_events(ws, 2)
+
+        client.headers["Authorization"] = "Bearer " + token
+        for count, ids in [(1, ["screen"]), (0, [])]:
+            assert client.post(LIKES, json={"client_id": "screen"}).status_code == 200
+            expected = {"type": "like", "like_count": count, "client_ids": ids}
+            assert guest.receive_json() == member.receive_json() == expected
+
+
+def test_like_without_body_and_reconnect(client: TestClient, token: str) -> None:
+    client.headers["Authorization"] = "Bearer " + token
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["like_count"] == 0
+        check_join_events(ws, 1)
+        assert client.post(LIKES).json() == {"is_liked": True, "like_count": 1}
+        assert ws.receive_json() == {"type": "like", "like_count": 1, "client_ids": []}
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["like_count"] == 1
+
+
+def test_likes_in_one_second_exclude_cancelled_client(client: TestClient) -> None:
+    def current_user() -> Member:
+        return Member(user_id, "reader")
+
+    client.app.dependency_overrides[get_current_user] = current_user
+    with client.websocket_connect(CHAT) as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        check_join_events(ws, 1)
+        for user_id in (1, 2, 3, 2):
+            assert (
+                client.post(LIKES, json={"client_id": str(user_id)}).status_code == 200
+            )
+        assert client.get(LIKES).json()["like_count"] == 2
+        assert ws.receive_json() == {
+            "type": "like",
+            "like_count": 2,
+            "client_ids": ["1", "3"],
+        }
+        # 다음 변경보다 먼저 중복 이벤트가 오지 않아야 한다.
+        assert client.post(LIKES).json()["like_count"] == 3
+        assert ws.receive_json() == {"type": "like", "like_count": 3, "client_ids": []}
+
+
+def test_like_without_room(client: TestClient, token: str) -> None:
+    client.headers["Authorization"] = "Bearer " + token
+    for value in ("", "a" * 65):
+        assert client.post(LIKES, json={"client_id": value}).status_code == 422
+    assert client.post(LIKES, json={"client_id": "a" * 64}).json() == {
+        "is_liked": True,
+        "like_count": 1,
+    }
+    assert client.post("/api/broadcasts/101/likes").json() == {
+        "is_liked": False,
+        "like_count": 0,
+    }
+    assert client.app.state.rooms == {}
 
 
 def test_like_auth(client: TestClient, token: str, user_api: MagicMock) -> None:
@@ -258,7 +444,7 @@ def test_chat(client: TestClient, token: str) -> None:
         client.websocket_connect(CHAT) as member,
     ):
         notice = client.get(BASE + "/101").json()["notice_text"]
-        ready = {"type": "ready", "notice": notice}
+        ready = {"type": "ready", "notice": notice, "like_count": 0}
         guest.send_json({"access_token": None})
         assert guest.receive_json() == {**ready, "can_send": False}
         member.send_json({"access_token": token})
@@ -321,8 +507,8 @@ def test_viewer_count(client: TestClient) -> None:
         with client.websocket_connect(CHAT) as viewer:
             viewer.send_json({"access_token": None})
             assert viewer.receive_json()["type"] == "ready"
-            assert viewer.receive_json() == {"type": "viewers", "count": 1}
-            assert admin.receive_json() == {"type": "viewers", "count": 1}
+            check_join_events(viewer, 1)
+            check_join_events(admin, 1)
             assert listed() == searched() == 1
         assert admin.receive_json() == {"type": "viewers", "count": 0}
         assert listed() == searched() == 0
@@ -540,6 +726,18 @@ def test_studio_resumes_until_ended(client: TestClient) -> None:
     assert client.post(f"{STUDIO}/{second}/sessions/start").json() == other
 
 
+@pytest.mark.usefixtures("admin", "check_event_commit")
+def test_studio_end_notifies_chat_after_commit(client: TestClient) -> None:
+    key = new_broadcast(client)
+    session = client.post(f"{STUDIO}/{key}/sessions/start").json()
+    assert online(client, key) == 204
+    with client.websocket_connect(f"{BASE}/{key}/chat") as ws:
+        ws.send_json({"access_token": None})
+        assert ws.receive_json()["type"] == "ready"
+        assert client.post(f"{STUDIO}/sessions/{session['id']}/end").json()["ended_at"]
+        assert ws.receive_json() == {"type": "ended"}
+
+
 @pytest.mark.usefixtures("admin")
 def test_studio_ends_before_video(client: TestClient) -> None:
     key = new_broadcast(client)
@@ -634,6 +832,38 @@ def add_broadcast(client: TestClient, key: str, **values: str) -> None:
             """),
             {"key": key, "title": f"조회 {key}"} | row,
         )
+
+
+def test_active_broadcasts(client: TestClient) -> None:
+    start = "2026-01-01 12:00:00"
+    add_broadcast(client, "waiting")
+    add_broadcast(client, "active", started_at=start)
+    add_broadcast(client, "ended", started_at=start, ended_at="2026-01-01 13:00:00")
+    add_broadcast(client, "loop", started_at=start, video_url="/media/live-loops/a.mp4")
+    items = client.get(BASE + "?is_live=true").json()["items"]
+    assert [item["route_key"] for item in items] == ["active"]
+    items = client.get(BASE + "?limit=100").json()["items"]
+    keys = {item["route_key"] for item in items}
+    assert {"waiting", "active", "ended", "loop"} <= keys
+
+
+def test_active_filter_before_limit(client: TestClient) -> None:
+    start, end = "2026-01-01 12:00:00", "2026-01-01 13:00:00"
+    for i in range(101):
+        add_broadcast(client, f"ended-{i}", started_at=start, ended_at=end)
+    with client.app.state.database.connect() as conn:
+        sql = "UPDATE broadcasts SET view_count = 1 WHERE ended_at IS NOT NULL"
+        conn.execute(text(sql))
+    add_broadcast(client, "new", started_at=start)
+    items = client.get(BASE + "?is_live=true&limit=100").json()["items"]
+    assert [item["route_key"] for item in items] == ["new"]
+
+
+def test_no_active_items(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    for name in ("attach_tags", "attach_products"):
+        mock = MagicMock(side_effect=AssertionError(name))
+        monkeypatch.setattr(repository, name, mock)
+    assert client.get(BASE + "?is_live=true").json() == {"items": []}
 
 
 def test_history(client: TestClient) -> None:

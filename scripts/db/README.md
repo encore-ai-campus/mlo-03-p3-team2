@@ -1,6 +1,6 @@
 # Enshora 서비스별 DB 초기화 안내 (`scripts/db/`)
 
-현행 `v2` MSA 구조에서는 각 서비스 폴더 아래 `backend/<서비스>/sql/`에 정의된 DDL을 공식 스키마 단일 출처로 사용합니다. 서비스별 RDB 경계와 동기화 구조는 [docs/01-service-rdb-boundaries.md](../../docs/01-service-rdb-boundaries.md)를 참고하세요.
+`main`의 MSA 구조에서는 각 서비스 폴더 아래 `backend/<서비스>/sql/`에 정의된 DDL을 공식 스키마 단일 출처로 사용합니다. 서비스별 RDB 경계와 동기화 구조는 [docs/01-service-rdb-boundaries.md](../../docs/01-service-rdb-boundaries.md)를 참고하세요.
 
 ---
 
@@ -10,10 +10,10 @@ MariaDB 10.11(`db-01`, `192.168.0.169:3306`)에서 각 서비스 논리 DB(`ensh
 
 | 서비스 | 대상 DB | 적용할 SQL 파일 (기본 DDL) | 비고 |
 | --- | --- | --- | --- |
-| **User** | `enshora_user` | 1. [backend/user/sql/003_user_schema.sql](../../backend/user/sql/003_user_schema.sql)<br>2. *(선택·테스트)* [004_user_demo_seed.sql](../../backend/user/sql/004_user_demo_seed.sql) | 원본 8개 + 방송 조회본 2개. `001_schema.sql`·`002_demo_seed.sql`은 과거 공용 `enshora` 호환 테스트용 |
-| **Live** | `enshora_live` | 1. [backend/live/sql/001_schema.sql](../../backend/live/sql/001_schema.sql) | 원본 6개 + 보조/조회본 4개. `002_import.sql`·`004_verify.sql`은 과거 공용 `enshora` DB 이관·대조 전용 |
+| **User** | `enshora_user` | 1. [backend/user/sql/003_user_schema.sql](../../backend/user/sql/003_user_schema.sql)<br>2. *(선택·테스트)* [004_user_demo_seed.sql](../../backend/user/sql/004_user_demo_seed.sql) | 원본 9개 + 방송 조회본 2개. `001_schema.sql`·`002_demo_seed.sql`은 과거 공용 `enshora` 호환 테스트용 |
+| **Live** | `enshora_live` | 1. [backend/live/sql/001_schema.sql](../../backend/live/sql/001_schema.sql) | 원본 7개 + 보조/조회본 3개. `002_import.sql`·`004_verify.sql`은 과거 공용 `enshora` DB 이관·대조 전용 |
 | **Video** | `enshora_video` | 1. [backend/video/sql/001_schema.sql](../../backend/video/sql/001_schema.sql) | `video_assets` + `broadcast_catalog` |
-| **Admin** | `enshora_admin` | 1. [backend/admin/sql/001_admin_accounts.sql](../../backend/admin/sql/001_admin_accounts.sql)<br>2. [002_admin_realtime.sql](../../backend/admin/sql/002_admin_realtime.sql)<br>3. [003_admin_lists.sql](../../backend/admin/sql/003_admin_lists.sql)<br>4. [004_admin_analytics.sql](../../backend/admin/sql/004_admin_analytics.sql)<br>5. [005_admin_realtime_v2.sql](../../backend/admin/sql/005_admin_realtime_v2.sql) | 계정·실시간 투영·목록 조회본·통계/모니터링 테이블 |
+| **Admin** | `enshora_admin` | [backend/admin/sql/](../../backend/admin/sql/)의 `001`~`010`을 번호순으로 적용 | `001`~`005` 계정·실시간 투영·목록·통계, `006`~`009` 매출·좋아요·시청·상품 조회, `010` 보안 집계 |
 
 ### 교차 DB 초기 조회본 적재 (선택, 위 기본 DDL 모두 생성 후 실행)
 
@@ -38,7 +38,7 @@ MariaDB 10.11(`db-01`, `192.168.0.169:3306`)에서 각 서비스 논리 DB(`ensh
 
 ## 3. 이 폴더(`scripts/db/`)의 레거시 · 임시 파일 안내
 
-아래 파일들은 **과거 `v1` 6테이블 구조(`live_products`, `live_broadcasts`, `live_videos`, `short_videos`) 또는 임시 작업용**으로 남아 있는 아카이브입니다. **신규 `v2` MSA 환경 구축에는 사용하지 마세요.**
+아래 파일들은 **과거 `v1` 6테이블 구조(`live_products`, `live_broadcasts`, `live_videos`, `short_videos`) 또는 임시 작업용**으로 남아 있는 아카이브입니다. **신규 MSA 환경 구축에는 사용하지 마세요.**
 
 | 파일 | 성격 | 설명 |
 | --- | --- | --- |

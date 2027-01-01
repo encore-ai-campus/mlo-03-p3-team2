@@ -48,12 +48,37 @@ jobs:
             if (files.length < pr.changed_files) {
               throw new Error(`PR #${number}의 전체 변경 경로를 가져오지 못했습니다.`);
             }
+            function isDeployable(path) {
+              if (/\.(md|mdx|rst)$/i.test(path) || /\/(docs|tests?|__tests__)\//.test(path)) return false;
+              if (/\/(test_.*|.*_test|conftest)\.py$/.test(path)) return false;
+              return !/\.(test|spec)\.[cm]?[jt]sx?$/.test(path);
+            }
+
+            // 서비스 파일을 문서·테스트 경로로 옮기면 기존 서비스에서도 삭제를 반영한다.
             const paths = files.flatMap(({ filename, previous_filename }) =>
-              previous_filename ? [filename, previous_filename] : [filename]);
+              previous_filename ? [filename, previous_filename] : [filename]
+            ).filter(isDeployable);
             const labels = new Set(pr.labels.map(({ name }) => name));
             const automatic = Object.entries(servicePaths)
               .filter(([, prefix]) => paths.some((path) => path.startsWith(prefix)))
               .map(([name]) => name);
+            // 코드 변경이 빠진 PR은 이전 자동 라벨과 작업자가 직접 붙인 라벨을 구분한다.
+            const extra = Object.keys(servicePaths)
+              .filter((name) => labels.has(name) && !automatic.includes(name));
+            if (extra.length) {
+              const events = await github.paginate(github.rest.issues.listEvents, {
+                ...repo, issue_number: number, per_page: 100,
+              });
+              for (const name of extra) {
+                const last = events.findLast((event) =>
+                  event.event === "labeled" && event.label?.name === name);
+                if (last?.actor?.login !== "github-actions[bot]") continue;
+                labels.delete(name);
+                if (!pr.merged) {
+                  await github.rest.issues.removeLabel({ ...repo, issue_number: number, name });
+                }
+              }
+            }
             const missing = automatic.filter((name) => !labels.has(name));
 
             if (missing.length) {

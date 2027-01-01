@@ -13,11 +13,12 @@ from urllib.robotparser import RobotFileParser
 import httpx
 from pydantic import ValidationError
 
+from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
-from .db import Database
 from .image_update import update_images
-from .storage import Product, clean_image_url, save_products
-from .user_api import resume_product_batches, save_product_batches
+from .initial_load import import_initial_products, initial_load_args
+from .storage import Product, clean_image_url, parse_discount
+from .user_api import import_products, resume_product_batches
 
 if TYPE_CHECKING:
     from playwright.sync_api import Page
@@ -25,17 +26,7 @@ if TYPE_CHECKING:
 ORIGIN = "https://www.oasis.co.kr"
 LIST_URL = f"{ORIGIN}/product/list"
 USER_AGENT = "EnshoraProductImporter"
-CATEGORY_KEYS = {
-    "2": "OASIS_2_FARM",
-    "3": "OASIS_3_MEAT",
-    "4": "OASIS_4_SEAFOOD",
-    "1184": "OASIS_1184_DAIRY",
-    "118": "OASIS_118_BAKERY",
-    "53": "OASIS_53_HMR",
-    "44": "OASIS_44_SIDE_DISH",
-    "6": "OASIS_6_SEASONING_NOODLE",
-    "7": "OASIS_7_HEALTH_DRINK",
-}
+CATEGORIES = CATEGORY_CODES["oasis"]
 IMAGE_URL = "https://oasisprodproduct.edge.naverncp.com/{source_id}/thumb/300"
 LOGGER = logging.getLogger(__name__)
 SALE_AMOUNT = re.compile(r"[0-9]{1,10}|[0-9]{1,3}(?:,[0-9]{3}){1,3}")
@@ -50,14 +41,21 @@ READ_LIST = """html => {
             const price = card.querySelector(".info_price .price_discount b")?.textContent;
             return [card.dataset.productid,
                 card.querySelector(".info_title .listTit")?.textContent ?? "", price ?? "",
-                card.querySelector("img.swiper-lazy")?.dataset.src ?? ""];
+                card.querySelector("img.swiper-lazy")?.dataset.src ?? "",
+                card.querySelector(".info_price .price_original b")?.textContent ?? "",
+                card.querySelector(".info_price .price_discountRate")?.textContent ?? ""];
         }),
     };
 }"""
 
 
 def parse_card(
-    source_id: str, name: str, amount: str, image_url: str = ""
+    source_id: str,
+    name: str,
+    amount: str,
+    image_url: str = "",
+    original: str = "",
+    rate: str = "",
 ) -> Product | None:
     name = " ".join(name.split())
     amount = amount.strip().removesuffix("원").strip()
@@ -70,7 +68,15 @@ def parse_card(
         return None
     # 목록의 원본 크기(999) 대신 300px 이미지를 사용합니다.
     image_url = re.sub(r"/thumb/999$", "/thumb/300", image_url.strip())
-    return Product(source_id, name[:160], price, clean_image_url(image_url))
+    original_price, discount_rate = parse_discount(price, original, rate)
+    return Product(
+        source_id,
+        name[:160],
+        price,
+        clean_image_url(image_url),
+        original_price,
+        discount_rate,
+    )
 
 
 def read_category(
@@ -170,7 +176,7 @@ def collect_products(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--category", action="append", choices=CATEGORY_KEYS)
+    parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument(
         "--start-page", type=int, default=1, help="카테고리별 시작 페이지"
     )
@@ -186,7 +192,7 @@ def main() -> int:
     parser.add_argument(
         "--dry-run", action="store_true", help="DB 연결 없이 수집 결과 확인"
     )
-    args = parser.parse_args()
+    args = initial_load_args(parser)
     for name in ("start_page", "pages", "copies"):
         value = getattr(args, name)
         if value is not None and value < 1:
@@ -196,55 +202,35 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     try:
-        categories = list(dict.fromkeys(args.category or CATEGORY_KEYS))
+        categories = list(dict.fromkeys(args.category or CATEGORIES))
+        if args.local:
+            products = collect_products(categories, args.start_page, args.pages)
+            import_initial_products("oasis", products, args)
+            return 0
         if args.images_only:
-            # 이미지 주소가 상품번호로 정해지므로 목록을 다시 읽지 않습니다.
             update_images(
                 "oasis",
                 categories,
-                lambda _, source_ids: {
+                lambda _, ids: {
                     source_id: IMAGE_URL.format(source_id=source_id)
-                    for source_id in source_ids
+                    for source_id in ids
                 },
-                category_keys={code: CATEGORY_KEYS[code] for code in categories},
                 dry_run=args.dry_run,
             )
             return 0
-        resumed = 0
-        if not args.dry_run and args.copies is None:
-            resumed = resume_product_batches(load_settings(), "oasis")
+
+        settings = load_settings() if not args.dry_run and args.copies is None else None
+        resumed = resume_product_batches(settings, "oasis") if settings else 0
         products = collect_products(categories, args.start_page, args.pages)
-        count = sum(map(len, products.values()))
-        if args.dry_run:
-            for code, items in products.items():
-                for product in items[:2]:
-                    LOGGER.info("%s | %s | %s원", code, product.name, product.price)
-            LOGGER.info(
-                "상품 %s개 × %s = %s개 적재 예정",
-                count,
-                args.copies or 1,
-                count * (args.copies or 1),
-            )
-            return 0
-        settings = load_settings()
-        if args.copies is None:
-            count = resumed + save_product_batches(
-                settings, "oasis", products, CATEGORY_KEYS
-            )
-        elif count:
-            database = Database(settings.for_test_copies())
-            try:
-                with database.connect() as connection, connection.begin():
-                    count = save_products(
-                        connection,
-                        products,
-                        copies=args.copies,
-                        category_keys=CATEGORY_KEYS,
-                        source="oasis",
-                    )
-            finally:
-                database.dispose()
-        LOGGER.info("상품 %s개 적재 완료", count)
+        count = import_products(
+            "oasis",
+            products,
+            dry_run=args.dry_run,
+            copies=args.copies,
+            settings=settings,
+        )
+        if not args.dry_run:
+            LOGGER.info("상품 %s개 적재 완료", resumed + count)
     except ValidationError:
         LOGGER.error("크롤러 접속 설정을 확인해 주세요.")
         return 1

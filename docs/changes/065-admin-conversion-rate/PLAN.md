@@ -1,6 +1,6 @@
 # 065 — 관리자 전환율 표시
 
-- 위험도: R2 | 담당: 이자연 | 상태: [구현·로컬 확인 완료, 배포 전](REVIEW.md) | 관련: 이슈 #245, [041](../041-admin-analytics-metrics/PLAN.md), [044](../044-admin-watch-product-metrics/PLAN.md)
+- 위험도: R2 | 담당: 이자연 | 상태: [운영 배포·값 확인 완료](REVIEW.md) | 관련: 이슈 #245, [041](../041-admin-analytics-metrics/PLAN.md), [044](../044-admin-watch-product-metrics/PLAN.md)
 
 ## 1. 목적과 범위
 - 관리자 대시보드 핵심 지표의 `전환율`을 "수집 전" 대신 실제 값으로 표시한다.

@@ -1,12 +1,12 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import BroadcastCard from '../features/live/components/BroadcastCard.vue'
 import BroadcastSkeleton from '../features/live/components/BroadcastSkeleton.vue'
 import HeroCarousel from '../features/live/components/HeroCarousel.vue'
 import ScrollRow from '../features/live/components/ScrollRow.vue'
 import {
-  broadcasts, categories, catalogState, loadCategories, loadClips, loadMoreClips,
+  broadcasts, categories, catalogState, hideLive, loadCategories, loadClips, loadMoreClips,
   loadReplays, loadMoreReplays,
 } from '../features/live/data/broadcastCatalog'
 import { useLiveBroadcasts } from '../features/live/hooks/useLiveBroadcasts'
@@ -27,8 +27,22 @@ const category = computed({
   get: () => categories.find(item => item.code === categoryCode.value)?.code ?? 'all',
   set: (code) => changeQuery(router, { category: code === 'all' ? null : code }),
 })
-// 실제 카테고리 버튼과 비슷한 너비로 줄바꿈까지 맞춘다.
-const CHIP_WIDTHS = [83, 96, 96, 96, 124, 127, 127, 136, 96, 111, 108]
+const categoryArt = import.meta.glob('../assets/categories/*.png', { eager: true, import: 'default' })
+const artFor = (code) => categoryArt[`../assets/categories/${code}.png`]
+const failedArt = ref([])
+const categoryRow = ref(null)
+
+// 직접 진입과 뒤로 가기에도 세로 위치를 유지하며 선택 항목을 보여준다.
+watch([category, categoryRow, () => categories.length], () => {
+  const row = categoryRow.value?.track
+  const selected = row?.querySelector('.is-active')
+  if (!selected || row.scrollWidth <= row.clientWidth) return
+  const offset = selected.getBoundingClientRect().left - row.getBoundingClientRect().left
+  if (offset < 0 || offset + selected.offsetWidth > row.clientWidth) {
+    row.scrollLeft += offset - (row.clientWidth - selected.offsetWidth) / 2
+  }
+}, { flush: 'post' })
+
 const isAll = computed(() => category.value === 'all')
 watch(categoryCode, async (code, _, onCleanup) => {
   let isCurrent = true
@@ -54,40 +68,61 @@ function handleClipsEnd() {
 
 <template>
   <HeroCarousel />
-  <section id="live" class="section container">
-    <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
+  <section :id="hideLive ? null : 'live'" class="section container home-live" :class="{ 'is-hidden': hideLive }">
+    <Transition name="slide">
+      <div v-if="!hideLive" class="live-slide">
+        <div>
+          <SectionHead title="지금 라이브 중"><span class="live-dot" /></SectionHead>
+        </div>
+      </div>
+    </Transition>
     <p v-if="catalogState.categories.error" role="alert">{{ catalogState.categories.error }}</p>
-    <div class="chips" role="tablist" aria-label="카테고리">
+    <ScrollRow ref="categoryRow" class="chips" :arrow-top="36" role="group" aria-label="카테고리">
       <button
         v-for="{ code, icon, name } in categories"
         :key="code"
         class="chip"
         :class="{ 'is-active': category === code }"
         type="button"
-        role="tab"
-        :aria-selected="category === code"
+        :aria-pressed="category === code"
         @click="category = code"
       >
-        <span>{{ icon }}</span>{{ name }}
+        <span class="chip__art" aria-hidden="true">
+          <span v-if="code === 'all'" class="chip__all">ALL</span>
+          <img
+            v-else-if="artFor(code) && !failedArt.includes(code)"
+            :src="artFor(code)"
+            alt=""
+            @error="failedArt.push(code)"
+          />
+          <span v-else>{{ icon }}</span>
+        </span>
+        {{ name }}
       </button>
       <template v-if="!categories.length && !catalogState.categories.error">
-        <span
-          v-for="(width, index) in CHIP_WIDTHS"
-          :key="index"
-          class="chip skeleton-box"
-          :style="{ width: `${width}px` }"
-          aria-hidden="true"
-        />
+        <span v-for="index in 11" :key="index" class="chip" aria-hidden="true">
+          <span class="chip__art skeleton-box" />
+          <span class="skeleton-line" />
+        </span>
       </template>
-    </div>
-    <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
-    <div v-else-if="!catalogState.live.isReady && !broadcasts.live.length" class="row__track">
-      <BroadcastSkeleton type="live" />
-    </div>
-    <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요" :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
-    <ScrollRow v-if="lives.length" :arrow-top="202" :reset-key="category">
-      <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
     </ScrollRow>
+    <Transition name="slide">
+      <div v-if="!hideLive" class="live-slide">
+        <div>
+          <p v-if="catalogState.live.error" role="alert">{{ catalogState.live.error }}</p>
+          <div v-else-if="(catalogState.live.isStarting && lives.length) || !catalogState.live.isReady" class="row__track">
+            <BroadcastSkeleton type="live" />
+          </div>
+          <EmptyState v-else-if="!lives.length" icon="📺" title="지금 진행 중인 라이브가 없어요"
+            :description="isAll ? '새 방송이 시작되면 여기에서 볼 수 있어요.' : '다른 카테고리도 확인해 보세요.'" />
+          <Transition name="live-cards">
+            <ScrollRow v-if="!catalogState.live.isStarting && lives.length" :arrow-top="202" :reset-key="category">
+              <BroadcastCard v-for="item in lives" :key="item.id" :item="item" />
+            </ScrollRow>
+          </Transition>
+        </div>
+      </div>
+    </Transition>
   </section>
   <section id="clip" class="section container">
     <SectionHead title="숏클립" description="짧게 보고 바로 쇼핑하세요" />

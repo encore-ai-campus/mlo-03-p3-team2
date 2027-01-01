@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, useTemplateRef, watch } from 'vu
 import { useRoute } from 'vue-router'
 import { useSession } from '../features/auth/hooks/useSession'
 import { useShop } from '../features/live/hooks/useShop'
+import { hideLive, loadLiveBroadcasts } from '../features/live/data/broadcastCatalog'
 import SearchBox from '../features/live/components/SearchBox.vue'
 import AppFooter from '../shared/components/AppFooter.vue'
 import AppIcon from '../shared/components/AppIcon.vue'
@@ -16,6 +17,7 @@ const MENU = [
   { id: 'clip', name: '숏클립' },
   { id: 'replay', name: '다시보기' },
 ]
+const menu = computed(() => MENU.filter(({ id }) => id !== 'live' || !hideLive.value))
 const HOME_SECTIONS = ['live', 'clip', 'replay'] // 홈에 표시되는 순서
 
 const route = useRoute()
@@ -63,6 +65,8 @@ function releaseSection() {
 }
 
 onMounted(() => {
+  // 홈은 주기적으로 조회하므로, 다른 화면으로 바로 들어왔을 때만 메뉴에 쓸 방송 유무를 확인한다.
+  if (route.name !== 'home') loadLiveBroadcasts()
   syncScroll()
   observer = new ResizeObserver(() => {
     const section = initialSection && document.getElementById(initialSection)
@@ -95,7 +99,7 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
       <AppLogo />
       <nav class="gnb" aria-label="주요 메뉴">
         <RouterLink
-          v-for="{ id, name } in MENU"
+          v-for="{ id, name } in menu"
           :key="id"
           :to="menuTarget(id)"
           :class="{ 'is-active': activeId === id }"

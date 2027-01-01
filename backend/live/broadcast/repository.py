@@ -30,6 +30,7 @@ def broadcasts(
     limit: int | None = None,
     offset: int = 0,
     sort: str = "views",
+    is_live: bool = False,
 ) -> list[dict]:
     order = "b.id DESC" if sort == "latest" else "b.view_count DESC, b.id"
     sql = (
@@ -38,6 +39,11 @@ def broadcasts(
             WHERE    (:kind IS NULL OR b.broadcast_type = :kind)
             AND      (:category IS NULL OR c.code = :category)
             AND      (:featured IS NULL OR b.is_featured = :featured)
+            AND      (:is_live = 0 OR (
+                         b.started_at IS NOT NULL
+                AND      b.ended_at IS NULL
+                AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
+            ))
             ORDER BY {order}
         """
     )
@@ -50,10 +56,14 @@ def broadcasts(
         "kind": kind,
         "category": None if category == "all" else category,
         "featured": featured,
+        "is_live": is_live,
+        "loops": LOOPS,
         "size": limit,
         "offset": offset,
     }
     items = [dict(row) for row in conn.execute(text(sql), params).mappings()]
+    if not items:
+        return []
     attach_tags(conn, items)
     attach_products(conn, items, False)
     return items
@@ -102,6 +112,61 @@ def attach_products(conn: Connection, items: list[dict], include_all: bool) -> N
         item["products"].append(product)
         if product["display_order"] == 0:
             item["representative_product"] = product
+
+
+def change_product(
+    conn: Connection, route_key: str, product_id: int, is_removal: bool
+) -> int | None:
+    room = lock_broadcast(conn, route_key)
+    if room["ended_at"] is not None:
+        raise AppError(409, "BROADCAST_ENDED", "종료된 방송의 상품은 바꿀 수 없습니다.")
+    params = {"broadcast_id": room["id"], "product_id": product_id}
+    sql = """
+        SELECT   bp.product_id
+               , bp.display_order
+               , COALESCE(p.is_deleted, 1) AS is_deleted
+        FROM     broadcast_products bp
+        LEFT JOIN product_catalog p
+        ON       p.id            = bp.product_id
+        WHERE    bp.broadcast_id = :broadcast_id
+        ORDER BY is_deleted, bp.display_order
+    """
+    links = {row.product_id: row for row in conn.execute(text(sql), params)}
+    target = links.pop(product_id, None)
+    if target is None or (not is_removal and target.is_deleted):
+        raise AppError(404, "NOT_FOUND", "요청한 데이터를 찾을 수 없습니다.")
+
+    def move(old: int, new: int) -> None:
+        sql = """
+            UPDATE   broadcast_products
+            SET      display_order = :new
+            WHERE    broadcast_id  = :broadcast_id
+            AND      display_order = :old
+        """
+        conn.execute(text(sql), {**params, "old": old, "new": new})
+
+    order = target.display_order
+    orders = [row.display_order for row in links.values()]
+    if is_removal:
+        sql = """
+            DELETE FROM broadcast_products
+            WHERE       broadcast_id = :broadcast_id
+            AND         product_id   = :product_id
+        """
+        conn.execute(text(sql), params)
+        if order == 0 and orders:
+            move(orders[0], 0)
+    elif order == 0:
+        return None
+    elif 0 in orders:
+        # 순서가 중복되지 않도록 기존 대표를 빈 번호에 잠시 옮긴다.
+        free = max(order, max(orders)) + 1
+        move(0, free)
+        move(order, 0)
+        move(free, order)
+    else:
+        move(order, 0)
+    return room["id"]
 
 
 def detail(conn: Connection, route_key: str) -> dict:
@@ -164,8 +229,7 @@ def likes(conn: Connection, route_key: str, user_id: int | None) -> dict:
     return {"is_liked": row is not None, "like_count": like_count(conn, item_id)}
 
 
-def toggle_like(conn: Connection, route_key: str, user_id: int) -> dict:
-    item_id = broadcast_id(conn, route_key)
+def toggle_like(conn: Connection, item_id: int, user_id: int) -> dict:
     params = {"id": item_id, "user": user_id}
     # 등록부터 시도해 행을 잠그고, 이미 누른 행(2 이상)이면 취소로 지운다.
     # 삭제나 INSERT IGNORE를 먼저 하면 동시 요청끼리 교착된다.
@@ -301,8 +365,9 @@ def search(conn: Connection, q: str, after_id: int, limit: int, offset: int) -> 
         WHERE    b.broadcast_type IN ('live', 'replay')
         AND      (b.title LIKE :pattern OR b.video_title LIKE :pattern)
         AND      (b.ended_at IS NULL OR b.is_recording_enabled)
+        AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
     """
-    pattern = {"pattern": f"%{q.strip()}%"}
+    pattern = {"pattern": f"%{q.strip()}%", "loops": LOOPS}
     total_count = conn.execute(
         text("SELECT COUNT(*)" + BROADCAST_FROM + filters), pattern
     ).scalar_one()

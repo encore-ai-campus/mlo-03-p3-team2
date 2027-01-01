@@ -13,33 +13,31 @@ from .crawler_schemas import (
 )
 
 
-def product_keys(source: str, broadcast_id: int, source_ids: list[str]) -> list[str]:
-    keys = [f"{source}:{broadcast_id}:{source_id}" for source_id in source_ids]
-    if any(len(key) > 50 for key in keys):
-        raise AppError(422, "VALIDATION_ERROR", "상품 키는 50자 이하여야 합니다.")
-    return keys
-
-
-def stored_products(
-    conn: Connection, source: str, broadcast_id: int
-) -> list[StoredItem]:
-    prefix = f"{source}:{broadcast_id}:"
+def stored_products(conn: Connection, source: str) -> list[StoredItem]:
+    prefix = f"{source}:"
     rows = conn.execute(
         text("""
-            SELECT   id
-                   , product_key
-                   , image_url
-            FROM     products
-            WHERE    product_key LIKE :prefix
-            ORDER BY id
+            SELECT   p.id AS product_id
+                   , p.product_key
+                   , p.image_url
+                   , c.code AS category_code
+            FROM     products p
+            LEFT JOIN categories c
+            ON       c.id = p.category_id
+            WHERE    p.product_key LIKE :prefix
+            ORDER BY p.id
         """),
         {"prefix": prefix + "%"},
     )
     return [
         StoredItem(
-            source_id=key.removeprefix(prefix), product_id=product_id, image_url=url
+            source_id=source_id,
+            product_id=product_id,
+            image_url=image_url,
+            category_code=category_code,
         )
-        for product_id, key, url in rows
+        for product_id, key, image_url, category_code in rows
+        if (source_id := key.removeprefix(prefix)).isascii() and source_id.isdigit()
     ]
 
 
@@ -54,62 +52,51 @@ def product_ids(conn: Connection, keys: list[str]) -> dict[str, int]:
 
 
 def save_products(conn: Connection, batch: ProductBatch) -> SavedBatch:
-    keys = product_keys(
-        batch.source, batch.broadcast_id, [item.source_id for item in batch.items]
-    )
+    codes = sorted({item.category_code for item in batch.items})
+    query = text("""
+        SELECT   code
+               , id
+        FROM     categories
+        WHERE    code IN :codes
+    """).bindparams(bindparam("codes", expanding=True))
+    category_ids = dict(conn.execute(query, {"codes": codes}).tuples().all())
+    if any(code not in category_ids for code in codes):
+        raise AppError(422, "INVALID_CATEGORY", "등록된 상품 카테고리를 사용해 주세요.")
+
     rows = [
         {
-            "product_key": key,
+            "product_key": f"{batch.source}:{item.source_id}",
             "name": item.name,
             "list_price": item.list_price,
+            "category_id": category_ids[item.category_code],
             "image_url": item.image_url,
-            "thumbnail": batch.thumbnail_url,
         }
-        for key, item in zip(keys, batch.items, strict=True)
+        for item in batch.items
     ]
     conn.execute(
         text("""
-            INSERT INTO products (product_key, name, list_price, image_url)
-            VALUES      (:product_key, :name, :list_price, COALESCE(:image_url, :thumbnail))
+            INSERT INTO products (product_key, name, list_price, category_id, image_url)
+            VALUES      (:product_key, :name, :list_price, :category_id, :image_url)
             ON DUPLICATE KEY UPDATE
-                     name       = :name
-                   , list_price = :list_price
-                   , image_url  = COALESCE(:image_url, image_url, :thumbnail)
+                     name        = VALUES(name)
+                   , list_price  = VALUES(list_price)
+                   , category_id = COALESCE(products.category_id, VALUES(category_id))
+                   , image_url   = VALUES(image_url)
         """),
         rows,
     )
-    saved = product_ids(conn, keys)
+    saved = product_ids(conn, [row["product_key"] for row in rows])
     return SavedBatch(
-        broadcast_id=batch.broadcast_id,
         items=[
-            SavedItem(source_id=item.source_id, product_id=saved[key])
-            for key, item in zip(keys, batch.items, strict=True)
+            SavedItem(source_id=item.source_id, product_id=saved[row["product_key"]])
+            for item, row in zip(batch.items, rows, strict=True)
         ],
     )
 
 
 def save_images(conn: Connection, batch: CrawlerBatch[ImageItem]) -> SavedImages:
-    keys = product_keys(
-        batch.source, batch.broadcast_id, [item.source_id for item in batch.items]
-    )
-    sql = text("""
-        SELECT   p.product_key
-               , p.id
-        FROM     products p
-        JOIN     broadcast_product_catalog bp
-        ON       bp.product_id = p.id
-        JOIN     broadcast_catalog b
-        ON       b.id          = bp.broadcast_id
-        WHERE    b.id          = :broadcast_id
-        AND      b.is_deleted  = 0
-        AND      bp.is_deleted = 0
-        AND      p.product_key IN :keys
-    """).bindparams(bindparam("keys", expanding=True))
-    existing = dict(
-        conn.execute(sql, {"broadcast_id": batch.broadcast_id, "keys": keys})
-        .tuples()
-        .all()
-    )
+    keys = [f"{batch.source}:{item.source_id}" for item in batch.items]
+    existing = product_ids(conn, keys)
     updates = [
         {"product_id": existing[key], "image_url": item.image_url}
         for key, item in zip(keys, batch.items, strict=True)
@@ -118,14 +105,13 @@ def save_images(conn: Connection, batch: CrawlerBatch[ImageItem]) -> SavedImages
     if updates:
         conn.execute(
             text("""
-                UPDATE   products
-                SET      image_url = :image_url
-                WHERE    id        = :product_id
+                UPDATE products
+                SET    image_url = :image_url
+                WHERE  id        = :product_id
             """),
             updates,
         )
     return SavedImages(
-        broadcast_id=batch.broadcast_id,
         matched_count=len(updates),
         skipped_count=len(keys) - len(updates),
     )

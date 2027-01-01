@@ -3,7 +3,8 @@ import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
-import { bannerLives, broadcasts, catalogState } from '../data/broadcastCatalog'
+import { formatDuration } from '../../../shared/format'
+import { bannerItems, broadcasts, catalogState, loadReplayProduct, replayProducts } from '../data/broadcastCatalog'
 import { broadcastPath } from '../data/broadcastPath'
 import BroadcastMedia from './BroadcastMedia.vue'
 import LiveBadge from './LiveBadge.vue'
@@ -15,9 +16,12 @@ const OFFSETS = [0, 0.86, 1.58, 2.2, 2.75]
 const SCALES = [1, 0.86, 0.74, 0.64, 0.56]
 
 const router = useRouter()
-const items = computed(bannerLives)
+const items = computed(bannerItems)
 const isLoading = computed(() => (
-  !broadcasts.live.length && !catalogState.live.isReady && !catalogState.live.error
+  !broadcasts.live.length && (
+    (!catalogState.live.isReady && !catalogState.live.error)
+    || (catalogState.replay.isLoading && !broadcasts.replay.length)
+  )
 ))
 const readyCovers = ref(new Set())
 const firstId = ref(items.value[0]?.id)
@@ -25,31 +29,51 @@ const index = ref(0)
 const turn = ref(0) // 이동할 때마다 타이머 애니메이션을 다시 시작한다.
 const cardWidth = ref(DEFAULT_CARD_WIDTH)
 const copy = useTemplateRef('copy')
+const stage = useTemplateRef('stage')
 const cards = useTemplateRef('cards')
 const hero = useTemplateRef('hero')
 const isOnScreen = ref(false) // 배너가 보일 때만 맨 앞 라이브를 재생한다.
 const current = computed(() => items.value[index.value])
+const isReplay = computed(() => current.value?.type === 'replay')
+const label = computed(() => isReplay.value ? '다시보기' : '라이브')
+const product = computed(() => isReplay.value
+  ? replayProducts.get(current.value.routeId) : current.value?.products[0])
+
+watch(items, (list) => {
+  if (list[0]?.type === 'replay') list.forEach(loadReplayProduct)
+}, { immediate: true })
+
 let observer
 let screenObserver
 
 function go(next) {
+  if (catalogState.live.isStarting) return
   index.value = (next + items.value.length) % items.value.length
   turn.value += 1
+  fadeCopy()
+}
+
+function fadeCopy(withCards = false) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   copy.value?.animate?.(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
     { duration: 450, easing: 'ease-out' },
   )
+  if (withCards) stage.value?.animate?.([{ opacity: 0 }, { opacity: 1 }], 350)
 }
 
-const open = () => router.push(broadcastPath('live', current.value.routeId))
+watch(() => current.value?.type, (type, previous) => {
+  if (type && previous) fadeCopy(true)
+}, { flush: 'post' })
+
+const open = () => router.push(broadcastPath(current.value.type, current.value.routeId))
 const select = (cardIndex) => (cardIndex === index.value ? open() : go(cardIndex))
 
 const cardLayouts = computed(() => items.value.map((_, cardIndex) => {
   const count = items.value.length
   const offset = (cardIndex - index.value + count) % count
-  // 지나간 카드는 왼쪽으로 사라진다.
-  const isPast = offset === count - 1 && count > 2
+  // 한 화면에 4장까지 보이고, 5장일 때만 지나간 카드가 왼쪽으로 사라진다.
+  const isPast = offset === count - 1 && count > 4
   const isVisible = !isPast && offset <= 3
   const position = Math.min(offset, 4)
   const x = cardWidth.value * (isPast ? -0.35 : OFFSETS[position])
@@ -93,7 +117,7 @@ watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
   const hasNewLive = !oldIds.includes(ids[0])
   index.value = hasNewLive ? 0 : Math.max(0, ids.indexOf(oldIds[index.value]))
   if (hasNewLive) turn.value += 1
-}, { flush: 'sync' })
+})
 watch(items, observeCard, { flush: 'post' })
 onUnmounted(() => {
   observer?.disconnect()
@@ -116,30 +140,32 @@ onUnmounted(() => {
   </section>
   <section v-else-if="current" ref="hero" class="hero" :style="{ '--c1': current.theme[0], '--c2': current.theme[1] }">
     <div class="hero__bg" />
-    <div class="hero__inner container">
+    <div class="hero__inner container" :inert="catalogState.live.isStarting">
       <div class="hero__copy">
-        <p class="hero__eyebrow"><span class="live-dot" />지금 진행 중인 라이브</p>
+        <p v-if="isReplay" class="hero__eyebrow hero__replay"><AppIcon name="play" />놓친 라이브 다시보기</p>
+        <p v-else class="hero__eyebrow"><span class="live-dot" />지금 진행 중인 라이브</p>
         <div ref="copy">
           <h1 class="hero__title">{{ current.title }}</h1>
+          <p v-if="isReplay" class="hero__aired">{{ current.aired }} 방송 · {{ formatDuration(current.sec) }}</p>
           <div class="hero__prod">
-            <ProductMini v-if="current.products.length" :key="current.id" :product="current.products[0]" />
+            <ProductMini v-if="product" :key="current.id" :product="product" />
           </div>
         </div>
         <button class="btn-primary" type="button" @click="open">
-          <AppIcon name="play" />라이브 보러가기
+          <AppIcon name="play" />{{ label }} 보러가기
         </button>
         <div class="hero__ctrl">
-          <button type="button" aria-label="이전 라이브" @click="go(index - 1)">
+          <button type="button" :aria-label="`이전 ${label}`" @click="go(index - 1)">
             <AppIcon name="chevL" />
           </button>
           <span class="hero__count"><b>{{ index + 1 }}</b> / {{ items.length }}</span>
-          <button type="button" aria-label="다음 라이브" @click="go(index + 1)">
+          <button type="button" :aria-label="`다음 ${label}`" @click="go(index + 1)">
             <AppIcon name="chevR" />
           </button>
           <span class="hero__timer"><i :key="turn" @animationend="go(index + 1)" /></span>
         </div>
       </div>
-      <div class="hero__stage">
+      <div ref="stage" class="hero__stage">
         <div
           v-for="(item, cardIndex) in items"
           :key="item.id"
@@ -149,7 +175,7 @@ onUnmounted(() => {
           :style="cardLayouts[cardIndex].style"
           :aria-hidden="!cardLayouts[cardIndex].isVisible"
           :aria-label="item.title"
-          tabindex="0"
+          :tabindex="cardLayouts[cardIndex].isVisible ? 0 : -1"
           role="button"
           @click="select(cardIndex)"
           @keydown.enter.prevent="select(cardIndex)"
@@ -163,15 +189,21 @@ onUnmounted(() => {
             @cover-ready="readyCovers.add(item.id)"
           />
           <LivePreview
-            v-if="isOnScreen && item.id === current.id && (!item.cover || readyCovers.has(item.id))"
+            v-if="!isReplay && isOnScreen && item.id === current.id && (!item.cover || readyCovers.has(item.id))"
             :item="item"
           />
           <div class="hcard__top">
-            <LiveBadge :viewers="item.viewers" />
+            <span v-if="isReplay" class="badge-dim">다시보기</span>
+            <LiveBadge v-else :viewers="item.viewers" />
           </div>
           <span class="hcard__play"><AppIcon name="play" /></span>
         </div>
       </div>
     </div>
+    <Transition name="hero-fade" appear>
+      <div v-if="catalogState.live.isStarting" class="hero__starting" role="status">
+        <LoadingSpinner />라이브가 시작돼요
+      </div>
+    </Transition>
   </section>
 </template>

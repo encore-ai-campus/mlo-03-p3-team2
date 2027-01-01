@@ -53,6 +53,7 @@ def sqlite_sql(
     many: bool,
 ) -> tuple[str, object]:
     sql = statement.replace("ON DUPLICATE KEY UPDATE", "ON CONFLICT DO UPDATE SET")
+    sql = re.sub(r"\bVALUES\(([a-z_]+)\)", r"excluded.\1", sql)
     sql = sql.replace("LEAST(", "min(").replace("GREATEST(", "max(")
     return sql.replace(" FOR UPDATE", "").replace(
         "CURRENT_TIMESTAMP(6)", "CURRENT_TIMESTAMP"
@@ -227,132 +228,125 @@ CRAWLER_BATCH = "/api/internal/crawler-product-batches"
 CRAWLER_IMAGES = "/api/internal/crawler-product-images"
 
 
+CRAWLER_ITEM = {
+    "source_id": "123",
+    "name": "수집 상품",
+    "list_price": 3000,
+    "category_code": "produce",
+    "image_url": "/media/products/crawler/sample.jpg",
+}
+
+
 @pytest.mark.usefixtures("legacy_product_channel")
 @pytest.mark.parametrize("source", ["kurly", "cjthemarket", "oasis"])
 def test_crawler_batch_only_writes_user_product(
     client: TestClient, source: str
 ) -> None:
-    item = {"source_id": "new", "name": "수집 상품", "list_price": 3000}
-    payload = {
-        "source": source,
-        "broadcast_id": 101,
-        "thumbnail_url": "https://images.test/broadcast.jpg",
-        "items": [item],
-    }
+    payload = {"source": source, "items": [CRAWLER_ITEM.copy()]}
     response = client.post(CRAWLER_BATCH, json=payload)
     assert response.status_code == 200
     product_id = response.json()["items"][0]["product_id"]
     path = f"/api/products/{product_id}"
     assert client.get(path).json()["broadcast_key"] is None
+    assert client.get(path).json()["category_code"] == "produce"
+    listed = client.get("/api/products", params={"category": "produce"}).json()["items"]
+    assert product_id in {row["id"] for row in listed}
+
     with client.app.state.database.connect() as conn, conn.begin():
-        assert (
-            conn.exec_driver_sql(
-                "SELECT channel_id FROM products WHERE id = ?", (product_id,)
-            ).scalar_one()
-            is None
-        )
+        assert conn.exec_driver_sql(
+            "SELECT product_key, channel_id FROM products WHERE id = ?", (product_id,)
+        ).one() == (f"{source}:123", None)
         conn.exec_driver_sql(
-            "UPDATE products SET channel_id=1, discount_rate=10, stock_qty=20, is_free_shipping=0 WHERE id=?",
+            "UPDATE products SET channel_id=1, category_id=12, discount_rate=10, stock_qty=20, is_free_shipping=0 WHERE id=?",
             (product_id,),
         )
-    item.update(name="새 상품명", list_price=4500)
+    payload["items"][0].update(name="새 상품명", list_price=4500)
     assert client.post(CRAWLER_BATCH, json=payload).json() == response.json()
-    with client.app.state.database.connect() as conn:
-        assert (
-            conn.exec_driver_sql(
-                "SELECT channel_id FROM products WHERE id = ?", (product_id,)
-            ).scalar_one()
-            == 1
-        )
     product = client.get(path).json()
     assert product["sale_price"] == 4050
     assert product["stock_qty"] == 20
     assert product["is_free_shipping"] is False
-    assert product["image_url"] == payload["thumbnail_url"]
+    assert product["category_code"] == "meat"
+    assert product["image_url"] == CRAWLER_ITEM["image_url"]
     assert client.get(
-        "/api/internal/crawler-products",
-        params={
-            "source": source,
-            "broadcast_id": 101,
-        },
+        "/api/internal/crawler-products", params={"source": source}
     ).json() == [
         {
-            "source_id": "new",
+            "source_id": "123",
             "product_id": product_id,
-            "image_url": payload["thumbnail_url"],
+            "category_code": "meat",
+            "image_url": CRAWLER_ITEM["image_url"],
         }
     ]
 
 
-def test_crawler_images_only_affects_linked_products(client: TestClient) -> None:
-    payload = {
-        "source": "kurly",
-        "broadcast_id": 101,
-        "items": [
-            {"source_id": source_id, "name": "수집 상품", "list_price": 3000}
-            for source_id in ("linked", "unlinked")
-        ],
-    }
-    linked, unlinked = client.post(CRAWLER_BATCH, json=payload).json()["items"]
+def test_crawler_images_only_matches_source_and_preserves_legacy(
+    client: TestClient,
+) -> None:
     with client.app.state.database.connect() as conn, conn.begin():
-        conn.exec_driver_sql(
-            "INSERT INTO broadcast_product_catalog (broadcast_id, product_id, source_partition, source_offset) VALUES (101, ?, 0, 0)",
-            (linked["product_id"],),
-        )
-    url = "https://images.test/new.jpg"
+        conn.exec_driver_sql("""
+            INSERT INTO products (product_key, name, list_price, image_url)
+            VALUES ('kurly:101:999', 'legacy', 1500, '/media/products/old.jpg')
+        """)
+    another = CRAWLER_ITEM | {"source_id": "124", "category_code": "dairy"}
+    payload = {"source": "kurly", "items": [CRAWLER_ITEM, another]}
+    saved = client.post(CRAWLER_BATCH, json=payload).json()["items"]
+    product_id = saved[0]["product_id"]
+    second = client.get(f"/api/products/{saved[1]['product_id']}").json()
+    assert second["category_code"] == "dairy"
+    url = "/media/products/crawler/new.jpg"
     response = client.patch(
         CRAWLER_IMAGES,
         json={
             "source": "kurly",
-            "broadcast_id": 101,
-            "items": [
-                {"source_id": row["source_id"], "image_url": url}
-                for row in (linked, unlinked)
-            ],
+            "items": [{"source_id": key, "image_url": url} for key in ("123", "999")],
         },
     )
-    assert response.json() == {
-        "broadcast_id": 101,
-        "matched_count": 1,
-        "skipped_count": 1,
-    }
-    assert (
-        client.get(f"/api/products/{linked['product_id']}").json()["image_url"] == url
+    assert response.json() == {"matched_count": 1, "skipped_count": 1}
+    product = client.get(f"/api/products/{product_id}").json()
+    assert (product["image_url"], product["category_code"], product["sale_price"]) == (
+        url,
+        "produce",
+        3000,
     )
-    assert (
-        client.get(f"/api/products/{unlinked['product_id']}").json()["image_url"]
-        is None
-    )
+    with client.app.state.database.connect() as conn:
+        assert (
+            conn.exec_driver_sql(
+                "SELECT image_url FROM products WHERE product_key = 'kurly:101:999'"
+            ).scalar_one()
+            == "/media/products/old.jpg"
+        )
 
 
 def test_crawler_default_disabled_and_batch_rollback(client: TestClient) -> None:
-    app = create_app(Settings(_env_file=None))
-    with TestClient(app) as disabled:
+    with TestClient(create_app(Settings(_env_file=None))) as disabled:
         assert disabled.post(CRAWLER_BATCH, json={}).status_code == 404
-    item = {"source_id": "first", "name": "수집 상품", "list_price": 3000}
-    payload = {"source": "kurly", "broadcast_id": 101, "items": [item]}
-    for changes, status in (
-        ({"items": [item, item]}, 422),
-        ({"items": [item | {"source_id": "a" * 50}]}, 422),
-        ({"items": [item | {"image_url": "http://images.test/a"}]}, 422),
+    item = CRAWLER_ITEM
+    payload = {"source": "kurly", "items": [item]}
+    for invalid in (
+        [item, item],
+        [item | {"source_id": "a" * 50}],
+        [item | {"image_url": "https://images.test/a"}],
+        [item | {"image_url": "/media/products/crawler/../a.jpg"}],
     ):
-        assert client.post(CRAWLER_BATCH, json=payload | changes).status_code == status
+        assert (
+            client.post(CRAWLER_BATCH, json=payload | {"items": invalid}).status_code
+            == 422
+        )
+    invalid = item | {"source_id": "456", "category_code": "unknown"}
+    response = client.post(CRAWLER_BATCH, json=payload | {"items": [item, invalid]})
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "INVALID_CATEGORY"
     with client.app.state.database.connect() as conn, conn.begin():
         conn.exec_driver_sql("""
             CREATE TRIGGER crawler_test_fail BEFORE INSERT ON products
-            WHEN NEW.product_key = 'kurly:101:fail'
+            WHEN NEW.product_key = 'kurly:456'
             BEGIN SELECT RAISE(ABORT, 'test constraint'); END
         """)
-    payload["items"] = [item, item | {"source_id": "fail"}]
+    payload["items"] = [item, item | {"source_id": "456"}]
     assert client.post(CRAWLER_BATCH, json=payload).status_code == 409
     assert (
-        client.get(
-            "/api/internal/crawler-products",
-            params={
-                "source": "kurly",
-                "broadcast_id": 101,
-            },
-        ).json()
+        client.get("/api/internal/crawler-products", params={"source": "kurly"}).json()
         == []
     )
 
@@ -402,6 +396,14 @@ def test_search(client: TestClient) -> None:
     assert first["total_count"] == second["total_count"] == 2
     assert first["items"][0]["broadcast_key"] == "115"
     assert all("channel_id" not in item for item in first["items"] + second["items"])
+
+
+def test_search_with_category(client: TestClient) -> None:
+    result = client.get(
+        "/api/products/search", params={"q": "우", "category": "meat"}
+    ).json()
+    assert [item["id"] for item in result["items"]] == [1, 4]
+    assert result["total_count"] == 2
 
 
 def test_search_offset(client: TestClient) -> None:

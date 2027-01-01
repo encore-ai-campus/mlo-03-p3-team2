@@ -7,103 +7,195 @@ globalThis.window = Object.assign(new EventTarget(), {
   location: { origin: 'http://example.test', hostname: 'example.test' },
 })
 const { useLikes } = await import('./useLikes.js')
+const { useChatMessages } = await import('../../chat/hooks/useChatMessages.js')
 const { useSession } = await import('../../auth/hooks/useSession.js')
 const { useToast } = await import('../../../shared/hooks/useToast.js')
 
 const renderer = createRenderer({ createComment: () => ({}), insert() {}, remove() {} })
 
-function mount(t, { withSocket = true } = {}) {
+function mount(t, { type = 'live', isEnded = false } = {}) {
   const requests = []
   const sockets = []
-  let session = JSON.stringify({
-    access_token: 'token', user: { login_id: 'reader' }, expires_at: Date.now() + 60000,
-  })
+  let session
+  function setAccount(loginId) {
+    session = JSON.stringify({
+      access_token: loginId, user: { login_id: loginId }, expires_at: Date.now() + 60000,
+    })
+  }
+  setAccount('reader')
   globalThis.sessionStorage = {
     getItem: () => session,
     setItem: (_, value) => { session = value },
     removeItem: () => { session = null },
   }
-  t.mock.property(globalThis, 'WebSocket', withSocket ? class {
-    constructor(url) { this.url = String(url); sockets.push(this) }
-    close() { this.isClosed = true }
+  t.mock.property(globalThis, 'WebSocket', class {
+    constructor(url) {
+      this.url = String(url)
+      sockets.push(this)
+    }
+    close() {}
     receive(event) { this.onmessage({ data: JSON.stringify(event) }) }
-  } : undefined)
-  t.mock.method(globalThis, 'fetch', (url, options) => new Promise((resolve) => {
-    requests.push({ url, options, respond: (data, status = 200) => resolve(Response.json(data, { status })) })
-  }))
+  })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.endsWith('/chat')) return Response.json([])
+    return new Promise((resolve) => {
+      requests.push({
+        url, options,
+        respond: (data, status = 200) => resolve(Response.json(data, { status })),
+      })
+    })
+  })
   let player
   const app = renderer.createApp({
     setup() {
-      player = useLikes({ broadcastRouteKey: '101', routeId: '301' })
+      const routeId = type === 'live' ? 'broadcast' : 'asset'
+      player = useLikes({ type, isEnded, broadcastRouteKey: 'broadcast', routeId })
+      if (type === 'live') {
+        useChatMessages(routeId, undefined, undefined, isEnded ? undefined : player.onLikes)
+      }
       return () => null
     },
   })
   app.mount({})
-  t.after(() => app.unmount())
-  return { player, requests, sockets }
+  t.after(() => {
+    app.unmount()
+    useSession().logout()
+  })
+  return { player, requests, sockets, setAccount }
 }
 
-test('늦은 GET과 POST는 소켓 숫자를 덮지 않고 내 하트는 한 번만 뜬다', async (t) => {
-  t.mock.method(globalThis.crypto, 'randomUUID', () => 'this-player')
-  const { player, requests, sockets: [socket] } = mount(t)
-  assert.equal(socket.url, 'ws://example.test/api/live/broadcasts/101/likes')
-  socket.receive({ type: 'ready', like_count: 4 })
-  requests[0].respond({ is_liked: true, like_count: 2 })
-  await setImmediate()
-  assert.equal(player.likes.value, 4)
-  assert.equal(player.isLiked.value, true)
-
-  const pending = player.like()
-  assert.equal(JSON.parse(requests[1].options.body).client_id, 'this-player')
-  socket.receive({ type: 'like', client_id: 'this-player', is_liked: true, like_count: 5 })
-  assert.deepEqual(player.hearts.value, [])
-  socket.receive({ type: 'like', client_id: null, is_liked: true, like_count: 6 })
-  socket.receive({ type: 'like', client_id: 'other', is_liked: false, like_count: 5 })
-  socket.receive({ type: 'like', client_id: 'other', is_liked: true, like_count: 6 })
-  requests[1].respond({ is_liked: true, like_count: 5 })
-  await pending
-  assert.equal(player.likes.value, 6)
-  assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [false, false, true])
-})
-
-test('계정이 바뀌어도 숫자를 보존하고 계정 상태 조회 실패 시 누르지 않는다', async (t) => {
+test('채팅 접속과 재접속 시 ready의 숫자를 적용하고 하트를 띄우지 않는다', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const { player, requests, sockets } = mount(t)
   const [socket] = sockets
-  socket.receive({ type: 'ready', like_count: 9 })
-  requests[0].respond(null, 503)
+  assert.equal(socket.url, 'ws://example.test/api/live/broadcasts/broadcast/chat')
+  socket.receive({ type: 'ready', like_count: 14 })
+  assert.equal(player.likes.value, 14)
+  assert.deepEqual(player.hearts.value, [])
+
+  socket.onclose({ code: 1006 })
+  t.mock.timers.tick(1000)
+  sockets[1].receive({ type: 'ready', like_count: 9 })
+  socket.receive({ type: 'like', like_count: 15, client_ids: ['old-connection'] })
+  assert.equal(player.likes.value, 9)
+  assert.deepEqual(player.hearts.value, [])
+  requests[0].respond({ is_liked: false, like_count: 8 })
   await setImmediate()
-  await player.like()
-  assert.equal(requests.length, 1)
-  assert.match(useToast().toast.message, /상태를 불러오지 못했어요/)
-
-  const syncing = useSession().syncSession()
   assert.equal(player.likes.value, 9)
-  requests[1].respond({ is_liked: true, like_count: 9 })
-  requests[2].respond({ login_id: 'reader' })
-  await syncing
-  useSession().logout()
-  assert.equal(player.likes.value, 9)
-  assert.equal(player.isLiked.value, false)
-
-  window.dispatchEvent(new Event('pagehide'))
-  assert.equal(socket.isClosed, true)
-  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }))
-  sockets[1].receive({ type: 'ready', like_count: 10 })
-  assert.equal(player.likes.value, 10)
 })
 
-test('소켓과 randomUUID 없이도 HTTP 좋아요 숫자를 갱신한다', async (t) => {
-  t.mock.property(globalThis.crypto, 'randomUUID', undefined)
-  const { player, requests } = mount(t, { withSocket: false })
+test('다른 화면의 등록만 하트를 띄우고 취소 시에는 숫자만 바꾼다', async (t) => {
+  const { player, requests, sockets: [socket] } = mount(t)
+  requests[0].respond({ is_liked: false, like_count: 10 })
+  await setImmediate()
+  socket.receive({ type: 'like', like_count: 12, client_ids: ['first', 'second'] })
+  assert.equal(player.likes.value, 12)
+  assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [false, false])
+  socket.receive({ type: 'like', like_count: 8, client_ids: [] })
+  assert.equal(player.likes.value, 8)
+  assert.equal(player.hearts.value.length, 2)
+})
+
+test('늦은 GET과 POST는 실시간 숫자를 유지하고 내 하트는 한 번만 뜬다', async (t) => {
+  t.mock.method(globalThis.crypto, 'randomUUID', () => 'this-player')
+  const { player, requests, sockets: [socket] } = mount(t)
+  socket.receive({ type: 'ready', like_count: 4 })
   requests[0].respond({ is_liked: false, like_count: 2 })
   await setImmediate()
+  assert.equal(player.likes.value, 4)
+
+  const pending = player.like()
+  assert.equal(requests[1].options.headers['Content-Type'], 'application/json')
+  assert.deepEqual(JSON.parse(requests[1].options.body), { client_id: 'this-player' })
+  socket.receive({ type: 'like', like_count: 6, client_ids: ['this-player', 'other'] })
+  assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [false])
+  requests[1].respond({ is_liked: true, like_count: 5 })
+  await pending
+  assert.equal(player.likes.value, 6)
+  assert.equal(player.isLiked.value, true)
+  assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [false, true])
+})
+
+test('잘못된 좋아요 값을 무시하고 내 하트를 포함해 최대 36개까지 띄운다', async (t) => {
+  t.mock.property(globalThis.crypto, 'randomUUID', undefined)
+  const { player, requests, sockets: [socket] } = mount(t)
+  requests[0].respond({ is_liked: false, like_count: 2 })
+  await setImmediate()
+  for (const count of [undefined, null, -1, 2.5, '3']) {
+    socket.receive({ type: 'like', like_count: count, client_ids: ['other'] })
+  }
+  assert.equal(player.likes.value, 2)
+  socket.receive({ type: 'like', like_count: 3, client_ids: 'other' })
+  socket.receive({ type: 'like', like_count: 4, client_ids: [null, '', 4, 'a'.repeat(65)] })
+  assert.deepEqual(player.hearts.value, [])
+
   const pending = player.like()
   const { client_id } = JSON.parse(requests[1].options.body)
   assert.ok(client_id.length > 0 && client_id.length <= 64)
-  requests[1].respond({ is_liked: true, like_count: 3 })
+  requests[1].respond({ is_liked: true, like_count: 5 })
   await pending
-  assert.equal(player.likes.value, 3)
-  assert.equal(player.isLiked.value, true)
-  assert.equal(player.hearts.value[0].isMine, true)
+  socket.receive({
+    type: 'like', like_count: 42, client_ids: Array.from({ length: 40 }, (_, i) => `other-${i}`),
+  })
+  assert.equal(player.likes.value, 42)
+  assert.equal(player.hearts.value.length, 36)
+  assert.equal(player.hearts.value.filter(({ isMine }) => isMine).length, 1)
 })
+
+test('계정이 바뀌면 실시간 숫자를 유지하고 새 계정 상태를 읽기 전에는 요청을 보내지 않는다', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const { player, requests, sockets: [socket], setAccount } = mount(t)
+  const firstSync = useSession().syncSession()
+  socket.receive({ type: 'ready', like_count: 9 })
+  requests[0].respond({ is_liked: false, like_count: 4 })
+  requests[1].respond({ is_liked: true, like_count: 4 })
+  requests[2].respond({ login_id: 'reader' })
+  await firstSync
+  assert.equal(player.likes.value, 9)
+  assert.equal(player.isLiked.value, true)
+
+  setAccount('other')
+  const nextSync = useSession().syncSession()
+  assert.equal(player.likes.value, 9)
+  assert.equal(player.isLiked.value, false)
+  await player.like()
+  assert.equal(requests.length, 5)
+  requests[3].respond(null, 503)
+  requests[4].respond({ login_id: 'other' })
+  await nextSync
+  await player.like()
+  assert.equal(requests.length, 5)
+  assert.match(useToast().toast.message, /상태를 불러오지 못했어요/)
+})
+
+for (const { label, type, isEnded } of [
+  { label: '숏클립', type: 'clip' },
+  { label: '다시보기', type: 'replay' },
+  { label: '종료된 방송', type: 'live', isEnded: true },
+]) {
+  test(`${label} 좋아요는 기존 방송 키와 본문 없는 POST로 등록·취소한다`, async (t) => {
+    const { player, requests, sockets } = mount(t, { type, isEnded })
+    assert.equal(sockets.length, type === 'live' ? 1 : 0)
+    assert.equal(requests[0].url, '/api/live/broadcasts/broadcast/likes')
+    requests[0].respond({ is_liked: false, like_count: 2 })
+    await setImmediate()
+    player.onLikes({ type: 'like', like_count: 20, client_ids: ['other'] })
+    assert.equal(player.likes.value, 2)
+    assert.deepEqual(player.hearts.value, [])
+
+    for (const isLiked of [true, false]) {
+      const pending = player.like()
+      const { url, options, respond } = requests.at(-1)
+      assert.equal(url, requests[0].url)
+      assert.equal(options.method, 'POST')
+      assert.deepEqual(options.headers, { Authorization: 'Bearer reader' })
+      assert.equal(options.body, undefined)
+      const count = isLiked ? 3 : 2
+      respond({ is_liked: isLiked, like_count: count })
+      await pending
+      assert.equal(player.likes.value, count)
+      assert.equal(player.isLiked.value, isLiked)
+      assert.deepEqual(player.hearts.value.map(({ isMine }) => isMine), [true])
+    }
+  })
+}

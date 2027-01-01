@@ -21,6 +21,15 @@ export const searchProducts = (keyword, page, signal) => (
   fetchPage('/products/search', searchParams(keyword, page), signal, PRODUCT_ERROR)
 )
 
+export async function recordSearch(keyword) {
+  return requestJson('/search-events', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ event_id: crypto.randomUUID(), keyword }),
+    keepalive: true,
+  })
+}
+
 export async function getProduct(productId, signal) {
   const { ok, data } = await requestJson(`/products/${productId}`, { signal })
     .catch(() => ({ ok: false }))

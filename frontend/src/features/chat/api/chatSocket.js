@@ -10,7 +10,10 @@ const CLOSE_NOT_ALLOWED = 1008
 // 이 접속은 시청자 수에서 뺀다.
 export function connectChat(
   broadcastKey,
-  { onStatus, onMessage, onNotice = () => {}, onReady = () => {}, onDisconnect = () => {}, onViewers = () => {} },
+  {
+    onStatus, onMessage, onNotice = () => {}, onProducts = () => {}, onEnded = () => {},
+    onReady = () => {}, onDisconnect = () => {}, onViewers = () => {}, onLikes = () => {},
+  },
   { isReadOnly = false } = {},
 ) {
   const url = webSocketUrl(`/live/broadcasts/${encodeURIComponent(broadcastKey)}/chat`)
@@ -35,12 +38,19 @@ export function connectChat(
         onStatus(canSend ? '채팅을 입력해주세요' : '로그인 후 채팅할 수 있어요', canSend)
         onNotice(event.notice)
         onReady()
+        onLikes({ type: 'ready', like_count: event.like_count })
       } else if (event.type === 'message') {
         onMessage(event)
       } else if (event.type === 'notice') {
         onNotice(event.body)
+      } else if (event.type === 'products' && Array.isArray(event.products)) {
+        onProducts(event.products)
       } else if (event.type === 'viewers') {
         onViewers(event.count)
+      } else if (event.type === 'like') {
+        onLikes(event)
+      } else if (event.type === 'ended') {
+        onEnded()
       }
     }
     connection.onclose = ({ code }) => {

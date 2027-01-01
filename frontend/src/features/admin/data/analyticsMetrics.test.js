@@ -121,7 +121,7 @@ test('결제 지표는 수집된 값만 합산하고 평균 주문액은 원 단
   assert.deepEqual({ gross, orders, refund, refunds, cancelled, average }, {
     gross: 103, orders: 2, refund: 20, refunds: 1, cancelled: 0, average: 52,
   })
-  const [broadcast] = dashboard(rows, [], period).table
+  const [broadcast] = dashboard(rows, [{ route_key: 'a' }], period).table
   assert.deepEqual([broadcast.gross, broadcast.refund, broadcast.orders], [103, 20, 2])
 })
 
@@ -147,7 +147,32 @@ test('마지막 집계 시각은 시간대가 없으면 UTC로 읽고 가장 늦
   assert.equal(summarize([{ gold_updated_at: null }]).updated, null)
 })
 
-test('한국 날짜 시작 경계, 역전 시간, 미종료, 목록 밖 결과와 상태', () => {
+test('목록 밖 결과는 합계·차트·표에서 빠지고 목록 조회 실패 시 키로 표시한다', () => {
+  const shows = [{ route_key: 'a', title: '방송 A' }]
+  const rows = [
+    { broadcast_key: 'a', metric_date: period.start_date, sales_amount: 100, chat_count: 2 },
+    { broadcast_key: 'x', metric_date: period.start_date, sales_amount: 900, chat_count: 8 },
+  ]
+  const result = dashboard(rows, shows, period)
+  assert.deepEqual(result.rows, [rows[0]])
+  assert.equal(result.chats, 2)
+  assert.equal(dailySales(result.rows, period)[0].amount, 100)
+  assert.deepEqual(result.table.map(row => row.title), ['방송 A'])
+
+  const failed = dashboard(rows, null, period)
+  assert.equal(failed.chats, 10)
+  assert.equal(dailySales(failed.rows, period)[0].amount, 1000)
+  assert.deepEqual(failed.table.map(row => row.title), ['a', 'x'])
+  assert.deepEqual(dashboard(rows, [], period).rows, [])
+
+  const selected = dashboard(rows, shows, { ...period, broadcast_key: 'x' })
+  assert.deepEqual(selected.rows, [])
+  assert.deepEqual(selected.table, [])
+  const [detail] = dashboard(rows, shows, { ...period, broadcast_key: 'a' }).table
+  assert.equal(detail.chats, 2)
+})
+
+test('기간 안에 시작하고 종료된 방송 중 집계 결과가 있는 방송만 건수와 시간에 더한다', () => {
   const start = '2025-12-31T15:00:00'
   const end = '2026-01-01T00:01:00+09:00'
   const shows = [
@@ -155,15 +180,16 @@ test('한국 날짜 시작 경계, 역전 시간, 미종료, 목록 밖 결과�
     ['e', '2026-01-03T15:00:00Z', end], ['f', '2025-12-31T14:59:59Z', end],
     ['g', start], ['h', '2026-01-03T14:59:59Z', '2026-01-03T15:00:00Z'],
   ].map(([route_key, started_at, ended_at]) => ({ route_key, started_at, ended_at }))
-  const rows = ['b', 'c', 'd', 'x', 'f'].map(broadcast_key => ({ broadcast_key }))
+  const rows = ['b', 'c', 'd', 'f', 'h'].map(broadcast_key => ({ broadcast_key }))
   const result = dashboard(rows, shows, period)
-  assert.equal(result.count, 3)
-  assert.equal(result.duration, 61000)
+  assert.equal(result.count, 2)
+  assert.equal(result.duration, 1000)
   assert.deepEqual(Object.fromEntries(result.table.map(r => [r.title, r.status])), {
-    a: '집계 전', b: '집계완료', c: '방송 중', d: '방송 전', x: '집계완료',
-    f: '집계완료', g: '방송 중', h: '집계 전',
+    a: '집계 전', b: '집계완료', c: '방송 중', d: '방송 전',
+    f: '집계완료', g: '방송 중', h: '집계완료',
   })
-  assert.equal(dashboard(rows, shows, { ...period, broadcast_key: 'x' }).table.length, 1)
+  assert.equal(result.table.find(row => row.key === 'a').duration, 60000)
+  assert.equal(result.table.find(row => row.key === 'b').duration, null)
 })
 
 test('집계 카드는 기본 순서를 유지하고 선택 시 양수 지표만 앞으로 보낸다', () => {

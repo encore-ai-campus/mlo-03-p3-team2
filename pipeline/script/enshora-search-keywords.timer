@@ -1,0 +1,8 @@
+[Timer]
+Unit=enshora-search-keywords.service
+OnCalendar=*-*-* *:01,31:00
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,4 +1,4 @@
-import { reactive } from 'vue'
+import { computed, reactive } from 'vue'
 import { formatDay } from '../../../shared/format.js'
 import { fetchCategories, fetchPopularKeywords } from '../api/catalog.js'
 import { fetchBroadcastDetail, fetchLiveBroadcasts } from '../api/liveBroadcasts.js'
@@ -13,7 +13,7 @@ const state = () => ({ isLoading: false, error: '' })
 export const catalogState = reactive({
   categories: state(), keywords: state(),
   // 주기적으로 다시 조회하므로 첫 조회가 끝났는지를 따로 기록한다.
-  live: { ...state(), isReady: false },
+  live: { ...state(), isReady: false, isStarting: false },
   clip: { ...state(), nextAfterId: 0 },
   replay: { ...state(), nextAfterId: 0 },
 })
@@ -36,7 +36,7 @@ function mediaFields(item) {
   }
 }
 
-function normalizeProduct(p) {
+export function normalizeProduct(p) {
   return {
     id: p.id, name: p.name, price: p.sale_price ?? p.price ?? p.list_price,
     list_price: p.list_price, discount_rate: p.discount_rate, stock: p.stock_qty,
@@ -88,7 +88,7 @@ async function load(key, action, message, signal) {
   status.isLoading = true
   const stop = () => { status.isLoading = false }
   signal?.addEventListener('abort', stop)
-  status.error = ''
+  if (key !== 'live') status.error = ''
   try {
     await action()
   } catch {
@@ -116,24 +116,46 @@ export function loadKeywords() {
 
 const BANNER_LIMIT = 5
 
-// 송출 중인 방송을 추천, 최근 시작 순으로 먼저 보여 주고 남는 자리는 추천 상시 라이브로 채운다.
-export function bannerLives() {
-  return broadcasts.live
-    .filter((item) => item.isStudio || item.featured)
-    .sort((a, b) => (
-      Number(b.isStudio) - Number(a.isStudio)
-      || Number(b.featured) - Number(a.featured)
-      || b.startedAt - a.startedAt
-    ))
+// 새로고침할 때 라이브 영역이 보였다 접히지 않게, 첫 조회 전에는 지난번 방송 유무대로 그린다.
+const HAS_LIVE_KEY = 'enshora.hasLive'
+const hadLive = globalThis.localStorage?.getItem(HAS_LIVE_KEY) === 'true'
+
+export const hideLive = computed(() => {
+  const { isReady, error } = catalogState.live
+  return !error && !(isReady ? broadcasts.live.length : hadLive)
+})
+
+export function bannerItems() {
+  if (catalogState.live.isStarting && broadcasts.replay.length) {
+    return broadcasts.replay.slice(0, BANNER_LIMIT)
+  }
+  if (!broadcasts.live.length) {
+    return catalogState.live.isReady || catalogState.live.error
+      ? broadcasts.replay.slice(0, BANNER_LIMIT) : []
+  }
+  return broadcasts.live.slice()
+    .sort((a, b) => Number(b.featured) - Number(a.featured) || b.startedAt - a.startedAt)
     .slice(0, BANNER_LIMIT)
+}
+
+export const replayProducts = reactive(new Map())
+
+export async function loadReplayProduct({ routeId, broadcastRouteKey }) {
+  if (replayProducts.has(routeId)) return
+  replayProducts.set(routeId, null)
+  const detail = await fetchBroadcastDetail(broadcastRouteKey).catch(() => null)
+  const product = detail?.products?.[0] ?? detail?.representative_product
+  if (product) replayProducts.set(routeId, normalizeProduct(product))
 }
 
 export function loadLiveBroadcasts(signal) {
   return load('live', async () => {
     const items = await fetchLiveBroadcasts(signal)
     if (signal?.aborted) return
-    broadcasts.live = items.map(normalizeLive).filter((item) => item.isLoop || item.isStudio)
+    broadcasts.live = items.map(normalizeLive).filter((item) => item.isStudio)
+    catalogState.live.error = ''
     catalogState.live.isReady = true
+    globalThis.localStorage?.setItem(HAS_LIVE_KEY, broadcasts.live.length > 0)
   }, '라이브 목록을 불러오지 못했어요.', signal)
 }
 

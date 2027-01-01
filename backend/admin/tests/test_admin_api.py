@@ -401,6 +401,52 @@ def test_reads_require_admin_and_preserve_pagination(client: TestClient) -> None
     assert dashboard["paid_order_count"] == dashboard["paid_order_amount"] == 0
 
 
+def test_dashboard_v2_counts_active_records_when_metrics_drift(
+    client: TestClient,
+) -> None:
+    signup(client)
+    headers = login(client)
+    database = client.app.state.database
+    with database.connect() as conn:
+        conn.execute(
+            text(
+                "INSERT INTO admin_realtime_broadcasts "
+                "(broadcast_id, broadcast_type, is_deleted) "
+                "VALUES (1, 'live', 0), (2, 'replay', 0), (3, 'live', 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO admin_realtime_chat_messages "
+                "(message_id, broadcast_id, is_deleted) VALUES (1, 1, 0), (2, 1, 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "INSERT INTO admin_realtime_likes "
+                "(broadcast_id, user_id, tap_count, is_deleted) "
+                "VALUES (1, 1, 4, 0), (1, 2, 3, 0), (1, 3, 9, 1)"
+            )
+        )
+        conn.execute(
+            text(
+                "UPDATE admin_realtime_metrics "
+                "SET broadcast_count = 91, chat_count = 92, like_count = 93 WHERE id = 1"
+            )
+        )
+        conn.commit()
+
+    fields = ("broadcast_count", "chat_count", "like_count")
+    before_ready = client.get("/api/admin/dashboard", headers=headers)
+    assert before_ready.status_code == 200
+    assert tuple(before_ready.json()[field] for field in fields) == (91, 92, 93)
+
+    mark_aggregate_v2_ready(database)
+    after_ready = client.get("/api/admin/dashboard", headers=headers)
+    assert after_ready.status_code == 200
+    assert tuple(after_ready.json()[field] for field in fields) == (1, 1, 7)
+
+
 def test_realtime_chat_and_like_duplicates_do_not_inflate_counts(
     client: TestClient,
 ) -> None:

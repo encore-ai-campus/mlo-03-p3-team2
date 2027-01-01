@@ -162,7 +162,12 @@ def dashboard(conn: Connection) -> dict[str, int | None]:
                 text(
                     "SELECT (SELECT COUNT(*) FROM admin_realtime_products_v2 "
                     "WHERE is_deleted = 0) AS product_count, "
-                    "m.broadcast_count, m.chat_count, m.like_count, "
+                    "(SELECT COUNT(*) FROM admin_realtime_broadcasts "
+                    "WHERE broadcast_type = 'live' AND is_deleted = 0) AS broadcast_count, "
+                    "(SELECT COUNT(*) FROM admin_realtime_chat_messages "
+                    "WHERE is_deleted = 0) AS chat_count, "
+                    "(SELECT COALESCE(SUM(tap_count), 0) FROM admin_realtime_likes "
+                    "WHERE is_deleted = 0) AS like_count, "
                     "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "
                     "WHERE is_deleted = 0) AS order_count, "
                     "(SELECT COUNT(*) FROM admin_realtime_orders_v2 "

@@ -284,6 +284,7 @@ async function refreshDetail() {
                 :route-key="detail.route_key"
                 :started-at="detail.started_at"
                 :ended-at="detail.ended_at"
+                :is-recording-enabled="detail.is_recording_enabled"
                 @change="refreshDetail"
               />
               <video v-else-if="detail.video_url" :key="detail.route_key" class="admin-video" :class="{ 'admin-video--portrait': detail.broadcast_type === 'live' || detail.broadcast_type === 'replay' }" :src="detail.video_url" :poster="detail.thumbnail_url || undefined" controls playsinline preload="metadata" />

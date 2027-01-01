@@ -21,6 +21,7 @@ class Settings(BaseSettings):
         default_factory=lambda: ["http://localhost:5173", "http://127.0.0.1:5173"]
     )
 
+    live_api_url: str = "http://192.168.0.173:8000/api/live"
     database_url: SecretStr | None = None
     db_host: str | None = None
     db_port: int = Field(default=3306, ge=1, le=65535)

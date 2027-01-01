@@ -30,8 +30,7 @@ class Asset(AssetCreate):
     started_at: datetime | None
     ended_at: datetime | None
     created_at: datetime
-    # 로컬 조회본에 없는 기존 응답 필드
-    like_count: int = 0
+    like_count: int
     category_name: str | None = None
 
 

@@ -1,4 +1,5 @@
 <script setup>
+import { omniUrl } from '../shared/omni.js'
 import { computed, onScopeDispose, ref, watch } from 'vue'
 import AppIcon from '../shared/components/AppIcon.vue'
 import LoadingSpinner from '../shared/components/LoadingSpinner.vue'
@@ -61,6 +62,7 @@ function adjustQuantity(delta) {
 
 async function putInCart() {
   if (!detail.value || isSoldOut.value) return
+  if (omniUrl(detail.value)) return window.location.assign(omniUrl(detail.value))
   const returnTo = route.fullPath
   const result = await addProductToCart(detail.value.id, quantity.value, sourceBroadcastId.value)
   if (result === 'login' && route.fullPath === returnTo) {
@@ -74,7 +76,8 @@ async function putInCart() {
     <nav class="product-detail__breadcrumb" aria-label="현재 위치">
       <RouterLink to="/">홈</RouterLink><span aria-hidden="true">/</span>
       <template v-if="detail?.category_name">
-        <span>{{ detail.category_name }}</span><span aria-hidden="true">/</span>
+        <RouterLink v-if="omniUrl(detail)" to="/omni">× OMNI</RouterLink>
+        <span v-else>{{ detail.category_name }}</span><span aria-hidden="true">/</span>
       </template>
       <span>{{ detail?.name ?? '상품 상세' }}</span>
     </nav>
@@ -137,7 +140,12 @@ async function putInCart() {
             <p>{{ productDescription }}</p>
           </div>
 
-          <section v-if="detail.broadcast_key" class="product-detail__reason" aria-labelledby="product-reason-title">
+          <section
+            v-if="detail.broadcast_key"
+            class="product-detail__reason"
+            :class="{ 'product-detail__reason--omni': Boolean(omniUrl(detail)) }"
+            aria-labelledby="product-reason-title"
+          >
             <span class="product-detail__reason-icon"><AppIcon name="sparkle" /></span>
             <div>
               <h2 id="product-reason-title">방송에서 소개한 상품</h2>
@@ -148,7 +156,7 @@ async function putInCart() {
             </div>
           </section>
 
-          <div class="product-detail__quantity">
+          <div v-if="!omniUrl(detail)" class="product-detail__quantity">
             <span>수량</span>
             <div class="product-detail__stepper" aria-label="상품 수량">
               <button type="button" aria-label="수량 줄이기" :disabled="quantity <= 1" @click="adjustQuantity(-1)">
@@ -163,12 +171,13 @@ async function putInCart() {
           <div class="product-detail__actions">
             <button
               class="product-detail__cart"
+              :class="{ 'product-detail__cart--omni': Boolean(omniUrl(detail)) }"
               type="button"
               :disabled="isSoldOut || isCartMutating"
               @click="putInCart"
-            >{{ isSoldOut ? '품절' : '장바구니 담기' }}</button>
+            >{{ isSoldOut ? '품절' : omniUrl(detail) ? 'OMNI에서 구매하기' : '장바구니 담기' }}</button>
           </div>
-          <p class="product-detail__checkout-note">
+          <p v-if="!omniUrl(detail)" class="product-detail__checkout-note">
             장바구니에서 주문을 접수할 수 있어요.
           </p>
         </div>
@@ -201,10 +210,11 @@ async function putInCart() {
       <div><span>총 상품 금액</span><strong>{{ formatNumber(price * quantity) }}원</strong></div>
       <button
         type="button"
+        :class="{ 'is-omni': Boolean(omniUrl(detail)) }"
         :disabled="isSoldOut || isCartMutating"
         @click="putInCart"
       >
-        {{ isSoldOut ? '품절' : '장바구니 담기' }}
+        {{ isSoldOut ? '품절' : omniUrl(detail) ? 'OMNI에서 구매하기' : '장바구니 담기' }}
       </button>
     </div>
   </section>
@@ -257,6 +267,9 @@ async function putInCart() {
 .product-detail__description p { color: var(--text-2); font-size: 14px; line-height: 1.7; white-space: pre-wrap; }
 .product-detail__reason { display: flex; gap: 13px; margin-top: 21px; padding: 16px; border: 1px solid #f1d4dc; border-radius: 12px; background: #fff8fa; }
 .product-detail__reason-icon { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 10px; background: #ffe7ed; color: #d6174a; }
+.product-detail__reason--omni { border-color: #b8e3d1; background: #edf8f3; }
+.product-detail__reason--omni .product-detail__reason-icon { background: #d6f3e6; color: #008568; }
+.product-detail__reason--omni a { color: #007958; }
 .product-detail__reason-icon :deep([data-icon]) { width: 18px; height: 18px; }
 .product-detail__reason h2 { font-size: 14px; font-weight: 800; }
 .product-detail__reason p { margin-top: 4px; color: var(--text-2); font-size: 13px; }
@@ -279,6 +292,16 @@ async function putInCart() {
 .product-detail__actions button { min-height: 52px; border-radius: 10px; font-size: 15px; font-weight: 800; }
 .product-detail__actions button:disabled, .product-detail__mobile-buy button:disabled { background: #d7d8dc; color: #fff; cursor: default; }
 .product-detail__cart { border: 1px solid var(--text); background: #fff; }
+.product-detail__cart--omni {
+  border-color: #008566;
+  background: #008566;
+  color: #fff;
+  transition: background .15s ease, border-color .15s ease;
+}
+.product-detail__cart--omni:hover:not(:disabled) {
+  border-color: #006f55;
+  background: #006f55;
+}
 .product-detail__checkout-note { margin-top: 10px; color: var(--text-muted); font-size: 12px; text-align: center; }
 .product-detail__related { max-width: 1120px; margin: 82px auto 0; padding-top: 28px; border-top: 1px solid var(--line); }
 .product-detail__section-head { display: flex; align-items: end; justify-content: space-between; margin-bottom: 20px; }
@@ -318,5 +341,6 @@ async function putInCart() {
   .product-detail__mobile-buy span { color: var(--text-muted); font-size: 12px; }
   .product-detail__mobile-buy strong { font-size: 17px; font-variant-numeric: tabular-nums; }
   .product-detail__mobile-buy button { min-width: 142px; min-height: 46px; padding: 0 16px; border-radius: 9px; background: #d6174a; color: #fff; font-size: 14px; font-weight: 800; }
+  .product-detail__mobile-buy button.is-omni { background: #008566; }
 }
 </style>

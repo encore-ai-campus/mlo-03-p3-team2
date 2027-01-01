@@ -1,4 +1,5 @@
 <script setup>
+import { omniUrl } from '../../../shared/omni.js'
 import { computed, nextTick, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatDuration } from '../../../shared/format'
@@ -20,6 +21,12 @@ const router = useRouter()
 const { addProductToCart, isCartMutating } = useShop()
 
 async function putInCart(product) {
+  if (omniUrl(product)) {
+    return router.push({
+      path: `/products/${product.id}`,
+      query: { broadcast_id: props.item.dbId || props.item.broadcastId },
+    })
+  }
   const { item } = props
   const returnTo = route.fullPath
   const result = await addProductToCart(product.id, 1, item.dbId || item.broadcastId)
@@ -84,10 +91,13 @@ watch(tab, async () => {
             </p>
           </div>
           <button
-            class="btn-buy" type="button" :disabled="isCartMutating || product.stock === 0"
+            class="btn-buy"
+            :class="{ 'btn-buy--omni': Boolean(omniUrl(product)) }"
+            type="button"
+            :disabled="isCartMutating || product.stock === 0"
             @click="putInCart(product)"
           >
-            {{ product.stock === 0 ? '품절' : '장바구니 담기' }}
+            {{ product.stock === 0 ? '품절' : omniUrl(product) ? '상품페이지' : '장바구니 담기' }}
           </button>
         </div>
       </template>
@@ -108,3 +118,14 @@ watch(tab, async () => {
     </div>
   </aside>
 </template>
+
+<style scoped>
+.btn-buy--omni {
+  background: #008566;
+  color: #fff;
+}
+.btn-buy--omni:hover:not(:disabled) {
+  background: #006f55;
+  filter: none;
+}
+</style>

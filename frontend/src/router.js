@@ -56,6 +56,12 @@ const router = createRouter({
       component: ShopLayout,
       children: [
         { path: '', name: 'home', component: HomePage },
+        {
+          path: 'omni',
+          name: 'omni',
+          component: () => import('./pages/OmniCollabPage.vue'),
+          meta: { title: 'Enshora × OMNI 뷰티관 | Enshora' },
+        },
         { path: 'search', name: 'search', component: () => import('./pages/SearchPage.vue') },
         {
           path: 'orders',

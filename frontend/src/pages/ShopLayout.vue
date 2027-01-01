@@ -103,6 +103,16 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
         >
           {{ name }}
         </RouterLink>
+        <RouterLink
+          to="/omni"
+          class="gnb-collab"
+          :class="{ 'is-active': route.name === 'omni' }"
+          :aria-current="route.name === 'omni' ? 'page' : undefined"
+          aria-label="Enshora × OMNI 뷰티관"
+        >
+          <span class="gnb-collab__x" aria-hidden="true">×</span>
+          <span>OMNI</span>
+        </RouterLink>
       </nav>
       <SearchBox v-model:expanded="isSearchExpanded" />
       <div class="header__util">
@@ -150,6 +160,46 @@ useEventListener(() => window, 'scroll', syncScroll, { passive: true })
 </template>
 
 <style scoped>
+.gnb-collab {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #b8e3d1;
+  background: #edf8f3;
+  color: #008568;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+  white-space: nowrap;
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, color .15s ease;
+}
+.gnb-collab__x {
+  color: #00af83;
+  font-weight: 900;
+}
+.gnb-collab:hover {
+  transform: translateY(-1px);
+  color: #075c46;
+  border-color: #008568;
+  box-shadow: 0 4px 12px rgba(0, 133, 104, 0.16);
+}
+.gnb-collab.is-active {
+  border-color: #008568;
+  background: #008568;
+  color: #fff;
+  box-shadow: 0 4px 14px rgba(0, 133, 104, 0.26);
+}
+.gnb-collab.is-active:hover {
+  color: #fff;
+}
+.gnb-collab.is-active .gnb-collab__x {
+  color: #b8f0d4;
+}
+.gnb-collab.is-active::after {
+  background: #008568;
+}
 
 .shop-logout { display: inline-grid; place-items: center; white-space: nowrap; }
 .shop-logout > span { grid-area: 1 / 1; transition: opacity .15s ease; }

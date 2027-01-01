@@ -38,6 +38,7 @@ function mediaFields(item) {
 
 function normalizeProduct(p) {
   return {
+    product_key: p.product_key,
     id: p.id, name: p.name, price: p.sale_price ?? p.price ?? p.list_price,
     list_price: p.list_price, discount_rate: p.discount_rate, stock: p.stock_qty,
     img: p.image_url, image_url: p.image_url,

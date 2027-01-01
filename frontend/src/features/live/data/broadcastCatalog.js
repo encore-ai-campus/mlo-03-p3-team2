@@ -116,9 +116,14 @@ export function loadKeywords() {
 
 const BANNER_LIMIT = 5
 
-export const hideLive = computed(() => (
-  catalogState.live.isReady && !broadcasts.live.length && !catalogState.live.error
-))
+// 새로고침할 때 라이브 영역이 보였다 접히지 않게, 첫 조회 전에는 지난번 방송 유무대로 그린다.
+const HAS_LIVE_KEY = 'enshora.hasLive'
+const hadLive = globalThis.localStorage?.getItem(HAS_LIVE_KEY) === 'true'
+
+export const hideLive = computed(() => {
+  const { isReady, error } = catalogState.live
+  return !error && !(isReady ? broadcasts.live.length : hadLive)
+})
 
 export function bannerItems() {
   if (catalogState.live.isStarting && broadcasts.replay.length) {
@@ -150,6 +155,7 @@ export function loadLiveBroadcasts(signal) {
     broadcasts.live = items.map(normalizeLive).filter((item) => item.isStudio)
     catalogState.live.error = ''
     catalogState.live.isReady = true
+    globalThis.localStorage?.setItem(HAS_LIVE_KEY, broadcasts.live.length > 0)
   }, '라이브 목록을 불러오지 못했어요.', signal)
 }
 

@@ -7,6 +7,7 @@ import logging
 import re
 import sqlite3
 import time
+from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from urllib.robotparser import RobotFileParser
@@ -16,8 +17,12 @@ from pydantic import ValidationError
 from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
+from .initial_load import import_initial_products, initial_load_args
 from .storage import Product, clean_image_url
 from .user_api import import_products, resume_product_batches
+
+if TYPE_CHECKING:
+    from playwright.sync_api import Locator, Page
 
 ORIGIN = "https://www.cjthemarket.com"
 CATEGORY_PATH = "/the/product/category-product-list"
@@ -49,7 +54,33 @@ def parse_card(
     return Product(source_id, name[:160], price, clean_image_url(image_url))
 
 
-def collect_products(categories: list[str], pages: int) -> dict[str, list[Product]]:
+def move_to_page(page: Page, cards: Locator, number: int, delay: int) -> bool:
+    button = page.locator(PAGE_BUTTON).and_(
+        page.get_by_role("button", name=str(number), exact=True)
+    )
+    if not button.is_visible():
+        button = page.locator(".btn__paging.next")
+    if not button.is_visible() or not button.is_enabled():
+        return False
+    previous_id = cards.first.get_attribute("data-product-id")
+    time.sleep(delay)
+    button.click(timeout=15000)
+    page.wait_for_function(
+        """({selector, number, previous}) => {
+            const active = document.querySelector(".btn__paging-no[aria-current=page]");
+            const first = document.querySelector(selector);
+            return active?.textContent.trim() === number &&
+                first && first.dataset.productId !== previous;
+        }""",
+        arg={"selector": CARDS, "number": str(number), "previous": previous_id},
+        timeout=15000,
+    )
+    return True
+
+
+def collect_products(
+    categories: list[str], pages: int, *, start_page: int = 1
+) -> dict[str, list[Product]]:
     try:
         from playwright.sync_api import Error as BrowserError
         from playwright.sync_api import sync_playwright
@@ -90,7 +121,15 @@ def collect_products(categories: list[str], pages: int) -> dict[str, list[Produc
                     raise ValueError(f"CJ더마켓 카테고리 {code}에 접근하지 못했습니다.")
                 cards = page.locator(CARDS).filter(visible=True)
                 cards.first.wait_for(timeout=15000)
-                for number in range(1, pages + 1):
+                for number in range(1, start_page + pages):
+                    if number > 1 and not move_to_page(page, cards, number, delay):
+                        if number <= start_page:
+                            raise ValueError(
+                                f"CJ더마켓 {code} 카테고리에 시작 페이지 {start_page}가 없습니다."
+                            )
+                        break
+                    if number < start_page:
+                        continue
                     records = cards.evaluate_all(CARD_DATA)
                     parsed = [
                         product for row in records if (product := parse_card(*row))
@@ -107,29 +146,6 @@ def collect_products(categories: list[str], pages: int) -> dict[str, list[Produc
                         len(parsed),
                         len(records) - len(parsed),
                     )
-                    if number == pages:
-                        break
-                    next_page = page.locator(PAGE_BUTTON).and_(
-                        page.get_by_role("button", name=str(number + 1), exact=True)
-                    )
-                    if not next_page.is_visible():
-                        break
-                    time.sleep(delay)
-                    next_page.click(timeout=15000)
-                    page.wait_for_function(
-                        """({selector, number, previous}) => {
-                            const active = document.querySelector(".btn__paging-no[aria-current=page]");
-                            const first = document.querySelector(selector);
-                            return active?.textContent.trim() === number &&
-                                first && first.dataset.productId !== previous;
-                        }""",
-                        arg={
-                            "selector": CARDS,
-                            "number": str(number + 1),
-                            "previous": records[0][0],
-                        },
-                        timeout=15000,
-                    )
             except BrowserError as exc:
                 raise ValueError(
                     f"CJ더마켓 카테고리 {code} 목록을 읽지 못했습니다."
@@ -142,6 +158,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--category", action="append", choices=CATEGORIES)
     parser.add_argument(
+        "--start-page", type=int, default=1, help="카테고리별 시작 페이지"
+    )
+    parser.add_argument(
         "--pages", type=int, default=1, help="카테고리별 최대 페이지 수"
     )
     parser.add_argument(
@@ -153,23 +172,33 @@ def main() -> int:
         help="저장된 상품의 이미지 주소만 갱신",
     )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
-    args = parser.parse_args()
+    args = initial_load_args(parser)
     if args.copies is not None and args.copies < 1:
         parser.error("--copies는 1 이상이어야 합니다.")
     if args.pages < 1:
         parser.error("--pages는 1 이상이어야 합니다.")
+    if args.start_page < 1:
+        parser.error("--start-page는 1 이상이어야 합니다.")
     if args.images_only and args.copies is not None:
         parser.error("--images-only와 --copies는 함께 사용할 수 없습니다.")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
         categories = list(dict.fromkeys(args.category or CATEGORIES))
+        if args.local:
+            products = collect_products(
+                categories, args.pages, start_page=args.start_page
+            )
+            import_initial_products("cjthemarket", products, args)
+            return 0
         if args.images_only:
             update_images(
                 "cjthemarket",
                 categories,
                 lambda code, _: {
                     item.source_id: item.image_url
-                    for item in collect_products([code], args.pages)[code]
+                    for item in collect_products(
+                        [code], args.pages, start_page=args.start_page
+                    )[code]
                     if item.image_url
                 },
                 dry_run=args.dry_run,
@@ -178,7 +207,7 @@ def main() -> int:
 
         settings = load_settings() if not args.dry_run and args.copies is None else None
         resumed = resume_product_batches(settings, "cjthemarket") if settings else 0
-        products = collect_products(categories, args.pages)
+        products = collect_products(categories, args.pages, start_page=args.start_page)
         count = import_products(
             "cjthemarket",
             products,

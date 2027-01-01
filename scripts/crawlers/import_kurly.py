@@ -17,6 +17,7 @@ from pydantic import ValidationError
 from .categories import CATEGORY_CODES
 from .config import CrawlerError, load_settings
 from .image_update import update_images
+from .initial_load import import_initial_products, initial_load_args
 from .storage import Product, clean_image_url
 from .user_api import existing_ids, import_products, resume_product_batches
 
@@ -242,7 +243,7 @@ def main() -> int:
         "--dry-run", action="store_true", help="DB에 연결하지 않고 수집 결과 확인"
     )
     parser.add_argument("--copies", type=int, help="수집 상품당 추가할 테스트 행 수")
-    args = parser.parse_args()
+    args = initial_load_args(parser)
     if args.copies is not None and args.copies < 1:
         parser.error("--copies는 1 이상이어야 합니다.")
     if args.pages < 1:
@@ -255,6 +256,12 @@ def main() -> int:
 
     try:
         categories = list(dict.fromkeys(args.category or CATEGORIES))
+        if args.local:
+            products = collect_products(
+                categories, args.pages, start_page=args.start_page
+            )
+            import_initial_products("kurly", products, args)
+            return 0
         if args.images_only:
             update_images(
                 "kurly",

@@ -114,6 +114,7 @@
 | 기능 | 현재 인증 방식 | 정책 · 비고 |
 | --- | --- | --- |
 | 상품 · 방송 · 카탈로그 조회 | 비로그인 허용 | 유지 |
+| User 로그인 (`POST /api/login`) | `login_id` · 비밀번호 | User JWT 발급(기본 만료 120분, `AUTH_TOKEN_EXPIRE_MINUTES`로 조정, 자동 갱신 없음) |
 | 좋아요 토글 · 채팅 작성 · 장바구니 · 주문 | `CurrentUser` (User JWT) | Live는 검증 후 User `GET /api/me`로 계정 상태·표시명 확인 |
 | 상품 등록 · 수정 (`POST`/`PUT /api/products`) | **Admin Bearer 필수** | User가 Admin `GET /api/admin/me` 검증 후 `enshora_user`에 저장 |
 | 방송 생성 · 스튜디오 제어 (`/api/live/broadcasts` POST · `/studio/*`) | **Admin Bearer 필수** | 송출자별 소유권 정책은 추가 합의 필요 |

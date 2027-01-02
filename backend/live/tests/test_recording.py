@@ -121,6 +121,14 @@ def test_captures_thumbnail(
         assert storage.put_object.call_args.args[1] == "replays/abc.jpg"
 
 
+def test_capture_waits_for_video(monkeypatch: pytest.MonkeyPatch) -> None:
+    run = MagicMock()
+    monkeypatch.setattr(uploader.subprocess, "run", run)
+    uploader.capture_frame("rtsp://test")
+    command = run.call_args.args[0]
+    assert command[command.index("-map") + 1] == "0:v:0"
+
+
 def test_capture_failure_does_not_stop_others(monkeypatch: pytest.MonkeyPatch) -> None:
     http, capture = MagicMock(), MagicMock(side_effect=[OSError, None])
     http.get.return_value.raise_for_status.return_value.json.return_value = {

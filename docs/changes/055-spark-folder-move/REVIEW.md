@@ -13,5 +13,5 @@
 - PR #309와 임시로 병합했을 때 `pipeline/`에서는 충돌이 없었다.
 
 ## 3. 남은 과제 · 공유 사항
-- `gold_batch.py`를 `silver/chat_silver.py`, `common/hdfs.py`, `gold/gold_batch.py`로 나누기
-- `gw-01` 서버 반영(PLAN 4장). 그 전까지 서버는 이전 배치로 계속 실행된다.
+- `gold_batch.py`는 [PR 365](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/365)에서 공통·Silver·Gold로 나눴다.
+- `gw-01` 서버는 2026-12-31에 [061](../061-gw01-watch-rollout/REVIEW.md)에서 반영했다.

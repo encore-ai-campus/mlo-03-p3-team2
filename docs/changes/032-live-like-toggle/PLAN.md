@@ -1,6 +1,6 @@
 # 032 — 라이브 좋아요 등록·취소 전환 계획
 
-- 등급: R3 (운영 데이터 정리는 R4로 별도 승인) | 담당: 이세훈 | 상태: 작업자 승인 · 로컬 구현 완료
+- 등급: R3 (운영 데이터 정리는 R4로 별도 승인) | 담당: 이세훈 | 상태: [운영 배포·확인 완료](REVIEW.md)
 - 관련 작업: [#236](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/236), [PR 240 화면 변경](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/240)
 - 공유 대상: 이자연(화면·관리자 집계), 조경호(부하 재측정)
 

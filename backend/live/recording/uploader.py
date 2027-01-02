@@ -190,7 +190,9 @@ def process(folder: Path, settings: Settings, storage: Minio) -> None:
 def capture_frame(url: str) -> bytes:
     # 키프레임이 아닌 화면부터 받으면 그림이 깨질 수 있다.
     source = ["-skip_frame", "nokey", "-rtsp_transport", "tcp", "-i", url]
-    output = ["-frames:v", "1", "-f", "image2pipe", "-c:v", "mjpeg", "-"]
+    # 영상을 지정하지 않으면 소리만 먼저 온 방송에서 기다리지 않고 실패한다.
+    output = ["-map", "0:v:0", "-frames:v", "1"]
+    output += ["-f", "image2pipe", "-c:v", "mjpeg", "-"]
     return subprocess.run(
         ["ffmpeg", "-v", "error", *source, *output],
         stdin=subprocess.DEVNULL,

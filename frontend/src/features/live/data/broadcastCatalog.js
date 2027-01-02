@@ -133,9 +133,11 @@ export function bannerItems() {
     return catalogState.live.isReady || catalogState.live.error
       ? broadcasts.replay.slice(0, BANNER_LIMIT) : []
   }
-  return broadcasts.live.slice()
+  const lives = broadcasts.live.slice()
     .sort((a, b) => Number(b.featured) - Number(a.featured) || b.startedAt - a.startedAt)
     .slice(0, BANNER_LIMIT)
+  // 라이브가 적으면 한 화면에 보이는 4장까지 최근 다시보기로 채운다.
+  return [...lives, ...broadcasts.replay.slice(0, Math.max(0, 4 - lives.length))]
 }
 
 export const replayProducts = reactive(new Map())

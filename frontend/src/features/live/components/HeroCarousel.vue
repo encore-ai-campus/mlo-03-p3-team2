@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import AppIcon from '../../../shared/components/AppIcon.vue'
 import LoadingSpinner from '../../../shared/components/LoadingSpinner.vue'
@@ -36,11 +36,14 @@ const isOnScreen = ref(false) // 배너가 보일 때만 맨 앞 라이브를 �
 const current = computed(() => items.value[index.value])
 const isReplay = computed(() => current.value?.type === 'replay')
 const label = computed(() => isReplay.value ? '다시보기' : '라이브')
+const liveCount = computed(() => items.value.filter(({ type }) => type !== 'replay').length)
+// 라이브가 있으면 라이브끼리만 자동으로 넘기고, 다시보기는 직접 넘길 때만 앞으로 온다.
+const isAutoPlay = computed(() => !liveCount.value || (!isReplay.value && liveCount.value > 1))
 const product = computed(() => isReplay.value
   ? replayProducts.get(current.value.routeId) : current.value?.products[0])
 
 watch(items, (list) => {
-  if (list[0]?.type === 'replay') list.forEach(loadReplayProduct)
+  list.filter(({ type }) => type === 'replay').forEach(loadReplayProduct)
 }, { immediate: true })
 
 let observer
@@ -53,18 +56,14 @@ function go(next) {
   fadeCopy()
 }
 
-function fadeCopy(withCards = false) {
+function fadeCopy(hasNewCard = false) {
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   copy.value?.animate?.(
     [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
     { duration: 450, easing: 'ease-out' },
   )
-  if (withCards) stage.value?.animate?.([{ opacity: 0 }, { opacity: 1 }], 350)
+  if (hasNewCard) stage.value?.firstElementChild?.animate([{ opacity: 0 }, { opacity: 1 }], 450)
 }
-
-watch(() => current.value?.type, (type, previous) => {
-  if (type && previous) fadeCopy(true)
-}, { flush: 'post' })
 
 const open = () => router.push(broadcastPath(current.value.type, current.value.routeId))
 const select = (cardIndex) => (cardIndex === index.value ? open() : go(cardIndex))
@@ -115,8 +114,10 @@ watch(() => items.value.map(({ id }) => id), (ids, oldIds) => {
   firstId.value ??= ids[0]
   if (ids.join() === oldIds.join()) return
   const hasNewLive = !oldIds.includes(ids[0])
-  index.value = hasNewLive ? 0 : Math.max(0, ids.indexOf(oldIds[index.value]))
+  const currentId = oldIds[index.value]
+  index.value = hasNewLive ? 0 : Math.max(0, ids.indexOf(currentId))
   if (hasNewLive) turn.value += 1
+  if (currentId && ids[index.value] !== currentId) nextTick(() => fadeCopy(hasNewLive))
 })
 watch(items, observeCard, { flush: 'post' })
 onUnmounted(() => {
@@ -155,14 +156,14 @@ onUnmounted(() => {
           <AppIcon name="play" />{{ label }} 보러가기
         </button>
         <div class="hero__ctrl">
-          <button type="button" :aria-label="`이전 ${label}`" @click="go(index - 1)">
+          <button type="button" aria-label="이전 방송" @click="go(index - 1)">
             <AppIcon name="chevL" />
           </button>
           <span class="hero__count"><b>{{ index + 1 }}</b> / {{ items.length }}</span>
-          <button type="button" :aria-label="`다음 ${label}`" @click="go(index + 1)">
+          <button type="button" aria-label="다음 방송" @click="go(index + 1)">
             <AppIcon name="chevR" />
           </button>
-          <span class="hero__timer"><i :key="turn" @animationend="go(index + 1)" /></span>
+          <span v-if="isAutoPlay" class="hero__timer"><i :key="turn" @animationend="go((index + 1) % (liveCount || items.length))" /></span>
         </div>
       </div>
       <div ref="stage" class="hero__stage">
@@ -193,7 +194,7 @@ onUnmounted(() => {
             :item="item"
           />
           <div class="hcard__top">
-            <span v-if="isReplay" class="badge-dim">다시보기</span>
+            <span v-if="item.type === 'replay'" class="badge-dim">다시보기</span>
             <LiveBadge v-else :viewers="item.viewers" />
           </div>
           <span class="hcard__play"><AppIcon name="play" /></span>

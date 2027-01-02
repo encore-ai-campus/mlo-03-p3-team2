@@ -131,21 +131,24 @@ test('배너는 송출 중인 방송을 추천, 최근 시작 순으로 앞에 �
   broadcasts.replay = [{ type: 'replay' }]
   let items = [loop(1, true), loop(2, false), studio(3, 1), studio(4, 3), studio(5, 2, true)]
   t.mock.method(globalThis, 'fetch', async () => Response.json({ items }))
+  broadcasts.replay = []
   await loadLiveBroadcasts()
   assert.deepEqual(bannerItems().map(({ dbId }) => dbId), [5, 4, 3])
+  broadcasts.replay = [{ dbId: 20 }, { dbId: 21 }]
+  assert.deepEqual(bannerItems().map(({ dbId }) => dbId), [5, 4, 3, 20])
 
   items = [...items, studio(6, 4), studio(7, 5), studio(8, 6)]
   await loadLiveBroadcasts()
   assert.deepEqual(bannerItems().map(({ dbId }) => dbId), [5, 8, 7, 6, 4])
 })
 
-test('라이브 시작 중에는 최근 다시보기 5개를 유지하고 없으면 바로 라이브를 보여 준다', () => {
+test('라이브 시작 중에는 최근 다시보기 5개를 유지하고, 끝나면 라이브 뒤를 다시보기로 채운다', () => {
   broadcasts.live = [normalizeLive(live)]
   broadcasts.replay = Array.from({ length: 6 }, (_, id) => ({ id, type: 'replay' }))
   catalogState.live.isStarting = true
   assert.deepEqual(bannerItems(), broadcasts.replay.slice(0, 5))
   catalogState.live.isStarting = false
-  assert.deepEqual(bannerItems(), broadcasts.live)
+  assert.deepEqual(bannerItems(), [...broadcasts.live, ...broadcasts.replay.slice(0, 3)])
   catalogState.live.isStarting = true
   broadcasts.replay = []
   assert.deepEqual(bannerItems(), broadcasts.live)

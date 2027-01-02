@@ -42,5 +42,6 @@ yarn logs -applicationId "$APP_ID"
 | 날짜(KST)·담당 | 앱·환경 | 변경 전 → 변경 후 또는 장애 증상 | 검증 결과·근거 | 적용 상태·되돌릴 값 |
 | --- | --- | --- | --- | --- |
 | 2026-12-31 · 채팅 파이프라인 | Gold / 격리 YARN | 드라이버 요청량 1,536 → 2,048 MiB 비교 | 5방송 1,184건. 전체 258.93 → 256.25초, 드라이버 최대 표본 RSS 1,589.9 → 1,564.0 MiB. 두 설정의 집계 일치. [상세 측정](evidence/benchmark/2026-12-31-chat-kcelectra-load.md) | 2,048 MiB를 PR 기본값으로 채택. 운영 적용 여부는 별도 반영 기록에서 확인. |
+| 2027-01-01 · 검색 파이프라인 | 방송 Gold·검색 Bronze / 운영 YARN | 검색 Bronze가 상시 실행되면서 수집 작업 3개가 AM 메모리 3,072 MiB를 점유했다. 방송 Gold 요청 2,048 MiB를 더한 5,120 MiB가 한도 4,608 MiB를 넘어 20:30 정기 집계가 `ACCEPTED`에서 대기했다. [#347 장애 기록](https://github.com/encore-ai-campus/mlo-03-p3-team2/issues/347#issuecomment-8280516699) | 운영 확인 기록상 22:31 정기 회차에서 방송 Gold 성공(22:34:14) → 검색 Bronze 시작(22:34:21) → 검색 Gold 시작(22:34:39) → 전체 완료(22:35:03). 두 검색 YARN 앱 모두 `SUCCEEDED`, User DB 인기 검색어 1~8위 유지. | 운영 적용. 검색 Bronze를 30분 배치로 전환해 방송 Gold 성공 뒤 검색 Bronze와 Gold를 순서대로 실행한다. YARN 한도와 방송·채팅 작업 설정은 유지한다. [PR #409](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/409) · [전환·복구 계획](changes/089-popular-keyword-batch/PLAN.md) |
 
 새 변경이나 장애가 발생하면 표에 행을 추가합니다. 장애는 원인, 임시 조치, 복구 후 검증을 남깁니다. 측정 상세와 앱 ID는 `docs/evidence/`에 저장하고, 구현·운영 절차와 롤백은 해당 `docs/changes/`의 `PLAN.md`·`REVIEW.md`를 연결합니다.

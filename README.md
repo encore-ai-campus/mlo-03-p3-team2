@@ -1,60 +1,38 @@
 # Enshora
 
-> 실시간 쇼핑과 관리자 분석 대시보드를 제공하는 라이브 커머스 플랫폼
+> 실시간 라이브 쇼핑과 5초 이내 갱신을 목표로 하는 관리자 분석 대시보드를 제공하는 라이브 커머스 플랫폼
 
-<br>
+이용자·관리자 웹과 4개 독립 백엔드(`user`·`admin`·`video`·`live`)를 운영 환경에 배포해 개발·검증 중입니다(정식 개시 전).
 
-## 프로젝트 목적
-
-라이브 커머스는 방송을 보며 바로 구매하는 경험을 주지만, 방송이 끊기거나 상품 탐색이 불편하면 이용자가 이탈하고, 관리자는 방송 중 시청자 반응을 감으로만 판단하기 쉽습니다.
-이용자·관리자 웹과 4개 백엔드를 운영 환경에 배포해 개발·검증하고 있습니다. 정식 서비스 개시 전입니다.
-
-Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중합니다.
-
-- **이용자** — 끊김 없는 라이브·숏클립·다시보기 시청, 실시간 채팅·좋아요, 상품 검색·상세 확인, 장바구니·주문까지 한 흐름으로 이용합니다.
-- **관리자** — 라이브 중 시청자 증감, 채팅 반응, 상품 판매량을 파악해 방송과 판매 전략에 활용합니다. 핵심 지표의 갱신 지연 목표는 5초 이내입니다.
-
-> 프로젝트 의도와 우선순위는 [INTENT.md](INTENT.md), 현재 `main` 구현과 목표 아키텍처 대조표는 [SPEC.md](SPEC.md), 팀 역할과 작업 절차는 [PLAN.md](PLAN.md)에서 관리합니다.
-
-<br>
+---
 
 ## 주요 기능
 
-### 🙋 이용자
+### 이용자 (`enshora.kro.kr`)
+- **시청·소통**: 라이브(`/live`, MediaMTX WebRTC), 숏클립(`/shorts`), 다시보기(`/replays`), 실시간 채팅·좋아요
+- **탐색·구매**: 카테고리 탐색, 상품·방송 검색, 장바구니·주문 내역(`/orders`), 테스트 결제·취소·환불
 
-**🎥 라이브 쇼핑**
+### 관리자 (`admin.enshora.kro.kr`)
+- **실시간 지표**: Kafka CDC 기반 상품·방송·채팅·좋아요·주문·매출 투영 대시보드(목표 지연 5초 이내)
+- **운영 콘솔**: 방송 생성·스튜디오 송출(WHIP)·채팅 공지, 숏클립·다시보기 조회, 상품 등록·방송 연결·대표 상품 지정
+- **분석·관제**: Hadoop/YARN/Spark 현황(`/pipeline`), 종료 방송 집계(`/analytics`), ML·감성 분석(`/ml`), 패시브 IDS 보안 관제(`/security`)
 
-- 라이브(`/live`)·숏클립(`/shorts`)·다시보기(`/replays`) 목록 및 재생, 카테고리별 탐색, 상품·방송 검색
-- 라이브 방송 화면: MediaMTX 기반 실시간 영상(WebRTC WHIP/WHEP), WebSocket 실시간 채팅, 좋아요, 상품 목록·상세
-- 회원 장바구니·주문 내역 조회(`/orders`) 및 테스트 결제·주문 취소·환불
-
-
-### 🛠️ 관리자 (`admin.enshora.kro.kr`)
-
-**📊 라이브 콘솔 · 대시보드**
-
-- **실시간 지표**: 상품·라이브 방송·채팅·좋아요·주문·결제 매출의 Kafka CDC 기반 투영 대시보드
-- **방송·영상·상품 운영**: 방송 생성, 스튜디오 송출(WHIP) 및 공지 전송·내리기, 숏클립·다시보기 조회, 상품 등록·방송 연결·해제·대표 상품 지정
-- **데이터 파이프라인·통계**: Hadoop/YARN/Spark 상태 확인(`/pipeline`) 및 종료 방송 집계(`/analytics`)
-- **ML·보안** — 학습 데이터 준비 상태와 감성 분석 결과(`/ml`), 패시브 IDS 탐지 집계(`/security`)
-
-> 현재 백엔드는 `user`·`admin`·`video`·`live` 4개 독립 FastAPI 서비스와 서비스별 전용 MariaDB 스키마(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`)로 구성되어 있으며,
-> 상세 API·DB 계약과 운영 확인 상태는 [SPEC.md](SPEC.md)와 [개별 변경 기록](docs/changes/)에서 관리합니다.
-
-<br>
+---
 
 ## 시스템 아키텍처
 
 ![시스템 아키텍처](docs/images/architecture.svg)
 
-그림은 서비스 분리와 데이터 처리를 포함한 목표 구조를 보여줍니다. 현재 구현 범위는 [SPEC.md](SPEC.md)에서 확인할 수 있습니다.
+위 그림은 목표 아키텍처이며, 현재 `main` 구현 범위와 실배포 구성은 [SPEC.md](SPEC.md) · [실배포 구성도](docs/images/system-architecture.png)에서 확인합니다.
 
-- **웹 요청과 API** — HAProxy가 HTTPS를 받으면 Vue 화면은 Nginx Blue/Green이 제공합니다. `/api/admin`은 관리자 서비스, `/api/video`는 다시보기·쇼츠 서비스, `/api/live`(방송 검색 포함)는 실시간 라이브 서비스로 전달하고, 나머지 공개 API는 `user` 서비스가 처리합니다.
-- **서비스별 저장소** — 목표 구조에서는 각 서비스가 독립된 MariaDB VM(`enshora_user`, `enshora_admin`, `enshora_video`, `enshora_live`)을 소유하며, 같은 서비스의 Blue와 Green API만 자신의 DB를 공유합니다. 현재 구현 범위는 [SPEC.md](SPEC.md)와 [실배포 구성도](docs/images/system-architecture.png)에서 확인할 수 있습니다.
-- **변경 데이터와 조회용 저장소** — Debezium이 3개 서비스 MariaDB(`user`·`video`·`live`, 집계 재순환 방지를 위해 `admin` 제외)의 binlog를 Kafka로 발행합니다. Kafka Connect Sink는 MongoDB 상품 상세 문서와 Elasticsearch 상품·방송·영상 검색 색인을 갱신하며, 각 서비스의 로컬 조회본과 관리자 실시간 대시보드는 독립 컨슈머 그룹으로 토픽을 구독합니다.
-- **데이터 적재와 집계** — Spark Structured Streaming(YARN cluster)이 Kafka 이벤트를 받아 HDFS Bronze에 적재합니다. PySpark Batch(YARN cluster)가 데이터를 검증·중복 제거해 Silver를 만들고, Gold로 집계해 `enshora_admin` 통계 테이블에 반영합니다. Hive Metastore 등록은 목표 구조입니다.
-- **라이브와 다시보기** — MediaMTX가 송출 영상과 음성을 받아 시청 브라우저에 WebRTC로 전달하는 구조입니다. 녹화 영상은 업로더를 거쳐 MinIO에 저장하고 다시보기·쇼츠에 활용합니다.
-- **Blue/Green 배포** — [서비스별 변경 경로](infra/jenkins/README.md)에 따라 문서·테스트를 제외하고 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`)이 붙은 GitHub PR이 병합되면 Jenkins가 해당 서비스의 비활성 슬롯에 배포하고, HAProxy가 새 버전으로 트래픽을 전환합니다(`live`는 단독 서버 롤백 배포).
+| 계층 | 구성 요약 |
+| --- | --- |
+| **웹 · 라우팅** | HAProxy(HTTPS) → Nginx Blue/Green(Vue 3) + 4개 FastAPI 서비스(`/api/admin`, `/api/video`, `/api/live`, 나머지 공개 API=`user`) |
+| **서비스 DB** | 4개 전용 MariaDB 논리 DB(`enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live`, 목표: 서비스별 독립 DB VM) |
+| **CDC · 검색 · 상세** | Debezium(`user`·`video`·`live` binlog, `admin` 제외) → Kafka → MongoDB(상품 상세)·Elasticsearch(검색)·서비스별 조회본·관리자 실시간 대시보드 |
+| **데이터 레이크** | Spark Streaming(YARN) → HDFS Bronze → PySpark Batch(Silver·Gold) → `enshora_admin` 통계 테이블(Hive Metastore 등록은 목표) |
+| **실시간 미디어** | MediaMTX WebRTC(WHIP 송출 / WHEP 시청) + 녹화 업로더 → MinIO(다시보기·쇼츠) |
+| **CI/CD 배포** | 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`) PR 병합 시 Jenkins Blue/Green 배포 + HAProxy 전환(`live`는 단독 서버 롤백 배포, [기준](infra/jenkins/README.md)) |
 
 ### 기술 스택
 
@@ -62,46 +40,40 @@ Enshora는 이용자와 관리자 각각에게 필요한 핵심 흐름에 집중
 | --- | --- |
 | Frontend | Vue 3, Vue Router, Vite |
 | Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy Core Raw SQL |
-| 실시간 | 채팅(Live REST + WebSocket, 공지 브로드캐스트), 영상(MediaMTX WebRTC WHIP/WHEP) |
-| Database / Search | MariaDB 10.11, MongoDB, Elasticsearch 9.6 |
-| Data Pipeline | Debezium CDC, Kafka 4.4 (KRaft), Spark Structured Streaming, Spark Batch, HDFS |
-| Data Governance | 엔코아 DATAWARE™ META# (스키마 등록 및 6단계 완료 · [17단계 수행 및 표준 사전 구축 계획](docs/11-dataware-meta-sharp.md)) |
-| Infra | HAProxy, Nginx, Jenkins (Blue/Green 배포) |
-| 협업 | GitHub, Discord 알림 |
+| 실시간 | Live REST · WebSocket(채팅·공지·좋아요·상품 알림), MediaMTX WebRTC(WHIP/WHEP) |
+| DB · Search | MariaDB 10.11, MongoDB 8.0, Elasticsearch 9.6 |
+| Data Pipeline | Debezium CDC, Kafka 4.4(KRaft), Spark Streaming/Batch, HDFS/YARN |
+| Data Governance | 엔코아 DATAWARE™ META# ([6단계 완료 · 17단계 계획](docs/11-dataware-meta-sharp.md)) |
+| Infra · 협업 | HAProxy, Nginx, Jenkins, Prometheus/Grafana, GitHub, Discord |
 
-<br>
+---
 
 ## 프로젝트 구조
 
-```
+```text
 mlo-03-p3-team2/
-├── backend/          # 서비스별 독립 FastAPI (각 폴더별 requirements.txt·.env 관리)
-│   ├── README.md     # 백엔드 실행·검증 안내
-│   ├── user/         # 이용자 핵심 API (:8000, sql/003_user_schema.sql, tests/)
-│   ├── admin/        # 관리자·대시보드·통계 API (:8100, sql/, realtime/, tests/)
-│   ├── video/        # 숏클립·다시보기 API (:8200, sql/, sync/, tests/)
-│   └── live/         # 라이브 방송·채팅·스튜디오·녹화 API (:8000 단독 서버, sql/, recording/, tests/)
-├── frontend/         # Vue 3 + Vite (OpenDesign 명세서: DESIGN.md)
-│   └── src/
-│       ├── features/ # admin, auth, chat, live, ...
-│       ├── pages/
-│       └── shared/
-├── infra/            # 인프라 구성·배포 (infra/README.md부터 읽기: VM 부트스트랩·HAProxy·Nginx·MediaMTX·Jenkins)
-├── pipeline/         # 데이터 파이프라인 워커·잡 (pipeline/README.md부터 읽기: Spark Bronze/Silver/Gold)
-├── scripts/          # 운영·데이터 수집 스크립트 (crawlers/, db/, shorts/)
-├── docs/             # 번호순 프로젝트 문서, 변경별 SDLC(changes/), Kafka 가이드(kafka/), 증거물(evidence/)
-├── meetings/         # 데일리 회의록
-├── INTENT.md         # 프로젝트 의도 · 우선순위 · 범위
-├── SPEC.md           # 현재 main 구현 vs 목표 아키텍처 명세
-├── PLAN.md           # 팀 역할 분담 및 작업 절차
-└── AGENTS.md         # 개발 규칙 (저장소 헌법)
+├── backend/          # 서비스별 독립 FastAPI (user :8000, admin :8100, video :8200, live :8000)
+├── frontend/         # Vue 3 + Vite SPA (디자인 기준: DESIGN.md)
+├── infra/            # VM 부트스트랩 · HAProxy · Nginx · MediaMTX · Jenkins · 모니터링 · IDS
+├── pipeline/         # Spark Bronze · Silver · Gold 잡 및 검증 스크립트
+├── scripts/          # 크롤러(crawlers/), DB 초기화(db/), 쇼츠 수집(shorts/)
+├── docs/             # 설계·운영 가이드, 변경 기록(changes/), Kafka 계약(kafka/), 근거(evidence/)
+└── meetings/         # 데일리 회의록
 ```
 
-<br>
+## 기준 문서 지도
 
+| 문서 | 역할 |
+| --- | --- |
+| [INTENT.md](INTENT.md) | 프로젝트 목적, 우선순위, 현재 범위 vs 제외 범위 |
+| [SPEC.md](SPEC.md) | 현재 `main` 구현 vs 목표 아키텍처, 서비스·데이터·인증 계약 |
+| [PLAN.md](PLAN.md) | 팀 역할 분담과 작업 절차 |
+| [AGENTS.md](AGENTS.md) | 개발·SQL·검증·보안·Git 규칙(저장소 헌법) |
+| [docs/README.md](docs/README.md) | 영역별 상세 문서 안내 및 읽는 순서 |
 
+---
 
-## 팀원
+## 팀원 및 협업 규칙
 
 | 이름 | GitHub | 역할 |
 | --- | --- | --- |
@@ -110,11 +82,6 @@ mlo-03-p3-team2/
 | 이세훈 | [hun117](https://github.com/hun117) | 라이브 백엔드 |
 | 이자연 | [naturedevworks](https://github.com/naturedevworks) | 기획 · 프론트엔드 · 어드민 백엔드 |
 
-<br>
-
-## 협업 규칙
-
-- `main`에 직접 커밋하지 않고 브랜치를 만들어 PR로 합칩니다.
-- 브랜치: `타입/kebab-case` (예: `feat/broadcast-list-api`)
-- 커밋: `타입(범위): 한국어 설명` (예: `feat(broadcast): 홈 라이브 방송 목록 API 연동`)
-- 개발 규칙은 [AGENTS.md](AGENTS.md), 프로젝트 의도·명세·작업 절차는 [INTENT.md](INTENT.md) · [SPEC.md](SPEC.md) · [PLAN.md](PLAN.md), 회의록은 [meetings/](meetings/)에 있습니다.
+- `main` 직접 커밋을 금지하고 `타입/kebab-case` 브랜치에서 PR로 병합합니다(예: `feat/broadcast-list-api`).
+- 커밋 메시지는 `타입(범위): 한국어 설명` 형식을 따릅니다(예: `feat(broadcast): 홈 라이브 방송 목록 API 연동`).
+- 상세 개발·검증 규칙은 [AGENTS.md](AGENTS.md), 회의록은 [meetings/](meetings/)에서 관리합니다.

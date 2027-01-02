@@ -15,15 +15,15 @@
 ## 작업 산출물
 - `infra/kafka/create-topics.sh`: 9개 논리 도메인 토픽 멱등 생성 스크립트
 - `docs/kafka/README.md` 및 담당 MSA별 가이드 4종(`user.md`, `live.md`, `video.md`, `admin.md`)
-- `kafka-01`(`192.168.0.180:9092`) 실제 토픽 9개 사전 생성
+- `kafka-01`(`.180:9092`) 실제 토픽 9개 사전 생성
 
 ## 데이터 호환성 및 롤백 절차
 - **호환성**:
   - DB 분리 시 기존 엔티티 PK(`products.id`, `broadcasts.id`, `orders.id`)를 보존하고, Debezium `ByLogicalTableRouter` SMT에 **`key.enforce.uniqueness=false`**를 지정해 원본 DB 식별자가 키에 붙지 않도록 합니다. `message.key.columns`의 키 컬럼 구성은 유지하고 DB 분리 시 테이블 선택자(정규식 `.*<table>:<key_col>`)를 맞춥니다.
   - 기존 `pipeline/mongodb/consumer.py`는 현재 `op in ("c", "u")`만 허용하므로, Debezium 연결 전 `op="r"`(스냅샷)·`op="d"`(삭제)·tombstone(`null`) 처리 보강 후 `KAFKA_PRODUCT_TOPIC=enshora.catalog.product.v1`로 전환합니다.
-- **롤백**: 현재 발행기·컨슈머 미연결 상태의 빈 토픽 사전 생성이므로, 문제 시 `/etc/kafka/bin/kafka-topics.sh --bootstrap-server 192.168.0.180:9092 --delete --topic <토픽명>`으로 즉시 제거 가능하며 기존 운영 서비스(`user:8000`, `enshora` DB)에 영향이 없습니다.
+- **롤백**: 현재 발행기·컨슈머 미연결 상태의 빈 토픽 사전 생성이므로, 문제 시 `/etc/kafka/bin/kafka-topics.sh --bootstrap-server .180:9092 --delete --topic <토픽명>`으로 즉시 제거 가능하며 기존 운영 서비스(`user:8000`, `enshora` DB)에 영향이 없습니다.
 
 ## 검증 계획
-- `kafka-01`에서 `/etc/kafka/bin/kafka-topics.sh --bootstrap-server 192.168.0.180:9092 --describe --exclude-internal`로 9개 토픽·18파티션·보관 정책 확인
+- `kafka-01`에서 `/etc/kafka/bin/kafka-topics.sh --bootstrap-server .180:9092 --describe --exclude-internal`로 9개 토픽·18파티션·보관 정책 확인
 - `bash -n infra/kafka/create-topics.sh` 문법 검증
 - 팀원별 `docs/kafka/*.md` 문서와 `SPEC.md`·`001_schema.sql`·`architecture.svg` 간 사실 정합성 교차 검증

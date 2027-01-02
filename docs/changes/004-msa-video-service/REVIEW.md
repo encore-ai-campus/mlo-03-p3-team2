@@ -9,7 +9,7 @@
   - `python -m pytest video/tests -q` → 통과 (`43 passed`: 6개 API + `broadcast_catalog` 멱등/역전방지/삭제/Tombstone 동기화)
   - `python -m pytest user/tests -q` → 통과 (`10 passed`, 원본 회귀 없음)
   - `user.*` 모듈 import 0건 확인
-- 실 인프라 E2E 검증 (`db-01` `192.168.0.169` + `kafka-01` `192.168.0.180`):
+- 실 인프라 E2E 검증 (`db-01` `.169` + `kafka-01` `.180`):
   - `db-01`: `enshora_video` DB 생성 + `team@%` 권한 부여 + `backend/video/sql/001_schema.sql`(`video_assets`, `broadcast_catalog`) 적용 완료
   - `kafka-01`: 전용 Debezium 커넥터 `enshora-video-mariadb-source`(`RUNNING`) 등록 → `enshora_video.video_assets` → `enshora.video.asset.v1` (`key.enforce.uniqueness=false`)
   - E2E 확인: `POST /api/video/assets`(201) → `GET /api/video/assets/{id}`(200) · `GET /api/video/clips`(200) → `enshora.video.asset.v1` CDC 이벤트(`op=c`) 수신 확인 후 테스트 행 정리 완료

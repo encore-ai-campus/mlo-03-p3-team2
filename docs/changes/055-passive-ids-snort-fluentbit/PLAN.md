@@ -13,7 +13,7 @@
 
 - **Snort 3 (`snort3.service`)**: Ubuntu 24.04 기본 `apt`에 Snort 3가 없으므로 `libdaq` + `snort3` 공식 릴리스 태그를 `/usr/local`에 네이티브 빌드·설치한다(이미 설치 시 빌드 생략, 2 GB RAM OOM 방지용 임시 스왑 지원, 빌드 후 소스 정리).
 - 기본 NIC를 자동 감지해 패시브(`afpacket`, `-z 1` 단일 스레드, 차단 없음, `MemoryMax=256M`)로 실행하며 `8000, 8100, 8200` 포트 대상 `alert http` 룰 4종(`ENSHORA_TEST_PROBE`, `ENSHORA_PATH_TRAVERSAL_PROBE`, `ENSHORA_SQLI_UNION_URI_PROBE`, `ENSHORA_SQLI_UNION_BODY_PROBE`)과 연결 요약(`*extractor_conn.json*`)을 `/var/log/snort/run-*`에 JSON 기록한다(민감 HTTP 헤더·URI·본문 제외).
-- **Fluent Bit (`fluent-bit.service`)**: 공식 APT(`ubuntu/noble`)로 설치하고 `/var/log/snort/run-*/*alert_json.txt`, `*extractor_conn.json*`을 tail(오프셋 DB 유지)해 `sensor`·`log_type`(`alert`|`conn`)을 붙여 Kafka `enshora.security.network.v1`(기본 `192.168.0.180:9092`)로 발행한다.
+- **Fluent Bit (`fluent-bit.service`)**: 공식 APT(`ubuntu/noble`)로 설치하고 `/var/log/snort/run-*/*alert_json.txt`, `*extractor_conn.json*`을 tail(오프셋 DB 유지)해 `sensor`·`log_type`(`alert`|`conn`)을 붙여 Kafka `enshora.security.network.v1`(기본 `.180:9092`)로 발행한다.
 - **Kafka 토픽**: `create-topics.sh security`로 `enshora.security.network.v1`(partitions=2, `cleanup.policy=delete`, 보관 7일)을 생성한다.
 
 ## 3. 설치 · 사전 검증 · 롤백

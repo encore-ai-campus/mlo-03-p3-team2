@@ -1,6 +1,6 @@
 # MinIO 저장소 장애 알림 (`infra/monitoring/minio/`)
 
-`kafka-01`(`192.168.0.180`, 물리 호스트 `.163`)에서 1분마다 MinIO 2노드(`.161`·`.162`)의 생존 여부와 쓰기·읽기 쿼럼을 점검해, 상태가 바뀔 때만 디스코드 웹훅으로 알립니다.
+`kafka-01`(`.180`, 물리 호스트 `.163`)에서 1분마다 MinIO 2노드(`.161`·`.162`)의 생존 여부와 쓰기·읽기 쿼럼을 점검해, 상태가 바뀔 때만 디스코드 웹훅으로 알립니다.
 
 ## 감시 항목 및 알림 규칙
 
@@ -20,12 +20,12 @@ sudo cp enshora-minio-alert.service /etc/systemd/system/
 sudo cp enshora-minio-alert.timer /etc/systemd/system/
 ```
 
-환경 파일(`/etc/enshora-minio-alert.env`)은 `root` 소유 `600` 권한으로 직접 작성합니다(저장소 커밋 금지):
+환경 파일(`/etc/enshora-minio-alert.env`)은 `root` 소유 `600` 권한으로 직접 작성합니다(저장소 커밋 금지, 실제 입력 시 `.161`·`.162` 앞에 [SPEC.md](../../../SPEC.md) 기준 사설 대역 앞 세 옥텟을 붙여 기입):
 
 ```bash
 sudo tee /etc/enshora-minio-alert.env >/dev/null <<'EOF'
 DISCORD_WEBHOOK_URL=<디스코드 웹훅 주소>
-MINIO_NODES=http://192.168.0.161:9000,http://192.168.0.162:9000
+MINIO_NODES=http://.161:9000,http://.162:9000
 EOF
 sudo chmod 600 /etc/enshora-minio-alert.env
 ```

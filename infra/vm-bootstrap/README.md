@@ -87,14 +87,14 @@ infra/vm-bootstrap/
     -SecretsDir "D:\enshora-secrets" `
     -MaxParallel 3
 
-# 4) 격리 NAT 대역(예: WIN-CKH VMnet8, GW 192.168.0.2)에서 일부 VM 클린 검증
+# 4) 격리 NAT 대역(예: WIN-CKH VMnet8, GW .2)에서 일부 VM 클린 검증
 .\infra\vm-bootstrap\deploy-cluster.ps1 `
     -BaseOvaPath "D:\vm-cloud-migration\noble-standard.ova" `
     -VmRootDir "D:\vm-orchestrator-test\vms" `
     -VmNames @("db-01","mongo-01","kafka-01","nginx-01","fastapi-01") `
     -EnvFile "D:\vm-orchestrator-test\test.env" `
-    -IpMap @{ "db-01"="192.168.0.241"; "mongo-01"="192.168.0.242"; "kafka-01"="192.168.0.243"; "nginx-01"="192.168.0.244"; "fastapi-01"="192.168.0.245" } `
-    -GatewayOverride "192.168.0.2" `
+    -IpMap @{ "db-01"=".241"; "mongo-01"=".242"; "kafka-01"=".243"; "nginx-01"=".244"; "fastapi-01"=".245" } `
+    -GatewayOverride ".2" `
     -NoBridged `
     -MaxParallel 3
 ```
@@ -125,7 +125,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 # Ubuntu 24.04 Standard Cloud OVA 최초 부팅 + 공통 세팅
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "D:\VMware\test-01\test-01.vmx" `
-    -Ip "192.168.0.175" `
+    -Ip ".175" `
     -VmHostname "test-01" `
     -SwitchToBridged
 ```
@@ -136,7 +136,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\haproxy-01\haproxy-01.vmx" `
-    -Ip "192.168.0.164" `
+    -Ip ".164" `
     -VmHostname "haproxy-01" `
     -Role "haproxy" `
     -AllowRootSsh `
@@ -154,19 +154,19 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\nginx-02\nginx-02.vmx" `
-    -Ip "192.168.0.166" `
+    -Ip ".166" `
     -VmHostname "nginx-02" `
     -Role "nginx" `
     -AllowRootSsh `
     -SwitchToBridged
 ```
-> 기본 모드(`NGINX_MEDIA_MODE=minio`)에서는 Windows 호스트 2노드 MinIO(`MINIO_UPSTREAM_HOSTS=192.168.0.161:9000,192.168.0.162:9000`, `MINIO_MEDIA_BUCKET=enshora-media`)로 `/media/replays/`, `/media/live-loops/`, `/media/products/`, `/media/clips/`를 프록시하고 `/var/cache/nginx/minio`를 생성합니다. 레거시 SMB 마운트가 필요하면 `NGINX_MEDIA_MODE=smb`와 `SHORTS_SMB_HOST`/`SMB_USER`/`SMB_PASSWORD`를 전달하세요.
+> 기본 모드(`NGINX_MEDIA_MODE=minio`)에서는 Windows 호스트 2노드 MinIO(`MINIO_UPSTREAM_HOSTS=.161:9000,.162:9000`, `MINIO_MEDIA_BUCKET=enshora-media`)로 `/media/replays/`, `/media/live-loops/`, `/media/products/`, `/media/clips/`를 프록시하고 `/var/cache/nginx/minio`를 생성합니다. 레거시 SMB 마운트가 필요하면 `NGINX_MEDIA_MODE=smb`와 `SHORTS_SMB_HOST`/`SMB_USER`/`SMB_PASSWORD`를 전달하세요.
 
 **FastAPI (`fastapi-01` / `fastapi-02`, 실운영 멀티 서비스 기본)**
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\fastapi-01\fastapi-01.vmx" `
-    -Ip "192.168.0.167" `
+    -Ip ".167" `
     -VmHostname "fastapi-01" `
     -Role "fastapi" `
     -AllowRootSsh `
@@ -178,7 +178,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\DB\DB.vmx" `
-    -Ip "192.168.0.169" `
+    -Ip ".169" `
     -VmHostname "db-01" `
     -Role "db" `
     -RoleEnv @{
@@ -195,7 +195,7 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\mediamtx-01\mediamtx-01.vmx" `
-    -Ip "192.168.0.173" `
+    -Ip ".173" `
     -VmHostname "mediamtx-01" `
     -Role "mediamtx" `
     -AllowRootSsh `
@@ -211,16 +211,17 @@ $env:VM_PASSWORD = "<게스트_비밀번호>"
 # 사전 준비: VMware Workstation에서 각 MinIO VM에 저장소용 HDD(/dev/sdb)를 추가한 뒤 2대에 각각 실행
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\minio-01\minio-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "minio-01" `
     -Role "minio" `
     -RoleEnv @{
         MINIO_ROOT_USER     = "admin"
         MINIO_ROOT_PASSWORD = "<MinIO_관리자_비밀번호>"
-        MINIO_VOLUMES       = "http://192.168.0.18{1...2}:9000/mnt/data-01"
+        MINIO_VOLUMES       = "http://.18{1...2}:9000/mnt/data-01"
     } `
     -SwitchToBridged
 ```
+> 실제 실행 시 `-Ip`·`MINIO_VOLUMES`의 마지막 옥텟(`.181`, `.18{1...2}`) 앞에는 [SPEC.md](../../SPEC.md) 기준 사설 대역 앞 세 옥텟을 붙여 입력합니다.
 > 추가 디스크(`/dev/sdb`) 자동 SCSI 재스캔·파티션(`sfdisk`)·파일시스템(`ext4`, 기존 데이터 있으면 포맷 생략)·`/mnt/data-01` 마운트 및 `/etc/fstab` UUID 영구 등록, `/etc/default/minio`(`chmod 600`), `minio.service` 등록까지 한 번에 처리합니다.
 > 디스크 경로·마운트 경로·포트 옵션은 `MINIO_DISK`(기본 `/dev/sdb`), `MINIO_MOUNT_DIR`(기본 `/mnt/data-01`), `MINIO_FS_TYPE`(기본 `ext4`), `MINIO_OPTS`(기본 `--address :9000 --console-address :9001`)로 변경할 수 있습니다. `MINIO_VOLUMES`를 생략하면 단일 노드(`${MINIO_MOUNT_DIR}`)로 설정됩니다.
 
@@ -231,8 +232,9 @@ powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\08-minio-win.ps1 `
     -RootUser "admin" `
     -RootPassword "<MinIO_관리자_비밀번호>" `
     -DataDirs @("C:\enshora\minio\data-01", "C:\enshora\minio\data-02") `
-    -Volumes "http://192.168.0.16{1...2}:9000/C:/enshora/minio/data-0{1...2}"
+    -Volumes "http://.16{1...2}:9000/C:/enshora/minio/data-0{1...2}"
 ```
+> 실제 실행 시 `-Volumes`의 마지막 옥텟(`.16{1...2}`) 앞에는 [SPEC.md](../../SPEC.md) 기준 사설 대역 앞 세 옥텟을 붙여 입력합니다.
 > 순수 PowerShell 스크립트로 `C:\enshora\minio` Defender 실시간 검사 예외 등록 → 포터블 Go 자동 다운로드 → 네이티브 `minio.exe` 빌드(`C:\enshora\minio\minio.exe`), `start-minio.cmd` 생성(관리자 권한 시 `SYSTEM`/`Administrators` 전용 권한 적용), Windows 방화벽 TCP `9000`/`9001` 개방, 작업 스케줄러(`Enshora-MinIO`, 부팅 시 `SYSTEM` 자동 실행) 등록 및 즉시 실행까지 처리합니다.
 > 2대 분산 구성에서 MinIO Erasure Coding(최소 드라이브 4개)을 충족하기 위해 각 Windows PC에 폴더 2개(`data-01`, `data-02`)를 생성합니다.
 
@@ -245,13 +247,13 @@ VM 콘솔이나 SSH로 들어간 상태에서 스크립트만 따로 실행할 �
 ```bash
 sudo su - root
 # Jenkins 배포 대상 VM이면 ALLOW_ROOT_SSH=true 를 함께 지정
-ALLOW_ROOT_SSH=true bash 00-common.sh 192.168.0.167 fastapi-01 192.168.0.1
+ALLOW_ROOT_SSH=true bash 00-common.sh .167 fastapi-01 .1
 bash 03-fastapi.sh
 ```
 
 ### 3-1. Debezium MariaDB CDC 준비
 
-- `db-01` (`192.168.0.169`)에서는 MariaDB 설치 후 `sudo bash 09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 `DEBEZIUM_DB_PASSWORD` 환경변수 또는 대화형 프롬프트로 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
+- `db-01` (`.169`)에서는 MariaDB 설치 후 `sudo bash 09-debezium.sh db`로 binlog와 권한을 설정합니다. 필요한 경우에만 MariaDB를 재시작하므로 운영 서버에서는 작업 시간에 실행합니다. 신규 계정 비밀번호는 `DEBEZIUM_DB_PASSWORD` 환경변수 또는 대화형 프롬프트로 입력하고 기존 계정 비밀번호는 유지합니다. Kafka 서버 주소가 바뀌면 `DEBEZIUM_KAFKA_IP`를 지정합니다.
 - 새 `kafka-01`에서는 `06-kafka.sh`로 Kafka 4.4.0을 설치·설정한 뒤 `sudo bash 09-debezium.sh connect`를 실행합니다. Windows에서는 Kafka가 설치된 VM에 `-Role debezium`을 지정할 수 있습니다. 기본 브로커 주소는 `VM_IP:9092` 또는 `127.0.0.1:9092`이며 `KAFKA_BOOTSTRAP_SERVERS`로 지정할 수 있습니다.
 - 기존 ZooKeeper 모드 Kafka를 전환할 때는 토픽·오프셋을 확인하고 데이터가 있으면 Kafka의 ZooKeeper → KRaft 마이그레이션을 먼저 진행합니다. `06-kafka.sh`는 새 설치용으로 기존 설정을 다시 작성합니다.
 - Connect REST는 Kafka 서버의 `0.0.0.0:8083`에서 응답합니다(`rest.advertised.host.name`은 `VM_IP` 자동 반영). `systemctl status kafka-connect`와 `curl -fsS http://<KAFKA_IP>:8083/connector-plugins`로 확인합니다.
@@ -272,7 +274,7 @@ bash 03-fastapi.sh
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\master-01\master-01.vmx" `
-    -Ip "192.168.0.182" `
+    -Ip ".182" `
     -VmHostname "master-01" `
     -Role "hadoop-master" `
     -Cpu 2 -RamMB 4096 `
@@ -284,12 +286,12 @@ bash 03-fastapi.sh
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\worker-01\worker-01.vmx" `
-    -Ip "192.168.0.183" `
+    -Ip ".183" `
     -VmHostname "worker-01" `
     -Role "hadoop-worker" `
     -RoleEnv @{
         HADOOP_MASTER_HOST   = "master-01"
-        HADOOP_MASTER_IP     = "192.168.0.182"
+        HADOOP_MASTER_IP     = ".182"
         HADOOP_MASTER_PUBKEY = "<마스터에서_출력된_ssh-ed25519_공개키>"
     } `
     -Cpu 2 -RamMB 4096 `
@@ -299,9 +301,9 @@ bash 03-fastapi.sh
 3. **마스터에서 새 워커를 클러스터에 합류 (`add-worker`)**
 ```bash
 # master-01에서 실행 (/etc/hosts·workers 등록 → 설정 scp 동기화 → 워커 DataNode/NodeManager 기동)
-sudo hadoop-cluster-ctl add-worker worker-01 192.168.0.183
+sudo hadoop-cluster-ctl add-worker worker-01 .183
 # 필요 시 워커를 추가할 때마다 반복 실행 (예: worker-02, worker-03 ...)
-# sudo hadoop-cluster-ctl add-worker worker-02 192.168.0.184
+# sudo hadoop-cluster-ctl add-worker worker-02 .184
 
 # 전체 클러스터 재기동/확인 시
 su - hadoop -c "stop-all.sh && start-all.sh"
@@ -312,13 +314,13 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\gw-01\gw-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "gw-01" `
     -Role "hadoop-gateway" `
     -RoleEnv @{
         HADOOP_MASTER_HOST = "master-01"
-        HADOOP_MASTER_IP   = "192.168.0.182"
-        HADOOP_HOSTS       = "worker-01:192.168.0.183" # 워커 추가 시 쉼표로 확장
+        HADOOP_MASTER_IP   = ".182"
+        HADOOP_HOSTS       = "worker-01:.183" # 워커 추가 시 쉼표로 확장
     } `
     -Cpu 2 -RamMB 2048 `
     -SwitchToBridged
@@ -333,7 +335,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-worker-01\hadoop-worker-01.vmx" `
-    -Ip "192.168.0.183" `
+    -Ip ".183" `
     -VmHostname "worker-01" `
     -Role "spark-worker"
 ```
@@ -341,7 +343,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
-    -Ip "192.168.0.182" `
+    -Ip ".182" `
     -VmHostname "master-01" `
     -Role "spark-history"
 ```
@@ -349,7 +351,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "gw-01" `
     -Role "spark-gateway"
 ```
@@ -357,17 +359,17 @@ su - hadoop -c "hdfs dfsadmin -report"
 
 ### 3-5. Hive Standalone Metastore 4.1.0 + Spark 연동 (`14-hive-metastore.sh`)
 
-`gw-01`에 Hive Standalone Metastore 4.1.0(`:9083`)을 구성해 기존 MariaDB(`db-01`, `192.168.0.169:3306`의 `metastore` DB)에 연결하고, `gw-01` Spark 클라이언트(`hive-site.xml`, `spark-defaults.conf`)를 연동합니다.
+`gw-01`에 Hive Standalone Metastore 4.1.0(`:9083`)을 구성해 기존 MariaDB(`db-01`, `.169:3306`의 `metastore` DB)에 연결하고, `gw-01` Spark 클라이언트(`hive-site.xml`, `spark-defaults.conf`)를 연동합니다.
 
 1. **Metastore 서버 (`hive-metastore`, 포트 `9083`)** — `gw-01`에 실행 (`HIVE_DB_PASSWORD` 필수)
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "gw-01" `
     -Role "hive-metastore" `
     -RoleEnv @{
-        HIVE_DB_HOST     = "192.168.0.169"
+        HIVE_DB_HOST     = ".169"
         HIVE_DB_PASSWORD = "<메타스토어_DB_비밀번호>"
     }
 ```
@@ -377,7 +379,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "gw-01" `
     -Role "spark-hive" `
     -RoleEnv @{ HIVE_METASTORE_HOST = "gw-01" }
@@ -390,7 +392,7 @@ su - hadoop -c "hdfs dfsadmin -report"
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-master-01\hadoop-master-01.vmx" `
-    -Ip "192.168.0.182" `
+    -Ip ".182" `
     -VmHostname "master-01" `
     -RamMB 4096 `
     -Role "zookeeper"
@@ -398,21 +400,21 @@ su - hadoop -c "hdfs dfsadmin -report"
 
 ### 3-7. Prometheus Node Exporter (`16-node-exporter.sh`)
 
-모니터링 대상 Linux VM에 `prometheus-node-exporter`(`:9100`)를 설치·기동해 공유 Prometheus(`192.168.0.251:9090`)가 메트릭을 수집할 수 있도록 준비합니다. `ufw`가 활성화된 경우 `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`)에서 포트 접근을 자동 허용합니다.
+모니터링 대상 Linux VM에 `prometheus-node-exporter`(`:9100`)를 설치·기동해 공유 Prometheus(`.251:9090`)가 메트릭을 수집할 수 있도록 준비합니다. `ufw`가 활성화된 경우 `PROMETHEUS_SERVER_IP`(기본 `.251`)에서 포트 접근을 자동 허용합니다.
 
 ```powershell
 .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\hadoop-gw-01\hadoop-gw-01.vmx" `
-    -Ip "192.168.0.181" `
+    -Ip ".181" `
     -VmHostname "gw-01" `
     -Role "node-exporter"
 ```
 
-> 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash 16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `192.168.0.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
+> 이미 운영 중인 VM에 네트워크 재설정(`00-common.sh`) 없이 추가할 때는 VM 내부에서 `sudo bash 16-node-exporter.sh`를 실행하세요(`bootstrap-vm.ps1`은 `00-common.sh`를 함께 실행합니다). 포트나 추가 옵션은 `NODE_EXPORTER_PORT`(기본 `9100`), `NODE_EXPORTER_LISTEN_ADDR`(기본 `:9100`), `PROMETHEUS_SERVER_IP`(기본 `.251`, 빈 값 지정 시 전체 허용), `NODE_EXPORTER_EXTRA_ARGS` 환경변수로 조정할 수 있습니다. 타깃 등록 목록은 [infra/monitoring/prometheus/README.md](../monitoring/prometheus/README.md)를 참고하세요.
 
 ### 3-8. 패시브 IDS 센서 — Snort 3 + Fluent Bit (`19-ids-sensor.sh`)
 
-`haproxy-01`(`192.168.0.164`)에 Docker 없이 네이티브 Snort 3(`3.13.3.0`, 패시브 `afpacket`)와 공식 APT Fluent Bit을 설치해, 백엔드 4개 FastAPI(`8000, 8100, 8200`) 평문 HTTP 탐지 알림(`alert`)과 연결 요약(`conn`)을 Kafka `enshora.security.network.v1`로 실시간 전송합니다.
+`haproxy-01`(`.164`)에 Docker 없이 네이티브 Snort 3(`3.13.3.0`, 패시브 `afpacket`)와 공식 APT Fluent Bit을 설치해, 백엔드 4개 FastAPI(`8000, 8100, 8200`) 평문 HTTP 탐지 알림(`alert`)과 연결 요약(`conn`)을 Kafka `enshora.security.network.v1`로 실시간 전송합니다.
 
 ```bash
 # 1) kafka-01(.180)에서 보안 토픽 생성
@@ -422,7 +424,7 @@ bash infra/kafka/create-topics.sh security
 sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 ```
 
-> 초기 네이티브 빌드(`libdaq 3.0.29` + `snort3 3.13.3.0`)는 2 GB RAM VM 기준 임시 스왑을 자동 생성해 약 15~20분 소요되며, 설치 완료 후 재실행 시 빌드를 건너뜁니다. 인터페이스·브로커·토픽은 `SNORT_IFACE`, `KAFKA_BOOTSTRAP_SERVERS`(기본 `192.168.0.180:9092`), `KAFKA_IDS_TOPIC`(기본 `enshora.security.network.v1`), `SENSOR_NAME`(기본 호스트명)으로 조정할 수 있습니다. 새 VM 부트스트랩에서는 `bootstrap-vm.ps1 -Role "ids-sensor"`로 실행할 수 있습니다.
+> 초기 네이티브 빌드(`libdaq 3.0.29` + `snort3 3.13.3.0`)는 2 GB RAM VM 기준 임시 스왑을 자동 생성해 약 15~20분 소요되며, 설치 완료 후 재실행 시 빌드를 건너뜁니다. 인터페이스·브로커·토픽은 `SNORT_IFACE`, `KAFKA_BOOTSTRAP_SERVERS`(기본 `.180:9092`), `KAFKA_IDS_TOPIC`(기본 `enshora.security.network.v1`), `SENSOR_NAME`(기본 호스트명)으로 조정할 수 있습니다. 새 VM 부트스트랩에서는 `bootstrap-vm.ps1 -Role "ids-sensor"`로 실행할 수 있습니다.
 
 ---
 
@@ -430,7 +432,7 @@ sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 
 팀원이 수동으로 진행하는 절차와 완전히 동일합니다.
 
-1. `/etc/netplan/50-cloud-init.yaml`에 고정 IP(`192.168.0.?/24`)와 게이트웨이(`192.168.0.1`) 작성 후 `netplan apply`
+1. `/etc/netplan/50-cloud-init.yaml`에 고정 IP(`.?/24`)와 게이트웨이(`.1`) 작성 후 `netplan apply`
 2. `/etc/hostname`에 역할명(예: `fastapi-01`) 기록 및 `hostname` 즉시 반영
 3. `systemctl enable --now ssh`로 SSH 접속 활성화 (`-AllowRootSsh` 또는 `ALLOW_ROOT_SSH=true` 지정 시 `/etc/ssh/sshd_config.d/00-root-login.conf`에 `PermitRootLogin yes`, `PasswordAuthentication yes` 추가 후 `sshd -t && systemctl reload ssh` 적용; 이후 옵션 없이 재실행해도 기존 파일은 유지됨)
 
@@ -445,7 +447,7 @@ sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\infra\vm-bootstrap\bootstrap-vm.ps1 `
     -VmxPath "...\es-01\es-01.vmx" `
-    -Ip "192.168.0.170" `
+    -Ip ".170" `
     -VmHostname "es-01" `
     -Role "es" `
     -Cpu 2 -RamMB 4096 `

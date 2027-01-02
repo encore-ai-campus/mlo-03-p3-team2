@@ -8,7 +8,7 @@
 - **제외 범위**: Live 상품 동기화 v2 전환(이세훈 담당), 운영 DB 데이터 삭제·카테고리 적재(전희정 담당).
 
 ## 2. 변경 내용
-- `backend/video/config.py`, `backend/video/.env.example`: `KAFKA_BOOTSTRAP_SERVERS` 기본값을 운영 브로커 기준(`192.168.0.180:9092`)으로 통일한다.
+- `backend/video/config.py`, `backend/video/.env.example`: `KAFKA_BOOTSTRAP_SERVERS` 기본값을 운영 브로커 기준(`.180:9092`)으로 통일한다.
 - `infra/jenkins/video/enshora-video-broadcast-sync.service`: `/srv/fastapi-video/current/.venv/bin/python -m video.sync.broadcast_catalog`를 실행하는 systemd 유닛을 추가한다(`Restart=always`, `RestartSec=5`).
 - `infra/jenkins/video/Jenkinsfile`:
   - `REQUIRED_ENV_KEYS`에 `KAFKA_BOOTSTRAP_SERVERS`를 추가해 `enshora-video-env` 누락을 배포 전 차단한다.
@@ -17,7 +17,7 @@
 
 ## 3. 데이터 호환성 · 롤백 절차
 - **호환성**: `apply_broadcast_event`는 `(source_partition, source_offset)` 비교와 소프트 삭제(`is_deleted = 1`)로 멱등 처리하며, `018` 이후 `channel_id` 없이 동작한다.
-- **사전 조건**: 배포 전 Jenkins `mlo-02` 폴더의 `enshora-video-env` Secret file에 `KAFKA_BOOTSTRAP_SERVERS=192.168.0.180:9092`를 추가한다.
+- **사전 조건**: 배포 전 Jenkins `mlo-02` 폴더의 `enshora-video-env` Secret file에 `KAFKA_BOOTSTRAP_SERVERS=.180:9092`를 추가한다.
 - **롤백**: 워커 이상 시 대상 서버에서 `systemctl disable --now enshora-video-broadcast-sync.service`로 워커만 즉시 중단하면 API(`enshora-video.service`) 영향 없이 복구된다.
 
 ## 4. 검증 계획

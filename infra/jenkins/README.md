@@ -49,7 +49,7 @@ infra/jenkins/
 ## 2. 백엔드 (`backend/Jenkinsfile`)
 
 - **패키징**: `git archive --format=tar --prefix="${env.SERVICE_DIR}/" "HEAD:backend/${env.SERVICE_DIR}" > release.tar` (기본 `SERVICE_DIR=user`; 해당 서비스 폴더만 패키징)
-- **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 JSON의 `deployment_color`
+- **운영 색상 확인**: `https://enshora.kro.kr/api/health`(`--resolve enshora.kro.kr:443:.164`) 응답 JSON의 `deployment_color`
 - **환경변수 주입**: Jenkins의 `enshora-backend-env`에서 `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `AUTH_SECRET_KEY`, `KAFKA_BOOTSTRAP_SERVERS`를 확인합니다. User 워커의 유효 DB 이름은 `enshora_user`여야 합니다.
 - **방송 조회본 워커**: 슬롯별 배포에서 User API 확인 후 유닛을 설치합니다. 운영 DB 보정과 재생 조건 확인을 완료한 뒤 각 서버에 `/srv/fastapi/broadcast-sync-ready`를 만들면 이후 배포부터 워커를 활성화·재시작합니다. 양쪽 슬롯에 차례로 배포한 뒤 서비스 상태와 Kafka 그룹 지연을 확인합니다. 중단할 때는 두 서버에서 준비 파일을 제거하고 `systemctl disable --now enshora-user-broadcast-sync.service`를 실행합니다.
 - **원격 설치 (`mlo-02-fastapi-${TARGET}`)**:
@@ -86,7 +86,7 @@ infra/jenkins/
 ## 6. 프론트엔드 (`frontend/Jenkinsfile`)
 
 - **빌드·패키징**: `cd frontend && npm ci && npm run build && tar -C dist -cf ../release.tar .`
-- **운영 색상 확인**: `https://enshora.kro.kr/`(`--resolve enshora.kro.kr:443:192.168.0.164`) 응답 헤더의 `x-deployment-color`
+- **운영 색상 확인**: `https://enshora.kro.kr/`(`--resolve enshora.kro.kr:443:.164`) 응답 헤더의 `x-deployment-color`
 - **원격 설치 (`mlo-02-nginx-${TARGET}`)**: `release.tar`를 풀어 `rsync -r --chmod=D755,F644 dist/ /var/www/html/`로 반영하고 임시 파일을 정리합니다.
 
 ## 7. HAProxy 전환 (`switch.sh`)

@@ -10,7 +10,7 @@
 - `KAFKA_PRODUCT_TOPIC=enshora.catalog.product.v2`
 - `KAFKA_PRODUCT_GROUP_ID=enshora-live-product-catalog-v2`
 - `backend/live/config.py` 기본값과 `.env.example`도 같은 값으로 맞춰, 두 키가 빠져도 v1을 구독하지 않게 한다.
-- 기존 브로커 `192.168.0.180:9092`와 Live DB `enshora_live`를 사용한다.
+- 기존 브로커 `.180:9092`와 Live DB `enshora_live`를 사용한다.
 
 ## 적용 및 검증
 - 적용 직전 v2 그룹의 파티션별 커밋 위치와 브로커 끝 위치를 확인한다.

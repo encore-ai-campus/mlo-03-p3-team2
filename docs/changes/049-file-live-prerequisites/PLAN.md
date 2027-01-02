@@ -15,7 +15,7 @@
   - 없는 방송 404, 종료된 방송·삭제된 상품 409, Live에 아직 반영되지 않은 상품 503. 같은 요청을 다시 보내도 중복되지 않는다.
 - **방송 생성 API**: `POST /api/live/broadcasts`에 선택 항목 `thumbnail_url`을 추가한다. 보내지 않으면 지금과 같다.
 - **관리자 상품 화면**: 방송을 골랐으면 상품 저장 뒤 연결 API를 호출한다. 503이면 잠시 뒤 다시 시도하고, 끝내 실패하면 상품은 둔 채 "방송 연결 다시 시도" 버튼을 보인다.
-- **MediaMTX**: `webrtcIPsFromInterfaces: false`, `webrtcAdditionalHosts: [192.168.0.173]`으로 내부망 주소만 알린다.
+- **MediaMTX**: `webrtcIPsFromInterfaces: false`, `webrtcAdditionalHosts: [.173]`으로 내부망 주소만 알린다.
 - **AC-01**: 관리자 화면에서 방송을 골라 상품 2개를 등록하면 순서 `0, 1`로 연결되고 첫 상품이 대표 상품으로 보인다.
 - **AC-02**: 비로그인·일반 회원은 연결할 수 없고, 같은 상품을 다시 연결해도 1건만 남는다.
 - **AC-03**: 연결한 상품의 User 상세에 `broadcast_key`가 나오고, 방송에서 장바구니에 담을 수 있다.

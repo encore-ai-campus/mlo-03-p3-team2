@@ -26,8 +26,8 @@ MongoDB는 121,837건을 처리했고 요청 실패는 두 테스트 모두 0건
 | --- | --- |
 | Locust 시나리오 | [product_detail_fanout.py](https://github.com/encore-ai-campus/mlo-03-p3-team2/blob/2fb616e560c7db5543013324cccd15a8320e8b02/tests/load/product_detail_fanout.py), Locust 2.48.0 |
 | API | 로컬 FastAPI의 `GET /api/load-tests/product-details/{product_id}/fanout` |
-| MariaDB | `192.168.0.171`의 `test` 스키마, SSH 읽기 전용 연결 10개 |
-| MongoDB | `192.168.0.172`의 `test.product_details`, PyMongo 직접 연결, 연결 풀 최대 10개 |
+| MariaDB | `.171`의 `test` 스키마, SSH 읽기 전용 연결 10개 |
+| MongoDB | `.172`의 `test.product_details`, PyMongo 직접 연결, 연결 풀 최대 10개 |
 | 상품 후보 | 상품 ID 1~30,000 |
 | 동시 사용자 | 1명 → 3명 → 5명 → 10명 → 15명 → 30명 |
 | 실행 시간 | 단계별 `-t 30s`, 각 1회. 사용자 추가 속도는 단계별 목표 사용자 수와 동일 |

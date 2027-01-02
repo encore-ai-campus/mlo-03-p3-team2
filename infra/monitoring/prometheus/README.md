@@ -1,6 +1,6 @@
 # Enshora Prometheus 타깃
 
-공유 Prometheus(`192.168.0.251:9090`)에 등록할 Team 02의 타깃 목록입니다.
+공유 Prometheus(`.251:9090`)에 등록할 Team 02의 타깃 목록입니다.
 
 | 파일 | 수집 대상 | 서버 배치 경로 |
 | --- | --- | --- |
@@ -16,7 +16,7 @@
 ## 등록 후 확인
 
 - Linux VM에 Node Exporter를 설치·설정할 때는 [infra/vm-bootstrap](../../vm-bootstrap/README.md)의 `node-exporter` 역할(`16-node-exporter.sh`)을 사용합니다.
-- [Prometheus Targets](http://192.168.0.251:9090/targets)의 `team02` 작업에서 Linux VM 15대, Exporter, 그리고 `https://admin.enshora.kro.kr/` 웹 헬스체크를 확인합니다.
+- Prometheus Targets(`.251:9090/targets`)의 `team02` 작업에서 Linux VM 15대, Exporter, 그리고 `https://admin.enshora.kro.kr/` 웹 헬스체크를 확인합니다.
 - 서버의 실제 메트릭 수집은 `up{job="team02",os="linux"}`로 확인합니다. 각 VM의 Node Exporter가 실행 중이고 공유 서버에서 `/metrics`에 접근할 수 있어야 합니다.
 - 외부 관리자 웹 응답은 `probe_success{job="team02",scope="web_health"}`로, 내부 FastAPI 6개 슬롯 상태는 `haproxy_server_status{team="team02",proxy=~"(backend|admin|video)_(blue|green)",state="UP"}`로 확인합니다.
 

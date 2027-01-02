@@ -9,7 +9,7 @@
 | 항목 | 조건 |
 | --- | --- |
 | 클라이언트 | `.8` 호스트 (Python `boto3`, 메모리 내 `128 MiB` 랜덤 바이너리 페이로드, 로컬 디스크 I/O 배제) |
-| 대상 클러스터 | MinIO 2노드 4볼륨 분산 클러스터 (`192.168.0.161:9000`, `192.168.0.162:9000`, Erasure Coding EC:2) |
+| 대상 클러스터 | MinIO 2노드 4볼륨 분산 클러스터 (`.161:9000`, `.162:9000`, Erasure Coding EC:2) |
 | 네트워크 | `.8` 내장 1 Gbps ↔ `.161` · `.162` USB 3.0 GbE(`Realtek USB GbE Family Controller`, RTL8153, `1 Gbps` 링크) |
 | 전송 방식 | 단일 스트림(`put_object` / `get_object`) 및 4-스레드 멀티파트(`upload_fileobj` / `download_fileobj`, 청크 `16 MiB`) |
 | 정리 | 측정 직후 임시 버킷(`bench-speed-tmp-20261229`)과 테스트 객체 삭제 완료 |

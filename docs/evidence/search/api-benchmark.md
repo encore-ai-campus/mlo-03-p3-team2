@@ -16,8 +16,8 @@ FastAPI 검색 엔드포인트를 통해 MariaDB와 Elasticsearch를 원본 29,7
 | 항목 | 조건 |
 | --- | --- |
 | API 호출 | Locust에서 `127.0.0.1`의 테스트용 FastAPI로 HTTP 요청 |
-| Elasticsearch | `GET /api/search/es` → `192.168.0.170`의 `search_bench_enshora`. 상품명 `match`와 Nori 분석기, 관련도순. 단일 노드, 기본 샤드 1개, 복제본 0개 |
-| MariaDB | `GET /api/search/mariadb` → `192.168.0.171`의 `enshora.live_products`. 상품명 `LIKE '%검색어%'`, 상품 ID 오름차순 |
+| Elasticsearch | `GET /api/search/es` → `.170`의 `search_bench_enshora`. 상품명 `match`와 Nori 분석기, 관련도순. 단일 노드, 기본 샤드 1개, 복제본 0개 |
+| MariaDB | `GET /api/search/mariadb` → `.171`의 `enshora.live_products`. 상품명 `LIKE '%검색어%'`, 상품 ID 오름차순 |
 | 반환 건수 | 요청당 최대 20건 |
 | 키워드 | 유기농, 한우, 밀키트, 양송이, 적양배추, 없는상품xyz, 파스타, 바나나 |
 | 요청 패턴 | 가상 사용자 10·30·50명, 목표 사용자 수에 도달한 뒤 약 30초씩 각 3회 |

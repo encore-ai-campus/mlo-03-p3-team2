@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr
+from pydantic import AnyHttpUrl, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy import URL, make_url
 
@@ -40,6 +40,32 @@ class Settings(BaseSettings):
     kafka_bootstrap_servers: str = "192.168.0.180:9092"
     kafka_broadcast_group_id: str = "enshora-user-broadcast-catalog-v1"
     search_events_enabled: bool = False
+    product_search_backend: Literal["mariadb", "elasticsearch"] = "mariadb"
+    elasticsearch_url: AnyHttpUrl | None = None
+    elasticsearch_user: str | None = None
+    elasticsearch_password: SecretStr | None = None
+    elasticsearch_ca_cert: Path | None = None
+    elasticsearch_product_index: str = Field(
+        default="enshora.catalog.product.v2", pattern=r"^[a-z0-9][a-z0-9._-]*$"
+    )
+
+    @model_validator(mode="after")
+    def validate_product_search(self) -> "Settings":
+        if self.product_search_backend == "elasticsearch":
+            if self.elasticsearch_url is None:
+                raise ValueError("상품 검색용 Elasticsearch 주소를 지정해 주세요.")
+            if (
+                self.deployment_color != "local"
+                and self.elasticsearch_url.scheme != "https"
+            ):
+                raise ValueError(
+                    "운영 상품 검색은 HTTPS Elasticsearch 주소를 사용해야 합니다."
+                )
+            if bool(self.elasticsearch_user) != bool(self.elasticsearch_password):
+                raise ValueError(
+                    "Elasticsearch 사용자명과 비밀번호를 함께 지정해 주세요."
+                )
+        return self
 
     def get_database_url(self) -> URL:
         if self.database_url is not None:

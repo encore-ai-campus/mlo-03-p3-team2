@@ -1,3 +1,4 @@
+import json
 import re
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -423,6 +424,78 @@ def test_search_offset(client: TestClient) -> None:
     for offset in (total_count + 1, 10**20):
         end = client.get(url, params={**params, "offset": offset}).json()
         assert end == {"items": [], "next_after_id": None, "total_count": total_count}
+
+
+def test_search_elasticsearch_keeps_product_page_contract(client: TestClient) -> None:
+    url = "/api/products/search"
+    params = {"q": " 한우 ", "category": "meat", "after_id": 1, "limit": 1}
+    expected = client.get(url, params=params).json()
+    item = expected["items"][0]
+
+    def search(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/products/_search"
+        assert request.url.params["allow_partial_search_results"] == "false"
+        body = json.loads(request.content)
+        assert body["query"]["bool"]["filter"] == [
+            {"wildcard": {"name.keyword": "*한우*"}},
+            {"term": {"category_id": item["category_id"]}},
+        ]
+        assert body["post_filter"] == {"range": {"id": {"gt": 1}}}
+        assert body["aggs"] == {"total_count": {"filter": {"match_all": {}}}}
+        return httpx.Response(
+            200,
+            json={
+                "timed_out": False,
+                "_shards": {"failed": 0},
+                "aggregations": {"total_count": {"doc_count": 2}},
+                "hits": {
+                    "hits": [
+                        {"_source": {k: item[k] for k in ("id", "name", "category_id")}}
+                    ]
+                },
+            },
+        )
+
+    with httpx.Client(
+        base_url="http://es.invalid/products/", transport=httpx.MockTransport(search)
+    ) as es:
+        client.app.state.product_search_es = es
+        assert client.get(url, params=params).json() == expected
+
+
+@pytest.mark.parametrize("failure", ["unavailable", "partial", "stale"])
+def test_search_elasticsearch_falls_back_to_existing_sql(
+    client: TestClient, failure: str
+) -> None:
+    url = "/api/products/search"
+    params = {"q": "한우", "offset": 1}
+    expected = client.get(url, params=params).json()
+    calls = 0
+
+    def search(request: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if failure == "unavailable":
+            return httpx.Response(503)
+        return httpx.Response(
+            200,
+            json={
+                "timed_out": failure == "partial",
+                "_shards": {"failed": 0},
+                "aggregations": {"total_count": {"doc_count": 2}},
+                "hits": {"hits": [{"_source": {"id": 4, "name": "변경 전 이름"}}]},
+            },
+        )
+
+    with httpx.Client(
+        base_url="http://es.invalid/products/", transport=httpx.MockTransport(search)
+    ) as es:
+        client.app.state.product_search_es = es
+        assert client.get(url, params=params).json() == expected
+        assert calls == 1
+        for legacy in ({"q": "한_"}, {"q": "한우", "offset": 10**20}):
+            assert client.get(url, params=legacy).status_code == 200
+        assert calls == 1
 
 
 def test_product_detail(client: TestClient) -> None:

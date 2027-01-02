@@ -1,6 +1,6 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 
 from user.auth.dependencies import require_admin
 from user.db import Conn, Cursor, Keyword, Limit
@@ -36,6 +36,7 @@ def products(
 
 @router.get("/search", response_model=SearchPage)
 def search(
+    request: Request,
     conn: Conn,
     q: Keyword,
     after_id: Cursor = 0,
@@ -43,8 +44,8 @@ def search(
     offset: Cursor = 0,
     category: Annotated[str | None, Query(min_length=1, max_length=30)] = None,
 ) -> dict:
-    return repository.products(
-        conn, after_id, limit, q, category=category, offset=offset
+    return repository.search_products(
+        request.app.state.product_search_es, conn, q, after_id, limit, offset, category
     )
 
 

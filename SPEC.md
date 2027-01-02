@@ -23,7 +23,7 @@
 | 라이브 API (`live:8000`) | 방송·시청 기록·좋아요·채팅·스튜디오·녹화 업로더(MinIO→Video), 전용 DB·CDC 검증 ([application.py](backend/live/application.py)) | `구현`·배포 | 송출·시청 안정화 |
 | 프론트엔드 (`frontend/`) | Vue 3 SPA(이용자·관리자 호스트 분리, 과거 목업 제거·실 API 연동) | `구현`·배포 | 운영 전 화면 회귀 검증 |
 | MariaDB 10.11 | 4개 서비스 전용 논리 스키마 운영 | `구현`·배포 | DB별 최소 권한 계정·CDC 소스 정착 |
-| 상품 검색 · 상세 | [User 저장소](backend/user/product/repository.py) MariaDB 조회 + Kafka CDC로 ES/Mongo 동기화 | `구현` | 검색 ES·상세 MongoDB 전환(폴백 정책 미정) |
+| 상품 검색 · 상세 | [User 저장소](backend/user/product/repository.py) MariaDB 운영 조회 + Kafka CDC로 ES/Mongo 동기화 | `구현` | 상품 검색만 ES 전환 설정 제공, 상품 상세 MongoDB 전환은 후속 단계 |
 | 실시간 영상 · 녹화 | MediaMTX WHIP/WHEP([011](docs/changes/011-live-webrtc-lan/REVIEW.md)), 자동 녹화·다시보기([022](docs/changes/022-live-recording-replay/REVIEW.md)), 방송별 녹화 끄기([060](docs/changes/060-broadcast-recording-option/REVIEW.md)) | `연동`·배포 (내부망) | 녹화·다시보기 안정화 |
 | 실시간 채팅 | Live REST·WebSocket 및 관리자 공지 전송·내리기 ([021](docs/changes/021-admin-chat-notice/REVIEW.md)) | `구현`·배포 | 운영 모니터링 강화 |
 | 데이터 파이프라인 | Debezium CDC + MongoDB/ES 9.6 Sink([10-kafka-sink-plugins.sh](infra/vm-bootstrap/10-kafka-sink-plugins.sh)), Spark Bronze/Silver/Gold([pipeline/](pipeline/README.md#단계별-폴더)) 예약 실행([script/](pipeline/script/README.md)) | `구현`·적재 확인 | 관리자 화면 수치 대조 완료 |
@@ -57,6 +57,7 @@
 - **상품 조회 · 검색 이벤트**: 비회원도 `POST /api/product-views`(`{view_id, product_id, broadcast_id}`)로 방송 경유 상품 조회를 기록하며(상세 GET 미기록, 배포 전 [007_user_dashboard_metrics.sql](backend/user/sql/007_user_dashboard_metrics.sql) 적용·백필 없음, [044](docs/changes/044-user-product-view-cdc/REVIEW.md)), `POST /api/search-events`(`{event_id, keyword}` 1~80자)는 Kafka 발행 시 `204`·오류 `422`·발행 실패 `503 SEARCH_EVENT_UNAVAILABLE`을 반환합니다(수집 비활성 시 유효 요청 `204`).
 - **인기 검색어 배치**: 매시 0분·30분 방송 Gold 성공 후 검색 이벤트를 HDFS Bronze에 적재하고, 직전 24시간 이벤트 ID 중복 제거 상위 8개를 `enshora_user.popular_keywords`에 반영합니다([089](docs/changes/089-popular-keyword-batch/PLAN.md)).
 - **검색 · 카테고리 · 채널 제거**: `GET /api/products/search`는 `q`·`category`·`after_id`(0)·`limit`(20)·`offset`(0)으로 `{items, next_after_id, total_count}`를 반환합니다. 상품 등록·수정은 선택 `category_id`(수정 생략 시 유지, `null` 시 해제, 미존재 `422 INVALID_CATEGORY`, 배포 전 [006_add_product_category.sql](backend/user/sql/006_add_product_category.sql) 적용)를 지원하며 상품·장바구니에서 `channel_id`·`channel_name`을 제거했습니다.
+- **상품 검색 엔진**: `PRODUCT_SEARCH_BACKEND`의 기본값은 `mariadb`입니다. `elasticsearch`를 켜면 완성형 한글 검색어를 기존 v2 색인의 `name.keyword`로 부분 검색하고, 가격·재고·방송 연결은 MariaDB에서 조회합니다. 그 밖의 검색어, ES 조회 범위 초과, 색인과 원본 불일치, ES 장애는 기존 SQL로 처리합니다. API와 화면 계약은 같습니다.
 
 ### 4.2 Live (`backend/live/`, `.173:8000`)
 

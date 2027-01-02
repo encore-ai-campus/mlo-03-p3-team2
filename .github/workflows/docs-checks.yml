@@ -1,0 +1,67 @@
+name: 문서 검사
+
+on:
+  push:
+    paths:
+      - '**/*.md'
+      - '**/*.mdx'
+      - '**/*.rst'
+      - '.github/workflows/docs-checks.yml'
+  pull_request:
+    paths:
+      - '**/*.md'
+      - '**/*.mdx'
+      - '**/*.rst'
+      - '.github/workflows/docs-checks.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: 문서 사설 IP 검사
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 저장소 체크아웃
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: 사설 IP 표기 규칙 검사
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+
+          def has_violation(path: str, line: str) -> bool:
+              if path in ("INTENT.md", "SPEC.md"):
+                  line = re.sub(r"(?<![0-9.])192\.168\.0\.0/24(?![0-9])", "", line)
+              return bool(re.search(r"(?<![0-9.])192\.168\.0(?![0-9])", line))
+
+          files = subprocess.check_output(
+              ["git", "ls-files", "-z", "--", "*.md", "*.mdx", "*.rst"]
+          ).split(b"\0")[:-1]
+          violations = 0
+          for filename in files:
+              path = os.fsdecode(filename)
+              with open(path, encoding="utf-8", errors="replace") as doc:
+                  for number, line in enumerate(doc, 1):
+                      if has_violation(path, line):
+                          violations += 1
+                          name = path.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                          name = name.replace(":", "%3A").replace(",", "%2C")
+                          print(f"::error file={name},line={number}::사설 IP는 마지막 옥텟만 표기하세요.")
+
+          if violations:
+              print(f"문서 검사 실패({violations}줄). 사설 IP는 마지막 옥텟(.8, .14, .164)만 표기하세요.")
+              print("대역 CIDR(192.168.0.0/24)은 INTENT.md와 SPEC.md에만 표기하세요.")
+              raise SystemExit(1)
+          print(f"문서 {len(files)}개 검사 통과. 사설 IP 표기 위반이 없습니다.")
+          PY

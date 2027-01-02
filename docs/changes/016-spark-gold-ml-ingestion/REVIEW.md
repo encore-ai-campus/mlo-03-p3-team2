@@ -34,7 +34,7 @@
 
 ### 문서·인프라 계약 정리
 
-- `docs/08-infra-hardware.md`와 실제 클러스터는 Hadoop worker 3대를 가리키지만 `infra/README.md`와 `infra/vm-bootstrap/README.md`의 구축 예시는 worker 2대까지만 설명한다. worker-03(`192.168.0.185`)까지 구축·복구 절차를 맞춘다.
+- `docs/08-infra-hardware.md`와 실제 클러스터는 Hadoop worker 3대를 가리키지만 `infra/README.md`와 `infra/vm-bootstrap/README.md`의 구축 예시는 worker 2대까지만 설명한다. worker-03(`.185`)까지 구축·복구 절차를 맞춘다.
 - Kafka 문서에는 `studio_sessions`가 아직 Live connector에 없다는 문장이 남아 있다. 현재 connector 설정과 016 검증 결과에 맞춰 `docs/kafka/README.md`와 `docs/kafka/live.md`를 갱신한다.
 - 아키텍처 그림의 커밋 제목은 물리 호스트 6대로 표현하지만, Host 03에 `.161`과 `.162`가 함께 표시되어 전체 호스트는 7대다. `gw-01`의 Kafka 역할도 Debezium Connect(`kafka-01`)와 Spark Kafka 클라이언트로 구분해 표기한다.
 - `SPEC.md`의 파이프라인 상태 표를 코드 구현·테스트 검증·운영 연결 상태로 나눠 내부 설명을 일치시킨다.

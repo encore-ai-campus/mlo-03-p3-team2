@@ -29,15 +29,15 @@
   ```
 
 ### Step 2. Phase 2 — 논리 DB 분리 + Eventual Consistency (Kafka)
-- **본인 DB만 생성 (`db-01`, `192.168.0.169`)**: 다른 팀원 DB를 미리 만들지 말고 본인 논리 DB(`enshora_<service>`)만 생성 후 `team@%` 권한을 부여한다.
+- **본인 DB만 생성 (`db-01`, `.169`)**: 다른 팀원 DB를 미리 만들지 말고 본인 논리 DB(`enshora_<service>`)만 생성 후 `team@%` 권한을 부여한다.
 - **스키마 (`backend/<service>/sql/001_schema.sql`)**:
   - 타 서비스 테이블에 **크로스 DB FK를 걸지 않는다**(논리 ID 컬럼만 저장).
   - 타 서비스 데이터는 로컬 조회본(`*_catalog`)에 Kafka로 동기화한다.
 - **Kafka 멱등 동기화 (`backend/video/sync/broadcast_catalog.py` 참고)**:
   - `enable_auto_commit=False`, **DB `COMMIT` 성공 후에만 Kafka Offset `COMMIT`**.
   - `(source_partition, source_offset)` 비교로 중복·역전 이벤트 무시, `op == "d"` 및 Tombstone(`None`) 수신 시 `is_deleted = 1` + 오프셋 갱신.
-  - 로컬 `.env`에 `KAFKA_BOOTSTRAP_SERVERS=192.168.0.180:9092`를 반드시 넣는다(미지정 시 `localhost:9092` 폴백 주의).
-- **Debezium CDC 추가 (`kafka-01`, `192.168.0.180:8083`)**:
+  - 로컬 `.env`에 `KAFKA_BOOTSTRAP_SERVERS=.180:9092`를 반드시 넣는다(미지정 시 `localhost:9092` 폴백 주의).
+- **Debezium CDC 추가 (`kafka-01`, `.180:8083`)**:
   - 기존 `enshora-mariadb-source`를 건드리지 말고 **전용 커넥터**(`enshora-<service>-mariadb-source`, 고유 `database.server.id`, `key.enforce.uniqueness=false`, `ByLogicalTableRouter`)를 별도 등록한다. (`admin` 통계 테이블·`users`·`carts`는 CDC 제외)
 
 ### Step 3. CI/CD · HAProxy 설정 (저장소 코드)
@@ -55,11 +55,11 @@
 1. **GitHub**: 저장소에 `<service>` 라벨 생성 후 해당 라벨을 붙여 PR 머지(`jenkins/merge/<PR>/<service>` 태그 자동 생성).
 2. **배포 서버 (`fastapi-01` `.167` · `fastapi-02` `.168`, `live`는 `.173`)**:
    - `/srv/fastapi-<service>/releases` 생성 + `/etc/systemd/system/enshora-<service>.service` 등록·`enable`.
-   - UFW 활성 시 `192.168.0.164`에서 서비스 포트 인바운드 허용.
+   - UFW 활성 시 `.164`에서 서비스 포트 인바운드 허용.
 3. **HAProxy (`haproxy-01`, `.164`)**:
    - `backend.map`의 권한·소유권(`root:haproxy-deploy`, `664`)을 그대로 복사해 `/etc/haproxy/deploy-maps/<service>.map` 생성(`active blue`).
    - `haproxy.cfg` 반영 전 반드시 `haproxy -c -f /etc/haproxy/haproxy.cfg` 통과 후 `systemctl reload haproxy`.
-4. **Jenkins (`http://192.168.0.251:8080/job/mlo-02/`)**:
+4. **Jenkins (`.251:8080/job/mlo-02/`)**:
    - `Credentials` → `Secret file`로 `enshora-<service>-env` 등록.
    - `New Item` → `Duplicate an existing item`으로 `backend`(또는 `video`) 복제 후 Script Path만 `infra/jenkins/<service>/Jenkinsfile`로 변경 → 첫 빌드 실행.
 5. **최종 확인**: `https://enshora.kro.kr/api/<service>/health` + 신규 API 200 응답 및 기존 `https://enshora.kro.kr/api/health` 무영향 확인 후 `REVIEW.md` 작성.

@@ -38,13 +38,13 @@
 
 | 구분 | 기술 |
 | --- | --- |
-| Frontend | Vue 3, Vue Router, Vite |
-| Backend | Python 3.11+, FastAPI, Pydantic v2, SQLAlchemy Core Raw SQL |
-| 실시간 | Live REST · WebSocket(채팅·공지·좋아요·상품 알림), MediaMTX WebRTC(WHIP/WHEP) |
-| DB · Search | MariaDB 10.11, MongoDB 8.0, Elasticsearch 9.6 |
-| Data Pipeline | Debezium CDC, Kafka 4.4(KRaft), Spark Streaming/Batch, HDFS/YARN |
-| Data Governance | 엔코아 DATAWARE™ META# ([6단계 완료 · 17단계 계획](docs/11-dataware-meta-sharp.md)) |
-| Infra · 협업 | HAProxy, Nginx, Jenkins, Prometheus/Grafana, GitHub, Discord |
+| **Frontend** | ![Vue 3][badge-vue] ![Vite][badge-vite] |
+| **Backend** | ![Python 3.11+][badge-python] ![FastAPI][badge-fastapi] |
+| **실시간 · 미디어** | ![MediaMTX][badge-mediamtx] |
+| **DB · Storage · Search** | ![MariaDB 10.11][badge-mariadb] ![MongoDB 8.0][badge-mongodb] ![Elasticsearch 9.6][badge-elasticsearch] ![MinIO][badge-minio] |
+| **Data Pipeline** | ![Debezium CDC][badge-debezium] ![Kafka 4.4 (KRaft)][badge-kafka] ![Apache Spark][badge-spark] ![HDFS / YARN][badge-hadoop] |
+| **Data Governance** | ![엔코아 DATAWARE™ META#][badge-meta] ([6단계 완료 · 17단계 계획](docs/11-dataware-meta-sharp.md)) |
+| **Infra · 협업** | ![HAProxy][badge-haproxy] ![Nginx][badge-nginx] ![Jenkins][badge-jenkins] ![Prometheus][badge-prometheus] ![Grafana][badge-grafana] ![GitHub][badge-github] ![Discord][badge-discord] |
 
 ---
 
@@ -85,3 +85,25 @@ mlo-03-p3-team2/
 - `main` 직접 커밋을 금지하고 `타입/kebab-case` 브랜치에서 PR로 병합합니다(예: `feat/broadcast-list-api`).
 - 커밋 메시지는 `타입(범위): 한국어 설명` 형식을 따릅니다(예: `feat(broadcast): 홈 라이브 방송 목록 API 연동`).
 - 상세 개발·검증 규칙은 [AGENTS.md](AGENTS.md), 회의록은 [meetings/](meetings/)에서 관리합니다.
+
+[badge-vue]: https://img.shields.io/badge/Vue%203-35495E?style=flat-square&logo=vuedotjs&logoColor=4FC08D
+[badge-vite]: https://img.shields.io/badge/Vite-646CFF?style=flat-square&logo=vite&logoColor=white
+[badge-python]: https://img.shields.io/badge/Python%203.11%2B-3776AB?style=flat-square&logo=python&logoColor=white
+[badge-fastapi]: https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white
+[badge-mediamtx]: https://img.shields.io/badge/MediaMTX-0F172A?style=flat-square
+[badge-mariadb]: https://img.shields.io/badge/MariaDB%2010.11-003545?style=flat-square&logo=mariadb&logoColor=white
+[badge-mongodb]: https://img.shields.io/badge/MongoDB%208.0-47A248?style=flat-square&logo=mongodb&logoColor=white
+[badge-elasticsearch]: https://img.shields.io/badge/Elasticsearch%209.6-005571?style=flat-square&logo=elasticsearch&logoColor=white
+[badge-minio]: https://img.shields.io/badge/MinIO-C72E49?style=flat-square&logo=minio&logoColor=white
+[badge-debezium]: https://img.shields.io/badge/Debezium%20CDC-2E96D5?style=flat-square
+[badge-kafka]: https://img.shields.io/badge/Kafka%204.4%20(KRaft)-231F20?style=flat-square&logo=apachekafka&logoColor=white
+[badge-spark]: https://img.shields.io/badge/Apache%20Spark-E25A1C?style=flat-square&logo=apachespark&logoColor=white
+[badge-hadoop]: https://img.shields.io/badge/HDFS%20%2F%20YARN-232F3E?style=flat-square&logo=apachehadoop&logoColor=FFCC00
+[badge-meta]: https://img.shields.io/badge/DATAWARE%E2%84%A2%20META%23-1B365D?style=flat-square
+[badge-haproxy]: https://img.shields.io/badge/HAProxy-106DA9?style=flat-square&logo=haproxy&logoColor=white
+[badge-nginx]: https://img.shields.io/badge/Nginx-009639?style=flat-square&logo=nginx&logoColor=white
+[badge-jenkins]: https://img.shields.io/badge/Jenkins-D24939?style=flat-square&logo=jenkins&logoColor=white
+[badge-prometheus]: https://img.shields.io/badge/Prometheus-E6522C?style=flat-square&logo=prometheus&logoColor=white
+[badge-grafana]: https://img.shields.io/badge/Grafana-F46800?style=flat-square&logo=grafana&logoColor=white
+[badge-github]: https://img.shields.io/badge/GitHub-181717?style=flat-square&logo=github&logoColor=white
+[badge-discord]: https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white

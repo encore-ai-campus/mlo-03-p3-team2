@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     user_db_password: SecretStr | None = None
 
     auth_secret_key: SecretStr | None = Field(default=None, min_length=32)
-    auth_token_expire_minutes: int = Field(default=30, ge=1, le=1440)
+    auth_token_expire_minutes: int = Field(default=120, ge=1, le=1440)
     auth_token_issuer: str = "enshora-api"
     auth_token_audience: str = "enshora-web"
     admin_api_base_url: str = "https://enshora.kro.kr/api/admin"

@@ -61,7 +61,8 @@ def sqlite_sql(
 
 
 @pytest.fixture
-def client() -> Iterator[TestClient]:
+def client(monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    monkeypatch.delenv("AUTH_TOKEN_EXPIRE_MINUTES", raising=False)
     app = create_app(
         Settings(
             _env_file=None,
@@ -176,6 +177,7 @@ def test_user_role_contract(client: TestClient, has_legacy_column: bool) -> None
     account_id = account.json()["id"]
     logged_in = client.post("/api/login", json=credentials).json()
     assert logged_in["user"]["role"] == "user"
+    assert logged_in["expires_in"] == 7200
 
     settings = client.app.state.settings
     key = settings.auth_secret_key.get_secret_value()
@@ -187,6 +189,7 @@ def test_user_role_contract(client: TestClient, has_legacy_column: bool) -> None
         audience=settings.auth_token_audience,
     )
     assert issued["role"] == "user"
+    assert issued["exp"] - issued["iat"] == 7200
     now = datetime.now(UTC)
     old_claims = {
         "sub": str(account_id),

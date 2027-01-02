@@ -7,16 +7,16 @@
 
 - `infra/vm-bootstrap/roles/09-debezium.sh`를 추가해 두 VM의 수동 설치 절차를 재현한다.
 - 설치 기준은 `06-kafka.sh`의 Kafka 4.4.0 KRaft와 공식 검증 조합인 Debezium 3.8.0.Final이다.
-- 전환 전 `192.168.0.180`은 Kafka 3.9.2 ZooKeeper 모드였다. 토픽·오프셋·클러스터 설정을 사전 확인하고 설치 경로·서비스·데이터를 백업한다.
+- 전환 전 `.180`은 Kafka 3.9.2 ZooKeeper 모드였다. 토픽·오프셋·클러스터 설정을 사전 확인하고 설치 경로·서비스·데이터를 백업한다.
 - 빈 클러스터인 경우 새 KRaft 저장소로 전환한다. 기존 데이터가 있으면 ZooKeeper에서 KRaft로의 마이그레이션이 선행되어야 한다.
 - 운영 DB 스키마 변경, 운영 DB 재시작, 새 커넥터 인스턴스 등록은 배포 범위에서 제외한다.
 
 ## 변경 계약과 인수 조건
 
-- DB `192.168.0.169`에서 `09-debezium.sh db`로 기존 원격 리스너를 확인하고 `server-id`, binlog, `ROW`, `FULL`, 비압축 로그를 구성한다.
+- DB `.169`에서 `09-debezium.sh db`로 기존 원격 리스너를 확인하고 `server-id`, binlog, `ROW`, `FULL`, 비압축 로그를 구성한다.
 - 별도 MariaDB 설정 파일을 사용하고 설정이 필요한 경우에만 재시작한다. 기존 binlog 파일 이름과 복제 서버 ID는 보존한다.
 - 신규 Debezium 계정은 Kafka 서버 주소에서만 접속하도록 하고 공식 문서의 권한을 적용한다. 비밀번호는 실행 시 입력하며 기존 계정의 비밀번호는 유지한다.
-- Kafka `192.168.0.180`에서 `09-debezium.sh connect`로 `06`이 제공하는 Kafka 4.4.0 설치를 사용한다. MariaDB 클라이언트, Debezium MariaDB 플러그인 `3.8.0.Final`, 전용 Connect 설정을 추가한다.
+- Kafka `.180`에서 `09-debezium.sh connect`로 `06`이 제공하는 Kafka 4.4.0 설치를 사용한다. MariaDB 클라이언트, Debezium MariaDB 플러그인 `3.8.0.Final`, 전용 Connect 설정을 추가한다.
 - 기존 워커 그룹과 내부 토픽 이름, JSON 변환기, 복제 계수 1을 유지한다. Connect REST는 로컬에 바인딩한다.
 - 기존 역할 스크립트의 systemd 방식을 따라 Connect 워커만 관리한다. 수동으로 실행 중인 워커가 있으면 중복 실행을 막고 전환 절차를 안내한다.
 - `bootstrap-vm.ps1`의 `-Role debezium`으로 새 Kafka VM에 Connect 역할을 추가할 수 있게 하고 기존 VM은 역할 스크립트를 직접 실행하도록 문서화한다.

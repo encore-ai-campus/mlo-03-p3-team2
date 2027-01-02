@@ -1,6 +1,6 @@
 # 01. Enshora 서비스별 RDB 설계 (`main` MSA 기준)
 
-동일 MariaDB 10.11 서버(`db-01`, `192.168.0.169:3306`) 안에 4개 서비스별 논리 데이터베이스(`enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin`)를 분리해 운영합니다. 각 FastAPI 서비스는 자신의 전용 DB 계정으로만 접속하며, 다른 서비스 DB에 직접 JOIN하거나 FK를 걸지 않습니다.
+동일 MariaDB 10.11 서버(`db-01`, `.169:3306`) 안에 4개 서비스별 논리 데이터베이스(`enshora_user`·`enshora_live`·`enshora_video`·`enshora_admin`)를 분리해 운영합니다. 각 FastAPI 서비스는 자신의 전용 DB 계정으로만 접속하며, 다른 서비스 DB에 직접 JOIN하거나 FK를 걸지 않습니다.
 
 - **초기화·적용 절차**: [scripts/db/README.md](../scripts/db/README.md)
 - **서비스 간 이벤트 동기화(Kafka CDC)**: [docs/kafka/README.md](kafka/README.md)

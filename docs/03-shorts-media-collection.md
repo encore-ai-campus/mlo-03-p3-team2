@@ -53,16 +53,16 @@
 ```text
 [작업 노트북] ──(원본 raw/*.mp4)──▶ [Google Drive]
       │
-      └──(편집본 .mp4/.jpg, 원자적 SFTP)──▶ [호스트 192.168.0.162: C:\media\shorts\pixabay]
+      └──(편집본 .mp4/.jpg, 원자적 SFTP)──▶ [호스트 .162: C:\media\shorts\pixabay]
                                                        │ (Windows SMB 3.0 읽기 전용 공유)
                                           ┌────────────┴────────────┐
                                           ▼                         ▼
-                             [nginx-01 (192.168.0.165)] [nginx-02 (192.168.0.166)]
-                               /srv/media/shorts (ro)     /srv/media/shorts (ro)
-                               + MinIO 프록시(/replays, /live-loops)
+                                  [nginx-01 (.165)]         [nginx-02 (.166)]
+                                /srv/media/shorts (ro)   /srv/media/shorts (ro)
+                                + MinIO 프록시(/replays, /live-loops)
                                           └────────────┬────────────┘
                                                        ▼
-                                          [HAProxy (192.168.0.164)]
+                                               [HAProxy (.164)]
                                                        ▼
                                             https://enshora.kro.kr
 
@@ -72,7 +72,7 @@
 
 ### 중복 제거: Windows SMB 3.0 단일 공유 채택 배경
 
-초기에는 `nginx-01`(Blue)과 `nginx-02`(Green) VM 내부에 편집본을 각각 복제했으나, 두 VM이 같은 물리 호스트(`192.168.0.162`, 256 GB SSD)에 있어 용량이 2배로 소모되는 문제가 있었습니다. 동일 호스트 내 두 가지 공유 방식을 실측 비교한 결과 **Windows SMB 3.0 (`cifs`)**를 채택했습니다.
+초기에는 `nginx-01`(Blue)과 `nginx-02`(Green) VM 내부에 편집본을 각각 복제했으나, 두 VM이 같은 물리 호스트(`.162`, 256 GB SSD)에 있어 용량이 2배로 소모되는 문제가 있었습니다. 동일 호스트 내 두 가지 공유 방식을 실측 비교한 결과 **Windows SMB 3.0 (`cifs`)**를 채택했습니다.
 
 | 비교 항목 | Windows SMB 3.0 (`cifs`) | VMware 공유 폴더 (`vmhgfs-fuse`) |
 |---|---|---|
@@ -105,13 +105,13 @@
 - **Google Drive 백업**: 팀 공용 드라이브 `mlo-03-p3-team2/videos/pixabay/`
   - `raw/`: 원본 `.mp4` (4,394개)
   - `manifest.json` / `manifest.csv`: 최신 메타데이터 백업
-- **서버 호스트 (`192.168.0.162`)**:
+- **서버 호스트 (`.162`)**:
   - 편집본 경로: `C:\media\shorts\pixabay` (`4,394`쌍, 호스트 `C:` 여유 `50.95 GB`)
   - 추후 추가 적재 시 호스트 여유 공간 안전 하한(`15 GB`)을 유지하는 것을 권장합니다.
 - **추가 수집 시 주의사항**:
   - 기존 `manifest.json`의 `pixabay_id` 목록을 기준으로 중복을 자동 스킵하므로 이전 지점부터 이어서 수집할 수 있습니다.
   - `ffmpeg` 다중 워커 실행 시 CPU 점유가 높아질 수 있으므로, 작업 병행 시 `--workers 1 --ffmpeg-threads 4` 등 저부하 옵션을 권장합니다.
-  - 신규 영상 파일을 `192.168.0.162`에 먼저 적재한 뒤, 한국어 메타데이터 병합·검증을 마치고 `enshora_video.video_assets`에 등록해야 라이브에 정상 노출됩니다.
+  - 신규 영상 파일을 `.162`에 먼저 적재한 뒤, 한국어 메타데이터 병합·검증을 마치고 `enshora_video.video_assets`에 등록해야 라이브에 정상 노출됩니다.
 - **관련 수집·운영 스크립트 (`scripts/shorts/`)**:
   - [scripts/shorts/fetch_pixabay_shorts.py](../scripts/shorts/fetch_pixabay_shorts.py): Pixabay 수집 → `9:16` 편집본·썸네일 생성 → (선택) Google Drive 원본 업로드 및 `manifest.json` 누적 (`PIXABAY_API_KEY` 환경변수 필요)
   - [scripts/shorts/sync_shorts_sftp.py](../scripts/shorts/sync_shorts_sftp.py): 로컬 편집본을 미디어 호스트로 원자적 SFTP 증분 동기화 (`SHORTS_HOST_IP`, `SHORTS_HOST_USER`, `SHORTS_HOST_PASSWORD` 환경변수 또는 CLI 인자)

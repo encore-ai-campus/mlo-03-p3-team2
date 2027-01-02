@@ -6,7 +6,7 @@
 
 ## 1. 현행 4개 서비스 DB 초기화 순서 (`backend/<서비스>/sql/`)
 
-MariaDB 10.11(`db-01`, `192.168.0.169:3306`)에서 각 서비스 논리 DB(`enshora_user`, `enshora_live`, `enshora_video`, `enshora_admin`)와 최소 권한 계정을 생성한 뒤 아래 순서대로 DDL을 적용합니다.
+MariaDB 10.11(`db-01`, `.169:3306`)에서 각 서비스 논리 DB(`enshora_user`, `enshora_live`, `enshora_video`, `enshora_admin`)와 최소 권한 계정을 생성한 뒤 아래 순서대로 DDL을 적용합니다.
 
 | 서비스 | 대상 DB | 적용할 SQL 파일 (기본 DDL) | 비고 |
 | --- | --- | --- | --- |

@@ -4,8 +4,8 @@
 - 순서: 테이블 → 토픽 → 커넥터 → PR 병합(배포). 앞 단계 확인이 끝나야 다음으로 넘어간다.
 
 ## 0. 현재 상태 (2026-12-30, 읽기만 해서 확인)
-- DB `192.168.0.169`: MariaDB 10.11.14, binlog `ROW`/`FULL`. `broadcast_watches` 없음, `broadcasts.id`는 `BIGINT UNSIGNED`
-- Kafka `192.168.0.180:9092`: `enshora.live.watch.v1` 없음. `auto.create.topics.enable=true`, 자동 생성 시 파티션 1개
+- DB `.169`: MariaDB 10.11.14, binlog `ROW`/`FULL`. `broadcast_watches` 없음, `broadcasts.id`는 `BIGINT UNSIGNED`
+- Kafka `.180:9092`: `enshora.live.watch.v1` 없음. `auto.create.topics.enable=true`, 자동 생성 시 파티션 1개
 - 커넥터 `enshora-live-mariadb-source`: Debezium 3.8.0, 커넥터·task 모두 RUNNING. 저장소 예시와 다른 것은 이번에 추가할 설정과 접속 정보뿐
 
 **시작 전 확인**: 조경호의 의견, 진행 중인 스튜디오 방송 0건, 커넥터·task RUNNING

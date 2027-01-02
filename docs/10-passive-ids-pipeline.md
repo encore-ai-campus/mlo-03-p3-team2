@@ -1,6 +1,6 @@
 # 패시브 IDS(Snort 3 + Fluent Bit) Kafka 수집 파이프라인 도입 가이드
 
-> 기준일: `2026-12-31` · 대상: `haproxy-01` (`192.168.0.164`) · `kafka-01` (`192.168.0.180`) · `gw-01` (`192.168.0.181`) · 변경 문서: [055](changes/055-passive-ids-snort-fluentbit/REVIEW.md) · [062](changes/062-security-medallion-pipeline/REVIEW.md) · [065](changes/065-admin-security-tab/REVIEW.md)
+> 기준일: `2026-12-31` · 대상: `haproxy-01` (`.164`) · `kafka-01` (`.180`) · `gw-01` (`.181`) · 변경 문서: [055](changes/055-passive-ids-snort-fluentbit/REVIEW.md) · [062](changes/062-security-medallion-pipeline/REVIEW.md) · [065](changes/065-admin-security-tab/REVIEW.md)
 
 `naelonambul/saltation`의 패시브 네트워크 침입탐지(IDS) 수집 구조를 Enshora 온프레미스 VM 표준(Docker 없는 Ubuntu 24.04 네이티브 + systemd)에 맞게 도입하고, 격리 테스트 환경(`WIN-CKH`) 검증을 거쳐 실운영 `haproxy-01` → `kafka-01`까지 적용한 설계·절차·실측 부하를 정리한 문서입니다.
 
@@ -17,7 +17,7 @@
 - **1차 적용 완료 (`055`, PR #322)**: `haproxy-01` 네이티브 Snort 3 + Fluent Bit 설치, Kafka 토픽 `enshora.security.network.v1` 실시간 적재, `19-ids-sensor.sh`·`bootstrap-vm.ps1` 자동화 스크립트.
 - **2차 적용 완료 (`062`, PR #359)**: Spark 4.1.4(YARN) 보안 메달리온 파이프라인(`bronze/security_bronze.py` → `silver/security_silver.py` → `gold/security_gold.py`, `script/submit_security.sh`) 구현 및 `gw-01` E2E 검증 완료([062 REVIEW](changes/062-security-medallion-pipeline/REVIEW.md)).
 - **3차 프론트엔드 완료 (`065`, `feat/admin-security-tab`, 이슈 #364)**: 관리자 콘솔 **`보안`(`/security`)** 탭 UI(`AdminSecurityPage.vue` · `AdminSecurityPanel.vue` · `SecurityHourlyChart.vue`), `GET /api/admin/security/overview` 클라이언트(`security.js`), 단위 테스트 및 빌드 검증 완료([065 REVIEW](changes/065-admin-security-tab/REVIEW.md)).
-- **4차 관제 모니터링 완료 (`065`, `feat/admin-security-tab`)**: `haproxy-01` Fluent Bit 네이티브 Prometheus 익스포터(`:2020/api/v1/metrics/prometheus`) 활성화, 공유 Prometheus(`192.168.0.251:9090`) 타깃 등록(`enshora-security-exporters.json`), 공유 Grafana(`team02` 폴더) **`5. Passive IDS & Security Pipeline`** 대시보드(14개 패널 + SOC/SRE 임계치 가이드선·운영 가이드라인) 실서버 배포 및 화면 검증 완료.
+- **4차 관제 모니터링 완료 (`065`, `feat/admin-security-tab`)**: `haproxy-01` Fluent Bit 네이티브 Prometheus 익스포터(`:2020/api/v1/metrics/prometheus`) 활성화, 공유 Prometheus(`.251:9090`) 타깃 등록(`enshora-security-exporters.json`), 공유 Grafana(`team02` 폴더) **`5. Passive IDS & Security Pipeline`** 대시보드(14개 패널 + SOC/SRE 임계치 가이드선·운영 가이드라인) 실서버 배포 및 화면 검증 완료.
 - **5차 Admin 연동 완료 (`065`, PR #366, 이슈 #364)**: `enshora_admin` 집계 테이블 DDL, `security_gold.py` DB 적재, `gw-01` 타이머(`*:10/30:00`), `GET /api/admin/security/overview` API를 운영에 적용했습니다. 한 번 적재해 HDFS와 DB의 건수가 같음을 확인했고 타이머를 켰습니다. `ai_ready/` ONNX 추론 워커 연동이 남아 있습니다.
 
 ---
@@ -53,7 +53,7 @@
 | [infra/vm-bootstrap/19-ids-sensor.sh](../infra/vm-bootstrap/19-ids-sensor.sh) | Snort 3 네이티브 설치 + `snort3.service` + Fluent Bit 설치·검증 자동화 스크립트 |
 | [infra/vm-bootstrap/bootstrap-vm.ps1](../infra/vm-bootstrap/bootstrap-vm.ps1) | `-Role "ids-sensor"` 역할 매핑 및 설정 스냅샷 전송 |
 | [infra/kafka/create-topics.sh](../infra/kafka/create-topics.sh) | `security` 인자로 `enshora.security.network.v1` 토픽 생성 |
-| [infra/monitoring/prometheus/enshora-security-exporters.json](../infra/monitoring/prometheus/enshora-security-exporters.json) | 공유 Prometheus(`192.168.0.251`) `team02` 작업용 Fluent Bit `:2020` 메트릭 타깃 |
+| [infra/monitoring/prometheus/enshora-security-exporters.json](../infra/monitoring/prometheus/enshora-security-exporters.json) | 공유 Prometheus(`.251`) `team02` 작업용 Fluent Bit `:2020` 메트릭 타깃 |
 | [infra/monitoring/grafana/dashboards/05-passive-ids-security.json](../infra/monitoring/grafana/dashboards/05-passive-ids-security.json) | Grafana `5. Passive IDS & Security Pipeline` 대시보드(14개 패널 + 임계치 가이드선 + 운영 가이드라인) |
 
 ### 패시브 탐지 룰 (`local.rules`)
@@ -71,11 +71,11 @@
 - **토픽**: `enshora.security.network.v1` (`partitions=2`, `cleanup.policy=delete`, 보관 `7일`)
 - **탐지 알림 (`log_type: "alert"`)**
 ```json
-{"@timestamp":"2026-12-31T00:42:39.912233Z","timestamp":"12/31-00:42:39.908578","proto":"TCP","src_addr":"192.168.0.164","src_port":39020,"dst_addr":"192.168.0.168","dst_port":8000,"gid":1,"sid":1000001,"rev":1,"msg":"ENSHORA_TEST_PROBE","action":"allow","service":"http","sensor":"haproxy-01","log_type":"alert"}
+{"@timestamp":"2026-12-31T00:42:39.912233Z","timestamp":"12/31-00:42:39.908578","proto":"TCP","src_addr":".164","src_port":39020,"dst_addr":".168","dst_port":8000,"gid":1,"sid":1000001,"rev":1,"msg":"ENSHORA_TEST_PROBE","action":"allow","service":"http","sensor":"haproxy-01","log_type":"alert"}
 ```
 - **연결 요약 (`log_type: "conn"`)**
 ```json
-{"@timestamp":"2026-12-31T00:42:13.293233Z","ts":1798677726,"id.orig_h":"192.168.0.164","id.resp_h":"192.168.0.173","uid":3005701999,"id.orig_p":48226,"id.resp_p":8000,"duration":0,"orig_bytes":34,"resp_bytes":243,"proto":"TCP","service":"http","conn_state":"CLT_TCP_CLOSED SRV_TCP_TIME_WAIT","sensor":"haproxy-01","log_type":"conn"}
+{"@timestamp":"2026-12-31T00:42:13.293233Z","ts":1798677726,"id.orig_h":".164","id.resp_h":".173","uid":3005701999,"id.orig_p":48226,"id.resp_p":8000,"duration":0,"orig_bytes":34,"resp_bytes":243,"proto":"TCP","service":"http","conn_state":"CLT_TCP_CLOSED SRV_TCP_TIME_WAIT","sensor":"haproxy-01","log_type":"conn"}
 ```
 
 ---
@@ -84,14 +84,14 @@
 
 ### 신규 설치 (운영 중인 VM 기준)
 ```bash
-# 1) kafka-01 (192.168.0.180)에서 보안 토픽 생성
+# 1) kafka-01 (.180)에서 보안 토픽 생성
 bash infra/kafka/create-topics.sh security
 
-# 2) haproxy-01 (192.168.0.164)에서 패시브 IDS 센서 설치·기동
+# 2) haproxy-01 (.164)에서 패시브 IDS 센서 설치·기동
 sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 ```
 - 새 VM 부트스트랩 시에는 Windows PowerShell에서 `.\infra\vm-bootstrap\bootstrap-vm.ps1 ... -Role "ids-sensor"`로 실행할 수 있습니다.
-- 환경변수로 동작을 조정할 수 있습니다: `SNORT_IFACE`(기본 경로 NIC 자동 감지), `KAFKA_BOOTSTRAP_SERVERS`(기본 `192.168.0.180:9092`), `KAFKA_IDS_TOPIC`(기본 `enshora.security.network.v1`), `SENSOR_NAME`(기본 호스트명), `FORCE_SNORT_REBUILD`(기본 `false`).
+- 환경변수로 동작을 조정할 수 있습니다: `SNORT_IFACE`(기본 경로 NIC 자동 감지), `KAFKA_BOOTSTRAP_SERVERS`(기본 `.180:9092`), `KAFKA_IDS_TOPIC`(기본 `enshora.security.network.v1`), `SENSOR_NAME`(기본 호스트명), `FORCE_SNORT_REBUILD`(기본 `false`).
 
 ### 동작 점검
 ```bash
@@ -99,9 +99,9 @@ sudo bash infra/vm-bootstrap/19-ids-sensor.sh
 systemctl is-active haproxy snort3 fluent-bit
 curl -ksS -o /dev/null -w "%{http_code}\n" "https://127.0.0.1/api/snort-test"
 
-# kafka-01: 토픽 수신 확인 (또는 Kafbat UI http://192.168.0.180:8080)
+# kafka-01: 토픽 수신 확인 (또는 Kafbat UI .180:8080)
 /etc/kafka/bin/kafka-console-consumer.sh \
-  --bootstrap-server 192.168.0.180:9092 \
+  --bootstrap-server .180:9092 \
   --topic enshora.security.network.v1 \
   --from-beginning --timeout-ms 5000
 ```

@@ -40,26 +40,26 @@ infra/
 
 ---
 
-## 서버 구성 및 IP 맵 (`192.168.0.161 ~ .200`, 총 40개 할당)
+## 서버 구성 및 IP 맵 (`.161 ~ .200`, 총 40개 할당)
 
-> 팀 고정 IP 대역 `192.168.0.161 ~ .200`(40개) 중 현재 **19개 사용 중**(`.161 ~ .173`, `.180 ~ .185`), **21개 여유**(`.174 ~ .179` 6개, `.186 ~ .200` 15개)입니다. 물리 호스트 여유 자원 실측은 [docs/08-infra-hardware.md](../docs/08-infra-hardware.md)를 참고하세요.
+> 팀 고정 IP 대역 `.161 ~ .200`(40개, 사설 LAN 대역은 [SPEC.md](../SPEC.md) 참고) 중 현재 **19개 사용 중**(`.161 ~ .173`, `.180 ~ .185`), **21개 여유**(`.174 ~ .179` 6개, `.186 ~ .200` 15개)입니다. 물리 호스트 여유 자원 실측은 [docs/08-infra-hardware.md](../docs/08-infra-hardware.md)를 참고하세요.
 
-| 구분 | 호스트명 | IP | 역할 / 포트 | 부트스트랩 역할 |
+| 구분 | 호스트명 | IP (끝자리) | 역할 / 포트 | 부트스트랩 역할 |
 | --- | --- | --- | --- | --- |
-| 엣지 | `haproxy-01` | `192.168.0.164` | HAProxy (`:80`/`:443`) | `01-haproxy.sh` |
-| 라이브 | `mediamtx-01` | `192.168.0.173` | MediaMTX (`:8889`/TCP, `:8189`/UDP), `live` (`:8000`) | `11-mediamtx.sh`, `03-fastapi.sh` (옵션 지정) |
-| 웹 (Blue/Green) | `nginx-01` / `nginx-02` | `192.168.0.165` / `.166` | Nginx (`:80`), 프론트엔드 정적 파일 · 쇼츠 SMB 서빙 | `02-nginx.sh` |
-| API (Blue/Green) | `fastapi-01` / `fastapi-02` | `192.168.0.167` / `.168` | `user` (`:8000`), `admin` (`:8100`), `video` (`:8200`) — 서비스별 독립 `.venv` 운영 | `03-fastapi.sh` |
-| 운영 DB | `db-01` | `192.168.0.169` | MariaDB 10.11 (`:3306`, `enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live` 논리 DB) | `04-db.sh` |
-| 테스트 DB | `testdb-01` | `192.168.0.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
-| 검색 | `es-01` | `192.168.0.170` | Elasticsearch 9.6.0 (`:9200`, `analysis-nori` 단독) | `05-es.sh` |
-| 문서 DB | `mongo-01` | `192.168.0.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
-| 메시징 · CDC | `kafka-01` | `192.168.0.180` | Kafka 4.4.0 KRaft (`:9092`), Kafbat UI (`:8080`), Debezium Connect (`:8083`, Mongo/ES Sink) | `06-kafka.sh`, `09-debezium.sh`, `10-kafka-sink-plugins.sh` |
-| 데이터 레이크 (GW) | `gw-01` | `192.168.0.181` | Hadoop 3.4.3 · Spark 4.1.4 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `12-hadoop.sh`, `13-spark.sh` |
-| 데이터 레이크 (Master) | `master-01` | `192.168.0.182` | HDFS NameNode (`:9000`/`:9870`), YARN RM (`:8032`/`:8088`), Spark History (`:18080`) | `12-hadoop.sh`, `13-spark.sh` |
-| 데이터 레이크 (Worker) | `worker-01` / `worker-02` / `worker-03` | `192.168.0.183` / `.184` / `.185` | HDFS DataNode (`:9866`), YARN NM (`:8042`), Spark 외부 셔플 (`:7337`) | `12-hadoop.sh`, `13-spark.sh` |
-| 오브젝트 스토리지 | 호스트 `.161` / `.162` | `192.168.0.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |
-| CI/CD | `jenkins` | `192.168.0.251` | Jenkins 블루-그린 배포 서버 | — |
+| 엣지 | `haproxy-01` | `.164` | HAProxy (`:80`/`:443`) | `01-haproxy.sh` |
+| 라이브 | `mediamtx-01` | `.173` | MediaMTX (`:8889`/TCP, `:8189`/UDP), `live` (`:8000`) | `11-mediamtx.sh`, `03-fastapi.sh` (옵션 지정) |
+| 웹 (Blue/Green) | `nginx-01` / `nginx-02` | `.165` / `.166` | Nginx (`:80`), 프론트엔드 정적 파일 · 쇼츠 SMB 서빙 | `02-nginx.sh` |
+| API (Blue/Green) | `fastapi-01` / `fastapi-02` | `.167` / `.168` | `user` (`:8000`), `admin` (`:8100`), `video` (`:8200`) — 서비스별 독립 `.venv` 운영 | `03-fastapi.sh` |
+| 운영 DB | `db-01` | `.169` | MariaDB 10.11 (`:3306`, `enshora_user`·`enshora_admin`·`enshora_video`·`enshora_live` 논리 DB) | `04-db.sh` |
+| 테스트 DB | `testdb-01` | `.171` | MariaDB 10.11 (`:3306`, 테스트·시드 전용) | `04-db.sh` |
+| 검색 | `es-01` | `.170` | Elasticsearch 9.6.0 (`:9200`, `analysis-nori` 단독) | `05-es.sh` |
+| 문서 DB | `mongo-01` | `.172` | MongoDB 8.0 (`:27017`) | `07-mongo.sh` |
+| 메시징 · CDC | `kafka-01` | `.180` | Kafka 4.4.0 KRaft (`:9092`), Kafbat UI (`:8080`), Debezium Connect (`:8083`, Mongo/ES Sink) | `06-kafka.sh`, `09-debezium.sh`, `10-kafka-sink-plugins.sh` |
+| 데이터 레이크 (GW) | `gw-01` | `.181` | Hadoop 3.4.3 · Spark 4.1.4 클라이언트 (`hdfs`/`yarn`/`spark-submit`) | `12-hadoop.sh`, `13-spark.sh` |
+| 데이터 레이크 (Master) | `master-01` | `.182` | HDFS NameNode (`:9000`/`:9870`), YARN RM (`:8032`/`:8088`), Spark History (`:18080`) | `12-hadoop.sh`, `13-spark.sh` |
+| 데이터 레이크 (Worker) | `worker-01` / `worker-02` / `worker-03` | `.183` / `.184` / `.185` | HDFS DataNode (`:9866`), YARN NM (`:8042`), Spark 외부 셔플 (`:7337`) | `12-hadoop.sh`, `13-spark.sh` |
+| 오브젝트 스토리지 | 호스트 `.161` / `.162` | `.161` / `.162` | MinIO 2노드 4볼륨 분산 클러스터 (Windows 네이티브, API `:9000` / Console `:9001`) | `08-minio-win.ps1` |
+| CI/CD | `jenkins` | `.251` | Jenkins 블루-그린 배포 서버 | — |
 
 > 비밀번호·TLS 인증서·SSH 키 등 비밀정보는 저장소에 포함하지 않으며, 부트스트랩 실행 인자·Jenkins Credentials로 주입하거나(TLS 인증서는 부트스트랩 후 서버에 별도 복사) 관리합니다.
 

@@ -2,8 +2,8 @@
 
 > **이 문서의 목적**: 4개 MSA 서비스(`user`·`live`·`video`·`admin`)와 데이터 파이프라인 간 **Kafka 토픽·키·파티션·컨슈머 그룹 계약**을 고정해 팀원 모두가 같은 기준으로 개발·운영하기 위한 안내서입니다.
 
-- **브로커 주소**: `192.168.0.180:9092` (`kafka-01`, Kafka 4.4.0 KRaft 단일 노드, `RF=1`)
-- **웹 UI (Kafbat UI)**: `http://192.168.0.180:8080`
+- **브로커 주소**: `.180:9092` (`kafka-01`, Kafka 4.4.0 KRaft 단일 노드, `RF=1`)
+- **웹 UI (Kafbat UI)**: `.180:8080`
 - **토픽 생성 스크립트**: [infra/kafka/create-topics.sh](../../infra/kafka/create-topics.sh)
 - **전체 아키텍처**: [docs/images/architecture.svg](../images/architecture.svg)
 

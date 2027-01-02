@@ -12,7 +12,7 @@ import ProductThumb from '../features/live/components/ProductThumb.vue'
 const props = defineProps({ id: { type: String, required: true } })
 const route = useRoute()
 const router = useRouter()
-const { addProductToCart, isCartMutating } = useShop()
+const { addProductToCart, isCartMutating, purchasedProductIds } = useShop()
 const detail = ref(null)
 const status = ref('loading')
 const quantity = ref(1)
@@ -27,7 +27,10 @@ const sourceBroadcastId = computed(() => {
   return typeof value === 'string' && /^[1-9]\d*$/.test(value) ? value : undefined
 })
 
-watch([() => props.id, sourceBroadcastId], async ([id, broadcastId]) => {
+watch([() => props.id, sourceBroadcastId, purchasedProductIds], async ([id, broadcastId, purchasedIds], [previousId, previousBroadcastId]) => {
+  const isSamePage = id === previousId && broadcastId === previousBroadcastId
+  if (isSamePage && !purchasedIds.includes(id)) return
+
   controller?.abort()
   quantity.value = 1
   detail.value = null
@@ -45,7 +48,7 @@ watch([() => props.id, sourceBroadcastId], async ([id, broadcastId]) => {
     detail.value = product
     status.value = 'ready'
     document.title = `${detail.value.name} | Enshora 상품`
-    if (broadcastId) {
+    if (broadcastId && !isSamePage) {
       void recordProductView(product.id, broadcastId, signal).catch(() => {})
     }
   } catch {

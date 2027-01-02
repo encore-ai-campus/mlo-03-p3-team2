@@ -1,4 +1,4 @@
-import { computed, ref, watch } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { readSession } from '../../auth/data/session'
 import { useSession } from '../../auth/hooks/useSession'
 import { addCartItem, deleteCartItem, fetchCart, updateCartItem } from '../api/cart'
@@ -11,6 +11,7 @@ const memberCart = ref(null)
 const isCartLoading = ref(false)
 const cartError = ref('')
 const isCartMutating = ref(false)
+const purchasedProductIds = shallowRef([])
 const { user, logout } = useSession()
 let cartRequest = 0
 let cartMutation = 0
@@ -149,11 +150,16 @@ function removeMemberItem(productId) {
   )
 }
 
+function recordPurchasedProducts(items) {
+  purchasedProductIds.value = items.map((item) => String(item.product_id))
+}
+
 export function useShop() {
   return {
     isCartOpen,
     addProductToCart, openMemberCart, preloadMemberCart, refreshMemberCart,
     memberCart, memberRows, isCartLoading, isCartMutating, cartError,
     changeMemberQuantity, removeMemberItem,
+    purchasedProductIds, recordPurchasedProducts,
   }
 }

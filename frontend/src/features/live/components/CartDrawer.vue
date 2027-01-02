@@ -23,6 +23,7 @@ const {
   isCartOpen,
   memberCart, memberRows, isCartLoading, isCartMutating, cartError, openMemberCart,
   changeMemberQuantity, removeMemberItem, refreshMemberCart,
+  recordPurchasedProducts,
 } = useShop()
 const { user, logout } = useSession()
 const { showToast } = useToast()
@@ -101,9 +102,10 @@ async function submitPayment() {
       paymentError.value = { title: '결제가 완료되지 않았어요', reason, cartUnchanged: true }
       return
     }
+    const order = result.data
+    recordPurchasedProducts(order.items)
     await refreshMemberCart()
     if (payment.value !== current) return
-    const order = result.data
     payment.value = {
       paidAt: order.paid_at,
       total: order.total_amount,

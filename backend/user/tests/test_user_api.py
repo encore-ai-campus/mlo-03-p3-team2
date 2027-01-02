@@ -732,6 +732,7 @@ def test_checkout_uses_current_user_stock(member: TestClient) -> None:
 def test_test_payment_and_refund(member: TestClient) -> None:
     items_path = "/api/cart/items"
     payment_path = "/api/orders/test-payments"
+    product_path = "/api/products/1"
     item = {"product_id": 1, "quantity": 2, "source_broadcast_id": 115}
     with member.app.state.database.connect() as conn, conn.begin():
         conn.exec_driver_sql(
@@ -740,6 +741,7 @@ def test_test_payment_and_refund(member: TestClient) -> None:
                WHERE id = 1"""
         )
     cart = member.post(items_path, json=item).json()
+    stock = member.get(product_path).json()["stock_qty"]
     assert cart["subtotal"] == 10_000
     assert cart["shipping_fee"] == 3_000
     assert cart["total_amount"] == 13_000
@@ -757,6 +759,8 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     assert response.status_code == 201
     order = response.json()
     assert order["status"] == "paid"
+    assert "is_stock_deducted" not in order
+    assert member.get(product_path).json()["stock_qty"] == stock - 2
     assert order["shipping_fee"] == 3_000
     assert order["total_amount"] == 13_000
     assert order["payment_kind"] == "test"
@@ -767,10 +771,12 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     assert member.get("/api/cart").json()["items"] == []
 
     new_cart = member.post(items_path, json=item).json()
+    assert new_cart["items"][0]["quantity"] == 2
     assert member.post(payment_path, json=payment).json() == order
     assert member.post(payment_path, json=wrong_amount).status_code == 409
     assert member.get("/api/cart").json() == new_cart
     assert member.get("/api/orders").json() == [order]
+    assert member.get(product_path).json()["stock_qty"] == stock - 2
 
     order_path = f"/api/orders/{order['id']}"
     assert member.post(f"{order_path}/cancellations").status_code == 409
@@ -783,14 +789,18 @@ def test_test_payment_and_refund(member: TestClient) -> None:
     assert refund["total_amount"] == order["total_amount"]
     assert refund["paid_at"] == order["paid_at"]
     assert refund["refunded_at"]
+    assert member.get(product_path).json()["stock_qty"] == stock
     assert member.post(refund_path).json() == refund
     assert member.post(payment_path, json=payment).json() == refund
     assert member.get("/api/orders").json() == [refund]
+    assert member.get(product_path).json()["stock_qty"] == stock
 
 
 def test_test_payment_rolls_back_if_snapshot_fails(member: TestClient) -> None:
     member.app.state.settings.test_payment_enabled = True
-    cart = member.post("/api/cart/items", json={"product_id": 1, "quantity": 1}).json()
+    for product_id in (1, 2):
+        member.post("/api/cart/items", json={"product_id": product_id, "quantity": 1})
+    cart = member.get("/api/cart").json()
     with member.app.state.database.connect() as conn:
         conn.exec_driver_sql("""CREATE TRIGGER fail_payment_snapshot BEFORE INSERT ON order_items
                                 BEGIN SELECT RAISE(ABORT,'snapshot'); END""")
@@ -803,13 +813,70 @@ def test_test_payment_rolls_back_if_snapshot_fails(member: TestClient) -> None:
     assert member.get("/api/orders").json() == []
 
 
+def test_test_payment_rejects_insufficient_stock(member: TestClient) -> None:
+    member.app.state.settings.test_payment_enabled = True
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql("UPDATE products SET stock_qty = 1 WHERE id = 1")
+    cart = member.post("/api/cart/items", json={"product_id": 1, "quantity": 2}).json()
+    response = member.post(
+        "/api/orders/test-payments",
+        json={"request_id": str(uuid4()), "total_amount": cart["total_amount"]},
+    )
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "INSUFFICIENT_STOCK"
+    assert member.get("/api/cart").json() == cart
+    assert member.get("/api/orders").json() == []
+
+
+def test_refund_rolls_back_if_stock_restore_fails(member: TestClient) -> None:
+    member.app.state.settings.test_payment_enabled = True
+    stock = {
+        product_id: member.get(f"/api/products/{product_id}").json()["stock_qty"]
+        for product_id in (1, 2)
+    }
+    for product_id in stock:
+        member.post("/api/cart/items", json={"product_id": product_id, "quantity": 1})
+    cart = member.get("/api/cart").json()
+    response = member.post(
+        "/api/orders/test-payments",
+        json={"request_id": str(uuid4()), "total_amount": cart["total_amount"]},
+    )
+    assert response.status_code == 201
+    order = response.json()
+    with member.app.state.database.connect() as conn:
+        conn.exec_driver_sql("""CREATE TRIGGER fail_stock_restore BEFORE UPDATE ON products
+                                WHEN OLD.id = 2 BEGIN SELECT RAISE(ABORT,'stock'); END""")
+    assert member.post(f"/api/orders/{order['id']}/refunds").status_code == 409
+    assert member.get("/api/orders").json() == [order]
+    for product_id, before in stock.items():
+        product = member.get(f"/api/products/{product_id}").json()
+        assert product["stock_qty"] == before - 1
+
+
+def test_refund_legacy_payment_keeps_stock(member: TestClient) -> None:
+    stock = member.get("/api/products/1").json()["stock_qty"]
+    member.post("/api/cart/items", json={"product_id": 1, "quantity": 2})
+    order_id = member.post("/api/orders").json()["id"]
+    with member.app.state.database.connect() as conn, conn.begin():
+        conn.exec_driver_sql(
+            "UPDATE orders SET status = 'paid', payment_kind = 'test' WHERE id = ?",
+            (order_id,),
+        )
+    response = member.post(f"/api/orders/{order_id}/refunds")
+    assert response.status_code == 200
+    assert response.json()["status"] == "refunded"
+    assert member.get("/api/products/1").json()["stock_qty"] == stock
+
+
 def test_cancel_order_and_reject_other_members(member: TestClient) -> None:
+    stock = member.get("/api/products/1").json()["stock_qty"]
     member.post("/api/cart/items", json={"product_id": 1, "quantity": 1})
     order = member.post("/api/orders").json()
     order_path = f"/api/orders/{order['id']}"
     cancel_path = f"{order_path}/cancellations"
     refund_path = f"{order_path}/refunds"
     assert order["status"] == "pending"
+    assert member.get("/api/products/1").json()["stock_qty"] == stock
     assert order["paid_at"] is None
     assert member.post(refund_path).status_code == 409
 
@@ -833,6 +900,7 @@ def test_cancel_order_and_reject_other_members(member: TestClient) -> None:
     assert cancelled["paid_at"] is cancelled["refunded_at"] is None
     assert member.post(cancel_path).json() == cancelled
     assert member.get("/api/orders").json() == [cancelled]
+    assert member.get("/api/products/1").json()["stock_qty"] == stock
 
 
 def test_broadcast_product_views(client: TestClient) -> None:

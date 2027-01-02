@@ -186,11 +186,23 @@ def checkout(
             )
         conn.execute(
             text("""
+                UPDATE   products
+                SET      stock_qty = stock_qty - :quantity
+                WHERE    id        = :product_id
+            """),
+            [
+                {"product_id": item.product_id, "quantity": item.quantity}
+                for item in current.items
+            ],
+        )
+        conn.execute(
+            text("""
                 UPDATE   orders
-                SET      status       = 'paid'
-                       , paid_at      = CURRENT_TIMESTAMP(6)
-                       , shipping_fee = :fee
-                WHERE    id           = :order_id
+                SET      status            = 'paid'
+                       , paid_at           = CURRENT_TIMESTAMP(6)
+                       , shipping_fee      = :fee
+                       , is_stock_deducted = 1
+                WHERE    id                = :order_id
             """),
             {"order_id": order_id, "fee": current.shipping_fee},
         )
@@ -300,7 +312,7 @@ def change_order_status(
     order_id: int,
     status: Literal["cancelled", "refunded"],
 ) -> dict:
-    conn.execute(
+    changed = conn.execute(
         text("""
             UPDATE   orders
             SET      status       = :status
@@ -322,5 +334,17 @@ def change_order_status(
     ):
         raise AppError(
             409, "ORDER_STATUS_CONFLICT", "현재 주문 상태에서 처리할 수 없습니다."
+        )
+    if changed.rowcount == 1 and status == "refunded" and order["is_stock_deducted"]:
+        conn.execute(
+            text("""
+                UPDATE   products
+                SET      stock_qty = stock_qty + :quantity
+                WHERE    id        = :product_id
+            """),
+            [
+                {"product_id": item["product_id"], "quantity": item["quantity"]}
+                for item in order["items"]
+            ],
         )
     return order

@@ -62,6 +62,7 @@ test('피처의 분류와 단위에 따른 데이터 타입을 표시한다', ()
   assert.deepEqual(metadata('viewRate'), ['행동', '비율'])
   assert.deepEqual(metadata('conversion'), ['전환', '비율'])
   assert.deepEqual(metadata('average'), ['전환', '금액'])
+  assert.deepEqual(metadata('refundRate'), ['예측 대상', '비율'])
 })
 
 test('지정된 다섯 피처에만 계산식을 포함한다', () => {
@@ -142,6 +143,7 @@ test('목록 밖 방송은 집계 시각에만 반영하고 목록 조회 실패
   assert.equal(filtered.broadcastCount, 1)
   assert.equal(filtered.rowCount, 1)
   assert.equal(filtered.excludedCount, 1)
+  assert.equal(filtered.testCount, 0)
   assert.equal(filtered.updated, Date.parse(excluded.gold_updated_at))
   assert.equal(feature(filtered, 'chats').avg, 2)
   assert.equal(filtered.sentiment.modelName, 'included')
@@ -156,6 +158,51 @@ test('목록 밖 방송은 집계 시각에만 반영하고 목록 조회 실패
   assert.equal(fallback.excludedCount, 0)
   assert.equal(fallback.sentiment.modelName, 'excluded')
   assert.equal(fallback.sentiment.byBroadcast[0].title, 'b')
+})
+
+test('제목 앞에 테스트 표시가 있는 방송을 모델 선정과 집계에서 제외한다', () => {
+  const normal = {
+    broadcast_key: 'normal', chat_count: 4, analyzed_chat_count: 4, total_chat_count: 5,
+    positive_count: 3, neutral_count: 0, negative_count: 1, refunded_order_count: 2,
+    model_name: 'current', model_run_at: '2026-12-29T00:00:00Z',
+  }
+  const testRow = { ...normal, broadcast_key: 'test', chat_count: 100, refunded_order_count: 10 }
+  const replay = {
+    ...testRow, broadcast_key: 'replay', model_name: 'newest', model_run_at: '2026-12-30T00:00:00Z',
+    gold_updated_at: '2026-12-31T00:00:00Z',
+  }
+  const rows = [normal, testRow, testRow, replay, { ...normal, broadcast_key: 'unknown' }]
+  const filtered = mlSummary(rows, [
+    { route_key: 'normal', title: '신상품 테스트 방송' },
+    { route_key: 'test', title: '  [테스트] 라이브' },
+    { route_key: 'replay', title: '[재방송 테스트] x' },
+  ])
+
+  assert.equal(filtered.broadcastCount, 1)
+  assert.equal(filtered.rowCount, 1)
+  assert.equal(filtered.excludedCount, 1)
+  assert.equal(filtered.testCount, 2)
+  assert.equal(filtered.refundedOrders, 2)
+  assert.equal(filtered.updated, Date.parse(replay.gold_updated_at))
+  assert.equal(feature(filtered, 'chats').avg, 4)
+  assert.equal(feature(filtered, 'positiveRate').avg, 75)
+  assert.equal(filtered.sentiment.modelName, 'current')
+  assert.equal(filtered.sentiment.analyzed, 4)
+  assert.equal(filtered.sentiment.total, 5)
+  assert.deepEqual(filtered.sentiment.byBroadcast.map(show => show.title), ['신상품 테스트 방송'])
+
+  const fallback = mlSummary(rows, null)
+  assert.equal(fallback.broadcastCount, 4)
+  assert.equal(fallback.rowCount, rows.length)
+  assert.equal(fallback.testCount, 0)
+  assert.equal(fallback.sentiment.modelName, 'newest')
+})
+
+test('환불 주문 수를 합산하고 실제 0과 미집계 값을 구분한다', () => {
+  const refunds = count => ({ broadcast_key: 'a', refunded_order_count: count })
+  assert.equal(mlSummary([refunds(2), refunds(null), refunds(3)]).refundedOrders, 5)
+  assert.equal(mlSummary([refunds(null), refunds(0)]).refundedOrders, 0)
+  assert.equal(mlSummary([refunds(null), refunds(undefined)]).refundedOrders, null)
 })
 
 test('최근 모델의 이름과 버전이 같은 감성만 합산한다', () => {

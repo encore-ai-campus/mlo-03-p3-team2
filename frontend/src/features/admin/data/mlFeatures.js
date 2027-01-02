@@ -17,6 +17,7 @@ export const FEATURES = [
   ['chats', '채팅 수', 'chat', '건', '행동'],
   ['positiveRate', '긍정 비율', 'chat', '%', '감성'],
   ['negativeRate', '부정 비율', 'chat', '%', '감성'],
+  ['chatRate', '분당 채팅 수', 'recommend', '건', '행동', '채팅 수 ÷ 방송 진행 시간(분)'],
   ['watches', '누적 시청 수', 'recommend', '회', '행동'],
   ['productViews', '상품 조회수', 'recommend', '회', '행동'],
   ['viewRate', '시청당 상품 조회', 'recommend', '회', '행동', '상품 조회수 ÷ 누적 시청 수'],
@@ -29,7 +30,7 @@ export const FEATURES = [
 ].map(([key, name, area, unit, category, formula]) => ({
   key, name, area, unit, category,
   ...(formula ? { formula } : {}),
-  type: key === 'viewRate' || unit === '%' ? '비율' : unit === '원' ? '금액' : '정수',
+  type: key === 'chatRate' || key === 'viewRate' || unit === '%' ? '비율' : unit === '원' ? '금액' : '정수',
 }))
 
 const DAY = 86400000
@@ -68,14 +69,16 @@ function latestRow(rows, field) {
   return latest
 }
 
-function broadcastFeatures(rows, rates) {
+function broadcastFeatures(rows, rates, durationMinutes) {
+  const chats = sum(rows, 'chat_count')
   const watches = sum(rows, 'watch_count')
   const productViews = sum(rows, 'product_view_count')
   const likes = sum(rows, 'like_count')
   const orders = sum(rows, 'paid_order_count')
   const average = ratio(sum(rows, 'gross_sales_amount'), orders)
   return {
-    chats: sum(rows, 'chat_count'),
+    chats,
+    chatRate: ratio(chats, durationMinutes),
     positiveRate: rates[0],
     negativeRate: rates[2],
     watches, productViews, likes, orders,
@@ -116,15 +119,15 @@ export function countUsableBroadcasts(broadcasts, keys) {
 
 export function mlSummary(allRows, shows = null) {
   const hasShows = Array.isArray(shows)
-  const titles = new Map(hasShows ? shows.map(show => [show.route_key, show.title]) : [])
+  const showsByKey = new Map(hasShows ? shows.map(show => [show.route_key, show]) : [])
   const excluded = new Set()
   const testBroadcasts = new Set()
   const rows = hasShows ? allRows.filter(({ broadcast_key: key }) => {
-    if (!titles.has(key)) {
+    if (!showsByKey.has(key)) {
       excluded.add(key)
       return false
     }
-    if (/^\s*\[[^\]]*테스트[^\]]*\]/.test(titles.get(key))) {
+    if (/^\s*\[[^\]]*테스트[^\]]*\]/.test(showsByKey.get(key).title)) {
       testBroadcasts.add(key)
       return false
     }
@@ -145,13 +148,17 @@ export function mlSummary(allRows, shows = null) {
 
   const byBroadcast = []
   const broadcasts = Array.from(groups, ([key, group]) => {
+    const show = showsByKey.get(key)
+    const start = timestamp(show?.started_at)
+    const end = timestamp(show?.ended_at)
+    const durationMinutes = start != null && end != null && end > start ? (end - start) / 60000 : null
     const analyzed = sum(group.sentiment, 'analyzed_chat_count')
     const rates = ['positive_count', 'neutral_count', 'negative_count']
       .map(field => percent(ratio(sum(group.sentiment, field), analyzed)))
     if (analyzed != null) {
-      byBroadcast.push({ key, title: titles.get(key) || key, analyzed, rates, smallSample: analyzed < MIN_SAMPLE })
+      byBroadcast.push({ key, title: show?.title || key, analyzed, rates, smallSample: analyzed < MIN_SAMPLE })
     }
-    return broadcastFeatures(group.rows, rates)
+    return broadcastFeatures(group.rows, rates, durationMinutes)
   })
   byBroadcast.sort((a, b) => Number(a.smallSample) - Number(b.smallSample)
     || (b.rates[2] ?? -Infinity) - (a.rates[2] ?? -Infinity) || a.key.localeCompare(b.key))

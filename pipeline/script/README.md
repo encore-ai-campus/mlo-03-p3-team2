@@ -145,6 +145,8 @@ sudo systemctl disable --now enshora-bronze.timer enshora-gold-production.timer
 
 ## 검증 코드 실행
 
+`pipeline/` 코드를 바꾼 PR에서는 [GitHub가 자동으로 실행](../../.github/workflows/pipeline-checks.yml)합니다. 아래는 직접 실행하는 방법입니다.
+
 검증 코드가 다른 폴더의 코드를 불러오므로 `pipeline/`에서 경로를 지정해 실행합니다. 나머지 검증 파일도 같은 방식입니다.
 
 ```bash

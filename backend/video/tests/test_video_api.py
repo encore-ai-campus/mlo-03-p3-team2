@@ -207,6 +207,30 @@ NEW = {"route_key": "new", "asset_type": "clip", "title": "영상", "video_url":
 
 
 @pytest.mark.parametrize("kind", ["clip", "replay"])
+def test_asset_times_are_utc(client: TestClient, kind: str) -> None:
+    # UTC 저녁 시각은 한국에서 다음 날로 표시되므로 시간대 표시가 필요하다.
+    with client.app.state.database.get_engine().begin() as conn:
+        conn.execute(
+            text("""
+            UPDATE broadcast_catalog
+            SET    started_at = '2027-01-01 17:02:46.587583'
+                 , ended_at   = '2027-01-01 18:00:00'
+            WHERE  broadcast_id = 11
+        """)
+        )
+    data = dict(NEW, asset_type=kind, broadcast_id=11)
+    created = client.post(ASSETS, json=data).json()
+    asset = client.get(f"{ASSETS}/{created['id']}").json()
+    path = f"/api/video/{kind}s"
+    detail = client.get(f"{path}/new").json()
+    listed = client.get(path).json()["items"][0]
+    for item in (created, asset, detail, listed):
+        assert item["started_at"] == "2027-01-01T17:02:46.587583Z"
+        assert item["ended_at"] == "2027-01-01T18:00:00Z"
+        assert item["created_at"].endswith("Z")
+
+
+@pytest.mark.parametrize("kind", ["clip", "replay"])
 @pytest.mark.parametrize("broadcast_id", [None, 11, 14, 99])
 def test_create(client: TestClient, kind: str, broadcast_id: int | None) -> None:
     data = dict(NEW, asset_type=kind, broadcast_id=broadcast_id)

@@ -1,5 +1,5 @@
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import ExitStack, asynccontextmanager
 from typing import Literal
 
 import httpx
@@ -18,6 +18,7 @@ from user.errors import register_error_handlers
 from user.product.crawler_router import router as crawler_router
 from user.product.router import router as product_router
 from user.product.router import view_router as product_view_router
+from user.product.search import create_search_client
 
 
 class HealthResponse(BaseModel):
@@ -33,10 +34,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         try:
-            with httpx.Client(
-                base_url=settings.admin_api_base_url, timeout=3.0
-            ) as client:
-                app.state.admin_api = client
+            with ExitStack() as clients:
+                app.state.admin_api = clients.enter_context(
+                    httpx.Client(base_url=settings.admin_api_base_url, timeout=3.0)
+                )
+                if settings.product_search_backend == "elasticsearch":
+                    app.state.product_search_es = clients.enter_context(
+                        create_search_client(settings)
+                    )
                 yield
         finally:
             await run_in_threadpool(search_events.close)
@@ -46,6 +51,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.settings = settings
     app.state.database = database
     app.state.search_events = search_events
+    app.state.product_search_es = None
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_allowed_origins,

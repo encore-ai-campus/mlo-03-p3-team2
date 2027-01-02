@@ -1,9 +1,18 @@
-from sqlalchemy import Connection, text
+import logging
+import re
+
+import httpx
+from sqlalchemy import Connection, bindparam, text
 
 from user.db import page
 from user.errors import AppError
 
 from .schemas import ProductInput, ProductViewInput
+from .search import MAX_PRODUCT_ID, search_index
+
+logger = logging.getLogger(__name__)
+_HANGUL_TERM = re.compile(r"[가-힣]+")
+_RESULT_WINDOW = 10_000
 
 _PRODUCT_WITH_BROADCAST = """
     SELECT   p.*
@@ -69,6 +78,75 @@ def products(
     if total_count is not None:
         result["total_count"] = total_count
     return result
+
+
+def search_products(
+    client: httpx.Client | None,
+    conn: Connection,
+    q: str,
+    after_id: int,
+    limit: int,
+    offset: int,
+    category: str | None,
+) -> dict:
+    term = q.strip()
+    # 완성형 한글 외의 입력은 MariaDB LIKE의 와일드카드와 유니코드 비교를 유지합니다.
+    if client is not None and _HANGUL_TERM.fullmatch(term):
+        if offset + limit + 1 <= _RESULT_WINDOW and after_id <= MAX_PRODUCT_ID:
+            result = _es_products(client, conn, term, after_id, limit, offset, category)
+            if result is not None:
+                return result
+        else:
+            logger.info("상품 검색 MariaDB 대체: Elasticsearch 조회 범위 초과")
+    elif client is not None:
+        logger.info("상품 검색 MariaDB 대체: LIKE 비교 호환성")
+    return products(conn, after_id, limit, q, category=category, offset=offset)
+
+
+def _es_products(
+    client: httpx.Client,
+    conn: Connection,
+    term: str,
+    after_id: int,
+    limit: int,
+    offset: int,
+    category: str | None,
+) -> dict | None:
+    category_id = find_category_id(conn, category) if category is not None else None
+    if category is not None and category_id is None:
+        return {**page([], limit), "total_count": 0}
+    try:
+        hits, total_count = search_index(
+            client, term, category_id, after_id, limit, offset
+        )
+    except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
+        logger.warning("상품 검색 MariaDB 대체: %s", type(exc).__name__)
+        return None
+    rows = products_by_ids(conn, [hit.id for hit in hits]) if hits else {}
+    if any(
+        hit.id not in rows
+        or rows[hit.id]["name"] != hit.name
+        or rows[hit.id]["category_id"] != hit.category_id
+        for hit in hits
+    ):
+        logger.warning("상품 검색 MariaDB 대체: 색인과 원본 불일치")
+        return None
+    logger.debug("상품 검색 Elasticsearch 조회 성공")
+    return {**page([rows[hit.id] for hit in hits], limit), "total_count": total_count}
+
+
+def find_category_id(conn: Connection, category: str) -> int | None:
+    return conn.execute(
+        text("SELECT id FROM categories WHERE code = :category"),
+        {"category": category},
+    ).scalar_one_or_none()
+
+
+def products_by_ids(conn: Connection, ids: list[int]) -> dict[int, dict]:
+    sql = text(_PRODUCT_WITH_BROADCAST + "WHERE    p.id IN :ids").bindparams(
+        bindparam("ids", expanding=True)
+    )
+    return {row["id"]: dict(row) for row in conn.execute(sql, {"ids": ids}).mappings()}
 
 
 def detail(conn: Connection, product_id: int) -> dict:

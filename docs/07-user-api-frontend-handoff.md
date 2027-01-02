@@ -8,6 +8,7 @@
 | --- | --- | --- |
 | `GET /api/categories` | 불필요 | `200` 카테고리 배열 |
 | `GET /api/popular-keywords` | 불필요 | `200` 인기 검색어 배열 |
+| `POST /api/search-events` | 불필요 | `204` 검색 이벤트 발행 (`{event_id, keyword}`) |
 | `GET /api/products`, `/api/products/search` | 불필요 | `200` 상품 페이지 (`items`, `next_after_id`), 검색은 `total_count` 포함 |
 | `GET /api/products/{product_id}` | 불필요 | `200` 상품 상세 객체 (연결 방송 요약 포함) |
 | `POST /api/products`, `PUT /api/products/{product_id}` | **Admin Bearer 필수** | `201` / `200` 상품 객체 (`channel_id` 없음) |

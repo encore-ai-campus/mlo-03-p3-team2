@@ -21,6 +21,7 @@ Enshora `main` MSA 구조(`user`·`live`·`video`·`admin`)의 실제 라우터�
 | 인증 | `GET` | `/api/me` | User JWT | 연동 | [useSession.js](../frontend/src/features/auth/hooks/useSession.js) |
 | 카탈로그 | `GET` | `/api/categories` | 없음 | 연동 | [broadcastCatalog.js](../frontend/src/features/live/data/broadcastCatalog.js) |
 | 카탈로그 | `GET` | `/api/popular-keywords` | 없음 | 연동 | [broadcastCatalog.js](../frontend/src/features/live/data/broadcastCatalog.js) |
+| 카탈로그 | `POST` | `/api/search-events` | 없음 | 연동 (검색창·인기 검색어) | [catalog.js](../frontend/src/features/live/api/catalog.js) |
 | 상품 | `GET` | `/api/products` | 없음 | 연동 (관리자 방송 상품 선택) | [console.js](../frontend/src/features/admin/api/console.js) |
 | 상품 | `POST` | `/api/product-views` | 없음 | 연동 (방송에서 상품 상세 진입) | [catalog.js](../frontend/src/features/live/api/catalog.js) |
 | 상품 | `GET` | `/api/products/search` | 없음 | 연동 | [catalog.js](../frontend/src/features/live/api/catalog.js) |

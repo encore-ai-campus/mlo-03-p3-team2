@@ -37,10 +37,13 @@ infra/jenkins/
 두 파이프라인 모두 `built-in` 에이전트에서 `githubPush()` 트리거로 실행되며, Jenkins Shared Library 없이 단독으로 동작합니다.
 
 1. **Checkout**: 작업 공간을 비운 뒤 `checkout scm`으로 최신 커밋을 받습니다.
-2. **Check Label**: `.github/workflows/merge-labels.yml`이 같은 저장소의 `main` 머지 커밋에 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `backend-frontend`, `none`) 태그를 `HEAD`에서 확인합니다.
-   - 태그가 늦게 도착할 수 있어 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
+2. **Check Label**: 직전 성공 빌드의 `description`에서 `<서비스>-deployed:<SHA>` 또는 `<서비스>-baseline:<SHA>` 기준 커밋을 찾아, `.github/workflows/merge-labels.yml`이 생성하는 `jenkins/merge/<PR>/<영역>`(`backend`, `frontend`, `video`, `admin`, `live`, 복합 태그, `none`) 태그를 `git rev-list --first-parent <기준>..HEAD` 범위에서 확인합니다.
+   - 기준 커밋과 `HEAD`가 같으면 중복 실행(`duplicate-skipped`)으로 건너뜁니다.
+   - 기준 커밋이 없거나 `HEAD`의 조상이 아니면(최초 적용 직후 또는 과거 태그 수동 Replay) `HEAD` 단일 커밋만 검사하며, 최초 비배포 스킵 시 `<서비스>-baseline:<HEAD>`를 기록해 직후 연속 머지부터 보호합니다.
+   - 범위 내 일치 태그가 있으면 즉시 배포를 진행하고, 일치 태그가 없으면서 최근(10분 이내) 미태깅 커밋이 남아 있을 때만 최대 15회(재시도마다 4초 대기 후 `git fetch --tags --force origin`) 확인합니다.
    - 각 잡은 하이픈으로 구분한 라벨 중 자신의 이름이 있을 때 배포합니다. 예를 들어 `backend-frontend-admin`은 세 잡을 모두 실행합니다.
-   - 배포 대상 태그의 PR 번호가 `HEAD` 커밋 메시지의 PR 번호와 일치하면 커밋 메시지에서 추출한 제목으로 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`으로 설정합니다.
+   - 배포 대상 태그 중 가장 최신 PR 커밋 메시지에서 제목을 추출해 빌드 표시 이름(`currentBuild.displayName`)을 `#<빌드 번호> · PR #<PR 번호> <PR 제목>`(복수 PR이면 `외 N건`)으로 설정합니다.
+   - 배포와 전환(및 검증)이 모두 성공하면 마지막 `Record Successful Deployment` 단계에서 `currentBuild.description`에 `<서비스>-deployed:<HEAD>`를 기록합니다. 실패한 배포는 기록하지 않아 후속 실행에서 누락 없이 재시도됩니다.
 3. **Build / Package**: 배포 아티팩트(`release.tar`)를 만듭니다.
 4. **Select Target**: 현재 공개 응답의 운영 색상을 조회해 반대 슬롯(`blue` ↔ `green`)을 `env.TARGET`으로 정합니다.
 5. **Deploy**: Publish Over SSH로 비활성 슬롯에 배포합니다.
@@ -72,7 +75,7 @@ infra/jenkins/
 - **HAProxy** — 설정을 반영하기 전에 `/etc/haproxy/deploy-maps/admin.map` 파일을 `active blue`로 준비합니다. 파일의 소유권과 쓰기 권한은 기존 `video.map`을 따릅니다. `haproxy -c -f /etc/haproxy/haproxy.cfg`를 통과한 뒤 설정을 적용합니다.
 - **Jenkins** — Secret file `enshora-admin-env`에 `ADMIN_DATABASE_URL`, `ADMIN_AUTH_SECRET_KEY`, `ADMIN_SIGNUP_KEY`를 등록합니다. 두 배포 슬롯에서 같은 값을 사용합니다. `infra/jenkins/admin/Jenkinsfile`을 실행하는 잡을 만들고 `admin` 머지 라벨로 배포합니다.
 - **전환 전후 확인** — 대상 슬롯에서 관리자 DB 연결과 목록 초기 적재, 헬스 응답, 인증 없는 조회의 `401`을 확인합니다. HAProxy 전환 뒤에는 기본·관리자 호스트의 `/api/admin/health`와 이용자 `/api/health`를 확인합니다.
-- **중복 이벤트 방지** — main 푸시와 머지 태그 푸시가 같은 커밋으로 두 번 실행돼도, HAProxy 검증을 마친 SHA를 Jenkins 빌드 설명에 기록해 후속 실행은 배포·전환을 건너뜁니다. 실패한 배포는 기록하지 않아 재시도할 수 있습니다.
+- **중복 이벤트 방지 · 범위 검사** — 모든 서비스와 동일하게 성공 배포 커밋을 `admin-deployed:<SHA>`로 기록해 중복 실행을 건너뛰고, 연속 PR 머지 시 `<기준>..HEAD` 범위 태그를 모두 검사합니다. 실패한 배포는 기록하지 않아 재시도할 수 있습니다.
 
 ## 5. 라이브 백엔드 (`live/Jenkinsfile`)
 

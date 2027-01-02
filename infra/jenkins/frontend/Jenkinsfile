@@ -11,6 +11,7 @@ pipeline {
     triggers { githubPush() }
 
     environment {
+        DEPLOY_LABEL = 'frontend'
         PUBLIC_HOST = 'enshora.kro.kr'
         PROXY_IP = '192.168.0.164'
         HAPROXY_SSH = 'mlo-02-haproxy'
@@ -29,46 +30,132 @@ pipeline {
         stage('Check Label') {
             steps {
                 script {
-                    def tags = sh(returnStdout: true, script: '''
-                        set +x
-                        for attempt in $(seq 1 15); do
-                            if [ "$attempt" -gt 1 ]; then
-                                sleep 4
-                                git fetch --tags --force origin
-                            fi
-                            tags=$(git tag --points-at HEAD --list 'jenkins/merge/*/*')
-                            if [ -n "$tags" ]; then
-                                echo "$tags"
-                                break
-                            fi
-                        done
-                    ''').trim()
-                    def deployTags = tags.readLines().findAll {
-                        it ==~ 'jenkins/merge/[0-9]+/(.*-)?frontend(-.*)?'
-                    }
-                    env.SHOULD_DEPLOY = deployTags ? 'true' : 'false'
-                    if (!tags) {
-                        echo 'HEAD에 머지 태그가 없어 배포를 건너뜁니다.'
-                    } else if (!deployTags) {
-                        echo "frontend 라벨이 없어 배포를 건너뜁니다. 태그: ${tags}"
-                    } else {
-                        def message = sh(
-                            returnStdout: true, script: 'git log -1 --format=%s%n%b HEAD'
-                        ).trim().readLines()
-                        def subject = message[0] ?: ''
-                        def isMerge = subject.startsWith('Merge pull request #')
-                        def pr = deployTags.collect { it.split('/')[2] }.find { number ->
-                            isMerge ? subject.startsWith("Merge pull request #${number} from ") :
-                                subject.endsWith(" (#${number})")
+                    env.DEPLOY_COMMIT = sh(returnStdout: true, script: 'git rev-parse HEAD').trim()
+                    def previousAnchorCommit = null
+                    def previousAnchorKind = null
+                    def previousBuild = currentBuild.previousSuccessfulBuild
+                    while (previousBuild != null && previousAnchorCommit == null) {
+                        def description = previousBuild.description ?: ''
+                        def anchor = description =~ /${env.DEPLOY_LABEL}-(deployed|baseline):([0-9a-fA-F]{40})(?![0-9a-fA-F])/
+                        if (anchor.find()) {
+                            previousAnchorKind = anchor.group(1)
+                            previousAnchorCommit = anchor.group(2).toLowerCase()
                         }
-                        if (pr) {
-                            def title = isMerge ? message.drop(1).find { it.trim() } :
-                                subject.substring(0, subject.lastIndexOf(' (#'))
-                            if (title) {
-                                currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}"
-                            }
+                        anchor = null
+                        if (previousAnchorCommit == null) {
+                            previousBuild = previousBuild.previousSuccessfulBuild
                         }
                     }
+
+                    env.SHOULD_DEPLOY = 'false'
+                    if (previousAnchorCommit == env.DEPLOY_COMMIT) {
+                        currentBuild.description = "${env.DEPLOY_LABEL}-${previousAnchorKind}:${env.DEPLOY_COMMIT} duplicate-skipped"
+                        echo "${env.DEPLOY_LABEL} 기준 커밋과 HEAD가 같아 중복 실행을 건너뜁니다."
+                        return
+                    }
+
+                    env.ANCHOR_COMMIT = previousAnchorCommit ?: ''
+                    def lines = sh(returnStdout: true, script: '''
+set +x
+python3 - <<'PY'
+import os
+import re
+import subprocess
+import time
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args], text=True).splitlines()
+
+
+anchor = os.getenv("ANCHOR_COMMIT", "")
+label = re.escape(os.environ["DEPLOY_LABEL"])
+pattern = re.compile(f"jenkins/merge/([0-9]+)/(?:[^/]*-)?{label}(?:-.*)?")
+attempts = int(os.getenv("TAG_POLL_ATTEMPTS", "15"))
+interval = float(os.getenv("TAG_POLL_INTERVAL", "4"))
+window = int(os.getenv("TAG_RECENT_WINDOW_SEC", "600"))
+
+# 커밋 시각은 한 번만 읽고 재시도할 때는 태그만 갱신한다.
+if anchor and subprocess.call(["git", "merge-base", "--is-ancestor", anchor, "HEAD"]) == 0:
+    mode = "range"
+    rows = git("rev-list", "--first-parent", "--no-commit-header", "--format=%H%x09%ct", anchor + "..HEAD")
+else:
+    mode = "head"
+    rows = git("show", "-s", "--format=%H%x09%ct", "HEAD")
+commits = [row.split() for row in rows]
+tab = chr(9)
+
+for attempt in range(1, attempts + 1):
+    if attempt > 1:
+        time.sleep(interval)
+        git("fetch", "--tags", "--force", "origin")
+
+    tags = {sha: [] for sha, _ in commits}
+    for row in git("for-each-ref", "--format=%(*objectname)%09%(objectname)%09%(refname:short)",
+                   "refs/tags/jenkins/merge/*/*"):
+        peeled, obj, tag = row.split(tab)
+        sha = peeled or obj
+        if sha in tags:
+            tags[sha].append(tag)
+
+    now = int(time.time())
+    pending = any(not tags[sha] and abs(now - int(ts)) <= window for sha, ts in commits)
+    matches = []
+    all_tags = []
+    for sha, _ in commits:
+        for tag in tags[sha]:
+            all_tags.append(tag)
+            match = pattern.fullmatch(tag)
+            if match:
+                matches.append((sha, match.group(1), tag))
+    if matches or not pending:
+        break
+
+print("MODE", mode, sep=tab)
+print("PENDING", int(pending), sep=tab)
+print("HEAD_TAGS", ",".join(tags[commits[0][0]]), sep=tab)
+print("ALL_TAGS", ",".join(all_tags), sep=tab)
+for sha, pr, tag in matches:
+    print("MATCH", sha, pr, tag, sep=tab)
+PY
+''').readLines()
+                    def pending = lines[1].split('\t')[1]
+                    def headTags = lines[2].split('\t', 2)[1]
+                    def allTags = lines[3].split('\t', 2)[1]
+                    def matches = lines.findAll { it.startsWith('MATCH\t') }.collect { it.split('\t') }
+                    if (!matches) {
+                        if (previousAnchorCommit == null && headTags && pending == '0') {
+                            currentBuild.description = "${env.DEPLOY_LABEL}-baseline:${env.DEPLOY_COMMIT}"
+                        }
+                        if (allTags) {
+                            echo "${env.DEPLOY_LABEL} 라벨이 없어 배포를 건너뜁니다. 태그: ${allTags}"
+                        } else {
+                            echo '검사 범위에 머지 태그가 없어 배포를 건너뜁니다.'
+                        }
+                        return
+                    }
+
+                    env.SHOULD_DEPLOY = 'true'
+                    echo "${env.DEPLOY_LABEL} 배포 태그: ${matches.collect { it[3] }}"
+                    def matchedCommit = matches[0][1]
+                    def pr = matches[0][2]
+                    def prs = [:]
+                    for (row in matches) {
+                        prs[row[2]] = true
+                    }
+                    def otherCount = prs.size() - 1
+                    def message = sh(
+                        returnStdout: true, script: "git log -1 --format=%s%n%b ${matchedCommit}"
+                    ).trim().readLines()
+                    def subject = message ? message[0] : ''
+                    def title = subject
+                    if (subject.startsWith("Merge pull request #${pr} from ")) {
+                        title = message.drop(1).find { it.trim() } ?: subject
+                    } else if (subject.endsWith(" (#${pr})")) {
+                        title = subject.substring(0, subject.lastIndexOf(' (#'))
+                    }
+                    def suffix = otherCount > 0 ? " 외 ${otherCount}건" : ''
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} · PR #${pr} ${title}${suffix}"
                 }
             }
         }
@@ -130,7 +217,7 @@ rsync -r --chmod=D755,F644 dist/ ${env.WEB_ROOT}/
         }
 
         stage('Switch HAProxy') {
-            when { expression { env.SHOULD_DEPLOY == 'true' } }
+            when { expression { env.SHOULD_DEPLOY == 'true' && currentBuild.currentResult == 'SUCCESS' } }
             steps {
                 sshPublisher(failOnError: true, publishers: [sshPublisherDesc(
                     configName: env.HAPROXY_SSH,
@@ -146,6 +233,16 @@ bash switch.sh frontend ${env.TARGET}
 """
                     )]
                 )])
+            }
+        }
+
+        stage('Record Successful Deployment') {
+            when { expression { env.SHOULD_DEPLOY == 'true' && currentBuild.currentResult == 'SUCCESS' } }
+            steps {
+                script {
+                    currentBuild.description = "${env.DEPLOY_LABEL}-deployed:${env.DEPLOY_COMMIT}"
+                    echo "${env.DEPLOY_LABEL} 배포 성공 커밋을 기록했습니다. ${env.DEPLOY_COMMIT}"
+                }
             }
         }
     }

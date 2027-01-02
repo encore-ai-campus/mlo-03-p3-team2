@@ -19,7 +19,7 @@ const areas = [
   },
   {
     key: 'recommend', title: '추천·랭킹', description: '어떤 방송을 먼저 보여줄지 정합니다.',
-    features: ['likes', 'likeRate', 'conversion'], pending: ['분당 채팅 수'],
+    features: ['likes', 'likeRate', 'conversion', 'chatRate'],
   },
   {
     key: 'refund', title: '환불 예측',

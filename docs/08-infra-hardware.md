@@ -1,6 +1,6 @@
 # 팀 인프라 하드웨어 현황 및 운용 제약 분석
 
-> 기준일: `2027-01-02` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 팀 할당 대역 `.161 ~ .200` 총 40개, 본 문서에서는 마지막 옥텟만 표기)
+> 기준일: `2027-01-03` (보유 장비 실측 · 제조사 공식 사양 보강) · 네트워크 환경: 사설 LAN (Bridged 고정 IP, 팀 할당 대역 `.161 ~ .200` 총 40개, 본 문서에서는 마지막 옥텟만 표기)
 
 팀 프로젝트(Enshora)의 온프레미스 인프라 구성에 사용한 노트북 7대의 하드웨어 스펙, 하이브리드 CPU(P/E 코어)·네트워크·GPU 제약 사항, 그리고 노드별 VM 배치 현황을 정리한 문서입니다.
 
@@ -77,7 +77,7 @@
 |---|---|---|---|---|---|
 | `.161` | 삼성 `300E5K/300E5Q` | Intel Core i5-5200U (2C / 4T, 2.20 GHz) | 16 GB (`15.9 GB`) | Intel HD Graphics 5500 (5세대, 24 EU) | `C:` 볼륨 `231.7 GiB` *(약 240–256 GB급 SSD)* |
 | `.162` | 삼성 `300E5K/300E5Q` | Intel Core i5-5200U (2C / 4T, 2.20 GHz) | 16 GB (`15.9 GB`) | Intel HD Graphics 5500 (5세대, 24 EU) | `C:` 볼륨 `220.7 GiB` *(약 240–256 GB급 SSD)* |
-| `.163` | 삼성 `300E5M/300E5L` | Intel Core i5-7200U (2C / 4T, 2.50 GHz) | 16 GB (`15.9 GB`) | Intel HD Graphics 620 (7세대, 24 EU) | `C:` 볼륨 `231.7 GiB` *(약 240–256 GB급 SSD)* |
+| `.163` | 삼성 `300E5M/300E5L` | Intel Core i5-7200U (2C / 4T, 2.50 GHz) | 16 GB (`15.9 GB`) | Intel HD Graphics 620 (7세대, 24 EU) | 250 GB SSD × 2 (`C:` `231.7 GiB` + `D:` `VM-Data` `232.8 GiB`) |
 
 ### USB · 네트워크 사양 (제조사 공식 사양 기준)
 
@@ -109,7 +109,7 @@
 
 > 편집 원본: [system-architecture.excalidraw](images/system-architecture.excalidraw) · 벡터 원본: [system-architecture.svg](images/system-architecture.svg)
 
-> 2026-12-29 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)과 `mongo-01`은 `.8`에서 `.161`로 이관해 4 GB / 2 GB로 조정해 운용 중이며, `kafka-01`은 `.8`에서 `.163`으로, `mediamtx-01`은 `.163`에서 `.20`으로, `gw-01`과 `master-01`은 `.8`에서 `.20`으로, `worker-02`와 `worker-03`은 `.8`에서 각각 `.14`·`.31`로 이관했습니다.
+> 2027-01-03 기준 각 호스트의 VMware Workstation에서 운용 중인 주요 VM 배치 현황입니다. `es-01`(Elasticsearch 단독, Kibana·Logstash 제거)은 `.8`에서 `.161`로 이관해 4 GB로 조정했고, `mongo-01`(1 vCPU / 2 GB)은 `.161` 메모리 압박 완화를 위해 `.161`에서 `.163`으로 이관했습니다. `kafka-01`(`.163`)은 `4 → 3 vCPU`로 조정하고 2번째 물리 SSD(`D:\Virtual Machines\kafka-01-cloud`)로 분리 배치해 공용 3대(`.161`·`.162`·`.163`)를 모두 `3 VM / 6 vCPU`로 균등 구성했습니다. (`mediamtx-01`은 `.163`→`.20`, `gw-01`·`master-01`은 `.8`→`.20`, `worker-02`·`worker-03`은 `.8`→`.14`·`.31` 이관)
 
 | VM IP (끝자리) | VM 이름 | 서비스 / 역할 | 포트 | 호스트 | 할당 vCPU / RAM |
 |---|---|---|---|---|---|
@@ -122,13 +122,13 @@
 | `〃` | `〃` | Hive Metastore 백엔드 DB (`metastore`, 공유) | `3306` | `〃` | `〃` |
 | `.170` | `es-01` | Elasticsearch (단독, `analysis-nori`) | `9200` | `.161` | 2 vCPU / 4 GB |
 | `.171` | `testdb-01` | 부하테스트 · 검증용 MariaDB | `3306` | `.8` | 2 vCPU / 8 GB |
-| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `27017` | `.161` | 1 vCPU / 2 GB |
+| `.172` | `mongo-01` | MongoDB (상품 이벤트 적재) | `27017` | `.163` | 1 vCPU / 2 GB |
 | `.173` | `mediamtx-01` | MediaMTX WHIP / WHEP · 녹화 업로더 (`enshora-live-recorder`) | `8889/TCP` | `.20` | 1 vCPU / 4 GB |
 | `〃` | `〃` | Live API (`live`) | `8000` | `〃` | `〃` |
 | `〃` | `〃` | MediaMTX WebRTC 미디어 스트림 | `8189/UDP` | `〃` | `〃` |
-| `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft) | `9092` | `.163` | 4 vCPU / 4 GB |
-| `〃` | `〃` | Kafbat UI | `8080` | `〃` | `〃` |
+| `.180` | `kafka-01` | Kafka 4.4.0 브로커 (KRaft, `.163` `D:` SSD 분리) | `9092` | `.163` | 3 vCPU / 4 GB |
 | `〃` | `〃` | Debezium Connect (Mongo / ES Sink) | `8083` | `〃` | `〃` |
+| `〃` | `〃` | Kafbat UI *(온디맨드 — 평소 중지, 상시 관제는 공유 Grafana `.251:3000`)* | `8080` | `〃` | `〃` |
 | `.181` | `gw-01` | Hadoop 3.4.3 · Spark 4.1.4 게이트웨이 클라이언트 (`hdfs`/`yarn`/`spark-submit`/`spark-sql`) | — | `.20` | 2 vCPU / 2 GB |
 | `〃` | `〃` | Hive Standalone Metastore 4.1.0 (`db-01` `.169:3306` 연동) | `9083` | `〃` | `〃` |
 | `.182` | `master-01` | Hadoop HDFS NameNode (RPC / Web UI) | `9000`, `9870` | `.20` | 2 vCPU / 4 GB |
@@ -154,7 +154,7 @@
 
 ---
 
-## 5. 호스트별 여유 자원 실측 및 팀 IP 대역 현황 (`2027-01-02` 기준)
+## 5. 호스트별 여유 자원 실측 및 팀 IP 대역 현황 (`2027-01-03` 기준)
 
 ### 물리 호스트 7대 실측 현황
 
@@ -164,9 +164,9 @@
 | **`.31`** | 희정 | 12C / 16T | **9.3 GB** / 31.6 GB | **159.2 GB** | `worker-03` | 디스크 여유 1위 |
 | **`.20`** | 세훈 | 12C / 16T | **8.0 GB** / 31.2 GB | 105.6 GB | `mediamtx-01`, `gw-01`, `master-01` | — |
 | **`.14`** | 자연 | 12C / 16T | **10.8 GB** / 31.6 GB | **16.4 GB** ⚠️ | `worker-02` | 디스크 여유 부족 |
-| `.162` | 공용 | 2C / 4T | 7.4 GB / 15.9 GB | 82.1 GB | `nginx-01`, `fastapi-01`, `db-01` (+MinIO) | CPU 여유 부족 |
-| `.163` | 공용 | 2C / 4T | 6.0 GB / 15.9 GB | 142.0 GB | `haproxy-01`, `kafka-01` | CPU 여유 부족 |
-| `.161` | 공용 | 2C / 4T | **3.2 GB** / 15.9 GB ⚠️ | 84.3 GB | `nginx-02`, `fastapi-02`, `mongo-01`, `es-01` (+MinIO) | RAM 여유 부족 |
+| `.162` | 공용 | 2C / 4T | 9.0 GB / 15.9 GB | 91.0 GB | `nginx-01`, `fastapi-01`, `db-01` (+MinIO) | `2027-01-03` 실측 |
+| `.163` | 공용 | 2C / 4T | 7.5 GB / 15.9 GB | 154.0 GB (`D:` 222.9 GB) | `haproxy-01`, `kafka-01`(`D:`), `mongo-01` | `2027-01-03` 실측 (`mongo-01` 이관 · `kafka-01` 3 vCPU/`D:` 분리 · Kafbat 온디맨드) |
+| `.161` | 공용 | 2C / 4T | 6.7 GB / 15.9 GB | 98.9 GB | `nginx-02`, `fastapi-02`, `es-01` (+MinIO) | `2027-01-03` 실측 (`mongo-01` 이관·정리 후 RAM·디스크 회수) |
 
 ### 팀 고정 IP 대역 현황 (`.161 ~ .200`, 총 40개)
 

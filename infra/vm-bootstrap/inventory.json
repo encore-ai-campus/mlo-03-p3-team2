@@ -201,7 +201,7 @@
     },
     {
       "name": "mongo-01",
-      "host": ".161",
+      "host": ".163",
       "ip": "192.168.0.172",
       "cpu": 1,
       "ram_mb": 2048,
@@ -252,7 +252,7 @@
       "name": "kafka-01",
       "host": ".163",
       "ip": "192.168.0.180",
-      "cpu": 4,
+      "cpu": 3,
       "ram_mb": 4096,
       "phase": 1,
       "allow_root_ssh": false,

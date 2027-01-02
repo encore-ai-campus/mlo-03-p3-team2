@@ -4,6 +4,18 @@
 
 이용자·관리자 웹과 4개 독립 백엔드(`user`·`admin`·`video`·`live`)를 운영 환경에 배포해 개발·검증 중입니다(정식 개시 전).
 
+#### 기술 스택
+
+| <sub>구분</sub> | <sub>기술</sub> |
+| --- | --- |
+| <sub>**Frontend**</sub> | ![Vue 3][badge-vue] ![Vite][badge-vite] |
+| <sub>**Backend**</sub> | ![Python 3.11+][badge-python] ![FastAPI][badge-fastapi] |
+| <sub>**실시간 · 미디어**</sub> | ![MediaMTX][badge-mediamtx] |
+| <sub>**DB · Storage · Search**</sub> | ![MariaDB 10.11][badge-mariadb] ![MongoDB 8.0][badge-mongodb] ![Elasticsearch 9.6][badge-elasticsearch] ![MinIO][badge-minio] |
+| <sub>**Data Pipeline**</sub> | ![Debezium CDC][badge-debezium] ![Kafka 4.4 (KRaft)][badge-kafka] ![Apache Spark][badge-spark] ![HDFS / YARN][badge-hadoop] |
+| <sub>**Data Governance**</sub> | [![엔코아 DATAWARE™ META#][badge-meta]](docs/11-dataware-meta-sharp.md) |
+| <sub>**Infra · 협업**</sub> | ![HAProxy][badge-haproxy] ![Nginx][badge-nginx] ![Jenkins][badge-jenkins] ![Prometheus][badge-prometheus] ![Grafana][badge-grafana] ![GitHub][badge-github] ![Discord][badge-discord] |
+
 ---
 
 ## 주요 기능
@@ -33,18 +45,6 @@
 | **데이터 레이크** | Spark Streaming(YARN) → HDFS Bronze → PySpark Batch(Silver·Gold) → `enshora_admin` 통계 테이블(Hive Metastore 등록은 목표) |
 | **실시간 미디어** | MediaMTX WebRTC(WHIP 송출 / WHEP 시청) + 녹화 업로더 → MinIO(다시보기·쇼츠) |
 | **CI/CD 배포** | 배포 라벨(`backend`·`frontend`·`admin`·`video`·`live`) PR 병합 시 Jenkins Blue/Green 배포 + HAProxy 전환(`live`는 단독 서버 롤백 배포, [기준](infra/jenkins/README.md)) |
-
-### 기술 스택
-
-| 구분 | 기술 |
-| --- | --- |
-| **Frontend** | ![Vue 3][badge-vue] ![Vite][badge-vite] |
-| **Backend** | ![Python 3.11+][badge-python] ![FastAPI][badge-fastapi] |
-| **실시간 · 미디어** | ![MediaMTX][badge-mediamtx] |
-| **DB · Storage · Search** | ![MariaDB 10.11][badge-mariadb] ![MongoDB 8.0][badge-mongodb] ![Elasticsearch 9.6][badge-elasticsearch] ![MinIO][badge-minio] |
-| **Data Pipeline** | ![Debezium CDC][badge-debezium] ![Kafka 4.4 (KRaft)][badge-kafka] ![Apache Spark][badge-spark] ![HDFS / YARN][badge-hadoop] |
-| **Data Governance** | ![엔코아 DATAWARE™ META#][badge-meta] ([6단계 완료 · 17단계 계획](docs/11-dataware-meta-sharp.md)) |
-| **Infra · 협업** | ![HAProxy][badge-haproxy] ![Nginx][badge-nginx] ![Jenkins][badge-jenkins] ![Prometheus][badge-prometheus] ![Grafana][badge-grafana] ![GitHub][badge-github] ![Discord][badge-discord] |
 
 ---
 

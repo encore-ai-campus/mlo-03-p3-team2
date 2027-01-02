@@ -1,7 +1,8 @@
-from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+from video.schemas import UtcDatetime
 
 AssetType = Literal["clip", "replay"]
 AssetStatus = Literal["processing", "published", "archived", "deleted"]
@@ -27,9 +28,9 @@ class Asset(AssetCreate):
     broadcast_title: str | None
     view_count: int
     category_id: int | None
-    started_at: datetime | None
-    ended_at: datetime | None
-    created_at: datetime
+    started_at: UtcDatetime | None
+    ended_at: UtcDatetime | None
+    created_at: UtcDatetime
     # 로컬 조회본에 없는 기존 응답 필드
     like_count: int = 0
     category_name: str | None = None

@@ -62,6 +62,7 @@
 
 - **헬스 · 읽기 전용**: `/health`, `/api/health`, `/api/live/health`를 제공하며, 쓰기 인계 전 기본값 `DB_READ_ONLY=true`에서는 쓰기 요청에 `503`을 반환합니다([005](docs/changes/005-msa-live-service/PLAN.md)).
 - **목록 · 이력 · 검색**: `GET /api/live/broadcasts`는 `is_live=true`일 때 진행 중(`started_at` 존재·`ended_at` 없음) 방송만 반환하며 상시 반복 영상을 제외합니다. `GET /api/live/broadcasts/history`는 KST 시작일 범위로 과거 방송을 조회합니다.
+- **라이브·다시보기 검색**: `GET /api/live/broadcasts/search`는 방송 제목, 영상 제목 또는 연결된 미삭제 상품명에 검색어가 포함된 방송을 ID 오름차순으로 반환합니다. 중복 방송, 녹화가 꺼진 종료 방송, 상시 반복 영상은 제외합니다. `total_count`에는 `after_id`와 `offset`을 적용하기 전의 일치 방송 수를 담습니다.
 - **시청자 수 · 시청 기록**: 동시 시청자 수(`viewer_count`, 관리자 제외)는 1초 단위로 모아 전송하고 최대값만 `studio_sessions.peak_viewer_connections`에 기록합니다. `POST .../watches`는 `{browser_id}` 기준 5분 내 재접속·상시 반복을 제외해 기록하고 `browser_id` 없이 `enshora.live.watch.v1`로 발행합니다([037](docs/changes/037-live-watch/PLAN.md)).
 - **방송 생성 · 녹화**: `POST /api/live/broadcasts`(Admin 토큰)는 `title`·`category_id` 필수, `thumbnail_url`·`is_recording_enabled`(기본 `true`, 생성 후 변경 불가) 선택으로 생성합니다([060](docs/changes/060-broadcast-recording-option/REVIEW.md)). 신규 `route_key`는 하이픈 없는 32자 소문자 UUID v4이며 기존 숫자 키도 공존하므로 응답의 `route_key`를 그대로 사용합니다.
 - **방송 상품 관리**: Admin 토큰으로 연결(`POST .../products`, 첫 상품이 순서 `0` 대표)·해제(`DELETE`)·대표 지정(`PUT .../representative`)을 수행합니다. 종료 방송·삭제 상품은 `409`, 미연결 상품은 `404`, Live 미반영 상품은 `503 PRODUCT_CATALOG_PENDING`입니다([049](docs/changes/049-file-live-prerequisites/REVIEW.md)·[075](docs/changes/075-broadcast-product-manage/REVIEW.md)).

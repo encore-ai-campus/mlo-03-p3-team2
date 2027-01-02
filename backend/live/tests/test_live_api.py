@@ -73,6 +73,79 @@ def test_search_excludes_loops(client: TestClient) -> None:
     assert [item["route_key"] for item in result["items"]] == ["search-studio"]
 
 
+def test_search_matches_connected_products(client: TestClient) -> None:
+    start, end = "2026-01-01 12:00:00", "2026-01-01 13:00:00"
+    add_broadcast(client, "product-live", started_at=start)
+    add_broadcast(client, "product-replay", started_at=start, ended_at=end)
+    add_broadcast(client, "product-deleted", started_at=start)
+    add_broadcast(client, "product-unrecorded", started_at=start, ended_at=end)
+    add_broadcast(client, "product-loop", video_url="/media/live-loops/a.mp4")
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text("""
+            UPDATE broadcasts SET broadcast_type = 'replay'
+            WHERE route_key = 'product-replay'
+        """)
+        )
+        conn.execute(
+            text("""
+            UPDATE broadcasts SET is_recording_enabled = 0
+            WHERE route_key = 'product-unrecorded'
+        """)
+        )
+        conn.execute(
+            text("""
+            INSERT INTO product_catalog (id, name, is_deleted, source_partition)
+            VALUES (9001, '회귀용 고구마 1kg', 0, 0)
+                 , (9002, '회귀용 고구마 2kg', 0, 0)
+                 , (9003, '회귀용 고구마 품절', 1, 0)
+        """)
+        )
+        conn.execute(
+            text("""
+                INSERT INTO broadcast_products (broadcast_id, product_id, display_order)
+                SELECT id, :product_id, :display_order
+                FROM broadcasts
+                WHERE route_key = :key
+            """),
+            [
+                {"key": "product-live", "product_id": 9001, "display_order": 1},
+                {"key": "product-live", "product_id": 9002, "display_order": 2},
+                {"key": "product-replay", "product_id": 9001, "display_order": 1},
+                {"key": "product-deleted", "product_id": 9003, "display_order": 1},
+                {"key": "product-unrecorded", "product_id": 9001, "display_order": 1},
+                {"key": "product-loop", "product_id": 9001, "display_order": 1},
+            ],
+        )
+
+    url = BASE + "/search"
+    params = {"q": "회귀용 고구마", "limit": 1}
+    first = client.get(url, params=params).json()
+    assert first["total_count"] == 2
+    (live,) = first["items"]
+    assert (live["route_key"], live["playback_type"]) == ("product-live", "live")
+    assert first["next_after_id"] == live["id"]
+
+    by_cursor = client.get(url, params={**params, "after_id": live["id"]}).json()
+    by_offset = client.get(url, params={**params, "offset": 1}).json()
+    assert by_cursor == by_offset
+    assert by_cursor["total_count"] == 2
+    assert by_cursor["next_after_id"] is None
+    (replay,) = by_cursor["items"]
+    assert (replay["route_key"], replay["playback_type"]) == (
+        "product-replay",
+        "replay",
+    )
+
+    with client.app.state.database.connect() as conn:
+        conn.execute(
+            text("DELETE FROM broadcast_products WHERE broadcast_id = :id"),
+            {"id": replay["id"]},
+        )
+    remaining = client.get(url, params=params).json()
+    assert remaining == {"items": [live], "next_after_id": None, "total_count": 1}
+
+
 def test_search_offset(client: TestClient) -> None:
     url = BASE + "/search"
     params = {"q": "한우", "limit": 1}

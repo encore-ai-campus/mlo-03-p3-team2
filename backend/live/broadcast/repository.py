@@ -363,7 +363,17 @@ def history(
 def search(conn: Connection, q: str, after_id: int, limit: int, offset: int) -> dict:
     filters = """
         WHERE    b.broadcast_type IN ('live', 'replay')
-        AND      (b.title LIKE :pattern OR b.video_title LIKE :pattern)
+        AND      (b.title LIKE :pattern
+                  OR b.video_title LIKE :pattern
+                  OR EXISTS (
+                      SELECT   1
+                      FROM     broadcast_products bp
+                      JOIN     product_catalog p
+                      ON       p.id            = bp.product_id
+                      WHERE    bp.broadcast_id = b.id
+                      AND      p.is_deleted    = 0
+                      AND      p.name LIKE :pattern
+                  ))
         AND      (b.ended_at IS NULL OR b.is_recording_enabled)
         AND      (b.video_url IS NULL OR b.video_url NOT LIKE :loops)
     """

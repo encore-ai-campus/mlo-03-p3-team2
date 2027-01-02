@@ -25,7 +25,7 @@ export const FEATURES = [
   ['likeRate', '좋아요율', 'recommend', '%', '행동', '방송 좋아요 ÷ 누적 시청 수'],
   ['orders', '결제 주문 수', 'refund', '건', '전환'],
   ['average', '평균 주문액', 'refund', '원', '전환', '총결제액 ÷ 결제 주문 수'],
-  ['refundRate', '환불률', 'refund', '%', '전환', '환불 주문 수 ÷ 결제 주문 수'],
+  ['refundRate', '환불률', 'refund', '%', '예측 대상', '환불 주문 수 ÷ 결제 주문 수'],
 ].map(([key, name, area, unit, category, formula]) => ({
   key, name, area, unit, category,
   ...(formula ? { formula } : {}),
@@ -115,12 +115,20 @@ export function countUsableBroadcasts(broadcasts, keys) {
 }
 
 export function mlSummary(allRows, shows = null) {
-  const titles = new Map(shows?.map(show => [show.route_key, show.title]))
+  const hasShows = Array.isArray(shows)
+  const titles = new Map(hasShows ? shows.map(show => [show.route_key, show.title]) : [])
   const excluded = new Set()
-  const rows = Array.isArray(shows) ? allRows.filter(row => {
-    if (titles.has(row.broadcast_key)) return true
-    excluded.add(row.broadcast_key)
-    return false
+  const testBroadcasts = new Set()
+  const rows = hasShows ? allRows.filter(({ broadcast_key: key }) => {
+    if (!titles.has(key)) {
+      excluded.add(key)
+      return false
+    }
+    if (/^\s*\[[^\]]*테스트[^\]]*\]/.test(titles.get(key))) {
+      testBroadcasts.add(key)
+      return false
+    }
+    return true
   }) : allRows
   const latest = latestRow(rows, 'model_run_at')
   const groups = new Map()
@@ -151,6 +159,8 @@ export function mlSummary(allRows, shows = null) {
     broadcastCount: broadcasts.length,
     rowCount: rows.length,
     excludedCount: excluded.size,
+    testCount: testBroadcasts.size,
+    refundedOrders: sum(rows, 'refunded_order_count'),
     updated: timestamp(latestRow(allRows, 'gold_updated_at')?.gold_updated_at),
     broadcasts,
     features: FEATURES.map(feature => ({ ...feature, ...featureStats(broadcasts, feature.key) })),

@@ -20,9 +20,8 @@
 9. **[09-vm-cloud-migration.md](09-vm-cloud-migration.md)** — 운영 VM 16대 Ubuntu 24.04 Cloud-Init 전면 교체 배경, 이미지 벤치마크, 무손실 이관 절차 및 교체 전·후 RAM/디스크/HDFS 이점 정리
 10. **[10-passive-ids-pipeline.md](10-passive-ids-pipeline.md)** — `haproxy-01` 네이티브 Snort 3 + Fluent Bit 패시브 IDS → Kafka(`enshora.security.network.v1`) 수집 아키텍처, 설치·점검·롤백 절차 및 실운영 부하 실측 결과
 11. **[11-dataware-meta-sharp.md](11-dataware-meta-sharp.md)** — 엔코아 상용 메타데이터 관리 솔루션 **DATAWARE™ META#** 도입 계획, Enshora 스키마 등록 현황과 다음 작업
-12. **[12-data-standard-terms.md](data-standard/12-data-standard-terms.md)** — META#에 등록할 결제·시청 지표의 표준 이름, 정의, 데이터 형식
+12. **[data-standard/](data-standard/README.md)** — 데이터 표준 용어와 단어 사전, Silver·Gold 데이터사전, 품질 기준, 데이터 흐름도
 13. **[13-spark-yarn-resource-allocation.md](13-spark-yarn-resource-allocation.md)** — Spark·YARN 자원 기준값, 장애 확인 순서, 변경 검증과 이력
-14. **[14-lake-data-dictionary.md](data-standard/14-lake-data-dictionary.md)** — HDFS Silver·Gold 표의 컬럼 설명, 한 행의 단위, 원본과 계산 방법
 
 ## 하위 폴더
 
@@ -30,10 +29,7 @@
 - **[kafka/](kafka/README.md)**: 서비스별 Kafka 토픽·키·파티션·컨슈머 그룹 계약 가이드
 - **[images/](images/)**: 시스템 아키텍처 등 문서용 이미지 자산
 - **[evidence/](evidence/)**: 부하테스트·성능 검증 증거물 모음 (`live-stream/`, `search/`, `product-detail-fanout/`)
-- **[data-standard/](data-standard/)**: 데이터 표준 문서(12번·14번)와 엑셀 모음. 이름을 정할 때는 [12-data-standard-terms.md](data-standard/12-data-standard-terms.md)를 먼저 따름
-  - `standard-word-list.xlsx`: 팀 표준 사전 초안(단어·용어·동의어·공통코드·컬럼 연결)
-  - `meta-sharp-table-column.xlsx`: META#에 등록한 테이블·컬럼 목록
-  - `META_team2_형태소분석_검토전_20261231.xlsx`: META# 자동 분석 결과(검토 전, 틀린 이름이 섞여 있음)
+- **[data-standard/](data-standard/README.md)**: 데이터 표준 문서 4개와 엑셀 3개. 파일별 한 줄 설명은 폴더 안내에 있음
 
 ## 함께 보면 좋은 저장소 문서
 

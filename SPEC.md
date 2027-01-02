@@ -163,7 +163,7 @@ User 회원 원본에는 `role` 컬럼이 없습니다. 회원 응답과 User JW
 
 Admin 상품·방송 목록 응답과 새로 갱신하는 조회본에서 `channel_id`를 제거했습니다. 목록 워커는 해당 필드의 값 유무와 관계없이 CDC 이벤트를 처리합니다. 조회본 갱신과 `admin_list_offsets` 체크포인트를 같은 트랜잭션에 기록한 후 Kafka 오프셋을 커밋합니다.
 
-Video의 쇼츠·다시보기 목록은 카테고리·검색어로 필터링합니다. `POST /api/video/replays/{route_key}/views`는 비로그인으로 호출할 수 있으며, 공개된 다시보기의 `view_count`를 1 증가시키고 `{"view_count": <int>}`를 반환합니다(미존재·비공개·숏클립 키는 `404 NOT_FOUND`). 프론트엔드는 다시보기 첫 `playing` 시 1회 호출해 화면 조회수를 갱신합니다([063](docs/changes/063-replay-view-count/PLAN.md)). Video 자산 응답에서 `channel_id`와 `channel_name`을 제거했습니다. 쇼츠 메타데이터 병합은 `channel_name` 없이 실행할 수 있습니다. 응답 키 이름 규칙으로 `route_key`는 영상 자신의 주소 키를, `broadcast_key`는 연결된 방송(`broadcasts`, 라이브·다시보기·클립 공통)의 `route_key`를 뜻합니다. 연결 방송이 없거나 삭제·미존재이면 `broadcast_key`는 `null`입니다([데이터 표준 용어](docs/data-standard/12-data-standard-terms.md#방송-키와-영상-키)).
+Video의 쇼츠·다시보기 목록은 카테고리·검색어로 필터링합니다. `POST /api/video/replays/{route_key}/views`는 비로그인으로 호출할 수 있으며, 공개된 다시보기의 `view_count`를 1 증가시키고 `{"view_count": <int>}`를 반환합니다(미존재·비공개·숏클립 키는 `404 NOT_FOUND`). 프론트엔드는 다시보기 첫 `playing` 시 1회 호출해 화면 조회수를 갱신합니다([063](docs/changes/063-replay-view-count/PLAN.md)). Video 자산 응답에서 `channel_id`와 `channel_name`을 제거했습니다. 쇼츠 메타데이터 병합은 `channel_name` 없이 실행할 수 있습니다. 응답 키 이름 규칙으로 `route_key`는 영상 자신의 주소 키를, `broadcast_key`는 연결된 방송(`broadcasts`, 라이브·다시보기·클립 공통)의 `route_key`를 뜻합니다. 연결 방송이 없거나 삭제·미존재이면 `broadcast_key`는 `null`입니다([데이터 표준 용어](docs/data-standard/01-데이터-표준-용어.md#방송-키와-영상-키)).
 
 Live 상품 워커와 Video 방송 워커는 CDC 이벤트의 `channel_id`를 사용하지 않습니다. 신규 Live 상품 조회본과 Video 방송 조회본은 채널 컬럼 없이 생성하며, 조회본 커밋 후 Kafka 오프셋을 커밋합니다.
 

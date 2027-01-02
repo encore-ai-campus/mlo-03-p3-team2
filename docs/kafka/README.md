@@ -3,7 +3,7 @@
 > **이 문서의 목적**: 4개 MSA 서비스(`user`·`live`·`video`·`admin`)와 데이터 파이프라인 간 **Kafka 토픽·키·파티션·컨슈머 그룹 계약**을 고정해 팀원 모두가 같은 기준으로 개발·운영하기 위한 안내서입니다.
 
 - **브로커 주소**: `.180:9092` (`kafka-01`, Kafka 4.4.0 KRaft 단일 노드, `RF=1`)
-- **웹 UI (Kafbat UI)**: `.180:8080`
+- **모니터링 · 웹 UI**: 상시 관제(컨슈머 Lag · 토픽 유입량 · 커넥터 상태)는 공유 Grafana(`.251:3000`, `2. Data & MLOps Pipeline`) · Prometheus(`.251:9090`)로 이관했습니다. Kafbat UI(`.180:8080`)는 평소 중지(`disabled`) 상태이며, 실제 메시지 조회·토픽 관리·오프셋 리셋·커넥터 제어는 아래 [6장 명령어](#6-kafka-조회운영-명령어-kafbat-대체--온디맨드) 또는 에이전트 요청을 사용합니다.
 - **토픽 생성 스크립트**: [infra/kafka/create-topics.sh](../../infra/kafka/create-topics.sh)
 - **전체 아키텍처**: [docs/images/architecture.svg](../images/architecture.svg)
 
@@ -60,7 +60,7 @@
 | `enshora.video.asset.v1` | `video` | `asset_id` | 2 | `compact` (최신 유지) | `E`, `S` |
 
 ### 파티션 수를 3 / 2 / 1로 나눈 이유
-- 현재 `kafka-01`은 **단일 브로커(4 vCPU / 4 GB RAM, JVM Heap 1 GB)**입니다. 파티션은 나중에 줄일 수 없고, 키 순서 보장 토픽은 늘리면 키 배치가 바뀌므로 **"과하지 않으면서 컨슈머를 2~3대까지 확장할 수 있는 최소선"**으로 잡았습니다.
+- 현재 `kafka-01`은 **단일 브로커(3 vCPU / 4 GB RAM, JVM Heap 1 GB)**입니다. 파티션은 나중에 줄일 수 없고, 키 순서 보장 토픽은 늘리면 키 배치가 바뀌므로 **"과하지 않으면서 컨슈머를 2~3대까지 확장할 수 있는 최소선"**으로 잡았습니다.
   - **3 파티션 (`chat`, `like`)**: 인기 방송 1개에 트래픽이 몰려도 분산 키로 3개 파티션에 나눠 담아 병렬 처리.
   - **2 파티션 (`product`, `broadcast`, `video.asset`, `viewer`, `watch`, `order`)**: 대량 크롤링·타임세일·서버 2대 확장 시 병렬 처리 여유 확보.
   - **1 파티션 (`broadcast-product`, `order-item`)**: 빈도가 낮고 순서·단순성이 우선.
@@ -97,3 +97,85 @@
    - **Fat 유지**: `chat`, `like`, `viewer`, `order`, `order-item` 같은 **사실·이력 이벤트**는 당시 가격·할인율·증감량을 나중에 API로 복원할 수 없으므로 Fat을 유지합니다.
    - **Thin 선택 도입**: `product`, `broadcast`, `video.asset`처럼 캐시 무효화·실시간 알림·민감 필드 재조회가 필요한 경우에만 별도 알림 토픽(`*.notification.v1`)이나 `.v2` 토픽으로 분리합니다.
    - **주의**: 기존 Fat 토픽에 갑자기 ID만 담은 Thin 메시지를 섞어 보내면, `replace_one`을 쓰는 컨슈머가 문서를 덮어써 데이터를 파괴합니다.
+
+---
+
+## 6. Kafka 조회·운영 명령어 (Kafbat 대체 · 온디맨드)
+
+Kafbat UI의 **상시 모니터링 기능**은 공유 Grafana(`.251:3000`, `2. Data & MLOps Pipeline`)와 Prometheus(`.251:9090`)로 이관했습니다.
+토픽 메시지 JSON 확인, 토픽 생성/삭제, 컨슈머 오프셋 리셋, 커넥터 재시작이 필요할 때는 **에이전트에게 요청**하거나 `kafka-01`(`.180`)에 SSH 접속해 아래 명령어를 실행합니다.
+
+### 6.1 실제 메시지 JSON 조회 · 검색
+
+```bash
+# 처음부터 최대 10건 조회 (키·타임스탬프 포함)
+/etc/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic enshora.catalog.product.v2 \
+  --from-beginning --max-messages 10 \
+  --property print.key=true --property print.timestamp=true
+
+# 실시간 신규 메시지 확인 (Ctrl+C로 종료)
+/etc/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic enshora.live.chat.v1 \
+  --property print.key=true --property print.timestamp=true
+
+# 특정 키워드/ID가 포함된 메시지 검색 (최대 5건)
+/etc/kafka/bin/kafka-console-consumer.sh \
+  --bootstrap-server localhost:9092 \
+  --topic enshora.catalog.product.v2 \
+  --from-beginning --timeout-ms 5000 \
+  --property print.key=true | grep -m 5 '"id":123'
+```
+
+### 6.2 토픽 목록 · 상세 · 생성 · 삭제
+
+```bash
+# 토픽 목록 및 파티션/보관 설정 확인
+/etc/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list
+/etc/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --describe --topic <토픽명>
+
+# 토픽 생성 (저장소 표준 스크립트 우선 사용: infra/kafka/create-topics.sh)
+/etc/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+  --create --if-not-exists --topic <토픽명> \
+  --partitions 2 --replication-factor 1
+
+# 토픽 삭제 (운영 데이터 영구 삭제 주의)
+/etc/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 \
+  --delete --topic <토픽명>
+```
+
+### 6.3 컨슈머 그룹 Lag 확인 · 오프셋 리셋
+
+```bash
+# 컨슈머 그룹 목록 및 토픽별 Lag 확인
+/etc/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --list
+/etc/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --describe --group <그룹명>
+
+# 오프셋 리셋 (대상 컨슈머 중지 후 --dry-run으로 먼저 확인, 실행 시 --execute로 변경)
+/etc/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 \
+  --group <그룹명> --topic <토픽명> \
+  --reset-offsets --to-latest --dry-run
+# 옵션: --to-earliest | --to-latest | --to-offset <번호> | --shift-by <증감>
+```
+
+### 6.4 Debezium 커넥터 상태 조회 · 재시작
+
+```bash
+# 전체 커넥터 및 태스크 상태 요약
+curl -s "http://localhost:8083/connectors?expand=status" | jq 'to_entries[] | {name: .key, connector: .value.status.connector.state, tasks: [.value.status.tasks[].state]}'
+
+# 특정 커넥터 재시작 (태스크 포함)
+curl -X POST "http://localhost:8083/connectors/<커넥터명>/restart?includeTasks=true&onlyFailed=false"
+```
+
+### 6.5 Kafbat UI 임시 기동 (온디맨드)
+
+웹 UI 화면이 꼭 필요할 때만 잠깐 켰다가 작업 후 바로 중지합니다.
+
+```bash
+sudo systemctl start kafbat-ui   # .180:8080 접속
+sudo systemctl stop kafbat-ui    # 작업 완료 후 중지
+```

@@ -64,7 +64,7 @@ systemctl status enshora-admin-realtime.service enshora-admin-lists.service --no
 systemctl show -p ActiveState -p ExecStart enshora-admin-realtime.service
 ```
 
-Kafbat에서 `enshora-admin-realtime-v1-metrics-v2`와 `enshora-admin-realtime-v1-lists-v2` 그룹의 각 토픽 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
+공유 Grafana(`.251:3000`, `2. Data & MLOps Pipeline`) 또는 `kafka-01`의 `kafka-consumer-groups.sh`([명령어 안내](README.md#6-kafka-조회운영-명령어-kafbat-대체--온디맨드))로 `enshora-admin-realtime-v1-metrics-v2`와 `enshora-admin-realtime-v1-lists-v2` 그룹의 각 토픽 lag가 줄어드는지 확인합니다. 서비스가 active인 것만으로 Kafka 연결·소비를 증명하지는 않으므로, 관리자 대시보드의 최근 처리 지연과 group offset도 함께 확인합니다.
 
 ## 5초 및 중복 집계 검증
 

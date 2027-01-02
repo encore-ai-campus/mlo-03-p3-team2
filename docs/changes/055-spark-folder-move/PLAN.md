@@ -1,6 +1,6 @@
 # Spark 코드 단계별 폴더 이동 — PLAN
 
-- 위험도: R3 | 담당: 이세훈 | 상태: 1차 이동 승인
+- 위험도: R3 | 담당: 이세훈 | 상태: [완료](REVIEW.md) (서버 반영은 [061](../061-gw01-watch-rollout/REVIEW.md))
 
 ## 1. 목적과 범위
 - 목적: `pipeline/spark/`에 모여 있는 코드를 `common`·`bronze`·`silver`·`gold`·`validation`·`script`로 옮겨 단계별로 찾기 쉽게 한다.

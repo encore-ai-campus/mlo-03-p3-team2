@@ -1,6 +1,6 @@
 # 시청 화면 재연결 간격 늘리기 — REVIEW
 
-- 상태: 구현 완료, 배포 전 | [PLAN](PLAN.md)
+- 상태: 운영 배포 완료([PR 408](https://github.com/encore-ai-campus/mlo-03-p3-team2/pull/408)) | [PLAN](PLAN.md)
 
 ## 1. 변경 내용
 - 재시도 간격을 2.5초, 5초, 10초로 늘리고 시청자마다 ±20% 다르게 했다. 영상이 연결되면 2.5초로 되돌린다.
